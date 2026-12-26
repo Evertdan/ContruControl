@@ -1,0 +1,256 @@
+# 05. Contrato de API
+
+Rutas bajo `/api`, JSON en UTF-8. La empresa sale de la sesión: si el cliente envía `organization_id`, se rechaza.
+
+## Reglas generales
+
+| Tema | Regla |
+| --- | --- |
+| Dinero | Entero en centavos: `"total_cents": 61625000` |
+| Cantidad y porcentaje | Texto decimal: `"12.5"`, `"0.25"` |
+| Día | `"2026-01-27"` |
+| Instante | `"2026-01-27T16:35:00Z"` |
+| Creación | El cliente envía `id`. Repetir el mismo `id` y contenido devuelve `200` con el registro existente; el mismo `id` con otro contenido, `409 IDEMPOTENCY_CONFLICT` |
+| Edición | `PATCH` incluye `version`. Si no coincide: `409 VERSION_CONFLICT` con el registro actual |
+| Listas | `?limit=50&cursor=...`; responde `{ "data": [], "next_cursor": null }`. Máximo 100 |
+| Totales | Los que envía el cliente se ignoran; el servidor calcula. Excepción: en un gasto o ingreso directo, `total_cents` es el dato capturado, junto con `has_invoice` y, si hay factura, `tax_cents` |
+| Acciones | Un cambio de estado es `POST /recurso/:id/acción`, nunca `PATCH` de `status`. Si pide motivo, el cuerpo lleva `reason` |
+| Archivar | `POST /recurso/:id/archive` y `/unarchive` en todo recurso con `archived_at` |
+
+## Errores
+
+```json
+{
+  "error": {
+    "code": "ESTIMATE_EXCEEDS_BUDGET",
+    "message": "Solo quedan 5 m³ por estimar en Cimentación.",
+    "fields": { "items.0.quantity": "Máximo 5" },
+    "request_id": "01J..."
+  }
+}
+```
+
+| HTTP | Códigos | La app |
+| --- | --- | --- |
+| 400 | `INVALID_JSON` | Muestra error genérico y reporta |
+| 401 | `UNAUTHENTICATED` | Pide iniciar sesión; conserva la cola |
+| 402 | `PLAN_LIMIT_REACHED`, `SUBSCRIPTION_READ_ONLY` | Muestra los planes |
+| 403 | `FORBIDDEN`, `MEMBERSHIP_REVOKED` | Explica; si fue revocado, borra datos locales |
+| 404 | `NOT_FOUND` | También para registros de otra empresa u otro proyecto |
+| 409 | `NO_ACTIVE_ORGANIZATION`, `VERSION_CONFLICT`, `IDEMPOTENCY_CONFLICT`, `INVALID_TRANSITION`, `LAST_ADMIN`, `CLIENT_HAS_ACTIVE_PROJECTS`, `DAILY_LOG_CLOSED`, `ATTENDANCE_ALREADY_PAID` | Muestra el estado actual y permite decidir |
+| 422 | `VALIDATION_FAILED`, `ESTIMATE_EXCEEDS_BUDGET`, `ADVANCE_EXCEEDED`, `ATTENDANCE_EXCEEDS_DAY`, `PAYMENT_EXCEEDS_BALANCE`, `METER_WENT_BACK`, `SELF_APPROVAL`, `PRICE_BELOW_COST`, `ATTENDANCE_INCOMPLETE` | Marca el campo |
+| 429 | `RATE_LIMITED` | Reintenta según `Retry-After` |
+| 500 | `INTERNAL` | Reintenta si la operación tiene `id` |
+
+## Rutas
+
+Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET` lista, `POST`, `GET /:id` y `PATCH /:id`. No existe `DELETE` salvo donde se indica.
+
+### Plataforma
+
+| Ruta | Uso |
+| --- | --- |
+| `GET /api/me` | Perfil, empresa activa, rol, proyectos y límites |
+| `PATCH /api/settings/profile` | Perfil y preferencias propias |
+| `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites |
+| `POST /api/organizations` | Crear empresa; quien la crea queda como Admin |
+| `GET, POST /api/settings/team` | Listar e invitar |
+| `PATCH /api/settings/team/members/:id` | Cambiar rol o proyectos |
+| `POST /api/settings/team/members/:id/revoke` | Revocar; cuerpo `{ "transfer_to": "<member_id>" }` |
+| `POST, DELETE /api/settings/team/invitations/:id` | Reenviar o cancelar |
+| `GET /api/settings/subscription` | Plan, uso y vencimiento |
+| `POST /api/settings/subscription/checkout` | Contratar o cambiar plan |
+| `POST /api/settings/subscription/cancel` | Cancelar al fin del periodo |
+| `GET /api/audit` | Actividad, con filtro por usuario y proyecto |
+| `GET /api/notifications` | Avisos propios |
+| `POST /api/notifications/:id/read` | Marcar leído |
+| `POST /api/push-subscriptions`, `DELETE /api/push-subscriptions/:id` | Activar o quitar avisos en este dispositivo |
+| `GET /api/search?q=` | Clientes, obras, cotizaciones y proveedores que el rol puede ver |
+| `POST /api/exports` | Lista a Excel, CSV o PDF: `{ "type", "format", "filters" }`; mismos permisos que la lista |
+| `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash |
+| `POST /api/files/:id/complete` | Confirmar subida; el servidor verifica |
+| `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado |
+| `POST /api/account/export` | Exportar datos de la empresa |
+| `POST /api/account/close` | Solicitar cierre; guarda la fecha en `closure_requested_at` |
+| `POST /api/account/close/cancel` | Arrepentirse dentro de los 30 días |
+| `POST /api/webhooks/clerk` | Altas y bajas; firma obligatoria |
+| `POST /api/webhooks/billing` | Pagos; firma obligatoria |
+
+### Comercial
+
+| Ruta | Uso |
+| --- | --- |
+| `CRUD /api/clients` | Clientes; busca con `?q=` |
+| `GET /api/clients/:id/summary` | Proyectos, facturado y saldo |
+| `CRUD /api/concepts` | Catálogo |
+| `POST /api/concepts/import` | Excel; `?dry_run=true` solo valida |
+| `CRUD /api/quote-templates` | Plantillas |
+| `CRUD /api/quotes` | Cotizaciones; solo se edita en borrador |
+| `POST /api/quotes/:id/duplicate` | Nuevo borrador |
+| `POST /api/quotes/:id/share` | Asigna folio la primera vez y crea el enlace; sigue en borrador |
+| `POST /api/quotes/:id/send` | La persona confirma que la envió: congela y pasa a `sent`. Exige un enlace vigente |
+| `POST /api/quotes/:id/cancel` | Cancelar con motivo; revoca el enlace |
+| `POST /api/quotes/:id/revoke-link` | Invalida el enlace |
+| `POST /api/quotes/:id/decide` | Aceptar o rechazar a mano |
+| `POST /api/quotes/:id/convert` | Crear proyecto; repetir devuelve el mismo. Cuerpo: `location`, `start_date`, `execution_days` y, opcionales, `name` y `members` |
+| `GET /api/quotes/:id/pdf` | PDF. No asigna folio |
+| `GET /api/public/quotes/:token` | Vista del cliente, sin sesión |
+| `POST /api/public/quotes/:token/decide` | Decisión del cliente |
+| `CRUD /api/simulations` | Simulador |
+| `POST /api/simulations/:id/convert` | Pasar a cotización; rechaza un precio menor al costo |
+
+### Obra
+
+| Ruta | Uso |
+| --- | --- |
+| `CRUD /api/projects` | Proyectos visibles para el usuario |
+| `POST /api/projects/:id/status` | Cambiar estado con motivo |
+| `GET, PUT /api/projects/:id/members` | Personas asignadas |
+| `GET /api/projects/:id/summary` | Indicadores según rol |
+| `CRUD /api/projects/:id/budget-categories` | Partidas y su ajuste, con motivo |
+| `CRUD /api/projects/:id/budget-items` | Conceptos de cada partida |
+| `POST /api/projects/:id/budget-items/import` | Excel |
+| `GET /api/projects/:id/budget-report` | Presupuesto contra gasto por partida, más "Sin partida" |
+| `CRUD /api/daily-logs` | Bitácoras; filtra por proyecto y fecha |
+| `POST /api/daily-logs/:id/close` | Cerrar |
+| `POST /api/daily-logs/:id/notes` | Nota aclaratoria |
+| `GET /api/daily-logs/:id/pdf` | PDF |
+| `CRUD /api/estimates` | Estimaciones; solo se editan en borrador |
+| `GET /api/projects/:id/estimable` | Pendiente por concepto y anticipo disponible |
+| `POST /api/estimates/:id/send` | Enviar |
+| `POST /api/estimates/:id/signatures` | Firmar |
+| `POST /api/estimates/:id/decide` | Aprobar o rechazar |
+| `POST /api/estimates/:id/reopen` | De enviada o rechazada a borrador; anula firmas |
+| `POST /api/estimates/:id/cancel` | Cancelar con motivo |
+| `GET /api/estimates/:id/pdf` | PDF |
+
+### Finanzas
+
+| Ruta | Uso |
+| --- | --- |
+| `CRUD /api/transactions` | Gastos e ingresos; se editan por autorizar o rechazados |
+| `POST /api/transactions/:id/decide` | Aprobar o rechazar |
+| `POST /api/transactions/:id/resubmit` | De rechazado a por autorizar |
+| `POST /api/transactions/:id/request-correction` | Cancela un gasto aprobado y crea su copia por corregir |
+| `POST /api/transactions/:id/cancel` | Cancelar con motivo |
+| `GET /api/dashboard` | Resumen según rol |
+| `CRUD /api/receivables` | Cuentas por cobrar |
+| `POST /api/receivables/:id/cancel` | Cancelar sin cobros. La de una estimación se cancela desde la estimación |
+| `POST /api/receivables/:id/payments` | Registrar cobro |
+| `POST /api/receivables/:id/payments/:payment_id/cancel` | Cancelar cobro con motivo |
+| `GET /api/payables` | Cuentas por pagar |
+| `POST /api/payables/:id/payments` | Registrar pago |
+| `POST /api/payables/:id/payments/:payment_id/cancel` | Cancelar pago con motivo |
+| `POST /api/reports` | Generar PDF mensual, por proyecto o por cliente |
+
+### Personal
+
+| Ruta | Uso |
+| --- | --- |
+| `CRUD /api/employees` | Trabajadores |
+| `GET, PUT /api/attendance` | Lista del día; `PUT` recibe varios registros |
+| `CRUD /api/salary-advances` | Adelantos |
+| `POST /api/salary-advances/:id/cancel` | Cancelar si no tiene descuentos |
+| `CRUD /api/payroll-periods` | Periodos y cálculo, de una obra o de todas |
+| `POST /api/payroll-periods/:id/close` | Congelar; responde `ATTENDANCE_INCOMPLETE` con los días faltantes |
+| `POST /api/payroll-periods/:id/cancel` | Liberar las asistencias |
+| `POST /api/payroll-items/:id/sign` | Firma del recibo |
+| `POST /api/payroll-items/:id/pay` | Marcar pagado |
+
+### Suministro
+
+| Ruta | Uso |
+| --- | --- |
+| `CRUD /api/suppliers` | Proveedores |
+| `CRUD /api/products` | Productos por proveedor |
+| `POST /api/products/:id/prices` | Nuevo precio |
+| `GET /api/materials/:id/prices` | Comparar proveedores |
+| `CRUD /api/purchase-orders` | Pedidos |
+| `POST /api/purchase-orders/:id/submit` | Enviar a aprobación |
+| `POST /api/purchase-orders/:id/decide` | Aprobar o rechazar |
+| `POST /api/purchase-orders/:id/reopen` | De rechazado, o aprobado sin recepciones, a borrador |
+| `POST /api/purchase-orders/:id/close` | Cerrar con faltantes |
+| `POST /api/purchase-orders/:id/cancel` | Cancelar sin recepciones |
+| `POST /api/purchase-orders/:id/receptions` | Recibir |
+| `CRUD /api/inventory/locations` | Bodegas y obras |
+| `CRUD /api/materials` | Materiales y mínimos |
+| `GET /api/inventory/stock` | Existencias |
+| `POST /api/inventory/movements` | Traslado, consumo o ajuste |
+| `CRUD /api/assets` | Herramienta |
+| `POST /api/assets/:id/events` | Trasladar, reparar o dar de baja |
+| `POST /api/assets/:id/rentals` | Rentar |
+| `POST /api/assets/:id/return` | Devolver |
+| `CRUD /api/equipment` | Equipos |
+| `POST /api/equipment/:id/events` | Uso, combustible, falla, mantenimiento o asignación |
+| `POST /api/equipment/:id/failures/:event_id/resolve` | Marcar reparada: qué se hizo, costo y contador |
+| `POST /api/equipment/:id/status` | Cambiar estado con motivo |
+
+### Sincronización
+
+| Ruta | Uso |
+| --- | --- |
+| `POST /api/sync/push` | Enviar operaciones |
+| `GET /api/sync/pull` | Descargar cambios |
+
+Detalle en [06](06-sincronizacion-offline.md).
+
+## Ejemplos
+
+### Crear una cotización
+
+```json
+{
+  "id": "7b0c4a52-6a0e-4f0e-9a57-1f4b9d1c2e10",
+  "client_id": "10000000-0000-4000-8000-000000000001",
+  "project_name": "Casa residencial García",
+  "surface_m2": "120",
+  "levels": 2,
+  "validity_days": 30,
+  "advance_rate": "0.5",
+  "markup_rate": "0.25",
+  "items": [
+    { "id": "0f5e...", "concept_id": "9a1c...", "name": "Cimentación", "unit": "m³", "quantity": "25", "unit_cost_cents": 280000 }
+  ]
+}
+```
+
+El renglón resulta en precio unitario de $3,500 y total de $87,500.
+
+### Respuesta pública de una cotización
+
+Lista completa de campos permitidos. Ninguna otra propiedad puede salir por esta ruta.
+
+```json
+{
+  "folio": "COT-2026-0025",
+  "company": { "name": "Constructora López", "phone": "771-234-5678", "logo_url": "https://..." },
+  "client_name": "Familia García",
+  "project_name": "Casa residencial García",
+  "issued_on": "2026-01-27",
+  "expires_on": "2026-02-26",
+  "status": "sent",
+  "items": [{ "name": "Cimentación", "unit": "m³", "quantity": "25", "unit_price_cents": 350000, "total_cents": 8750000 }],
+  "rounding_cents": 0,
+  "subtotal_cents": 8750000,
+  "tax_cents": 1400000,
+  "total_cents": 10150000,
+  "payment_terms": "50% anticipo, 50% al finalizar",
+  "notes": null
+}
+```
+
+### Detalle de bitácora: `payload` por tipo
+
+| `kind` | `payload` |
+| --- | --- |
+| `activity` | `{ "progress": "0.5", "location": "Zona A", "result": "advanced \| finished \| suspended" }` |
+| `material` | `{ "quantity": "50", "unit": "bulto", "material_id": null }` |
+| `incident` | `{ "type": "accident \| technical \| delay \| other", "resolved": false, "resolution": null }` |
+| `decision` | `{}` |
+| `person` | `{ "employee_id": "..." }` |
+
+Registrar material en la bitácora es informativo: no descuenta inventario.
+
+## Enlace público
+
+El token tiene la forma `<empresa en base64url>.<secreto de 32 bytes en base64url>`. La primera parte permite fijar la empresa antes de consultar; la segunda se compara por hash. Una cotización compartida pero aún en borrador se muestra con `status: "sent"`. La primera consulta guarda `first_viewed_at`, que alimenta "La vio el cliente"; es un dato informativo, porque un enlace reenviado también lo activa. Si no existe, venció o fue revocado, siempre responde el mismo `404`. Se limita por IP y envía `X-Robots-Tag: noindex` y `Referrer-Policy: no-referrer`.

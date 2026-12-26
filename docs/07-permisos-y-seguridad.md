@@ -1,0 +1,106 @@
+# 07. Permisos y seguridad
+
+El servidor decide siempre. Ocultar un botón es comodidad, no seguridad.
+
+## Matriz unificada
+
+Esta matriz reemplaza a las de los documentos. “Asignados” limita a los proyectos donde la persona participa. El trabajador de obra no tiene cuenta.
+
+| Módulo | Admin | Gerente | Residente | Contador |
+| --- | --- | --- | --- | --- |
+| Dashboard | Completo | Asignados | Asignados, sin dinero | Finanzas |
+| Clientes | Completo | Crear y editar | Sin acceso | Ver |
+| Catálogo de conceptos | Completo | Crear y editar | Sin acceso | Ver |
+| Cotizaciones | Completo | Crear; editar propias | Sin acceso | Ver |
+| Proyectos | Completo | Crear; editar asignados | Ver asignados | Ver |
+| Presupuesto | Completo | Editar asignados | Ver sin costos | Ver |
+| Gastos | Completo | Crear; aprobar hasta su límite | Crear; ver propios | Crear y editar |
+| Ingresos y cobranza | Completo | Registrar en asignados | Sin acceso | Completo |
+| Personal | Completo | Crear y editar | Ver asignados, sin sueldo | Ver |
+| Pase de lista | Completo | Asignados | Asignados | Ver |
+| Prenómina y adelantos | Completo | Ver asignados | Sin acceso | Completo |
+| Bitácoras | Crear y cerrar | Crear y cerrar asignadas | Crear y cerrar asignadas | Sin acceso |
+| Estimaciones | Completo | Completo en asignados | Crear; editar borradores | Ver y cobrar |
+| Proveedores | Completo | Crear y editar | Crear y ver | Ver |
+| Pedidos | Completo | Crear y aprobar hasta su límite | Crear y recibir | Ver y pagar |
+| Inventario | Completo | Completo en asignados | Mover y consumir | Ver |
+| Equipos | Completo | Crear y editar | Usar y reportar fallas | Ver costos |
+| Simulador | Completo | Completo | Sin acceso | Sin acceso |
+| Usuarios, empresa y plan | Completo | Ver | Solo perfil propio | Solo perfil propio |
+
+La matriz cambia cuatro permisos frente a los documentos:
+
+- El residente registra gastos, porque la captura en campo es la promesa central.
+- El residente no usa el simulador, porque expone costos y márgenes.
+- El contador ve proyectos e inventario, para conciliar.
+- Nadie elimina bitácoras.
+
+## Precisiones
+
+- **Precio y costo del presupuesto.** El residente no ve costo, precio, contrato ni utilidad. En una estimación captura cantidades; el gerente revisa importes.
+- **Editar una estimación.** El residente edita las que creó, mientras estén en borrador. Enviar y firmar corresponde a Gerente o Admin.
+- **Pedidos.** El residente ve el precio del catálogo del proveedor, porque lo necesita para pedir.
+- **Cotizaciones del gerente.** Ve todas las de la empresa y edita solo las propias.
+- **Mano de obra y uso de equipo.** Se pueden ligar a una partida; el residente elige la partida por nombre, sin ver su importe.
+- **Pedir corrección de un gasto aprobado.** Admin, o el gerente si el importe está dentro de su límite.
+- **Proyecto nuevo.** Quien lo crea queda asignado.
+- **Aprobar.** Nadie aprueba lo propio, excepto el Admin.
+- **Actividad.** Cada quien ve solo eventos de registros que puede consultar.
+
+## Implementación
+
+```ts
+type Role = 'admin' | 'manager' | 'resident' | 'accountant';
+type Scope = 'organization' | 'assigned' | 'own';
+
+// Una acción ausente está prohibida.
+const policy: Record<string, Partial<Record<Role, Scope>>> = {
+  'project.read':        { admin: 'organization', manager: 'assigned', resident: 'assigned', accountant: 'organization' },
+  'project.read_costs':  { admin: 'organization', manager: 'assigned', accountant: 'organization' },
+  'transaction.create':  { admin: 'organization', manager: 'assigned', resident: 'assigned', accountant: 'organization' },
+  'transaction.read':    { admin: 'organization', manager: 'assigned', resident: 'own', accountant: 'organization' },
+  'transaction.approve': { admin: 'organization', manager: 'assigned' },
+  'daily_log.close':     { admin: 'organization', manager: 'assigned', resident: 'assigned' },
+  'payroll.close':       { admin: 'organization', accountant: 'organization' },
+};
+```
+
+`authorize` devuelve el alcance y el repositorio lo convierte en filtro. Así una lista nunca trae de más y un registro ajeno responde `404`. Una prueba recorre todas las rutas y falla si alguna no declara su acción.
+
+## Amenazas principales
+
+| Amenaza | Control |
+| --- | --- |
+| Leer datos de otra empresa | Filtro en repositorio, RLS y llaves foráneas con empresa |
+| Adivinar un id de otro proyecto | `authorize` con asignación y respuesta `404` |
+| Exempleado con sesión abierta | Membresía consultada en cada petición |
+| Enlace de cotización reenviado | Token aleatorio, vencimiento y revocación |
+| Costo filtrado al cliente | Lista cerrada de campos y prueba de contrato |
+| Archivo malicioso | Tipo real verificado, tamaño máximo, nombre generado y sin ejecución |
+| Foto privada accesible | Almacenamiento privado; URL de 5 minutos |
+| Excel con fórmulas al exportar | Celdas que inician con `=`, `+`, `-` o `@` se escriben como texto |
+| Webhook falso o repetido | Firma, fecha e id de evento único |
+| Teléfono perdido | Datos mínimos, revocación y sin contraseñas en IndexedDB |
+| Alteración de evidencia | Bitácora, auditoría y movimientos inmutables en la base |
+
+## Sesiones
+
+- Correo y contraseña o Google. MFA opcional; recomendado para Admin.
+- Sesión de 7 días en el teléfono. La vigencia no concede acceso: la membresía se revisa en cada petición.
+- Cambiar contraseña o revocar cierra las demás sesiones en Clerk.
+
+## Datos personales
+
+- Se guardan datos de trabajadores, clientes y firmas. No se capturan CURP, NSS, datos bancarios ni biométricos en v1.
+- Se publica el aviso de privacidad antes del piloto, con revisión de un abogado.
+- Los registros técnicos nunca incluyen nombres, teléfonos, montos, firmas ni tokens.
+- El cierre de cuenta tiene 30 días para arrepentirse; después se eliminan los datos. Debe validarse si alguna obligación exige conservarlos más tiempo.
+
+## Lista previa a cada release
+
+- [ ] Pruebas de cruce entre empresas y roles en verde.
+- [ ] Ningún secreto en el repositorio.
+- [ ] Dependencias sin vulnerabilidades críticas o altas.
+- [ ] Cabeceras CSP, HSTS y `X-Content-Type-Options`.
+- [ ] Límite de intentos en rutas públicas, invitaciones y archivos.
+- [ ] Restauración de respaldo ensayada.

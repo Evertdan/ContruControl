@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="24" viewBox="0 0 960 24" ><defs><pattern id="tile" width="40" height="24" patternUnits="userSpaceOnUse"><path d="M-12 24 12 0h12L0 24zM28 24 52 0h12L40 24z" fill="#F58220" opacity=".85"/></pattern></defs><rect width="960" height="24" fill="url(#tile)"/></svg>

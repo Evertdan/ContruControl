@@ -1,0 +1,1104 @@
+# 03. Modelo de datos
+
+Esquema de referencia en PostgreSQL 16. Reemplaza a los fragmentos `sqliteTable` de los módulos. PostgreSQL es una decisión tomada: el proyecto inicia desde cero y no hay datos que migrar ([decisión 0001](decisiones/0001-correcciones-previas-al-desarrollo.md)).
+
+## Convenciones
+
+| Tema | Regla |
+| --- | --- |
+| Identificador | `uuid` creado en el cliente. Es también la clave de idempotencia al sincronizar |
+| Empresa | Toda tabla de negocio tiene `organization_id`. Las llaves foráneas lo incluyen, para que un registro no pueda apuntar a otra empresa |
+| Dinero | `bigint` en centavos, con sufijo `_cents`, sin excepción |
+| Cantidad | `numeric(14,4)` |
+| Porcentaje | `numeric(9,6)` como fracción: 25 % es `0.25` |
+| Día de obra | `date`. Nunca se convierte de zona horaria |
+| Instante | `timestamptz` en UTC |
+| Estado | Código en inglés en la base; etiqueta en español en la interfaz |
+| Versión | `version` aumenta en cada cambio y detecta ediciones simultáneas |
+| Usuario | `text` con el identificador de Clerk |
+
+`_base` aporta a cada tabla: `id`, `organization_id`, `created_by`, `created_at`, `updated_at` y `version`.
+
+## Relaciones principales
+
+```mermaid
+erDiagram
+  organizations ||--o{ team_members : tiene
+  organizations ||--o{ clients : tiene
+  clients ||--o{ quotes : recibe
+  quotes ||--o{ quote_items : contiene
+  quotes |o--o| projects : origina
+  clients ||--o{ projects : contrata
+  projects ||--o{ project_members : asigna
+  projects ||--o{ budget_categories : agrupa
+  budget_categories ||--o{ budget_items : presupuesta
+  budget_categories |o--o{ cost_entries : acumula
+  projects ||--o{ transactions : mueve
+  projects ||--o{ cost_entries : acumula
+  projects ||--o{ daily_logs : documenta
+  projects ||--o{ attendance : registra
+  employees ||--o{ attendance : asiste
+  attendance }o--o| payroll_items : paga
+  projects ||--o{ estimates : estima
+  budget_items ||--o{ estimate_items : avanza
+  estimates |o--o| receivables : genera
+  suppliers ||--o{ purchase_orders : surte
+  purchase_orders ||--o{ receptions : recibe
+  receptions |o--o| payables : genera
+  materials ||--o{ stock_movements : mueve
+```
+
+## Tres conceptos de dinero que no deben mezclarse
+
+| Tabla | Responde | Ejemplo |
+| --- | --- | --- |
+| `transactions` | ¿Cuánto dinero entró o salió? | Pagar al proveedor |
+| `cost_entries` | ¿Cuánto ha costado la obra? | Recibir cemento en la obra, aunque no se haya pagado |
+| `receivables` y `payables` | ¿Quién debe a quién? | Estimación aprobada sin cobrar |
+
+| Hecho | `transactions` | `cost_entries` | Cuenta |
+| --- | --- | --- | --- |
+| Gasto directo aprobado | Salida | Sí | No |
+| Recepción de material en obra | No | Sí | `payables` |
+| Recepción de material en bodega | No | No | `payables` |
+| Traslado de bodega a obra | No | Sí, al último costo | No |
+| Regreso de obra a bodega | No | Sí, en negativo | No |
+| Consumo dentro de la obra | No | No, ya se cargó al entrar | No |
+| Pago a proveedor | Salida | No | Reduce `payables` |
+| Adelanto a trabajador | Salida | No | Saldo del trabajador |
+| Cierre de prenómina | No | Sí, importe bruto por obra y partida | No |
+| Pago de prenómina | Salida, importe neto | No | No |
+| Uso de equipo propio | No | Sí, horas × costo base | No |
+| Uso de equipo rentado | No | No, lo carga el gasto de la renta | No |
+| Combustible o reparación de equipo | Salida, como gasto | Sí, a través de ese gasto | No |
+| Anticipo del cliente cobrado | Entrada | No | Reduce `receivables` |
+| Estimación aprobada | No | No | `receivables` |
+| Cobro de estimación | Entrada | No | Reduce `receivables` |
+
+## DDL
+
+El bloque completo se ejecuta sobre una base vacía.
+
+```sql
+CREATE TABLE organizations (
+  id uuid PRIMARY KEY,
+  clerk_org_id text NOT NULL UNIQUE,
+  name text NOT NULL,
+  company_type text,
+  tax_regime text,
+  rfc text,
+  address text,
+  phone text,
+  logo_file_id uuid,
+  timezone text NOT NULL DEFAULT 'America/Mexico_City',
+  document_currency char(3) NOT NULL DEFAULT 'MXN',
+  document_header_text text,
+  document_footer_text text,
+  document_primary_color text NOT NULL DEFAULT '#F58220',
+  tax_rate numeric(9,6) NOT NULL DEFAULT 0.16,
+  auto_approve_limit_cents bigint NOT NULL DEFAULT 200000,
+  manager_approve_limit_cents bigint NOT NULL DEFAULT 2000000,
+  progress_gap_alert numeric(9,6) NOT NULL DEFAULT 0.10,
+  quote_validity_days integer NOT NULL DEFAULT 30 CHECK (quote_validity_days > 0),
+  closure_requested_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (auto_approve_limit_cents >= 0 AND manager_approve_limit_cents >= auto_approve_limit_cents)
+);
+
+-- Preferencias personales: no pertenecen a una empresa.
+CREATE TABLE user_settings (
+  user_id text PRIMARY KEY,
+  name text NOT NULL,
+  phone text,
+  photo_url text,
+  signature_png bytea,
+  language text NOT NULL DEFAULT 'es' CHECK (language IN ('es','en')),
+  timezone text NOT NULL DEFAULT 'America/Mexico_City',
+  theme text NOT NULL DEFAULT 'light' CHECK (theme IN ('light','dark','auto')),
+  push_notifications boolean NOT NULL DEFAULT true,
+  email_notifications boolean NOT NULL DEFAULT true,
+  notification_types jsonb NOT NULL DEFAULT '["receivables","approvals","projects","stock","attendance","equipment"]',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Un registro por navegador que aceptó avisos. Es de la persona, no de una empresa.
+CREATE TABLE push_subscriptions (
+  id uuid PRIMARY KEY,
+  user_id text NOT NULL,
+  endpoint text NOT NULL UNIQUE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Evita procesar dos veces el mismo aviso de Clerk o del proveedor de cobros.
+CREATE TABLE webhook_events (
+  provider text NOT NULL CHECK (provider IN ('clerk','billing')),
+  event_id text NOT NULL,
+  received_at timestamptz NOT NULL DEFAULT now(),
+  processed_at timestamptz,
+  PRIMARY KEY (provider, event_id)
+);
+
+-- Plantilla de columnas comunes. Se elimina al final.
+CREATE TABLE _base (
+  id uuid PRIMARY KEY,
+  organization_id uuid NOT NULL,
+  created_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  version integer NOT NULL DEFAULT 1,
+  UNIQUE (organization_id, id)
+);
+
+---------------------------------------------------------------- Plataforma
+CREATE TABLE team_members (LIKE _base INCLUDING ALL,
+  user_id text,
+  email text NOT NULL,
+  name text,
+  role text NOT NULL CHECK (role IN ('admin','manager','resident','accountant')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','active','revoked')),
+  invited_at timestamptz NOT NULL DEFAULT now(),
+  accepted_at timestamptz,
+  revoked_at timestamptz,
+  last_access_at timestamptz,
+  UNIQUE (organization_id, email),
+  UNIQUE (organization_id, user_id)
+);
+
+CREATE TABLE folio_counters (
+  organization_id uuid NOT NULL REFERENCES organizations(id),
+  prefix text NOT NULL,
+  year integer NOT NULL,
+  last_value integer NOT NULL,
+  PRIMARY KEY (organization_id, prefix, year)
+);
+
+CREATE TABLE files (LIKE _base INCLUDING ALL,
+  storage_key text NOT NULL UNIQUE,
+  thumbnail_key text,
+  original_name text NOT NULL,
+  mime_type text NOT NULL,
+  size_bytes bigint NOT NULL CHECK (size_bytes > 0),
+  sha256 text,
+  width integer,
+  height integer,
+  captured_at timestamptz,
+  latitude numeric(9,6) CHECK (latitude BETWEEN -90 AND 90),
+  longitude numeric(9,6) CHECK (longitude BETWEEN -180 AND 180),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','ready','failed'))
+);
+
+-- Une archivos con cualquier registro: gasto, bitácora, recepción, falla.
+CREATE TABLE file_links (LIKE _base INCLUDING ALL,
+  file_id uuid NOT NULL,
+  entity_type text NOT NULL,
+  entity_id uuid NOT NULL,
+  position integer NOT NULL DEFAULT 0,
+  UNIQUE (file_id, entity_type, entity_id),
+  FOREIGN KEY (organization_id, file_id) REFERENCES files(organization_id, id)
+);
+
+CREATE TABLE audit_log (LIKE _base INCLUDING ALL,
+  action text NOT NULL,
+  entity_type text NOT NULL,
+  entity_id uuid NOT NULL,
+  project_id uuid,
+  summary text NOT NULL,
+  changes jsonb NOT NULL DEFAULT '{}'
+);
+
+CREATE TABLE notifications (LIKE _base INCLUDING ALL,
+  user_id text NOT NULL,
+  type text NOT NULL CHECK (type IN ('receivables','approvals','projects','stock','attendance','equipment')),
+  severity text NOT NULL CHECK (severity IN ('critical','warning','info')),
+  title text NOT NULL,
+  body text,
+  entity_type text,
+  entity_id uuid,
+  dedupe_key text NOT NULL,
+  read_at timestamptz,
+  resolved_at timestamptz,
+  UNIQUE (organization_id, user_id, dedupe_key)
+);
+
+CREATE TABLE subscriptions (LIKE _base INCLUDING ALL,
+  plan text NOT NULL CHECK (plan IN ('trial','independent','builder','company')),
+  status text NOT NULL CHECK (status IN ('trialing','active','past_due','read_only','cancelled')),
+  provider_customer_id text,
+  provider_subscription_id text UNIQUE,
+  trial_ends_at timestamptz,
+  current_period_ends_at timestamptz,
+  grace_ends_at timestamptz,
+  UNIQUE (organization_id)
+);
+
+---------------------------------------------------------------- Comercial
+CREATE TABLE clients (LIKE _base INCLUDING ALL,
+  name text NOT NULL CHECK (length(name) >= 2),
+  contact_name text NOT NULL,
+  phone text NOT NULL,
+  email text,
+  address text,
+  city text,
+  rfc text,
+  notes text CHECK (length(notes) <= 500),
+  archived_at timestamptz
+);
+
+CREATE TABLE concepts (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  category text NOT NULL,
+  unit text NOT NULL,
+  cost_cents bigint NOT NULL CHECK (cost_cents >= 0),
+  archived_at timestamptz
+);
+
+CREATE TABLE quote_templates (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  description text,
+  archived_at timestamptz
+);
+
+-- cantidad = fixed_quantity + per_m2 * m2 + per_level * niveles
+CREATE TABLE quote_template_items (LIKE _base INCLUDING ALL,
+  template_id uuid NOT NULL,
+  concept_id uuid NOT NULL,
+  fixed_quantity numeric(14,4) NOT NULL DEFAULT 0,
+  per_m2 numeric(14,6) NOT NULL DEFAULT 0,
+  per_level numeric(14,6) NOT NULL DEFAULT 0,
+  position integer NOT NULL DEFAULT 0,
+  FOREIGN KEY (organization_id, template_id) REFERENCES quote_templates(organization_id, id),
+  FOREIGN KEY (organization_id, concept_id) REFERENCES concepts(organization_id, id)
+);
+
+CREATE TABLE quotes (LIKE _base INCLUDING ALL,
+  folio text,
+  client_id uuid,
+  project_name text NOT NULL,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','sent','accepted','rejected','expired','cancelled')),
+  surface_m2 numeric(14,4),
+  levels integer,
+  validity_days integer NOT NULL DEFAULT 30 CHECK (validity_days > 0),
+  payment_terms text,
+  advance_rate numeric(9,6) NOT NULL DEFAULT 0 CHECK (advance_rate BETWEEN 0 AND 1),
+  markup_rate numeric(9,6) NOT NULL DEFAULT 0.25 CHECK (markup_rate >= 0),
+  cost_cents bigint NOT NULL DEFAULT 0,
+  items_cents bigint NOT NULL DEFAULT 0,
+  rounding_cents bigint NOT NULL DEFAULT 0,
+  -- Precio fijado desde el simulador. NULL: el subtotal es la suma de renglones.
+  target_subtotal_cents bigint CHECK (target_subtotal_cents > 0),
+  subtotal_cents bigint NOT NULL DEFAULT 0,
+  tax_rate numeric(9,6) NOT NULL,
+  tax_cents bigint NOT NULL DEFAULT 0,
+  total_cents bigint NOT NULL DEFAULT 0,
+  notes text,
+  sent_at timestamptz,
+  expires_on date,
+  decided_at timestamptz,
+  decision_source text CHECK (decision_source IN ('client_link','manual')),
+  UNIQUE (organization_id, folio),
+  CHECK (subtotal_cents = items_cents + rounding_cents),
+  CHECK (total_cents = subtotal_cents + tax_cents),
+  CHECK (target_subtotal_cents IS NULL OR subtotal_cents = target_subtotal_cents),
+  CHECK (status IN ('draft','cancelled') OR (folio IS NOT NULL AND client_id IS NOT NULL)),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
+);
+
+CREATE TABLE quote_items (LIKE _base INCLUDING ALL,
+  quote_id uuid NOT NULL,
+  concept_id uuid,
+  name text NOT NULL,
+  category text,
+  unit text NOT NULL,
+  quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
+  quantity_is_manual boolean NOT NULL DEFAULT false,
+  unit_cost_cents bigint NOT NULL CHECK (unit_cost_cents >= 0),
+  unit_price_cents bigint NOT NULL CHECK (unit_price_cents >= 0),
+  total_cents bigint NOT NULL,
+  position integer NOT NULL DEFAULT 0,
+  FOREIGN KEY (organization_id, quote_id) REFERENCES quotes(organization_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id, concept_id) REFERENCES concepts(organization_id, id)
+);
+
+-- Solo se guarda el hash del token; el token completo aparece una vez.
+CREATE TABLE quote_share_links (LIKE _base INCLUDING ALL,
+  quote_id uuid NOT NULL,
+  token_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  revoked_at timestamptz,
+  first_viewed_at timestamptz,
+  FOREIGN KEY (organization_id, quote_id) REFERENCES quotes(organization_id, id)
+);
+
+---------------------------------------------------------------- Obra
+CREATE TABLE projects (LIKE _base INCLUDING ALL,
+  client_id uuid NOT NULL,
+  quote_id uuid UNIQUE,
+  name text NOT NULL CHECK (length(name) >= 3),
+  description text CHECK (length(description) <= 500),
+  location text NOT NULL,
+  contract_cents bigint NOT NULL CHECK (contract_cents > 0),
+  -- Ajuste por redondeo heredado de la cotización; se cobra en la última estimación.
+  rounding_cents bigint NOT NULL DEFAULT 0,
+  tax_rate numeric(9,6) NOT NULL,
+  advance_rate numeric(9,6) NOT NULL DEFAULT 0 CHECK (advance_rate BETWEEN 0 AND 1),
+  start_date date NOT NULL,
+  execution_days integer NOT NULL CHECK (execution_days BETWEEN 1 AND 730),
+  payment_terms text,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','completed','cancelled')),
+  status_reason text,
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  FOREIGN KEY (organization_id, quote_id) REFERENCES quotes(organization_id, id)
+);
+
+CREATE TABLE project_members (LIKE _base INCLUDING ALL,
+  project_id uuid NOT NULL,
+  team_member_id uuid NOT NULL,
+  removed_at timestamptz,
+  UNIQUE (project_id, team_member_id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
+  FOREIGN KEY (organization_id, team_member_id) REFERENCES team_members(organization_id, id)
+);
+
+-- Partida: grupo de conceptos. Todo costo de la obra se compara a este nivel.
+CREATE TABLE budget_categories (LIKE _base INCLUDING ALL,
+  project_id uuid NOT NULL,
+  name text NOT NULL,
+  -- Aumento o reducción del costo presupuestado, con motivo en audit_log.
+  adjustment_cents bigint NOT NULL DEFAULT 0,
+  position integer NOT NULL DEFAULT 0,
+  UNIQUE (project_id, name),
+  UNIQUE (organization_id, project_id, id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
+);
+
+CREATE TABLE budget_items (LIKE _base INCLUDING ALL,
+  project_id uuid NOT NULL,
+  budget_category_id uuid NOT NULL,
+  name text NOT NULL,
+  unit text NOT NULL,
+  quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
+  unit_cost_cents bigint NOT NULL CHECK (unit_cost_cents >= 0),
+  unit_price_cents bigint NOT NULL CHECK (unit_price_cents >= 0),
+  total_cost_cents bigint NOT NULL,
+  total_price_cents bigint NOT NULL,
+  position integer NOT NULL DEFAULT 0,
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
+  FOREIGN KEY (organization_id, project_id, budget_category_id) REFERENCES budget_categories(organization_id, project_id, id)
+);
+
+CREATE TABLE daily_logs (LIKE _base INCLUDING ALL,
+  project_id uuid NOT NULL,
+  folio text,
+  type text NOT NULL DEFAULT 'daily' CHECK (type IN ('daily','weekly','milestone','incident','visit')),
+  log_date date NOT NULL,
+  weather text NOT NULL CHECK (weather IN ('sunny','cloudy','rainy','extreme')),
+  workers_present integer NOT NULL DEFAULT 0 CHECK (workers_present >= 0),
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','closed')),
+  closed_at timestamptz,
+  closed_by text,
+  UNIQUE (organization_id, folio),
+  CHECK ((status = 'closed') = (closed_at IS NOT NULL AND closed_by IS NOT NULL)),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
+);
+CREATE UNIQUE INDEX daily_logs_one_daily ON daily_logs (project_id, log_date) WHERE type = 'daily';
+
+-- payload por kind: ver 05-contrato-api.md
+CREATE TABLE daily_log_entries (LIKE _base INCLUDING ALL,
+  daily_log_id uuid NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('activity','material','incident','decision','person')),
+  description text NOT NULL,
+  payload jsonb NOT NULL DEFAULT '{}',
+  position integer NOT NULL DEFAULT 0,
+  FOREIGN KEY (organization_id, daily_log_id) REFERENCES daily_logs(organization_id, id)
+);
+
+CREATE TABLE daily_log_notes (LIKE _base INCLUDING ALL,
+  daily_log_id uuid NOT NULL,
+  body text NOT NULL,
+  FOREIGN KEY (organization_id, daily_log_id) REFERENCES daily_logs(organization_id, id)
+);
+
+CREATE TABLE estimates (LIKE _base INCLUDING ALL,
+  project_id uuid NOT NULL,
+  folio text,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','sent','approved','rejected','paid','cancelled')),
+  issue_date date NOT NULL,
+  due_date date NOT NULL,
+  rounding_cents bigint NOT NULL DEFAULT 0,
+  subtotal_cents bigint NOT NULL DEFAULT 0,
+  amortization_rate numeric(9,6) NOT NULL DEFAULT 0 CHECK (amortization_rate BETWEEN 0 AND 1),
+  amortization_cents bigint NOT NULL DEFAULT 0 CHECK (amortization_cents >= 0),
+  tax_rate numeric(9,6) NOT NULL,
+  tax_cents bigint NOT NULL DEFAULT 0,
+  total_cents bigint NOT NULL DEFAULT 0,
+  content_hash text,
+  signed_pdf_file_id uuid,
+  status_reason text,
+  notes text,
+  UNIQUE (organization_id, folio),
+  CHECK (due_date >= issue_date),
+  CHECK (amortization_cents <= subtotal_cents),
+  CHECK (total_cents = subtotal_cents - amortization_cents + tax_cents),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
+  FOREIGN KEY (organization_id, signed_pdf_file_id) REFERENCES files(organization_id, id)
+);
+
+CREATE TABLE estimate_items (LIKE _base INCLUDING ALL,
+  estimate_id uuid NOT NULL,
+  budget_item_id uuid NOT NULL,
+  quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
+  unit_price_cents bigint NOT NULL,
+  total_cents bigint NOT NULL,
+  UNIQUE (estimate_id, budget_item_id),
+  FOREIGN KEY (organization_id, estimate_id) REFERENCES estimates(organization_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id, budget_item_id) REFERENCES budget_items(organization_id, id)
+);
+
+CREATE TABLE estimate_signatures (LIKE _base INCLUDING ALL,
+  estimate_id uuid NOT NULL,
+  party text NOT NULL CHECK (party IN ('client','contractor')),
+  signer_name text NOT NULL,
+  signature_file_id uuid NOT NULL,
+  content_hash text NOT NULL,
+  signed_at timestamptz NOT NULL DEFAULT now(),
+  voided_at timestamptz,
+  FOREIGN KEY (organization_id, estimate_id) REFERENCES estimates(organization_id, id),
+  FOREIGN KEY (organization_id, signature_file_id) REFERENCES files(organization_id, id)
+);
+CREATE UNIQUE INDEX estimate_signatures_active ON estimate_signatures (estimate_id, party) WHERE voided_at IS NULL;
+
+---------------------------------------------------------------- Finanzas
+CREATE TABLE transactions (LIKE _base INCLUDING ALL,
+  folio text,
+  project_id uuid,
+  budget_category_id uuid,
+  supplier_id uuid,
+  replaces_id uuid UNIQUE,
+  type text NOT NULL CHECK (type IN ('income','expense')),
+  category text NOT NULL,
+  description text NOT NULL CHECK (length(description) >= 3),
+  occurred_on date NOT NULL,
+  subtotal_cents bigint NOT NULL,
+  tax_cents bigint NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
+  total_cents bigint NOT NULL CHECK (total_cents > 0),
+  payment_method text NOT NULL CHECK (payment_method IN ('cash','transfer','debit_card','credit_card','check')),
+  has_invoice boolean NOT NULL DEFAULT false,
+  source_type text NOT NULL DEFAULT 'direct' CHECK (source_type IN ('direct','receivable_payment','payable_payment','payroll','salary_advance','equipment_event')),
+  source_id uuid,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
+  decided_by text,
+  decided_at timestamptz,
+  decision_reason text,
+  UNIQUE (organization_id, folio),
+  UNIQUE (source_type, source_id),
+  CHECK (total_cents = subtotal_cents + tax_cents),
+  CHECK (status NOT IN ('rejected','cancelled') OR decision_reason IS NOT NULL),
+  CHECK ((source_type = 'direct') = (source_id IS NULL)),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
+  CHECK (budget_category_id IS NULL OR project_id IS NOT NULL),
+  CHECK (has_invoice OR tax_cents = 0 OR source_type <> 'direct' OR type = 'income'),
+  FOREIGN KEY (organization_id, replaces_id) REFERENCES transactions(organization_id, id),
+  FOREIGN KEY (organization_id, project_id, budget_category_id) REFERENCES budget_categories(organization_id, project_id, id)
+);
+CREATE INDEX transactions_by_date ON transactions (organization_id, occurred_on DESC);
+CREATE INDEX transactions_by_project ON transactions (project_id, status);
+
+CREATE TABLE cost_entries (LIKE _base INCLUDING ALL,
+  project_id uuid NOT NULL,
+  budget_category_id uuid,
+  category text NOT NULL,
+  occurred_on date NOT NULL,
+  amount_cents bigint NOT NULL CHECK (amount_cents <> 0),
+  source_type text NOT NULL CHECK (source_type IN ('transaction','reception_item','stock_movement','payroll_item','equipment_event','reversal')),
+  source_id uuid NOT NULL,
+  UNIQUE NULLS NOT DISTINCT (source_type, source_id, project_id, budget_category_id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
+  FOREIGN KEY (organization_id, project_id, budget_category_id) REFERENCES budget_categories(organization_id, project_id, id)
+);
+
+CREATE TABLE receivables (LIKE _base INCLUDING ALL,
+  client_id uuid,
+  debtor_name text NOT NULL,
+  project_id uuid,
+  source_type text NOT NULL CHECK (source_type IN ('advance','estimate','asset_rental','other')),
+  source_id uuid,
+  description text NOT NULL,
+  due_date date NOT NULL,
+  subtotal_cents bigint NOT NULL,
+  tax_cents bigint NOT NULL DEFAULT 0,
+  total_cents bigint NOT NULL CHECK (total_cents > 0),
+  paid_cents bigint NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','partial','paid','cancelled')),
+  UNIQUE (source_type, source_id),
+  -- Un anticipo no lleva source_id: una obra puede tener varios.
+  CHECK (source_type <> 'advance' OR (project_id IS NOT NULL AND source_id IS NULL)),
+  CHECK (source_type <> 'estimate' OR source_id IS NOT NULL),
+  CHECK (paid_cents BETWEEN 0 AND total_cents),
+  CHECK (total_cents = subtotal_cents + tax_cents),
+  FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
+);
+
+CREATE TABLE receivable_payments (LIKE _base INCLUDING ALL,
+  receivable_id uuid NOT NULL,
+  paid_on date NOT NULL,
+  amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+  subtotal_cents bigint NOT NULL CHECK (subtotal_cents >= 0),
+  tax_cents bigint NOT NULL CHECK (tax_cents >= 0),
+  payment_method text NOT NULL,
+  cancelled_at timestamptz,
+  cancel_reason text,
+  CHECK (amount_cents = subtotal_cents + tax_cents),
+  CHECK ((cancelled_at IS NULL) = (cancel_reason IS NULL)),
+  FOREIGN KEY (organization_id, receivable_id) REFERENCES receivables(organization_id, id)
+);
+
+---------------------------------------------------------------- Personal
+CREATE TABLE employees (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  kind text NOT NULL DEFAULT 'site' CHECK (kind IN ('site','office')),
+  category text NOT NULL,
+  daily_wage_cents bigint NOT NULL CHECK (daily_wage_cents > 0),
+  work_hours numeric(4,2) NOT NULL DEFAULT 8,
+  lunch_hours numeric(4,2) NOT NULL DEFAULT 1,
+  pays_overtime boolean NOT NULL DEFAULT false,
+  overtime_rate_cents bigint,
+  phone text,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','resting','sick','injured','terminated')),
+  CHECK (NOT pays_overtime OR overtime_rate_cents > 0)
+);
+
+CREATE TABLE employee_projects (LIKE _base INCLUDING ALL,
+  employee_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  removed_at timestamptz,
+  UNIQUE (employee_id, project_id),
+  FOREIGN KEY (organization_id, employee_id) REFERENCES employees(organization_id, id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
+);
+
+CREATE TABLE payroll_periods (LIKE _base INCLUDING ALL,
+  -- NULL: el periodo abarca todas las obras.
+  project_id uuid,
+  starts_on date NOT NULL,
+  ends_on date NOT NULL,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','closed','paid','cancelled')),
+  closed_at timestamptz,
+  CHECK (ends_on >= starts_on),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
+);
+
+CREATE TABLE payroll_items (LIKE _base INCLUDING ALL,
+  period_id uuid NOT NULL,
+  employee_id uuid NOT NULL,
+  full_days integer NOT NULL,
+  half_days integer NOT NULL,
+  overtime_hours numeric(6,2) NOT NULL,
+  gross_cents bigint NOT NULL,
+  deductions_cents bigint NOT NULL DEFAULT 0,
+  net_cents bigint NOT NULL,
+  signature_file_id uuid,
+  signed_at timestamptz,
+  paid_at timestamptz,
+  UNIQUE (period_id, employee_id),
+  CHECK (net_cents >= 0 AND net_cents = gross_cents - deductions_cents),
+  FOREIGN KEY (organization_id, period_id) REFERENCES payroll_periods(organization_id, id),
+  FOREIGN KEY (organization_id, employee_id) REFERENCES employees(organization_id, id),
+  FOREIGN KEY (organization_id, signature_file_id) REFERENCES files(organization_id, id)
+);
+
+-- El sueldo se copia al pasar lista: cambiarlo después no altera el pasado.
+CREATE TABLE attendance (LIKE _base INCLUDING ALL,
+  employee_id uuid NOT NULL,
+  project_id uuid NOT NULL,
+  budget_category_id uuid,
+  work_date date NOT NULL,
+  day_fraction numeric(2,1) NOT NULL CHECK (day_fraction IN (0, 0.5, 1)),
+  entry_time time,
+  exit_time time,
+  overtime_hours numeric(4,2) NOT NULL DEFAULT 0 CHECK (overtime_hours BETWEEN 0 AND 16),
+  daily_wage_cents bigint NOT NULL,
+  overtime_rate_cents bigint NOT NULL DEFAULT 0,
+  payroll_item_id uuid,
+  UNIQUE (employee_id, project_id, work_date),
+  FOREIGN KEY (organization_id, employee_id) REFERENCES employees(organization_id, id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
+  FOREIGN KEY (organization_id, payroll_item_id) REFERENCES payroll_items(organization_id, id),
+  FOREIGN KEY (organization_id, project_id, budget_category_id) REFERENCES budget_categories(organization_id, project_id, id)
+);
+
+CREATE FUNCTION check_attendance_day() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  PERFORM 1 FROM employees WHERE id = NEW.employee_id FOR UPDATE;
+  IF (SELECT coalesce(sum(day_fraction), 0) FROM attendance
+      WHERE employee_id = NEW.employee_id AND work_date = NEW.work_date AND id <> NEW.id) + NEW.day_fraction > 1 THEN
+    RAISE EXCEPTION 'ATTENDANCE_EXCEEDS_DAY' USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER attendance_day BEFORE INSERT OR UPDATE ON attendance FOR EACH ROW EXECUTE FUNCTION check_attendance_day();
+
+CREATE TABLE salary_advances (LIKE _base INCLUDING ALL,
+  employee_id uuid NOT NULL,
+  given_on date NOT NULL,
+  amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+  recovered_cents bigint NOT NULL DEFAULT 0,
+  notes text,
+  cancelled_at timestamptz,
+  CHECK (recovered_cents BETWEEN 0 AND amount_cents),
+  FOREIGN KEY (organization_id, employee_id) REFERENCES employees(organization_id, id)
+);
+
+CREATE TABLE salary_advance_deductions (LIKE _base INCLUDING ALL,
+  advance_id uuid NOT NULL,
+  payroll_item_id uuid NOT NULL,
+  amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+  UNIQUE (advance_id, payroll_item_id),
+  FOREIGN KEY (organization_id, advance_id) REFERENCES salary_advances(organization_id, id),
+  FOREIGN KEY (organization_id, payroll_item_id) REFERENCES payroll_items(organization_id, id)
+);
+
+---------------------------------------------------------------- Suministro
+-- Material maestro: permite comparar el mismo producto entre proveedores.
+CREATE TABLE materials (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  unit text NOT NULL,
+  category text,
+  last_cost_cents bigint NOT NULL DEFAULT 0,
+  archived_at timestamptz
+);
+
+CREATE TABLE suppliers (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  contact_name text,
+  phone text,
+  email text,
+  address text,
+  city text,
+  categories text[] NOT NULL DEFAULT '{}',
+  credit_days integer NOT NULL DEFAULT 0 CHECK (credit_days >= 0),
+  notes text,
+  archived_at timestamptz
+);
+
+ALTER TABLE transactions ADD FOREIGN KEY (organization_id, supplier_id) REFERENCES suppliers(organization_id, id);
+
+CREATE TABLE products (LIKE _base INCLUDING ALL,
+  supplier_id uuid NOT NULL,
+  material_id uuid,
+  name text NOT NULL,
+  unit text NOT NULL,
+  category text,
+  current_price_cents bigint NOT NULL CHECK (current_price_cents >= 0),
+  archived_at timestamptz,
+  FOREIGN KEY (organization_id, supplier_id) REFERENCES suppliers(organization_id, id),
+  FOREIGN KEY (organization_id, material_id) REFERENCES materials(organization_id, id)
+);
+
+CREATE TABLE product_prices (LIKE _base INCLUDING ALL,
+  product_id uuid NOT NULL,
+  price_cents bigint NOT NULL,
+  FOREIGN KEY (organization_id, product_id) REFERENCES products(organization_id, id)
+);
+
+CREATE TABLE inventory_locations (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('warehouse','project')),
+  project_id uuid UNIQUE,
+  archived_at timestamptz,
+  CHECK ((kind = 'project') = (project_id IS NOT NULL)),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
+);
+
+-- Precios sin IVA; el IVA se calcula sobre el subtotal del pedido.
+CREATE TABLE purchase_orders (LIKE _base INCLUDING ALL,
+  folio text,
+  supplier_id uuid NOT NULL,
+  project_id uuid,
+  location_id uuid NOT NULL,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','pending_approval','approved','partial','received','closed','rejected','cancelled')),
+  required_date date,
+  subtotal_cents bigint NOT NULL DEFAULT 0,
+  tax_cents bigint NOT NULL DEFAULT 0,
+  total_cents bigint NOT NULL DEFAULT 0,
+  notes text,
+  approved_by text,
+  approved_at timestamptz,
+  status_reason text,
+  UNIQUE (organization_id, folio),
+  CHECK (total_cents = subtotal_cents + tax_cents),
+  FOREIGN KEY (organization_id, supplier_id) REFERENCES suppliers(organization_id, id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
+  FOREIGN KEY (organization_id, location_id) REFERENCES inventory_locations(organization_id, id)
+);
+
+CREATE TABLE purchase_order_items (LIKE _base INCLUDING ALL,
+  order_id uuid NOT NULL,
+  product_id uuid NOT NULL,
+  budget_category_id uuid,
+  product_name text NOT NULL,
+  unit text NOT NULL,
+  quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
+  unit_price_cents bigint NOT NULL,
+  total_cents bigint NOT NULL,
+  received_quantity numeric(14,4) NOT NULL DEFAULT 0 CHECK (received_quantity >= 0),
+  FOREIGN KEY (organization_id, order_id) REFERENCES purchase_orders(organization_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (organization_id, product_id) REFERENCES products(organization_id, id),
+  FOREIGN KEY (organization_id, budget_category_id) REFERENCES budget_categories(organization_id, id)
+);
+
+CREATE TABLE receptions (LIKE _base INCLUDING ALL,
+  order_id uuid NOT NULL,
+  received_at timestamptz NOT NULL,
+  received_by text NOT NULL,
+  needs_review boolean NOT NULL DEFAULT false,
+  notes text,
+  FOREIGN KEY (organization_id, order_id) REFERENCES purchase_orders(organization_id, id)
+);
+
+CREATE TABLE reception_items (LIKE _base INCLUDING ALL,
+  reception_id uuid NOT NULL,
+  order_item_id uuid NOT NULL,
+  ok_quantity numeric(14,4) NOT NULL DEFAULT 0 CHECK (ok_quantity >= 0),
+  missing_quantity numeric(14,4) NOT NULL DEFAULT 0 CHECK (missing_quantity >= 0),
+  damaged_quantity numeric(14,4) NOT NULL DEFAULT 0 CHECK (damaged_quantity >= 0),
+  reason text,
+  UNIQUE (reception_id, order_item_id),
+  FOREIGN KEY (organization_id, reception_id) REFERENCES receptions(organization_id, id),
+  FOREIGN KEY (organization_id, order_item_id) REFERENCES purchase_order_items(organization_id, id)
+);
+
+CREATE TABLE payables (LIKE _base INCLUDING ALL,
+  supplier_id uuid NOT NULL,
+  reception_id uuid UNIQUE,
+  project_id uuid,
+  due_date date NOT NULL,
+  subtotal_cents bigint NOT NULL,
+  tax_cents bigint NOT NULL,
+  total_cents bigint NOT NULL CHECK (total_cents > 0),
+  paid_cents bigint NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','partial','paid','cancelled')),
+  CHECK (paid_cents BETWEEN 0 AND total_cents),
+  CHECK (total_cents = subtotal_cents + tax_cents),
+  FOREIGN KEY (organization_id, supplier_id) REFERENCES suppliers(organization_id, id),
+  FOREIGN KEY (organization_id, reception_id) REFERENCES receptions(organization_id, id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
+);
+
+CREATE TABLE payable_payments (LIKE _base INCLUDING ALL,
+  payable_id uuid NOT NULL,
+  paid_on date NOT NULL,
+  amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+  subtotal_cents bigint NOT NULL CHECK (subtotal_cents >= 0),
+  tax_cents bigint NOT NULL CHECK (tax_cents >= 0),
+  payment_method text NOT NULL,
+  cancelled_at timestamptz,
+  cancel_reason text,
+  CHECK (amount_cents = subtotal_cents + tax_cents),
+  CHECK ((cancelled_at IS NULL) = (cancel_reason IS NULL)),
+  FOREIGN KEY (organization_id, payable_id) REFERENCES payables(organization_id, id)
+);
+
+-- Existencia = entradas a la ubicación - salidas de la ubicación.
+CREATE TABLE stock_movements (LIKE _base INCLUDING ALL,
+  material_id uuid NOT NULL,
+  type text NOT NULL CHECK (type IN ('reception','consumption','transfer','adjustment')),
+  from_location_id uuid,
+  to_location_id uuid,
+  quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
+  unit_cost_cents bigint NOT NULL DEFAULT 0,
+  occurred_on date NOT NULL,
+  reception_item_id uuid UNIQUE,
+  reason text,
+  CHECK (from_location_id IS DISTINCT FROM to_location_id),
+  CHECK (type <> 'transfer' OR (from_location_id IS NOT NULL AND to_location_id IS NOT NULL)),
+  CHECK (type <> 'consumption' OR (from_location_id IS NOT NULL AND to_location_id IS NULL)),
+  CHECK (type <> 'reception' OR (from_location_id IS NULL AND reception_item_id IS NOT NULL)),
+  CHECK (type <> 'adjustment' OR (reason IS NOT NULL AND (from_location_id IS NULL OR to_location_id IS NULL))),
+  FOREIGN KEY (organization_id, material_id) REFERENCES materials(organization_id, id),
+  FOREIGN KEY (organization_id, from_location_id) REFERENCES inventory_locations(organization_id, id),
+  FOREIGN KEY (organization_id, to_location_id) REFERENCES inventory_locations(organization_id, id),
+  FOREIGN KEY (organization_id, reception_item_id) REFERENCES reception_items(organization_id, id)
+);
+
+CREATE VIEW material_stock WITH (security_invoker = true) AS
+SELECT organization_id, material_id, location_id, sum(delta) AS quantity
+FROM (
+  SELECT organization_id, material_id, to_location_id AS location_id, quantity AS delta
+    FROM stock_movements WHERE to_location_id IS NOT NULL
+  UNION ALL
+  SELECT organization_id, material_id, from_location_id, -quantity
+    FROM stock_movements WHERE from_location_id IS NOT NULL
+) m GROUP BY 1, 2, 3;
+
+CREATE TABLE material_minimums (LIKE _base INCLUDING ALL,
+  material_id uuid NOT NULL,
+  location_id uuid NOT NULL,
+  minimum_quantity numeric(14,4) NOT NULL CHECK (minimum_quantity >= 0),
+  UNIQUE (material_id, location_id),
+  FOREIGN KEY (organization_id, material_id) REFERENCES materials(organization_id, id),
+  FOREIGN KEY (organization_id, location_id) REFERENCES inventory_locations(organization_id, id)
+);
+
+-- Una fila por pieza física: así un activo no puede estar en dos lugares.
+CREATE TABLE assets (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  serial_number text,
+  value_cents bigint NOT NULL DEFAULT 0,
+  location_id uuid,
+  status text NOT NULL DEFAULT 'available' CHECK (status IN ('available','in_use','in_transit','rented','in_repair','retired')),
+  FOREIGN KEY (organization_id, location_id) REFERENCES inventory_locations(organization_id, id)
+);
+
+CREATE TABLE asset_events (LIKE _base INCLUDING ALL,
+  asset_id uuid NOT NULL,
+  type text NOT NULL CHECK (type IN ('created','transferred','rented','returned','repair','retired')),
+  from_location_id uuid,
+  to_location_id uuid,
+  retire_reason text CHECK (retire_reason IN ('wear','breakage','theft','sale','other')),
+  responsible_employee_id uuid,
+  notes text,
+  CHECK (type <> 'retired' OR retire_reason IS NOT NULL),
+  FOREIGN KEY (organization_id, asset_id) REFERENCES assets(organization_id, id),
+  FOREIGN KEY (organization_id, from_location_id) REFERENCES inventory_locations(organization_id, id),
+  FOREIGN KEY (organization_id, to_location_id) REFERENCES inventory_locations(organization_id, id),
+  FOREIGN KEY (organization_id, responsible_employee_id) REFERENCES employees(organization_id, id)
+);
+
+CREATE TABLE asset_rentals (LIKE _base INCLUDING ALL,
+  asset_id uuid NOT NULL,
+  renter_name text NOT NULL,
+  rate_period text NOT NULL CHECK (rate_period IN ('day','week','month')),
+  rate_cents bigint NOT NULL CHECK (rate_cents > 0),
+  starts_on date NOT NULL,
+  expected_return_on date NOT NULL,
+  returned_on date,
+  CHECK (expected_return_on >= starts_on),
+  FOREIGN KEY (organization_id, asset_id) REFERENCES assets(organization_id, id)
+);
+CREATE UNIQUE INDEX asset_rentals_open ON asset_rentals (asset_id) WHERE returned_on IS NULL;
+
+CREATE TABLE equipment (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('machinery','vehicle')),
+  ownership text NOT NULL CHECK (ownership IN ('owned','rented')),
+  monthly_cost_cents bigint NOT NULL CHECK (monthly_cost_cents >= 0),
+  monthly_hours numeric(8,2) NOT NULL CHECK (monthly_hours >= 0),
+  meter_unit text NOT NULL CHECK (meter_unit IN ('hours','km')),
+  meter_value numeric(12,2) NOT NULL CHECK (meter_value >= 0),
+  maintenance_interval numeric(12,2) NOT NULL CHECK (maintenance_interval > 0),
+  last_maintenance_meter numeric(12,2) NOT NULL DEFAULT 0,
+  fuel_liters_per_hour numeric(8,3) NOT NULL DEFAULT 0,
+  fuel_price_cents bigint NOT NULL DEFAULT 0,
+  operator_employee_id uuid,
+  project_id uuid,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','failure','maintenance','inactive','in_transit')),
+  FOREIGN KEY (organization_id, operator_employee_id) REFERENCES employees(organization_id, id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
+);
+
+CREATE TABLE equipment_events (LIKE _base INCLUDING ALL,
+  equipment_id uuid NOT NULL,
+  project_id uuid,
+  budget_category_id uuid,
+  type text NOT NULL CHECK (type IN ('usage','fuel','failure','maintenance','assignment')),
+  occurred_on date NOT NULL,
+  meter_value numeric(12,2),
+  hours numeric(8,2),
+  liters numeric(10,3),
+  cost_cents bigint NOT NULL DEFAULT 0 CHECK (cost_cents >= 0),
+  failure_type text CHECK (failure_type IN ('mechanical','electrical','hydraulic','other')),
+  severity text CHECK (severity IN ('minor','medium','critical')),
+  description text,
+  resolved_at timestamptz,
+  resolution text,
+  CHECK (type <> 'failure' OR (severity IS NOT NULL AND failure_type IS NOT NULL)),
+  CHECK ((resolved_at IS NULL) = (resolution IS NULL)),
+  CHECK (budget_category_id IS NULL OR project_id IS NOT NULL),
+  FOREIGN KEY (organization_id, equipment_id) REFERENCES equipment(organization_id, id),
+  FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
+  FOREIGN KEY (organization_id, project_id, budget_category_id) REFERENCES budget_categories(organization_id, project_id, id)
+);
+
+CREATE TABLE cost_simulations (LIKE _base INCLUDING ALL,
+  name text NOT NULL,
+  description text,
+  price_cents bigint NOT NULL CHECK (price_cents > 0),
+  target_margin numeric(9,6) NOT NULL CHECK (target_margin >= 0 AND target_margin < 1),
+  cost_cents bigint NOT NULL DEFAULT 0,
+  quote_id uuid,
+  FOREIGN KEY (organization_id, quote_id) REFERENCES quotes(organization_id, id)
+);
+
+CREATE TABLE cost_simulation_items (LIKE _base INCLUDING ALL,
+  simulation_id uuid NOT NULL,
+  description text NOT NULL,
+  unit text NOT NULL DEFAULT 'pza',
+  quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
+  unit_cost_cents bigint NOT NULL,
+  total_cents bigint NOT NULL,
+  position integer NOT NULL DEFAULT 0,
+  FOREIGN KEY (organization_id, simulation_id) REFERENCES cost_simulations(organization_id, id) ON DELETE CASCADE
+);
+
+---------------------------------------------------------------- Sincronización
+CREATE TABLE sync_operations (LIKE _base INCLUDING ALL,
+  user_id text NOT NULL,
+  device_id text NOT NULL,
+  type text NOT NULL,
+  payload_hash text NOT NULL,
+  result jsonb NOT NULL
+);
+
+-- El orden (xid, seq) evita perder cambios de transacciones que confirman tarde.
+CREATE TABLE change_log (
+  seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  xid xid8 NOT NULL DEFAULT pg_current_xact_id(),
+  organization_id uuid NOT NULL REFERENCES organizations(id),
+  project_id uuid,
+  entity_type text NOT NULL,
+  entity_id uuid NOT NULL,
+  operation text NOT NULL CHECK (operation IN ('upsert','delete')),
+  changed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX change_log_pull ON change_log (organization_id, xid, seq);
+
+---------------------------------------------------------------- Reglas comunes
+DROP TABLE _base;
+
+CREATE FUNCTION touch_row() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.updated_at := now();
+  NEW.version := OLD.version + 1;
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION forbid_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'IMMUTABLE_RECORD' USING ERRCODE = 'restrict_violation';
+END $$;
+
+CREATE FUNCTION protect_closed_log() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status = 'closed' THEN
+    RAISE EXCEPTION 'DAILY_LOG_CLOSED' USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER daily_log_closed BEFORE UPDATE OR DELETE ON daily_logs FOR EACH ROW EXECUTE FUNCTION protect_closed_log();
+
+CREATE FUNCTION protect_closed_log_entry() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE log_id uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.daily_log_id ELSE NEW.daily_log_id END;
+BEGIN
+  IF EXISTS (SELECT 1 FROM daily_logs WHERE id = log_id AND status = 'closed')
+     OR (TG_OP = 'UPDATE' AND EXISTS (SELECT 1 FROM daily_logs WHERE id = OLD.daily_log_id AND status = 'closed')) THEN
+    RAISE EXCEPTION 'DAILY_LOG_CLOSED' USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+CREATE TRIGGER daily_log_entry_closed BEFORE INSERT OR UPDATE OR DELETE ON daily_log_entries FOR EACH ROW EXECUTE FUNCTION protect_closed_log_entry();
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOR t IN
+    SELECT c.table_name FROM information_schema.columns c
+    JOIN information_schema.tables x USING (table_schema, table_name)
+    WHERE c.table_schema = 'public' AND c.column_name = 'version' AND x.table_type = 'BASE TABLE'
+  LOOP
+    EXECUTE format('ALTER TABLE %I ADD FOREIGN KEY (organization_id) REFERENCES organizations(id)', t);
+    IF t IN ('audit_log','cost_entries','stock_movements','daily_log_notes','product_prices','asset_events','sync_operations') THEN
+      EXECUTE format('CREATE TRIGGER no_change BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION forbid_change()', t);
+    ELSE
+      EXECUTE format('CREATE TRIGGER touch BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION touch_row()', t);
+    END IF;
+  END LOOP;
+
+  -- Aislamiento por empresa en toda tabla que tenga organization_id.
+  FOR t IN
+    SELECT c.table_name FROM information_schema.columns c
+    JOIN information_schema.tables x USING (table_schema, table_name)
+    WHERE c.table_schema = 'public' AND c.column_name = 'organization_id' AND x.table_type = 'BASE TABLE'
+  LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format($p$CREATE POLICY tenant ON %I USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)$p$, t);
+  END LOOP;
+END $$;
+```
+
+## Uso desde la aplicación
+
+La aplicación se conecta con un rol sin `SUPERUSER` ni `BYPASSRLS`. Cada petición abre una transacción y fija la empresa solo para ella:
+
+```sql
+BEGIN;
+SELECT set_config('app.organization_id', '00000000-0000-0000-0000-000000000001', true);
+-- consultas de la petición
+COMMIT;
+```
+
+Sin ese valor, las consultas devuelven cero filas. `organizations`, `user_settings`, `push_subscriptions` y `webhook_events` no tienen esta protección, porque se consultan antes de conocer la empresa o no pertenecen a una: solo se leen desde el módulo de acceso y el de avisos externos.
+
+**Webhook de cobros.** Al contratar, el servidor guarda `organization_id` en los metadatos de la suscripción del proveedor. El webhook verifica la firma, registra el evento en `webhook_events`, toma la empresa de esos metadatos, fija `app.organization_id` y comprueba que `provider_customer_id` coincida. Si no coincide, no aplica el cambio y genera una alerta.
+
+### Folios
+
+Se asignan en la misma transacción que emite el documento. Dos peticiones simultáneas se forman y obtienen números distintos.
+
+```sql
+INSERT INTO folio_counters (organization_id, prefix, year, last_value)
+VALUES ('00000000-0000-0000-0000-000000000001', 'COT', 2026, 1)
+ON CONFLICT (organization_id, prefix, year)
+DO UPDATE SET last_value = folio_counters.last_value + 1
+RETURNING last_value;
+```
+
+| Documento | Formato | Se asigna al |
+| --- | --- | --- |
+| Cotización | `COT-2026-0001` | Compartir por primera vez. El PDF de un borrador sin folio dice "Borrador" |
+| Movimiento | `TRX-2026-000001` | Aceptarlo el servidor |
+| Pedido | `PED-2026-0001` | Enviarlo a aprobación o aprobarse directo |
+| Estimación | `EST-2026-001` | Enviar |
+| Bitácora | `BIT-2026-0001` | Cerrar |
+
+## Reglas que valida la aplicación
+
+La base protege la integridad de cada fila. Estas reglas cruzan tablas y se validan en el servicio, dentro de una transacción y bloqueando la fila padre con `SELECT ... FOR UPDATE`:
+
+- Lo estimado por concepto, sin contar rechazadas ni canceladas, no supera lo presupuestado. Se bloquea el proyecto.
+- La amortización acumulada no supera el anticipo **cobrado**, sin IVA. Se bloquea el proyecto.
+- La suma de pagos vigentes coincide con `paid_cents`. Se bloquea la cuenta.
+- Una asistencia con `payroll_item_id` no se edita ni se paga otra vez. Se bloquean las asistencias del periodo.
+- La cantidad recibida se actualiza bloqueando el renglón del pedido. Si excede lo pedido, se guarda con `needs_review = true`.
+- Al completar la cantidad presupuestada de un concepto, su importe es lo que resta del renglón; al completar todos, la estimación suma `projects.rounding_cents`. Así, estimar 100 % iguala el presupuesto aprobado.
+- La partida de un renglón de pedido pertenece a la obra del pedido.
+- Al ligar un archivo se consulta el registro destino dentro de la misma transacción. RLS oculta los de otra empresa y la liga se rechaza con `404`.
+- Una prenómina no se cierra si falta la lista de algún día laborable; ver [08](08-estados-y-flujos.md#prenómina).
+- Siempre queda al menos un Admin activo. Se bloquea la empresa.
+- El contador de un equipo no retrocede. Se bloquea el equipo.
+- Los archivos ligados a una bitácora cerrada o a un recibo firmado no se cambian ni se desligan. Se bloquea la bitácora o el recibo.
+- Todo cambio de una entidad sincronizable escribe en `change_log` en la misma transacción.
+
+Los registros inmutables se corrigen con otro registro: un movimiento contrario o un `cost_entries` de tipo `reversal`, cuyo `source_id` es el registro revertido.
+
+## Correspondencia con el esquema documentado
+
+| Antes | Ahora | Cambio |
+| --- | --- | --- |
+| `org_id` u `organization_id` | `organization_id` | Un solo nombre |
+| `quote_concepts` | `quote_items` | Agrega costo unitario separado del precio |
+| `concepts_catalog` | `concepts` | Catálogo por empresa, no compartido |
+| `advance_payments` | `receivables` con `source_type = 'advance'` | El anticipo pertenece al proyecto |
+| `estimates.client_signature` | `estimate_signatures` | Conserva firmante, fecha y contenido firmado |
+| `purchase_order_receptions` | `receptions` y `reception_items` | Una recepción agrupa varios renglones |
+| `daily_log_activities`, `_materials`, `_incidents` | `daily_log_entries` | Una tabla con `kind` |
+| `photos`, `receipt_url`, `photo_urls` | `files` y `file_links` | Archivos privados y reutilizables |
+| `budget_items.category` | `budget_categories` | La partida es un registro propio; los costos se ligan a ella y no a un concepto |
+| `progress_entries` | `estimate_items` | El avance físico sale de lo estimado |
+| `inventory_items`, `inventory_stock` | `materials`, `material_stock`, `assets` | Separa material y herramienta |
+| `cost_simulations.user_id` | `created_by` y `organization_id` | Agrega aislamiento y dinero en centavos |
+| Estados en español en `estimates` | Códigos en inglés | Uniformidad con el resto |

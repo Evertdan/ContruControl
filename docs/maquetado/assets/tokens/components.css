@@ -1,0 +1,27 @@
+@import url("./tokens.css");
+
+/* Botones de referencia: usar un botón HTML real, no la imagen SVG como control. */
+.cc-btn {
+  display:inline-flex;align-items:center;justify-content:center;gap:.5rem;
+  min-height:48px;padding:.625rem 1rem;border:1px solid transparent;
+  border-radius:var(--cc-radius-control);font:600 1rem/1.4 var(--cc-font);
+  cursor:pointer;transition:background-color var(--cc-transition-fast);
+}
+.cc-btn svg{width:20px;height:20px;flex:none}
+.cc-btn--primary{background:var(--cc-primary);color:var(--cc-on-primary)}
+.cc-btn--primary:not(:disabled):hover{background:var(--cc-primary-hover)}
+.cc-btn--primary:not(:disabled):active{background:var(--cc-primary-pressed)}
+.cc-btn--secondary{background:var(--cc-surface);color:var(--cc-text);border-color:var(--cc-control-border)}
+.cc-btn--secondary:not(:disabled):hover{background:var(--cc-surface-subtle)}
+.cc-btn--tertiary{background:transparent;color:var(--cc-link)}
+.cc-btn--tertiary:not(:disabled):hover{text-decoration:underline}
+.cc-btn--danger{background:var(--cc-error-text);color:#fff}
+.cc-btn--danger:not(:disabled):hover{background:#7f1d1d}
+.cc-btn--icon{width:48px;height:48px;padding:0}
+.cc-btn:disabled{background:var(--cc-neutral-bg);color:var(--cc-neutral-text);border-color:transparent;cursor:not-allowed}
+.cc-btn:focus-visible{outline:3px solid var(--cc-focus);outline-offset:3px}
+.cc-btn[aria-busy=true]{cursor:progress}
+.cc-btn--full{width:100%}
+.cc-btn[aria-busy=true] svg{animation:cc-spin 1.1s linear infinite}
+@keyframes cc-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.cc-btn{transition:none}.cc-btn[aria-busy=true] svg{animation:none}}

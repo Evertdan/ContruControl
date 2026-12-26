@@ -1,0 +1,115 @@
+# 12. Entorno y despliegue
+
+Guía objetivo. El proyecto inicia desde cero: CC-001 crea el repositorio con estos comandos.
+
+## Ambientes
+
+| Ambiente | Datos | Se despliega |
+| --- | --- | --- |
+| Local | Ficticios | A mano |
+| Pruebas | Ficticios | Al integrar en `main` |
+| Producción | Reales | Con aprobación manual |
+
+Cada ambiente tiene su propia base, almacenamiento, proyecto de Clerk y cuenta de cobros en modo correspondiente.
+
+## Laboratorio de pruebas
+
+El ambiente de pruebas vive en un contenedor propio del laboratorio Proxmox: `contrucontrol-test`, número 220, con Debian 13, 4 CPU, 8 GB de RAM y 40 GB de disco.
+
+| Elemento | Valor |
+| --- | --- |
+| Dirección | `https://192.168.100.197`, asignada por DHCP; conviene reservarla en el router |
+| Programas | Node 24, PostgreSQL 16 y Caddy |
+| Bases | `contrucontrol` para la app y `contrucontrol_integration` para pruebas automáticas |
+| Usuarios de base | `cc_admin` migra; `cc_app` atiende la app y no puede saltarse RLS |
+| Secretos | Solo en `/etc/contrucontrol/env` del contenedor |
+
+```bash
+# Preparar un contenedor nuevo; se puede repetir
+ssh -i ~/.ssh/contrucontrol_lab root@192.168.100.197 bash -s < infra/lab/provision.sh
+
+# Enviar el código, compilar, migrar y publicar
+LAB_HOST=192.168.100.197 infra/lab/deploy.sh
+```
+
+El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Si la versión nueva no responde, regresa la anterior; la base no se revierte. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Faltan Clerk, el almacenamiento de archivos y los respaldos, que se agregan en CC-002.
+
+## Variables
+
+| Variable | Uso | Secreta |
+| --- | --- | --- |
+| `DATABASE_URL` | Conexión de la app, con rol sin privilegios | Sí |
+| `DATABASE_ADMIN_URL` | Solo migraciones | Sí |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Acceso en navegador | No |
+| `CLERK_SECRET_KEY` | Acceso en servidor | Sí |
+| `CLERK_WEBHOOK_SIGNING_SECRET` | Verificar avisos de Clerk | Sí |
+| `STORAGE_ENDPOINT`, `STORAGE_BUCKET` | Archivos | No |
+| `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | Archivos | Sí |
+| `BILLING_SECRET_KEY`, `BILLING_WEBHOOK_SECRET` | Suscripciones | Sí |
+| `EMAIL_API_KEY` | Correos | Sí |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Avisos en el teléfono | No |
+| `VAPID_PRIVATE_KEY` | Avisos en el teléfono | Sí |
+| `ERROR_MONITOR_DSN` | Errores | No |
+| `APP_URL` | Enlaces en correos y PDF | No |
+
+La app valida las variables al arrancar y se detiene si falta una. `.env.example` lleva nombres sin valores.
+
+## Comandos que debe ofrecer el repositorio
+
+| Comando | Hace |
+| --- | --- |
+| `npm run dev` | Inicia en local |
+| `npm run typecheck` | Revisa tipos |
+| `npm run lint` | Revisa estilo y límites entre capas |
+| `npm run test` | Unitarias |
+| `npm run test:integration` | Integración con PostgreSQL |
+| `npm run test:e2e` | Extremo a extremo |
+| `npm run db:generate` | Crea una migración |
+| `npm run db:migrate` | Aplica migraciones |
+| `npm run db:seed` | Carga datos ficticios |
+
+## Integración continua
+
+En cada propuesta de cambio: instalar con versión fija → tipos → lint → unitarias → migrar una base vacía → migrar una copia ficticia de la versión anterior → integración → compilar → extremo a extremo críticos → revisión de dependencias y secretos.
+
+## Migraciones
+
+- Se aplican antes de publicar el código nuevo y deben funcionar con el anterior.
+- Quitar una columna toma dos versiones: primero se deja de usar y después se elimina.
+- Drizzle no genera por sí solo disparadores ni toda la configuración de RLS; van en migraciones SQL revisadas a mano.
+- Toda tabla nueva con `organization_id` necesita su política RLS. Una prueba falla si falta.
+- Antes de una migración destructiva se toma un respaldo.
+
+## Respaldo y recuperación
+
+- Recuperación a un punto en el tiempo y copia diaria por 30 días.
+- Versionado en el almacenamiento de archivos.
+- Restauración ensayada en el Sprint 0 y antes de cada release, con tiempo registrado.
+
+## Monitoreo
+
+| Señal | Alerta |
+| --- | --- |
+| Errores `500` | Más de 1 % en 5 minutos |
+| Respuesta de la API | Percentil 95 mayor a 1 s por 10 minutos |
+| Operaciones rechazadas al sincronizar | Más de 5 % en una hora |
+| Tareas en segundo plano | Una falla definitiva o espera mayor a 10 minutos |
+| Respaldo | Sin copia válida en 26 horas |
+
+Cada registro incluye `request_id`, versión, ruta, duración e ids internos. Nunca lleva nombres, montos ni cuerpos de petición.
+
+## Publicar y revertir
+
+- [ ] Integración continua en verde y aceptación del Product Owner.
+- [ ] Migración probada y respaldo reciente.
+- [ ] Prueba en Android y iPhone.
+- [ ] Publicar y revisar errores durante 30 minutos.
+
+Si falla, se regresa a la versión anterior del código. La base no se revierte: se corrige con una migración nueva. El service worker debe poder actualizarse sin borrar la cola local.
+
+## Convenciones de código
+
+- Ramas cortas `cc-303-calculo-cotizacion` y mensajes `CC-303: calcula utilidad sobre costo`.
+- Código e identificadores en inglés; interfaz y documentos en español.
+- TypeScript estricto, sin `any` en dominio.
+- Una historia cambia código, pruebas y documentación en la misma propuesta.

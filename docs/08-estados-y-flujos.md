@@ -1,0 +1,210 @@
+# 08. Estados y flujos
+
+Una transición que no aparece aquí responde `409 INVALID_TRANSITION`. Cada una deja registro en `audit_log`.
+
+## Cotización
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> sent: enviar
+  draft --> cancelled: cancelar
+  draft --> accepted: el cliente responde el enlace
+  draft --> rejected: el cliente responde el enlace
+  sent --> accepted: cliente o a mano
+  sent --> rejected: cliente o a mano
+  sent --> expired: vence
+  sent --> cancelled: cancelar
+  expired --> accepted: solo a mano
+```
+
+| Estado | Etiqueta | Reglas |
+| --- | --- | --- |
+| `draft` | Borrador | Único estado editable |
+| `sent` | Enviada | Congelada, con folio, vencimiento y enlace |
+| `accepted` | Aceptada | Se puede convertir una vez en proyecto |
+| `rejected` | Rechazada | Se duplica para renegociar |
+| `expired` | Vencida | El enlace deja de funcionar |
+| `cancelled` | Cancelada | Exige motivo; se guarda en auditoría. Un borrador se cancela aunque no tenga folio ni cliente |
+
+**Enviar** tiene dos pasos, porque el navegador no confirma si el mensaje salió:
+
+1. **Compartir** (`/share`). El servidor exige cliente y al menos un concepto, asigna folio, fija el vencimiento y crea el enlace. La cotización sigue en borrador y el teléfono abre el menú de compartir.
+2. **Confirmar** (`/send`). La app pregunta "¿Ya la enviaste?". Con "Sí", se congela y pasa a `sent`. Con "Todavía no", conserva folio y enlace, y sigue en borrador.
+
+Editar un borrador compartido revoca su enlace, para que el cliente nunca vea importes que cambian; se comparte otra vez con el mismo folio. Si el cliente acepta o rechaza antes de la confirmación, su respuesta prueba que la recibió: el servidor la registra como enviada y decidida en la misma transacción.
+
+**Convertir.** En una sola transacción: bloquea la cotización, crea el proyecto, sus partidas y la cuenta por cobrar del anticipo, y copia sus renglones al presupuesto. `projects.quote_id` único impide duplicados. Repetir devuelve el mismo proyecto.
+
+**Vence** al terminar `expires_on`, según la zona de la empresa. Una tarea diaria cambia el estado, pero cada lectura del enlace también lo revisa.
+
+## Proyecto
+
+```mermaid
+stateDiagram-v2
+  [*] --> active
+  active --> suspended
+  suspended --> active
+  active --> completed
+  active --> cancelled
+  suspended --> cancelled
+  completed --> active: solo Admin
+```
+
+Todo cambio pide motivo. Cancelar es definitivo. En un proyecto suspendido, terminado o cancelado no se pasa lista ni se crean pedidos o estimaciones; sí se registran cobros, pagos y gastos pendientes. Una captura sin red hecha antes del cambio se acepta por su fecha.
+
+## Gasto o ingreso
+
+```mermaid
+stateDiagram-v2
+  [*] --> approved: dentro del límite o de un Admin
+  [*] --> pending: supera el límite
+  pending --> approved: aprobar
+  pending --> rejected: motivo
+  approved --> cancelled: motivo
+  rejected --> pending: corregir
+```
+
+- Solo `approved` afecta flujo y costo.
+- Aprobar crea el `cost_entries` si el gasto es directo. Cancelar crea su reverso.
+- Un ingreso no requiere aprobación.
+- Se edita solo `pending` o `rejected`. Corregir uno rechazado siempre lo regresa a `pending`.
+- **Pedir corrección** de un gasto aprobado, en una transacción: lo cancela con el motivo y crea una copia en `rejected`, ligada por `replaces_id` y con los mismos comprobantes, para que quien lo capturó la corrija. El original no se altera.
+- Un movimiento generado por un cobro o pago se cancela desde ese cobro o pago.
+
+## Pedido
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> approved: dentro del límite
+  draft --> pending_approval: supera el límite
+  pending_approval --> approved
+  pending_approval --> rejected: motivo
+  rejected --> draft: corregir
+  approved --> draft: editar, sin recepciones
+  approved --> partial: recibir parte
+  approved --> received: recibir todo
+  partial --> received
+  partial --> closed: cerrar con faltantes
+  draft --> cancelled
+  pending_approval --> cancelled
+  approved --> cancelled: sin recepciones
+```
+
+**Recibir.** En una transacción se registra la recepción, se suma la cantidad correcta, se crea la cuenta por pagar y se mueve el inventario. Si el destino es una obra, también se carga el costo a la partida del renglón.
+
+- Lo faltante y dañado queda pendiente de surtir.
+- Recibir sin aprobación no se permite. Una recepción capturada sin red sobre un pedido que se canceló queda rechazada y visible.
+- El vencimiento es la fecha de recepción más los días de crédito.
+
+## Estimación
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> sent: enviar
+  sent --> draft: editar, anula firmas
+  sent --> approved: cliente aprueba
+  sent --> rejected: motivo
+  rejected --> draft: corregir
+  approved --> paid: saldo en cero
+  draft --> cancelled
+  sent --> cancelled
+  rejected --> cancelled
+  approved --> cancelled: sin cobros
+```
+
+- **Firmar** ocurre en `sent`. Cada firma guarda el hash del contenido; si cambia, ya no es válida.
+- **Aprobar** exige ambas firmas, o que un Admin suba el documento firmado en papel.
+- **Aprobar** crea la cuenta por cobrar y genera el PDF definitivo.
+- **Cancelar** libera cantidades y amortización.
+- `paid` lo decide el sistema al cobrar el total; nadie lo marca a mano. Si se cancela un cobro, regresa a `approved`.
+
+## Cuentas por cobrar y pagar
+
+`open` → `partial` → `paid`, siempre calculado por la suma de pagos vigentes. "Vencida" no es un estado: es `due_date` anterior a hoy con saldo. No se acepta un pago mayor al saldo. Un cobro o pago se cancela con motivo; el saldo y el estado se recalculan y su movimiento se cancela con él. `cancelled` solo es posible sin pagos vigentes.
+
+## Prenómina
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft
+  draft --> closed: cerrar
+  closed --> paid: todos pagados
+  closed --> cancelled: sin firmas ni pagos
+  draft --> cancelled
+```
+
+1. Se eligen fechas y una obra, o todas. El sistema toma las asistencias sin pagar de ese alcance.
+2. Se revisan días, horas extra y adelantos.
+3. **Cerrar** liga cada asistencia, descuenta adelantos y carga el costo por obra y partida.
+4. El trabajador firma en pantalla. Desde ahí el recibo no cambia.
+5. **Pagar** genera la salida de dinero por el neto.
+
+No se puede cerrar si falta la lista de un trabajador activo en algún día laborable (lunes a sábado) desde su asignación a una obra activa del periodo hasta su retiro. Una falta sí cuenta como lista: se registra con fracción 0. La respuesta enumera persona y día.
+
+Un error posterior a la firma se corrige con un ajuste en el siguiente periodo: un adelanto si se pagó de más, o una asistencia faltante si se pagó de menos.
+
+## Bitácora
+
+`draft` → `closed`, sin regreso. Requiere fecha, clima y al menos una actividad o incidente. Se numera al cerrar. El bloqueo se aplica también a sus fotos. Después solo admite notas aclaratorias.
+
+Si dos personas llenan la bitácora diaria de la misma obra y fecha, la segunda se une a la primera: el servidor agrega sus entradas al registro existente. Si ya estaba cerrada, la captura se devuelve para convertirla en nota.
+
+## Herramienta y equipo
+
+| Herramienta desde | Puede pasar a |
+| --- | --- |
+| `available` | `in_use`, `in_transit`, `rented`, `in_repair`, `retired` |
+| `in_use` | `available`, `in_transit`, `in_repair`, `retired` |
+| `in_transit` | `available`, `in_use` |
+| `rented` | `available`, `in_repair`, `retired` |
+| `in_repair` | `available`, `retired` |
+
+| Equipo desde | Puede pasar a |
+| --- | --- |
+| `active` | `failure`, `maintenance`, `inactive`, `in_transit` |
+| `failure` | `maintenance`, `active` |
+| `maintenance` | `active`, `inactive` |
+| `inactive` | `active`, `in_transit` |
+| `in_transit` | `active`, `inactive` |
+
+Una falla crítica cambia el equipo a `failure`. Una leve o media solo queda registrada. Marcarla como reparada exige decir qué se hizo; si hubo costo, crea un gasto con los límites de aprobación normales, y si no quedan fallas críticas abiertas, el equipo regresa a `active`.
+
+Registrar uso carga a la obra solo el costo base de un equipo propio; ver [04](04-reglas-de-calculo.md#equipo). Registrar mantenimiento reinicia el contador del siguiente servicio.
+
+## Suscripción
+
+```mermaid
+stateDiagram-v2
+  [*] --> trialing: 30 días
+  trialing --> active: contratar
+  trialing --> read_only: termina la prueba
+  active --> past_due: falla el cobro
+  past_due --> active: paga
+  past_due --> read_only: 7 días
+  read_only --> active: paga
+  active --> cancelled: fin del periodo
+  cancelled --> active: contratar
+```
+
+En `read_only` y `cancelled` se consulta y exporta, pero no se captura. Lo capturado sin red antes del cambio sí se acepta. Los 7 días de gracia son un valor propuesto.
+
+## Avisos
+
+| Aviso | Tipo | Severidad | Destinatario | Condición |
+| --- | --- | --- | --- | --- |
+| Pase de lista pendiente | `attendance` | Crítica | Residente y gerente | Obra activa sin lista a las 10:00 en día laborable |
+| Cobro por vencer | `receivables` | Crítica | Admin y contador | Menos de 3 días o vencido |
+| Cobro próximo | `receivables` | Advertencia | Admin y contador | Menos de 7 días |
+| Presupuesto excedido | `projects` | Crítica | Admin y gerente | Ejercido + comprometido mayor al presupuesto de la partida |
+| Material bajo | `stock` | Advertencia | Gerente y residente | Existencia menor o igual al mínimo |
+| Existencia negativa | `stock` | Advertencia | Gerente | Saldo menor a cero |
+| Autorización pendiente | `approvals` | Advertencia | Quien puede aprobar | Gasto o pedido por aprobar |
+| Mantenimiento | `equipment` | Informativa | Admin y gerente | Alcanza el intervalo |
+| Falla de equipo | `equipment` | Crítica | Admin y gerente | Se reporta una falla crítica |
+| Corrección solicitada | `approvals` | Advertencia | Quien capturó el gasto | Se rechaza o se pide corregir |
+| Avance desfasado | `projects` | Advertencia | Admin y gerente | Diferencia entre físico y financiero mayor al límite |
+
+Cada persona activa o silencia por tipo, y elige recibirlos en el teléfono o por correo. `dedupe_key` combina tipo, registro y periodo; por eso un aviso atendido no se repite. La hora del pase de lista y los días laborables (lunes a sábado) son valores propuestos.

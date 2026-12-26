@@ -1,0 +1,250 @@
+# 04. Reglas de cálculo
+
+Una sola biblioteca calcula para pantalla, API y PDF. La pantalla puede anticipar el resultado, pero el servidor recalcula y su valor es el que se guarda.
+
+## Redondeo
+
+- Todo importe es un entero en centavos.
+- Se redondea al centavo más cercano; la mitad sube.
+- Se redondea cada renglón y después se suma. Nunca se redondea solo el total.
+- Las cantidades llegan como texto decimal (`"12.5"`) para evitar errores de punto flotante.
+
+## Implementación de referencia
+
+```ts
+const SCALE = 1_000_000n;
+
+/** Convierte un decimal en texto a millonésimas enteras. */
+export function dec(value: string): bigint {
+  const m = /^(\d+)(?:\.(\d{1,6}))?$/.exec(value);
+  if (!m) throw new Error('INVALID_DECIMAL');
+  return BigInt(m[1]) * SCALE + BigInt((m[2] ?? '').padEnd(6, '0'));
+}
+
+/** Divide redondeando al entero más cercano. Solo valores no negativos. */
+export function divRound(a: bigint, b: bigint): bigint {
+  if (a < 0n || b <= 0n) throw new Error('INVALID_DIVISION');
+  return (2n * a + b) / (2n * b);
+}
+
+export const mul = (cents: bigint, factor: string): bigint => divRound(cents * dec(factor), SCALE);
+
+const sum = (values: bigint[]): bigint => values.reduce((a, b) => a + b, 0n);
+const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+
+// ---------- Cotización
+export function quote(
+  items: { quantity: string; unitCost: bigint }[],
+  markup: string,
+  taxRate: string,
+  targetSubtotal?: bigint,
+) {
+  const lines = items.map((i) => {
+    const unitPrice = divRound(i.unitCost * (SCALE + dec(markup)), SCALE);
+    return { unitPrice, cost: mul(i.unitCost, i.quantity), total: mul(unitPrice, i.quantity) };
+  });
+  const cost = sum(lines.map((l) => l.cost));
+  const itemsTotal = sum(lines.map((l) => l.total));
+  const subtotal = targetSubtotal ?? itemsTotal;
+  const tax = mul(subtotal, taxRate);
+  return { lines, cost, itemsTotal, rounding: subtotal - itemsTotal, subtotal, profit: subtotal - cost, tax, total: subtotal + tax };
+}
+
+/** Utilidad sobre costo que corresponde a un precio; se trunca a 6 decimales. */
+export function markupFromPrice(price: bigint, cost: bigint): string {
+  if (cost <= 0n || price < cost) throw new Error('PRICE_BELOW_COST');
+  const micro = ((price - cost) * SCALE) / cost;
+  return `${micro / SCALE}.${(micro % SCALE).toString().padStart(6, '0')}`;
+}
+
+/** Margen sobre venta en puntos base: 2000 = 20.00 %. */
+export const marginBp = (price: bigint, cost: bigint): bigint => {
+  const profit = price - cost;
+  return profit < 0n ? -divRound(-profit * 10_000n, price) : divRound(profit * 10_000n, price);
+};
+
+// ---------- Simulador
+/** Precio mínimo que alcanza el margen; redondea hacia arriba. */
+export function priceForMargin(cost: bigint, margin: string): bigint {
+  const rest = SCALE - dec(margin);
+  if (rest <= 0n) throw new Error('INVALID_MARGIN');
+  return (cost * SCALE + rest - 1n) / rest;
+}
+
+/** Costo máximo que respeta el margen; redondea hacia abajo. */
+export const maxCostForMargin = (price: bigint, margin: string): bigint => (price * (SCALE - dec(margin))) / SCALE;
+
+// ---------- IVA y pagos
+/** Separa un total que ya incluye IVA. */
+export function splitTaxIncluded(total: bigint, taxRate: string) {
+  const subtotal = divRound(total * SCALE, SCALE + dec(taxRate));
+  return { subtotal, tax: total - subtotal };
+}
+
+export function advance(contract: bigint, rate: string, taxRate: string) {
+  const subtotal = mul(contract, rate);
+  const tax = mul(subtotal, taxRate);
+  return { subtotal, tax, total: subtotal + tax };
+}
+
+/** Parte sin IVA de un pago. `active` son los pagos vigentes de la misma cuenta. */
+export function splitPayment(amount: bigint, account: { subtotal: bigint; total: bigint }, active: { amount: bigint; subtotal: bigint }[]) {
+  const paid = amount + sum(active.map((p) => p.amount));
+  if (amount <= 0n || paid > account.total) throw new Error('PAYMENT_EXCEEDS_BALANCE');
+  const pending = divRound(paid * account.subtotal, account.total) - sum(active.map((p) => p.subtotal));
+  const subtotal = pending < 0n ? 0n : min(pending, amount);
+  return { subtotal, tax: amount - subtotal };
+}
+
+/** Importe de un avance parcial. El que completa la cantidad se lleva el resto del renglón. */
+export function partialLine(quantity: string, unitPrice: bigint, line: { quantity: string; total: bigint }, previous: { quantity: string; total: bigint }[]): bigint {
+  const accumulated = dec(quantity) + sum(previous.map((p) => dec(p.quantity)));
+  if (accumulated > dec(line.quantity)) throw new Error('QUANTITY_EXCEEDED');
+  const before = sum(previous.map((p) => p.total));
+  if (accumulated === dec(line.quantity)) return line.total - before;
+  return min(mul(unitPrice, quantity), line.total - before);
+}
+
+// ---------- Estimación
+export function estimate(subtotal: bigint, rate: string, pendingAdvance: bigint, taxRate: string) {
+  const amortization = min(mul(subtotal, rate), pendingAdvance);
+  const base = subtotal - amortization;
+  const tax = mul(base, taxRate);
+  return { amortization, base, tax, total: base + tax };
+}
+
+// ---------- Prenómina
+export function attendancePay(a: { fraction: '0' | '0.5' | '1'; wage: bigint; overtimeHours: string; overtimeRate: bigint }): bigint {
+  return mul(a.wage, a.fraction) + mul(a.overtimeRate, a.overtimeHours);
+}
+
+export function payroll(days: Parameters<typeof attendancePay>[0][], requestedDeduction: bigint, advanceBalance: bigint) {
+  const gross = sum(days.map(attendancePay));
+  const deduction = min(min(requestedDeduction, advanceBalance), gross);
+  return { gross, deduction, net: gross - deduction };
+}
+
+// ---------- Equipo
+export function hourlyCost(e: { monthlyCost: bigint; monthlyHours: string; litersPerHour: string; fuelPrice: bigint; wage: bigint; workHours: string }) {
+  const perHour = (cents: bigint, hours: string) => (dec(hours) === 0n ? null : divRound(cents * SCALE, dec(hours)));
+  const base = perHour(e.monthlyCost, e.monthlyHours);
+  const operator = e.wage === 0n ? 0n : perHour(e.wage, e.workHours);
+  const fuel = mul(e.fuelPrice, e.litersPerHour);
+  return { base, operator, fuel, total: base === null || operator === null ? null : base + operator + fuel };
+}
+
+/** Cargo a la obra por usar un equipo. Operador y combustible llegan por prenómina y gastos. */
+export function usageCharge(e: { ownership: 'owned' | 'rented'; base: bigint | null }, hours: string): bigint {
+  return e.ownership === 'owned' && e.base !== null ? mul(e.base, hours) : 0n;
+}
+
+// ---------- Aprobación de gastos y pedidos
+export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: bigint, managerLimit: bigint): 'none' | 'manager' | 'admin' {
+  const accumulated = amount + otherToday;
+  return accumulated <= autoLimit ? 'none' : accumulated <= managerLimit ? 'manager' : 'admin';
+}
+```
+
+## Casos de prueba obligatorios
+
+| Caso | Entrada | Resultado |
+| --- | --- | --- |
+| Cotización | Costo $425,000; 25 % sobre costo; IVA 16 % | Utilidad $106,250; subtotal $531,250; IVA $85,000; total $616,250 |
+| Margen equivalente | Los mismos valores | 20.00 % sobre venta |
+| Simulador | Costo $4,240; precio $5,000 | Margen 15.20 % |
+| Precio sugerido | Costo $4,240; margen 25 % | $5,653.34 |
+| Costo máximo | Precio $5,000; margen 25 % | $3,750 |
+| Estimación | $37,000; amortiza 30 %; pendiente $16,500 | Amortiza $11,100; IVA $4,144; total $30,044 |
+| Tope de anticipo | $37,000; amortiza 30 %; pendiente $5,000 | Amortiza $5,000; total $37,120 |
+| Prenómina José | 12 días, 1 medio, $400; 6 h extra a $50 | $5,300 |
+| Prenómina Miguel | 10 días, 3 medios, $350 | $4,025 |
+| Adelanto mayor al pago | Bruto $4,025; adelanto $5,000 | Descuenta $4,025; neto $0; quedan $975 |
+| Equipo | $250 base + $62.50 operador + $175 combustible | $487.50 por hora |
+| Uso de equipo propio | 8 h; base $250 | Carga $2,000 a la obra |
+| Uso de equipo rentado | 8 h | Carga $0; el costo es el gasto de la renta |
+| Gasto con factura | Total $9,250; IVA 16 % | Subtotal $7,974.14; IVA $1,275.86 |
+| Gasto sin factura | Total $9,250 | Subtotal $9,250; IVA $0 |
+| Anticipo | Contrato $531,250; 50 %; IVA 16 % | Subtotal $265,625; IVA $42,500; total $308,125 |
+| Cobro en 3 partes | Cuenta de $100 (subtotal $86.21); pagos de $33.33, $33.33 y $33.34 | Los subtotales suman $86.21 y el IVA $13.79 |
+| Avance en 3 partes | 1 unidad de $100; avances de 0.3333, 0.3333 y 0.3334 | Los importes suman $100 |
+| Simulador a cotización | Costo $4,240; precio $5,000 | Utilidad 0.179245; subtotal fijo $5,000 |
+| Precio menor al costo | Costo $5,000; precio $4,240 | `PRICE_BELOW_COST`; se simula, pero no se convierte |
+| Equipo sin horas | 0 horas al mes | "Sin datos", no error |
+| Aprobación | $1,500 después de otros $1,500 el mismo día | Gerente |
+
+La pantalla del simulador puede mostrar el precio sugerido sin centavos ($5,653), pero al aplicarlo usa $5,653.34; con $5,653 el margen quedaría apenas abajo del 25 %.
+
+## Definiciones de negocio
+
+### Cotización
+
+- **Costo:** suma de costo unitario por cantidad.
+- **Utilidad sobre costo:** porcentaje que captura el usuario. Se incluye dentro de cada precio unitario.
+- **Margen sobre venta:** utilidad entre subtotal. Solo informativo.
+- **Plantilla:** cantidad = fija + por m² × superficie + por nivel × niveles. Al cambiar m² o niveles solo se recalculan renglones que nadie editó a mano.
+- **Desde el simulador:** `utilidad = precio / costo − 1`, truncada a 6 decimales, y el precio se guarda en `target_subtotal_cents`. La diferencia por redondeo se imprime como "Ajuste por redondeo" si no es cero.
+- **Precio fijo:** cambiar conceptos, cantidades, costos o utilidad quita `target_subtotal_cents` y el subtotal vuelve a ser la suma de renglones. La app lo avisa antes de guardar.
+- **Precio menor al costo:** el simulador lo muestra con margen negativo, pero no permite convertirlo.
+- **Al crear la obra:** el contrato es el subtotal, incluido el ajuste. El ajuste pasa a `projects.rounding_cents`. Un concepto sin partida entra a "General".
+- El precio del simulador se considera **sin IVA**.
+
+### Obra
+
+| Indicador | Fórmula |
+| --- | --- |
+| Avance físico | Σ (cantidad estimada aprobada × precio) ÷ Σ (cantidad presupuestada × precio) |
+| Avance financiero | Cobrado sin IVA ÷ contrato sin IVA |
+| Costo ejercido | Σ `cost_entries` |
+| Comprometido | Pedidos aprobados pendientes de recibir, sin IVA |
+| Costo presupuestado | Σ costo de conceptos + Σ `budget_categories.adjustment_cents` |
+| Disponible | Costo presupuestado − ejercido − comprometido |
+| Flujo | Entradas aprobadas − salidas aprobadas, con IVA |
+| Utilidad estimada | Contrato sin IVA − máx(costo presupuestado, ejercido + comprometido) |
+
+La utilidad estimada es una proyección prudente: solo baja cuando el gasto ya rebasa el presupuesto. Se etiqueta "estimada" en toda pantalla y reporte.
+
+Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de aprobación se muestran aparte y no afectan los indicadores.
+
+### IVA
+
+- Los montos de contrato, costo, presupuesto y utilidad se guardan **sin IVA**.
+- Lo que se cobra y paga se guarda **con IVA** y su desglose.
+- En un gasto la persona captura el **total pagado** y si tiene factura. El servidor calcula el resto.
+- Un gasto sin factura tiene IVA cero: su costo es el total pagado.
+- Con factura, el IVA propuesto sale de separar el total con la tasa de la empresa. Se puede corregir para igualar la factura, por ejemplo si incluye productos con tasa 0 %; debe ser menor al total.
+- Un gasto con factura carga a la obra el subtotal. Se supone que la empresa acredita el IVA; falta la confirmación del contador.
+- Un pago parcial se separa en proporción a su cuenta con `splitPayment`. El último se lleva la diferencia, así que la suma siempre coincide.
+- La cuenta por pagar de una recepción parcial usa `partialLine` por renglón. Su IVA es el del subtotal recibido acumulado menos el ya registrado, para igualar el del pedido al completarlo.
+
+### Anticipos
+
+- Al crear una obra con anticipo mayor a cero se crea una cuenta por cobrar: contrato × porcentaje, más IVA. Vence el día de inicio y se puede ajustar.
+- Un anticipo adicional se registra a mano como otra cuenta de tipo `advance`.
+- El saldo por amortizar es lo **cobrado** de los anticipos, sin IVA, menos lo ya amortizado.
+- El IVA en el anticipo y en su amortización es un supuesto; falta la confirmación del contador.
+
+### Equipo
+
+- El costo por hora completo (equipo, operador y combustible) es informativo: sirve para cotizar.
+- A la obra se carga solo el costo base de un equipo **propio**. El operador se carga por prenómina y el combustible por su gasto; sumarlos aquí los duplicaría.
+- Un equipo rentado no carga su uso: el costo es el gasto de la renta.
+- Un equipo en kilómetros o sin horas mensuales no genera cargo.
+
+### Aprobaciones
+
+- El monto se compara con IVA contra el acumulado del día por persona, obra y tipo (gasto o pedido), sin contar rechazados ni cancelados.
+- Un gasto capturado sin red se evalúa al sincronizar, con su fecha de gasto.
+- Nadie aprueba lo que creó, salvo el Admin. Lo que crea un Admin queda aprobado.
+- Lo que crea un gerente y supera el límite directo lo aprueba el Admin.
+- Cambiar los límites no reevalúa registros anteriores.
+
+### Prenómina
+
+- Se usa el sueldo guardado en cada asistencia, no el actual.
+- Cada día pagado se carga a la obra y partida indicadas en la asistencia. La partida es opcional; sin ella, el costo aparece como "Sin partida" en el reporte y cuenta en el total de la obra.
+- El descuento de adelantos nunca deja un neto negativo; el saldo pasa al siguiente periodo, del adelanto más antiguo al más reciente.
+- La tarifa de hora extra es la capturada por la empresa. La app no calcula ISR, IMSS ni prestaciones.
+
+## Validación externa pendiente
+
+Un contador debe confirmar antes de los sprints indicados: hora extra conforme a la Ley Federal del Trabajo (Sprint 8), tratamiento del IVA en anticipos y su amortización (Sprint 9) y acreditamiento de IVA en gastos (Sprint 6).
