@@ -31,3 +31,61 @@ test('without quotes it invites to make one, and who cannot quote only reads', a
   await expect(page.getByText('Aún no tienes cotizaciones')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Nueva cotización' })).toHaveCount(0);
 });
+
+const quote = {
+  id: draft.id, version: 3, status: 'draft', folio: null, expires_on: null, client_id: null as string | null, project_name: 'Casa residencial', surface_m2: '120', levels: 2, validity_days: 30, payment_terms: null, advance_rate: '0', markup_rate: '0.25', notes: null,
+  tax_rate: '0.16', margin_bp: 2000, cost_cents: 425_000_00, profit_cents: 106_250_00, rounding_cents: 0, subtotal_cents: 531_250_00, tax_cents: 85_000_00, total_cents: 616_250_00,
+  items: [{ id: 'one', concept_id: null, name: 'Muro de block', category: null, unit: 'm²', quantity: '240', quantity_is_manual: false, unit_cost_cents: 420_00, total_cents: 126_000_00 }],
+};
+const garcia = { id: '10000000-0000-4000-8000-000000000001', name: 'Familia García', contact_name: 'Juan García', phone: '7715550101' };
+const lopez = { ...garcia, id: '10000000-0000-4000-8000-000000000002', name: 'Familia López' };
+
+async function openQuote(page: Page, state: string, role = 'manager') {
+  await open(page, role, () => [{ ...draft, status: state }]);
+  await page.route(/\/api\/clients\?/, (route) => route.fulfill({ json: { data: [garcia, lopez], next_cursor: null } }));
+  await page.route(`**/api/clients/${garcia.id}`, (route) => route.fulfill({ json: garcia }));
+  await page.route(/\/api\/quote-templates\?/, (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, status: state, client_id: garcia.id } }));
+  await page.goto(`/cotizaciones/${quote.id}`);
+}
+
+test('a sent quote is copied for another client, and the copy opens to edit it', async ({ page }) => {
+  await openQuote(page, 'sent');
+  await expect(page.getByText('$616,250.00')).toBeVisible();
+  await expect(page.getByText('20 %')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Editar borrador' })).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  const sentCopies: { id: string; client_id: string }[] = [];
+  await page.route(`**/api/quotes/${quote.id}/duplicate`, (route) => { sentCopies.push(route.request().postDataJSON()); return sentCopies.length === 1 ? route.abort() : route.fulfill({ status: 201, json: quote }); });
+  await page.getByRole('button', { name: 'Duplicar' }).click();
+  await expect(page.getByLabel('Cliente', { exact: true })).toHaveValue(garcia.id);
+  await page.getByLabel('Cliente', { exact: true }).selectOption('Familia López');
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Crear borrador' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  await page.getByRole('button', { name: 'Crear borrador' }).click();
+  await expect(page).toHaveURL(new RegExp(`/cotizaciones/${sentCopies[0]!.id}/editar$`));
+  expect(sentCopies[1]).toEqual({ id: sentCopies[0]!.id, client_id: lopez.id });
+});
+
+test('a draft is edited with its version, and a sent one is not', async ({ page, isMobile }) => {
+  await openQuote(page, 'draft');
+  const bodies: object[] = [];
+  await page.route(`**/api/quotes/${quote.id}`, (route) => {
+    if (route.request().method() === 'PATCH') bodies.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ...quote, client_id: garcia.id, version: 3 + bodies.length } });
+  });
+  await page.getByRole('link', { name: 'Editar borrador' }).click();
+  const next = async (times: number) => { for (let left = isMobile ? times : 0; left > 0; left--) await page.getByRole('button', { name: 'Continuar' }).click(); };
+  // It already has a client, so it opens in the next step.
+  await expect(page.getByLabel('Nombre de la obra')).toHaveValue('Casa residencial');
+  await page.getByLabel('Nombre de la obra').fill('Casa García');
+  await next(2);
+  await expect(page.getByLabel('Utilidad sobre costo %')).toHaveValue('25');
+  await page.getByRole('button', { name: 'Guardar borrador' }).filter({ visible: true }).click();
+  await expect(page.getByText('Guardamos el borrador')).toBeVisible();
+  expect(bodies).toEqual([expect.objectContaining({ version: 3, project_name: 'Casa García', markup_rate: '0.25', client_id: garcia.id, items: [expect.objectContaining({ id: 'one', quantity: '240' })] })]);
+  await openQuote(page, 'sent');
+  await page.goto(`/cotizaciones/${quote.id}/editar`);
+  await expect(page.getByText('Esta cotización ya no se puede editar')).toBeVisible();
+});

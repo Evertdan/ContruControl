@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bodyOf, costOf, newDraft, priceOf, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
+import { bodyOf, costOf, draftOf, newDraft, priceOf, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
 
 test('what is written travels as the server reads it', () => {
   const draft = { ...newDraft('q'), client: { id: 'c', name: 'García' }, project_name: 'Casa', surface_m2: ' 1,200.50 ', levels: '2' };
@@ -59,4 +59,11 @@ test('the conditions travel as the server reads them', () => {
   expect(bodyOf(draft)).toMatchObject({ markup_rate: '0.25', advance_rate: '0.5', payment_terms: 'Quincenal', validity_days: 15, notes: 'Sin mobiliario' });
   // Without a profit, or with something that is not a number, it is the server who answers what is missing.
   expect(bodyOf({ ...draft, markup: '', advance: '', levels: 'dos' })).toMatchObject({ markup_rate: '', advance_rate: '0', levels: 'dos' });
+});
+
+test('a saved quote opens as it was, and saving it again changes nothing', () => {
+  const body = { client_id: 'c', project_name: 'Casa', surface_m2: '120.5', levels: 2, validity_days: 15, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.255', notes: 'Sin mobiliario' };
+  const item = { id: 'one', concept_id: null, name: 'Muro', category: 'Albañilería', unit: 'm²', quantity: '2.5', quantity_is_manual: false, unit_cost_cents: 420_00 };
+  const draft = draftOf({ ...body, id: 'q', version: 3, items: [{ ...item, total_cents: 1 }] }, { id: 'c', name: 'García' });
+  expect([bodyOf(draft), draft.version]).toEqual([{ ...body, items: [item] }, 3]);
 });

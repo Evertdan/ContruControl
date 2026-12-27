@@ -3,10 +3,10 @@ import { useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { LoadingList, LoadProblem } from '@/components/ui/states';
+import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import { bodyOf, type Draft, newDraft, type Template, withLine, withoutLine, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
+import { bodyOf, type Draft, draftOf, newDraft, type SavedQuote, type Template, withLine, withoutLine, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
 import { formatMxn } from '@/core/shared/money';
 import { ClientStep } from './client-step';
 import { ConceptsStep } from './concepts-step';
@@ -16,7 +16,6 @@ import { WorkStep } from './work-step';
 const steps = ['Cliente', 'Obra', 'Conceptos', 'Utilidad'];
 type Named = { id: string; name: string };
 type Company = { tax_rate: string; quote_validity_days: number };
-type From = { company: Company; client?: Named; template?: Template };
 type Saved = { version: number; total_cents: number };
 /** The step where each thing is corrected. */
 const stepOf = (field: string) => (field === 'client_id' ? 0 : field.startsWith('items') ? 2 : ['project_name', 'surface_m2', 'levels'].includes(field) ? 1 : 3);
@@ -28,13 +27,33 @@ export function Quoter({ clientId, templateId }: { clientId?: string; templateId
   const company = useLoad<Company>('/api/settings/organization');
   const isReady = client.status !== undefined && template.status !== undefined;
   const named = (id: string | undefined, data: Named | undefined) => (id && data ? { id: data.id, name: data.name } : undefined);
-  return isReady && company.data
-    ? <Wizard from={{ company: company.data, client: named(clientId, client.data), template: templateId ? template.data : undefined }} />
-    : <Screen title="Nueva cotización" back="/cotizaciones" needs="quote.create">{company.status === undefined || company.data ? <LoadingList label="Preparando la cotización" /> : <LoadProblem status={company.status} title="No pudimos preparar la cotización" onRetry={company.reload} />}</Screen>;
+  if (isReady && company.data) {
+    const empty = { ...newDraft(crypto.randomUUID()), client: named(clientId, client.data), validity_days: String(company.data.quote_validity_days) };
+    return <Wizard from={withTemplate(empty, templateId ? template.data : undefined, () => crypto.randomUUID())} taxRate={company.data.tax_rate} />;
+  }
+  return (
+    <Screen title="Nueva cotización" back="/cotizaciones" needs="quote.create">{company.status === undefined || company.data ? <LoadingList label="Preparando la cotización" /> : <LoadProblem status={company.status} title="No pudimos preparar la cotización" onRetry={company.reload} />}</Screen>
+  );
 }
 
-function Wizard({ from }: { from: From }) {
-  const [draft, setDraft] = useState<Draft>(() => withTemplate({ ...newDraft(crypto.randomUUID()), client: from.client, validity_days: String(from.company.quote_validity_days) }, from.template, () => crypto.randomUUID()));
+/** Goes on with a draft. What was already sent is not edited: it is copied. */
+export function EditQuote({ id }: { id: string }) {
+  const { status, data: quote, reload } = useLoad<SavedQuote & { status: string; tax_rate: string }>(`/api/quotes/${id}`);
+  const client = useLoad<Named>(quote?.client_id ? `/api/clients/${quote.client_id}` : '/api/me');
+  const back = `/cotizaciones/${id}`;
+  if (quote?.status === 'draft' && client.data) return <Wizard from={draftOf(quote, quote.client_id ? { id: client.data.id, name: client.data.name } : undefined)} taxRate={quote.tax_rate} back={back} />;
+  return (
+    <Screen title="Editar cotización" back={back} needs="quote.update">
+      {quote && quote.status !== 'draft' ? <Message title="Esta cotización ya no se puede editar" detail="Ábrela y duplícala para cambiarla." />
+        : status === 404 ? <Message title="No encontramos esta cotización" detail="Vuelve a la lista para elegir otra." />
+        : (status !== undefined && !quote) || (quote && client.status !== undefined) ? <LoadProblem status={quote ? client.status! : status!} title="No pudimos cargar la cotización" onRetry={quote ? client.reload : reload} />
+        : <LoadingList label="Cargando la cotización" />}
+    </Screen>
+  );
+}
+
+function Wizard({ from, taxRate, back = '/cotizaciones' }: { from: Draft; taxRate: string; back?: string }) {
+  const [draft, setDraft] = useState(from);
   const [at, setAt] = useState(from.client ? 1 : 0);
   const [needsClient, setNeedsClient] = useState(false);
   const [saved, setSaved] = useState<Saved>();
@@ -72,7 +91,7 @@ function Wizard({ from }: { from: From }) {
     </div>
   );
   return (
-    <Screen title="Nueva cotización" subtitle={draft.client?.name ?? 'Borrador'} back="/cotizaciones" needs="quote.create" footer={footer}>
+    <Screen title={from.version ? 'Editar cotización' : 'Nueva cotización'} subtitle={draft.client?.name ?? 'Borrador'} back={back} needs="quote.create" footer={footer}>
       <ol className="cc-steps" aria-label="Pasos">
         {steps.map((name, index) => <li key={name} aria-current={index === at ? 'step' : undefined} data-done={index <= at}><span>{index + 1}. {name}</span></li>)}
       </ol>
@@ -90,7 +109,7 @@ function Wizard({ from }: { from: From }) {
           <ConceptsStep draft={draft} errors={errors} onQuantity={(id, quantity) => change((one) => withQuantity(one, id, quantity))} onAdd={(line) => change((one) => withLine(one, { ...line, id: crypto.randomUUID() }))} onRemove={(id) => change((one) => withoutLine(one, id))} />
         </section>
         <section className="cc-card cc-step" data-current={at === 3} aria-label="Utilidad">
-          <ProfitStep draft={draft} taxRate={from.company.tax_rate} errors={errors} onChange={(some) => change((one) => ({ ...one, ...some }))} />
+          <ProfitStep draft={draft} taxRate={taxRate} errors={errors} onChange={(some) => change((one) => ({ ...one, ...some }))} />
         </section>
       </div>
       <Button className="cc-desktop-action" busy={busy} onClick={save}>Guardar borrador</Button>
