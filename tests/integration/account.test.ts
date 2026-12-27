@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as KEEP } from '@/app/api/account/close/cancel/route';
+import { POST as CLOSE } from '@/app/api/account/close/route';
 import { POST } from '@/app/api/account/export/route';
+import { GET as PLAN } from '@/app/api/settings/subscription/route';
+import { eraseClosedAccounts } from '@/core/account/application/close-account';
 import { makeAccountPart } from '@/core/account/application/export-account';
 import { fileServices } from '@/core/files/application/files';
 import type { Role } from '@/core/shared/permissions';
@@ -11,7 +15,7 @@ import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import type { Tasks } from '@/db/tasks';
 import { currentIdentity } from '@/lib/server/session';
-import { createCompany, signIn } from './fixtures';
+import { createCompany, reason, signIn } from './fixtures';
 import { startStorage } from './storage';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
@@ -26,10 +30,11 @@ beforeAll(async () => {
   for (const [name, value] of Object.entries({ DATABASE_URL: url, ...files.variables })) vi.stubEnv(name, value);
 });
 beforeEach(async () => {
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', '');
   company = await createCompany(db);
   await as('admin');
 });
-afterAll(async () => { await db.$client.end(); files?.stop(); });
+afterAll(async () => { await Promise.all([db.$client.end(), owner.$client.end()]); files?.stop(); });
 
 const as = async (role: Role) => vi.mocked(currentIdentity).mockResolvedValue(await signIn(company, role));
 const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
@@ -105,4 +110,96 @@ test('only an admin asks for it, three times a day, even after the plan ended', 
   for (const id of ids) expect((await ask(id)).status).toBe(202);
   expect((await ask(randomUUID())).body.error.code).toBe('RATE_LIMITED');
   expect((await ask(ids[0]!)).status).toBe(202);
+});
+
+const close = async (name: string) => { const answer = await CLOSE(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ name }) })); return { status: answer.status, body: await answer.json() }; };
+const keep = async () => { const answer = await KEEP(new Request('https://app.test/', { method: 'POST' })); return { status: answer.status, body: await answer.json() }; };
+// Only the owner of the tables can move the date.
+const owner = createDatabase(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+const backdate = (days: number, where: Pick<typeof db, 'execute'>) => where.execute(sql`update organizations set closure_requested_at = now() - make_interval(days => ${days}) where id = ${company.id}`);
+const goBack = (days: number) => backdate(days, owner);
+const exists = async (id: string) => (await db.execute(sql`select 1 from organizations where id = ${id}`)).rows.length === 1;
+
+test('closing is confirmed with the name, says its date, and can be undone for 30 days', async () => {
+  expect((await close('Otra')).body.error.fields.name).toContain('Escribe el nombre');
+  const { status, body } = await close(' constructora  FICTICIA ');
+  expect(status).toBe(200);
+  expect((Date.parse(body.closes_at) - Date.now()) / 86_400_000).toBeCloseTo(30, 1);
+  await goBack(5);
+  const again = (await close('Constructora ficticia')).body.closes_at;
+  expect((Date.parse(again) - Date.now()) / 86_400_000).toBeCloseTo(25, 1); // the date did not move
+  expect((await (await PLAN(new Request('https://app.test/'))).json()).closes_at).toBe(again);
+  await eraseClosedAccounts();
+  expect(await exists(company.id)).toBe(true);
+  expect([await keep(), await keep()]).toEqual([{ status: 200, body: { closes_at: null } }, { status: 200, body: { closes_at: null } }]);
+  expect((await run(sql`select summary from audit_log where action = 'organization.close' order by created_at`)).map((one) => one.summary)).toEqual(['Pidió cerrar la cuenta. En 30 días se borran todos los datos.', 'Canceló el cierre de la cuenta.']);
+  await goBack(31);
+  // While nothing is erased, there is still something to keep.
+  await eraseClosedAccounts();
+  expect([await exists(company.id), (await keep()).status]).toEqual([true, 200]);
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
+  await goBack(31);
+  expect((await keep()).status).toBe(409);
+  for (const role of ['manager', 'resident', 'accountant'] as const) {
+    await as(role);
+    expect([(await close('Constructora ficticia')).status, (await keep()).status]).toEqual([403, 403]);
+  }
+});
+
+test('after 30 days nothing of the company is left, not even its evidence, and the others stay whole', async () => {
+  const other = await createCompany(db);
+  await other.run((tx) => tx.execute(sql`insert into audit_log (id, organization_id, created_by, action, entity_type, entity_id, summary) values (${randomUUID()}, ${other.id}, 'user', 'project.create', 'project', ${other.project}, 'Creó una obra.')`));
+  await files.storage.write(`files/${other.id}/a`, new Uint8Array([1]), 'image/jpeg');
+  const logo = await addFile('logo.png', '123');
+  await run(sql`update organizations set logo_file_id = ${logo} where id = ${company.id}`);
+  const [{ storage_key: key }] = (await run(sql`select storage_key from files`)) as [{ storage_key: string }];
+  await files.storage.write(key, new Uint8Array([4, 5, 6]), 'image/png');
+  await files.storage.remove(key);
+  // A folder where only old versions are left.
+  await files.storage.write(`lonely/${company.id}/a`, new Uint8Array([7]), 'image/png');
+  await files.storage.remove(`lonely/${company.id}/a`);
+  expect(await files.countVersions(company.id)).toBeGreaterThan(1);
+  await ask(randomUUID());
+  const [log, day] = [randomUUID(), '2026-01-20'];
+  await run(sql`insert into daily_logs (id, organization_id, created_by, project_id, log_date, weather, status, closed_at, closed_by) values (${log}, ${company.id}, 'user', ${company.project}, ${day}, 'sunny', 'closed', now(), 'user')`);
+  await run(sql`insert into daily_log_notes (id, organization_id, created_by, daily_log_id, body) values (${randomUUID()}, ${company.id}, 'user', ${log}, 'Nota')`);
+  // Neither before asking nor before its date, whoever calls it.
+  expect(await reason(run(sql`select erase_organization(${company.id})`))).toBe('CLOSURE_NOT_DUE');
+  await goBack(29);
+  expect(await reason(run(sql`select erase_organization(${company.id})`))).toBe('CLOSURE_NOT_DUE');
+  expect(await reason(run(sql`delete from audit_log`))).toBe('IMMUTABLE_RECORD');
+  await goBack(31);
+  await eraseClosedAccounts();
+  expect(await exists(company.id)).toBe(true); // it is off until someone turns it on
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
+  await eraseClosedAccounts();
+  expect(await exists(company.id)).toBe(false);
+  for (const table of [...Object.keys(exported).filter((name) => name !== 'organizations'), ...internal]) expect({ table, rows: await run(sql`select 1 from ${sql.identifier(table)} where organization_id = ${company.id}`) }).toEqual({ table, rows: [] });
+  expect(await run(sql`select 1 from pgboss.job where data ->> 'organizationId' = ${company.id}`)).toEqual([]);
+  expect(await files.countVersions(company.id)).toBe(0);
+  // The others keep their data, their files and the protection of their evidence.
+  expect(await exists(other.id)).toBe(true);
+  expect(await files.countVersions(other.id)).toBe(1);
+  expect(await reason(other.run((tx) => tx.execute(sql`delete from audit_log`)))).toBe('IMMUTABLE_RECORD');
+});
+
+test('erasing a company does not stop the others from saving, and nobody can pretend to be erasing', async () => {
+  const other = await createCompany(db);
+  await goBack(31);
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
+  await other.run(async (tx) => {
+    await tx.execute(sql`update projects set name = 'Obra editada' where id = ${other.project}`);
+    await eraseClosedAccounts();
+    await tx.execute(sql`insert into audit_log (id, organization_id, created_by, action, entity_type, entity_id, summary) values (${randomUUID()}, ${other.id}, 'user', 'project.update', 'project', ${other.project}, 'Editó una obra.')`);
+  });
+  expect(await exists(company.id)).toBe(false);
+  expect(await reason(other.run(async (tx) => {
+    await tx.execute(sql`select set_config('app.erasing', 'on', true)`);
+    await tx.execute(sql`delete from audit_log`);
+  }))).toBe('IMMUTABLE_RECORD');
+  // Nor put its own tables in the place of the real ones, nor bring the date forward.
+  expect(await reason(db.execute(sql`create temp table pg_class (relname name)`))).toContain('permission denied');
+  company = other;
+  await backdate(31, db);
+  expect(await reason(run(sql`select erase_organization(${other.id})`))).toBe('CLOSURE_NOT_DUE');
 });

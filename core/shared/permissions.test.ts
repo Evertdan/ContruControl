@@ -103,6 +103,7 @@ const reviewed = `
   organization.read             A A - -
   organization.update           A - - -
   organization.export           A - - -
+  organization.close            A - - -
   team.manage                   A - - -
 `;
 test('every action has the reviewed scope for each role, and none is missing', () => {
@@ -154,7 +155,7 @@ test('an action reaches a record by company, by project or by author', () => {
 test('without a plan everything can be read and nothing changed', () => {
   const ended = { role: 'admin' as const, projectIds: ['p'], userId: 'u', readOnlySince: '2026-01-31T00:00:00Z' };
   const open = (Object.keys(permissions) as Action[]).filter((action) => { if (!permissions[action].admin) return false; try { return authorize(ended, action); } catch (error) { expect(error).toMatchObject({ code: 'SUBSCRIPTION_READ_ONLY', status: 402 }); return false; } });
-  expect(open.filter((action) => !/\.read(_|$)/.test(action)).sort()).toEqual(['organization.export', 'profile.update', 'simulator.use']);
+  expect(open.filter((action) => !/\.read(_|$)/.test(action)).sort()).toEqual(['organization.close', 'organization.export', 'profile.update', 'simulator.use']);
   expect(open).toContain('expense.read');
   expect([reaches(ended, 'expense.read', { projectId: 'p', createdBy: 'u' }), reaches(ended, 'expense.approve', { projectId: 'p', createdBy: 'u' })]).toEqual([true, false]);
   expect(() => authorize({ ...ended, role: 'accountant' }, 'project.create')).toThrow('Tu rol');

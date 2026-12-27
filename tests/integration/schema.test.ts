@@ -26,7 +26,7 @@ const describe = (schema: string) => `
     union all select relname, 'trigger ' || replace(pg_get_triggerdef(g.oid), '${schema}.', '') || ' ' || tgenabled::text from t join pg_trigger g on tgrelid = t.oid and not tgisinternal
     union all select relname, format('policy %s %s %s using %s check %s permissive %s', polname, polcmd, polroles::text,
       pg_get_expr(polqual, polrelid), pg_get_expr(polwithcheck, polrelid), polpermissive) from t join pg_policy on polrelid = t.oid
-    union all select proname, 'function ' || replace(pg_get_functiondef(p.oid), '${schema}.', '') from pg_proc p
+    union all select proname, 'function ' || replace(replace(pg_get_functiondef(p.oid), '${schema}.', ''), '''${schema}''::regnamespace', '') from pg_proc p
       where pronamespace = '${schema}'::regnamespace and prokind = 'f'
     union all select relname, 'view ' || pg_get_viewdef(t.oid) || reloptions::text from t where relkind = 'v'
     union all select relname, format('row security %s forced %s', relrowsecurity, relforcerowsecurity) from t
@@ -66,6 +66,11 @@ test('every table with a company has row security, and a new one without it is d
   const { rows } = await admin.query(unprotected);
   await admin.query('rollback');
   expect(rows).toEqual([{ relname: 'forgotten' }]);
+});
+
+test('every protection against deleting lets a closed company be erased', async () => {
+  const { rows } = await admin.query(`select tgrelid::regclass::text, tgname from pg_trigger where not tgisinternal and tgtype & 8 = 8 and tgrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace) and pg_get_triggerdef(oid) not like '%WHEN ((NOT is_erasing()))%'`);
+  expect(rows).toEqual([]);
 });
 
 test('no amount can be negative, except roundings, adjustments and cost reversals', async () => {

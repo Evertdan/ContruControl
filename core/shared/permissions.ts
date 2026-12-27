@@ -100,8 +100,9 @@ const matrix = {
   'profile.update': { admin: 'own', manager: 'own', resident: 'own', accountant: 'own' },
   'organization.read': office,
   'organization.update': { admin: all },
-  // Whoever stops paying can still take their data.
+  // Whoever stops paying can still take their data and leave.
   'organization.export': { admin: all },
+  'organization.close': { admin: all },
   'team.manage': { admin: all },
 } satisfies Record<string, Rule>;
 
@@ -115,7 +116,7 @@ export const readers = {
 export type EntityType = keyof typeof readers;
 
 /** What still works without a plan, besides reading: it changes nothing of the company. */
-const harmless: Action[] = ['simulator.use', 'profile.update', 'organization.export'];
+const harmless: Action[] = ['simulator.use', 'profile.update', 'organization.export', 'organization.close'];
 const isBlocked = ({ readOnlySince }: Pick<Person, 'readOnlySince'>, action: Action) => readOnlySince !== undefined && !action.includes('.read') && !harmless.includes(action);
 /** Refuses any change of a company whose plan ended. */
 export function refuseReadOnly({ readOnlySince }: Pick<Person, 'readOnlySince'>): void {
