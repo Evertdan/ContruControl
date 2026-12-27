@@ -1,4 +1,3 @@
-import type { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
@@ -6,16 +5,13 @@ import { recordChange } from '@/db/activity';
 import { countActiveProjects, findClient, insertClient, listClients, setClientArchived, updateClient, type Client, type ClientFields } from '@/db/clients';
 import { database, type Database } from '@/db/client';
 import { withOrganization, type Transaction } from '@/db/tenant';
+import { readFields } from '@/lib/server/fields';
 import { toPage, type Page } from '@/lib/server/page';
 import { clientChanges, clientFields, newClient } from './client-input.ts';
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-function read<T extends z.ZodType>(schema: T, input: unknown): z.infer<T> {
-  const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Revisa los datos del cliente.', Object.fromEntries(parsed.error.issues.map(({ path, message }) => [path.join('.'), message])));
-  return parsed.data;
-}
+const invalid = 'Revisa los datos del cliente.';
 
 async function find(tx: Transaction, id: string, lock = false): Promise<Client> {
   const client = uuid.test(id) ? await findClient(tx, id, lock) : undefined;
@@ -30,7 +26,7 @@ const changeOf = ({ organizationId, userId }: AuthContext, id: string, summary: 
 /** Asking again with the same id and data answers the client already registered. */
 export async function createClient(person: AuthContext, input: unknown, db: Database = database()): Promise<{ client: Client; created: boolean }> {
   authorize(person, 'client.write');
-  const { id, ...fields } = read(newClient, input);
+  const { id, ...fields } = readFields(newClient, input, invalid);
   return withOrganization(db, person.organizationId, async (tx) => {
     const created = await insertClient(tx, person.organizationId, person.userId, id, fields);
     const client = await findClient(tx, id);
@@ -55,7 +51,7 @@ export async function getClients(person: AuthContext, page: Page, archived: bool
 
 export async function editClient(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Client> {
   authorize(person, 'client.write');
-  const { version, ...fields } = read(clientChanges, input);
+  const { version, ...fields } = readFields(clientChanges, input, invalid);
   return withOrganization(db, person.organizationId, async (tx) => {
     const before = await find(tx, id, true);
     if (before.version !== version) throw new AppError('VERSION_CONFLICT', 'Alguien cambió este cliente. Revisa los datos actuales.', undefined, before);

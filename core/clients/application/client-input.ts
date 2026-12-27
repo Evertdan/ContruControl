@@ -1,15 +1,9 @@
 import { z } from 'zod';
 import { parsePhone, parseRfc } from '@/core/shared/contact';
 import type { ClientFields } from '@/db/clients';
+import { optional, parsed, requiredText, text } from '@/lib/server/fields';
 
-const parsed = (parse: (text: string) => string | undefined, message: string) =>
-  z.string(message).transform((text, context) => parse(text) ?? (context.addIssue({ code: 'custom', message }), z.NEVER));
-/** An empty optional field of a form is no value. */
-const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? null : value), schema.nullable());
-const text = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres.`);
-const required = z.string('Escribe este dato.').trim().min(2, 'Escribe al menos 2 letras.').max(200, 'Máximo 200 caracteres.');
-
-const main = { name: required, contact_name: required, phone: parsed(parsePhone, 'Escribe los 10 dígitos del teléfono.') };
+const main = { name: requiredText(200), contact_name: requiredText(200), phone: parsed(parsePhone, 'Escribe los 10 dígitos del teléfono.') };
 const extra = z.object({
   email: optional(z.string().trim().toLowerCase().pipe(z.email('Revisa el correo.'))),
   address: optional(text(300)),

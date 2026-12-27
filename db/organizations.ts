@@ -1,0 +1,36 @@
+import { sql } from 'drizzle-orm';
+import type { Transaction } from './tenant';
+
+export type OrganizationFields = {
+  name: string;
+  tax_regime: string | null;
+  rfc: string | null;
+  address: string | null;
+  phone: string | null;
+  document_header_text: string | null;
+  document_footer_text: string | null;
+  document_primary_color: string;
+  tax_rate: string;
+  quote_validity_days: number;
+  progress_gap_alert: string;
+  auto_approve_limit_cents: number;
+  manager_approve_limit_cents: number;
+};
+export type Organization = OrganizationFields & { logo_file_id: string | null; version: number };
+type Row = Organization & Record<'auto_approve_limit_cents' | 'manager_approve_limit_cents', string>;
+
+/** This table has no row security: the sign-in looks up the company here. Every query needs its id. */
+export async function findOrganization(tx: Transaction, id: string, lock = false): Promise<Organization> {
+  const { rows } = await tx.execute<Row>(sql`
+    select name, tax_regime, rfc, address, phone, document_header_text, document_footer_text, document_primary_color,
+      trim_scale(tax_rate)::text as tax_rate, quote_validity_days, trim_scale(progress_gap_alert)::text as progress_gap_alert,
+      auto_approve_limit_cents, manager_approve_limit_cents, logo_file_id, version
+    from organizations where id = ${id} ${lock ? sql`for update` : sql``}`);
+  const row = rows[0]!;
+  return { ...row, auto_approve_limit_cents: Number(row.auto_approve_limit_cents), manager_approve_limit_cents: Number(row.manager_approve_limit_cents) };
+}
+
+export async function updateOrganization(tx: Transaction, id: string, fields: OrganizationFields): Promise<void> {
+  const columns = sql.join(Object.entries(fields).map(([name, value]) => sql`${sql.identifier(name)} = ${value}`), sql`, `);
+  await tx.execute(sql`update organizations set ${columns} where id = ${id}`);
+}

@@ -9,7 +9,7 @@ import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { currentIdentity } from '@/lib/server/session';
-import { createCompany } from './fixtures';
+import { createCompany, signIn } from './fixtures';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
 
@@ -25,14 +25,7 @@ beforeEach(async () => { company = await createCompany(db); await as('admin'); }
 afterAll(() => db.$client.end());
 
 /** From now on, the requests come from a new person with this role. */
-async function as(role: Role, where = company, projects: string[] = []) {
-  const [member, user] = [randomUUID(), randomUUID()];
-  await where.run(async (tx) => {
-    await tx.execute(sql`insert into team_members (id, organization_id, created_by, user_id, email, role, status) values (${member}, ${where.id}, 'user', ${user}, ${`${user}@ejemplo.test`}, ${role}, 'active')`);
-    for (const project of projects) await tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) values (${randomUUID()}, ${where.id}, 'user', ${project}, ${member})`);
-  });
-  vi.mocked(currentIdentity).mockResolvedValue({ userId: user, clerkOrganizationId: where.id });
-}
+const as = async (role: Role, where = company, projects: string[] = []) => vi.mocked(currentIdentity).mockResolvedValue(await signIn(where, role, projects));
 
 const request = (method: string, body?: unknown, query = '') => new Request(`https://app.test/api/clients${query}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 const on = (id: string) => ({ params: Promise.resolve({ id }) });

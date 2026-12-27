@@ -25,12 +25,12 @@ export async function findClient(tx: Transaction, id: string, lock = false): Pro
 export async function updateClient(tx: Transaction, id: string, client: ClientFields): Promise<void> {
   await tx.execute(sql`
     update clients set name = ${client.name}, contact_name = ${client.contact_name}, phone = ${client.phone}, email = ${client.email}, address = ${client.address},
-      city = ${client.city}, rfc = ${client.rfc}, notes = ${client.notes}, version = version + 1, updated_at = now()
+      city = ${client.city}, rfc = ${client.rfc}, notes = ${client.notes}
     where id = ${id}`);
 }
 
 export async function setClientArchived(tx: Transaction, id: string, archived: boolean): Promise<void> {
-  await tx.execute(sql`update clients set archived_at = ${archived ? sql`now()` : null}, version = version + 1, updated_at = now() where id = ${id}`);
+  await tx.execute(sql`update clients set archived_at = ${archived ? sql`now()` : null} where id = ${id}`);
 }
 
 export async function countActiveProjects(tx: Transaction, clientId: string): Promise<number> {
