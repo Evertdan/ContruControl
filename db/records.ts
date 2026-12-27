@@ -28,12 +28,13 @@ export type Lines = {
   /** Replaces the saved lines. */
   save: () => Promise<void>;
 };
-type Author = { organizationId: string; userId: string };
+/** With `projectId`, the change is part of the activity of that project. */
+type Author = { organizationId: string; userId: string; projectId?: string };
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const pick = <Fields extends Values>({ fields }: Kind<Fields>, record: Fields): Values => Object.fromEntries(fields.map((name) => [name, record[name]!]));
 const isSame = <Fields extends Values>({ fields }: Kind<Fields>, one: Fields, other: Fields) => fields.every((name) => one[name] === other[name]);
-const changeOf = <Fields extends Values>({ action, entityType }: Kind<Fields>, { organizationId, userId }: Author, entityId: string) => ({ organizationId, userId, action, entityType, entityId });
+const changeOf = <Fields extends Values>({ action, entityType }: Kind<Fields>, { organizationId, userId, projectId }: Author, entityId: string) => ({ organizationId, userId, projectId, action, entityType, entityId });
 
 /** With `lock`, nobody else can change it until the transaction ends. */
 export async function findRecord<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, id: string, lock = false): Promise<Saved<Fields>> {

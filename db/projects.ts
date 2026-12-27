@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import { AppError } from '@/core/shared/errors';
+import type { Page } from '@/lib/server/page';
+import { plain } from './clients';
+import { findRecord, type Kind, type Saved } from './records';
 import type { Transaction } from './tenant';
 
 type Owner = { organizationId: string; userId: string; projectId: string };
@@ -35,6 +39,11 @@ export async function knownMembers(tx: Transaction, ids: string[]): Promise<numb
   return rows[0]!.known;
 }
 
+export async function areInProject(tx: Transaction, projectId: string, ids: string[]): Promise<boolean> {
+  const { rows } = await tx.execute<{ found: number }>(sql`select count(*)::int as found from project_members where project_id = ${projectId} and team_member_id = any(${sql.param(ids)}::uuid[]) and removed_at is null`);
+  return rows[0]!.found === ids.length;
+}
+
 export async function addMembers(tx: Transaction, owner: Owner, ids: string[]): Promise<void> {
   const rows = ids.map((id) => sql`(${baseOf(owner)}, ${owner.projectId}, ${id})`);
   await tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) values ${sql.join(rows, sql`, `)}`);
@@ -61,4 +70,53 @@ export async function addAdvance(tx: Transaction, owner: Owner, advance: Advance
     insert into receivables (id, organization_id, created_by, client_id, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents)
     values (${baseOf(owner, id)}, ${advance.client_id}, ${advance.debtor_name}, ${owner.projectId}, 'advance', ${advance.description}, ${advance.due_date}, ${advance.subtotal_cents}, ${advance.tax_cents}, ${advance.subtotal_cents + advance.tax_cents})`);
   return id;
+}
+
+type Details = { name: string; description: string | null; location: string; start_date: string; execution_days: number; payment_terms: string | null };
+type Agreed = Details & { client_id: string; contract_cents: number; tax_rate: string; advance_rate: string };
+export type SavedProject = Omit<Saved<Agreed>, 'archived_at'> & { quote_id: string | null; client_name: string; rounding_cents: number; status: 'active' | 'suspended' | 'completed' | 'cancelled'; status_reason: string | null };
+
+const base = {
+  table: 'projects',
+  entityType: 'project' as const,
+  columns: sql`id, version, status, status_reason, client_id, (select c.name from clients c where c.id = projects.client_id) as client_name, quote_id, name, description, location,
+    start_date::text as start_date, execution_days, contract_cents::float8 as contract_cents, rounding_cents::float8 as rounding_cents, trim_scale(tax_rate)::text as tax_rate, trim_scale(advance_rate)::text as advance_rate, payment_terms`,
+  messages: { missing: 'No encontramos esta obra.', duplicate: 'Esa obra ya existe con otros datos.', changed: 'Alguien cambió esta obra. Revisa los datos actuales.' },
+};
+const details: (keyof Details)[] = ['name', 'description', 'location', 'start_date', 'execution_days', 'payment_terms'];
+/** What is agreed when the project is created. */
+export const projects: Kind<Agreed> = { ...base, action: 'project.create', fields: [...details, 'client_id', 'contract_cents', 'tax_rate', 'advance_rate'] };
+
+/** With `lock`, nobody else can change it until the transaction ends. */
+export const findProject = async (tx: Transaction, id: string, lock = false) => (await findRecord(tx, projects, id, lock)) as unknown as SavedProject;
+
+const orders = {
+  recent: { key: sql`created_at`, type: sql`timestamptz`, accepts: (place: string) => /^\d{4}-/.test(place) && !Number.isNaN(Date.parse(place)) },
+  value: { key: sql`contract_cents`, type: sql`bigint`, accepts: (place: string) => /^\d{1,18}$/.test(place) },
+};
+export type ProjectFilter = { projectIds?: string[]; search: string; status: 'all' | SavedProject['status']; client_id?: string; order: keyof typeof orders };
+/** Only these projects, for a role that does not see the rest. */
+const among = (ids?: string[]) => (ids ? sql`id = any(${sql.param(ids)}::uuid[])` : sql`true`);
+
+export async function listProjects(tx: Transaction, { after, limit }: Page, filter: ProjectFilter): Promise<(SavedProject & { place: string })[]> {
+  const { key, type, accepts } = orders[filter.order];
+  // The place says its order: a page of one order is not valid in another.
+  const place = after?.[0].slice(filter.order.length + 1) ?? '';
+  if (after && !(after[0].startsWith(`${filter.order}:`) && accepts(place))) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
+  const finds = (column: ReturnType<typeof sql>) => sql`position(${plain(sql`${filter.search}::text`)} in ${plain(column)}) > 0`;
+  const { rows } = await tx.execute<SavedProject & { place: string }>(sql`
+    select ${base.columns}, ${`${filter.order}:`}::text || (${key})::text as place from projects
+    where ${among(filter.projectIds)}
+      ${filter.status === 'all' ? sql`` : sql`and status = ${filter.status}`}
+      ${filter.client_id ? sql`and client_id = ${filter.client_id}` : sql``}
+      ${filter.search ? sql`and (${finds(sql`name`)} or exists (select 1 from clients c where c.id = client_id and ${finds(sql`c.name`)}))` : sql``}
+      ${after ? sql`and (${key}, id) < (${place}::${type}, ${after[1]}::uuid)` : sql``}
+    order by ${key} desc, id desc limit ${limit + 1}`);
+  return rows;
+}
+
+/** How many there are in each state, whatever the list is filtered by. */
+export async function countProjects(tx: Transaction, projectIds?: string[]): Promise<Record<SavedProject['status'], number>> {
+  const { rows } = await tx.execute<{ status: SavedProject['status']; count: number }>(sql`select status, count(*)::int as count from projects where ${among(projectIds)} group by status`);
+  return { active: 0, suspended: 0, completed: 0, cancelled: 0, ...Object.fromEntries(rows.map(({ status, count }) => [status, count])) };
 }
