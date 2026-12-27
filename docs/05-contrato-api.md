@@ -71,7 +71,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/push-subscriptions`, `DELETE /api/push-subscriptions/:id` | Activar o quitar avisos en este dispositivo |
 | `GET /api/search?q=` | Clientes, obras, cotizaciones y proveedores que el rol puede ver |
 | `POST /api/exports` | Lista a Excel, CSV o PDF: `{ "type", "format", "filters" }`; mismos permisos que la lista |
-| `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash |
+| `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash. Con `transaction_id`, el archivo queda como comprobante de ese movimiento, que lo muestra en `files` aunque siga pendiente |
 | `POST /api/files/:id/complete` | Confirmar subida; el servidor verifica |
 | `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado. Con `?size=thumbnail`, a la miniatura |
 | `POST /api/account/export` | Exportar datos de la empresa |

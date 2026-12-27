@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { completeUpload, openFile, requestUpload } from '@/core/files/application/files';
+import { getMovement } from '@/core/finance/application/expenses';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -203,4 +204,45 @@ test('nobody asks for more than 300 files in an hour', async () => {
   expect(await code(requestUpload(services(), person(company), file))).toBe('RATE_LIMITED');
   expect(await row(company, file.id)).toBeUndefined();
   expect(await code(requestUpload(services(), person(company, 'resident-2'), file))).toBe('none');
+});
+
+test('a receipt belongs to its movement since it is asked for, and also to the copy that corrects it', async () => {
+  const company = await createCompany(db);
+  const [expense, income, copy] = [randomUUID(), randomUUID(), randomUUID()];
+  const add = (id: string, type: string, by: string, replaces: string | null = null) => company.run((tx) => tx.execute(sql`
+    insert into transactions (id, organization_id, created_by, folio, project_id, type, category, description, occurred_on, subtotal_cents, total_cents, payment_method, status, replaces_id)
+    values (${id}, ${company.id}, ${by}, ${id}, ${company.project}, ${type}, 'other', 'Cemento', '2026-01-05', 100, 100, 'cash', 'approved', ${replaces})`));
+  await add(expense, 'expense', 'resident-1');
+  await add(income, 'income', 'admin-1');
+  await add(copy, 'expense', 'resident-1', expense);
+  const bytes = await photo().toBuffer();
+  const file = describe(bytes);
+  const ask = (who: ReturnType<typeof person>, transaction_id = expense, one = file) => requestUpload(services(), who, { ...one, transaction_id });
+  const admin = person(company, 'admin-1', 'admin');
+  const filesOf = async (id: string, who = admin) => (await getMovement(who, id, db)).files;
+
+  const { upload: target } = await ask(person(company));
+  await ask(person(company));
+  const shown = { id: file.id, name: file.name, type: 'image/jpeg', size: bytes.length };
+  expect(await filesOf(expense)).toEqual([{ ...shown, status: 'pending', width: null, height: null }]);
+  await put(target!.url, bytes);
+  await completeUpload(services(), person(company), file.id);
+  for (const id of [expense, copy]) expect(await filesOf(id)).toEqual([{ ...shown, status: 'ready', width: 40, height: 30 }]);
+  const { rows } = await company.run((tx) => tx.execute(sql`select entity_id, summary from audit_log where entity_type = 'expense'`));
+  expect(rows).toEqual([{ entity_id: expense, summary: `Agregó un comprobante a ${expense}: Cemento.` }]);
+
+  expect(await code(openFile(services(), admin, file.id))).toBe('none');
+  expect(await code(openFile(services(), person(company, 'resident-2'), file.id))).toBe('NOT_FOUND');
+  const other = await createCompany(db);
+  const refused = async (who: ReturnType<typeof person>, id = expense) => {
+    const one = describe(bytes);
+    const answer = await code(ask(who, id, one));
+    expect((await company.run((tx) => tx.execute(sql`select 1 from files where id = ${one.id}`))).rows).toEqual([]);
+    return answer;
+  };
+  expect(await refused(person(company, 'manager-1', 'manager'))).toBe('FORBIDDEN');
+  expect(await refused(person(company, 'resident-2'))).toBe('NOT_FOUND');
+  expect(await refused(person(company), income)).toBe('NOT_FOUND');
+  expect(await refused(person(other, 'admin-2', 'admin'))).toBe('NOT_FOUND');
+  expect(await code(ask(person(company, 'accountant-1', 'accountant', []), income, describe(bytes)))).toBe('none');
 });

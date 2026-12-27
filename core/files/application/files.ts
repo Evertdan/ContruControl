@@ -3,11 +3,13 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
-import { reaches } from '@/core/shared/permissions';
+import { findMovement } from '@/core/finance/application/expenses';
+import { permissions, reaches } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { countRecentFiles, findFile, findFileRecords, insertFile, isSameFile, updateFile } from '@/db/files';
+import { countRecentFiles, findFile, findFileRecords, insertFile, isSameFile, linkToMovement, updateFile } from '@/db/files';
 import { addTask } from '@/db/tasks';
-import { withOrganization } from '@/db/tenant';
+import { withOrganization, type Transaction } from '@/db/tenant';
 import { reportError } from '@/lib/server/monitor';
 import { linkSeconds, storage, type Storage } from '@/lib/server/storage';
 import { detectFileType, fileTypes, hasPngText, maxImageSide, type FileType } from '../domain/file-type';
@@ -30,17 +32,31 @@ const newFile = z
     captured_at: z.iso.datetime({ offset: true }).optional(),
     latitude: z.number().min(-90).max(90).optional(),
     longitude: z.number().min(-180).max(180).optional(),
+    /** The expense or income that it proves, which is already saved. */
+    transaction_id: z.uuid().toLowerCase().optional(),
   })
   .refine(({ type, size }) => size <= fileTypes[type], { path: ['size'], message: 'El archivo es demasiado grande.' });
 
 /** Enough for a full day of photos without signal; it stops a phone that repeats by mistake. */
 const uploadsPerHour = 300;
 
+/** A receipt is added by whoever captured the movement, or by who can edit any. */
+async function addReceipt(tx: Transaction, person: AuthContext, fileId: string, movementId: string) {
+  const movement = await findMovement(tx, person, movementId);
+  const { organizationId, userId } = person;
+  if (movement.created_by !== userId && !permissions[`${movement.type}.update`][person.role]) throw new AppError('FORBIDDEN', 'Solo quien registró este movimiento puede agregar comprobantes.');
+  if (!(await linkToMovement(tx, { id: fileId, organizationId, createdBy: userId }, movement.id))) return;
+  await recordChange(tx, {
+    organizationId, userId, projectId: movement.project_id ?? undefined, action: `${movement.type}.update`, entityType: movement.type, entityId: movement.id,
+    summary: `Agregó un comprobante a ${movement.folio}: ${movement.description}.`,
+  });
+}
+
 /** Asking again with the same id gives another address, so an interrupted upload can go on. */
 export async function requestUpload({ db, storage }: Services, person: AuthContext, input: unknown) {
   const parsed = newFile.safeParse(input);
   if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Revisa el archivo.', Object.fromEntries(parsed.error.issues.map(({ path, message }) => [path.join('.'), message])));
-  const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude } = parsed.data;
+  const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude, transaction_id: movementId } = parsed.data;
   const { organizationId, userId } = person;
   const uploadKey = uploadKeyOf(organizationId, id);
   const asked = { id, organizationId, createdBy: userId, storageKey: uploadKey, name, type, size, sha256, capturedAt, latitude, longitude };
@@ -49,6 +65,7 @@ export async function requestUpload({ db, storage }: Services, person: AuthConte
     if ((await insertFile(tx, asked)) && recent >= uploadsPerHour) throw new AppError('RATE_LIMITED', 'Subiste muchos archivos en poco tiempo. Continúa en unos minutos.');
     const saved = (await isSameFile(tx, asked)) && (await findFile(tx, id));
     if (!saved) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese archivo ya existe con otro contenido.');
+    if (movementId) await addReceipt(tx, person, id, movementId);
     if (saved.status === 'failed') await updateFile(tx, id, { status: 'pending' });
     return saved;
   });

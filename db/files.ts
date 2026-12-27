@@ -62,6 +62,24 @@ export async function saveThumbnail(tx: Transaction, id: string, key: string) {
   await tx.execute(sql`update files set thumbnail_key = ${key} where id = ${id}`);
 }
 
+export type LinkedFile = Pick<StoredFile, 'id' | 'name' | 'type' | 'size' | 'status'> & { width: number | null; height: number | null };
+/** The receipts of a movement. One that is still arriving from a phone is `pending`. */
+export async function filesOfMovement(tx: Transaction, id: string): Promise<LinkedFile[]> {
+  const { rows } = await tx.execute<LinkedFile>(sql`
+    select f.id, f.original_name as name, f.mime_type as type, f.size_bytes::int as size, f.status, f.width, f.height
+    from file_links l join files f on f.id = l.file_id where l.entity_type = 'transaction' and l.entity_id = ${id} order by f.created_at, f.id`);
+  return rows;
+}
+
+/** Links a file to a movement, and to the copy that someone made to correct it. Answers whether it is new. */
+export async function linkToMovement(tx: Transaction, file: Pick<NewFile, 'id' | 'organizationId' | 'createdBy'>, id: string): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
+    insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id)
+    select gen_random_uuid(), ${file.organizationId}, ${file.createdBy}, ${file.id}, 'transaction', id from transactions where id = ${id} or replaces_id = ${id}
+    on conflict (file_id, entity_type, entity_id) do nothing`);
+  return rowCount! > 0;
+}
+
 export type FileRecord = { action: Action; projectId: string | null; createdBy: string };
 /** The records that have this file, with the action that lets a person see each one. Each story adds its own. */
 export async function findFileRecords(tx: Transaction, id: string): Promise<{ linked: boolean; records: FileRecord[] }> {
