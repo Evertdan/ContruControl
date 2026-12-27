@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import type { Page } from '@/lib/server/page';
+import type { Letterhead } from '@/lib/server/pdf';
 import { plain } from './clients';
+import { letterhead } from './quotes';
 import type { Kind } from './records';
 import type { Transaction } from './tenant';
 
@@ -128,4 +130,23 @@ export async function cancelAccount(tx: Transaction, id: string): Promise<void> 
 export async function cancelPayment(tx: Transaction, userId: string, id: string, reason: string): Promise<void> {
   await tx.execute(sql`update receivable_payments set cancelled_at = now(), cancel_reason = ${reason} where id = ${id}`);
   await tx.execute(sql`update transactions set status = 'cancelled', decision_reason = ${reason}, decided_by = ${userId}, decided_at = now() where source_type = 'receivable_payment' and source_id = ${id}`);
+}
+
+/** Its folio is the one of the estimate or, if there is none, the one of its income. */
+export type PrintedPayment = { receivable_id: string; folio: string; description: string; debtor_name: string; paid_on: string; amount_cents: number; payment_method: string; is_cancelled: boolean; company: Letterhead };
+export async function findPrintedPayment(tx: Transaction, id: string): Promise<PrintedPayment | undefined> {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return undefined;
+  const { rows } = await tx.execute<PrintedPayment>(sql`
+    select r.id as receivable_id, coalesce(e.folio, t.folio) as folio, r.description, r.debtor_name, m.paid_on::text as paid_on, m.amount_cents::float8 as amount_cents, m.payment_method, m.cancelled_at is not null as is_cancelled, ${letterhead} as company
+    from receivable_payments m join receivables r on r.id = m.receivable_id join organizations o on o.id = m.organization_id
+      join transactions t on t.source_type = 'receivable_payment' and t.source_id = m.id left join estimates e on r.source_type = 'estimate' and e.id = r.source_id
+    where m.id = ${id}`);
+  return rows[0];
+}
+
+/** Whom to remind of an account, if it is of a client. */
+export async function contactOf(tx: Transaction, id: string): Promise<{ folio: string | null; contact_name: string | null; phone: string | null }> {
+  const { rows } = await tx.execute<{ folio: string | null; contact_name: string | null; phone: string | null }>(sql`
+    select e.folio, c.contact_name, c.phone from receivables r left join clients c on c.id = r.client_id left join estimates e on r.source_type = 'estimate' and e.id = r.source_id where r.id = ${id}`);
+  return rows[0]!;
 }

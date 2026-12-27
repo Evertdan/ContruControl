@@ -1,5 +1,6 @@
 import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeEstimatePdf } from '@/core/estimates/application/estimate-pdf';
+import { makeCollectionPdf } from '@/core/finance/application/collection-pdf';
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
 import { makeReceiptPdf } from '@/core/people/application/receipt-pdf';
@@ -16,6 +17,7 @@ const handlers: TaskHandlers = {
   'daily_log.pdf': (data) => makeLogPdf(data),
   'receipt.pdf': (data) => makeReceiptPdf(data),
   'estimate.pdf': (data) => makeEstimatePdf(data),
+  'collection.pdf': (data) => makeCollectionPdf(data),
 };
 
 const HOUR = 3_600_000;

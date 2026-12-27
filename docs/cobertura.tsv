@@ -770,6 +770,7 @@ ruta	CRUD /api/receivables	CC-1001	1	planeado	Cuentas por cobrar.
 ruta	POST /api/receivables/:id/cancel	CC-1001	2	planeado	Cancelación.
 ruta	POST /api/receivables/:id/payments	CC-1001	2	planeado	Cobro.
 ruta	POST /api/receivables/:id/payments/:payment_id/cancel	CC-1001	2	planeado	Cancelar cobro.
+ruta	GET /api/receivables/:id/payments/:payment_id/pdf	CC-1001	3	planeado	Recibo de cobro.
 ruta	GET /api/payables	CC-1105	1	planeado	Cuentas por pagar.
 ruta	POST /api/payables/:id/payments	CC-1105	2	planeado	Pago.
 ruta	POST /api/payables/:id/payments/:payment_id/cancel	CC-1105	2	planeado	Cancelar pago con motivo.
