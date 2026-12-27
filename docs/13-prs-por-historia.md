@@ -1,6 +1,6 @@
 # 13. PRs por historia
 
-Qué debe entregar cada PR. Son 82 historias y 176 PRs previstos.
+Qué debe entregar cada PR. Son 82 historias y 177 PRs previstos.
 
 Un PR está completo cuando construye todos los elementos de su lista y prueba los criterios que le tocan. La historia, sus puntos y su sprint están en [10](10-plan-scrum-y-backlog.md); la asignación completa, en [cobertura.tsv](cobertura.tsv). El número antes de cada regla es la guía o el módulo de origen.
 
@@ -32,23 +32,29 @@ Depende de: ninguna.
 
 - Lo que indica su título y los criterios de la historia.
 
-**PR 4. Tokens de diseño y componentes base**
+**PR 4. Tokens de diseño y botones**
 
 - **Pantallas**
-  - [Componentes base](maquetado/png/web/Componentes.png) `web/Componentes`: Tokens y componentes base
+  - [Componentes base](maquetado/png/web/Componentes.png) `web/Componentes`: Logotipo, color y botones
+- **Reglas y pruebas**
+  - Tokens: Tokens en código.
+  - Botones: Componentes base.
+  - Tarjetas: Componentes base.
+  - 0001 · Color primario: Tokens.
+
+**PR 5. Campos, tablas, estados y avisos**
+
+- **Pantallas**
+  - [Componentes base](maquetado/png/web/Componentes.png) `web/Componentes`: Campos, estados y pantallas sin datos
 - **Reglas y pruebas**
   - 09 · Accesibilidad etiquetas visibles: A componentes base.
   - 09 · Accesibilidad errores anunciados: A componentes base.
-  - Tokens: Tokens en código.
-  - Botones: Componentes base.
   - Formularios: Componentes base.
-  - Tarjetas: Componentes base.
   - Tablas y listas
   - Badges e indicadores
   - Alertas, notificaciones y modales
-  - 0001 · Color primario: Tokens.
 
-**PR 5. Pantalla de ejemplo que recorre todas las capas**
+**PR 6. Pantalla de ejemplo que recorre todas las capas**
 
 - Lo que indica su título y los criterios de la historia.
 
