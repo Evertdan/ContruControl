@@ -147,13 +147,13 @@ export async function conceptCosts(tx: Transaction, ids: string[]): Promise<Map<
 }
 
 export type SharedQuote = {
-  id: string; link_id: string; folio: string; status: 'draft' | 'sent' | 'accepted' | 'rejected'; company_name: string; company_phone: string | null; client_name: string; project_name: string;
+  id: string; link_id: string; folio: string; status: 'draft' | 'sent' | 'accepted' | 'rejected'; company_name: string; company_phone: string | null; logo_key: string | null; client_name: string; project_name: string;
   issued_on: string; expires_on: string; rounding_cents: number; subtotal_cents: number; tax_rate: string; tax_cents: number; total_cents: number; payment_terms: string | null; notes: string | null;
 };
 /** Names each column that the client may see, so a new one never gets out by accident. */
 export async function findSharedQuote(tx: Transaction, hash: string): Promise<SharedQuote | undefined> {
   const { rows } = await tx.execute<SharedQuote>(sql`
-    select q.id, l.id as link_id, q.folio, q.status, o.name as company_name, o.phone as company_phone, c.name as client_name, q.project_name,
+    select q.id, l.id as link_id, q.folio, q.status, o.name as company_name, o.phone as company_phone, (select storage_key from files where id = o.logo_file_id and status = 'ready') as logo_key, c.name as client_name, q.project_name,
       (coalesce(q.sent_at, l.created_at) at time zone o.timezone)::date::text as issued_on, q.expires_on::text as expires_on,
       q.rounding_cents::float8 as rounding_cents, q.subtotal_cents::float8 as subtotal_cents, trim_scale(q.tax_rate)::text as tax_rate,
       q.tax_cents::float8 as tax_cents, q.total_cents::float8 as total_cents, q.payment_terms, q.notes

@@ -66,6 +66,8 @@ function QuoteDocument({ quote }: { quote: PublicQuote }) {
       {quote.status === 'rejected' && <Alert tone="info">{company.name} ya recibió tu respuesta.</Alert>}
       <article className="cc-quote">
         <header>
+          {/* eslint-disable-next-line @next/next/no-img-element -- its address ends in 5 minutes, so nothing can keep it */}
+          {company.logo_url && <img src={company.logo_url} alt="" className="cc-quote__logo" />}
           <div>
             <p className="cc-quote__company">{company.name}</p>
             {company.phone && <p><a href={`tel:${company.phone}`}>{formatPhone(company.phone)}</a></p>}

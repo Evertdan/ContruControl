@@ -199,6 +199,7 @@ svg { flex: none; }
 .cc-quote header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--cc-space-5); border-bottom: 1px solid var(--cc-border); }
 .cc-quote header, .cc-quote__title p { color: var(--cc-text-secondary); }
 .cc-quote header strong, .cc-quote__company { color: var(--cc-text); }
+.cc-quote__logo { flex: none; width: auto; max-width: 12rem; height: auto; max-height: 4.5rem; object-fit: contain; }
 .cc-quote__company { font-size: 1.25rem; font-weight: 700; }
 .cc-quote header a { display: inline-flex; align-items: center; min-height: 48px; }
 .cc-quote .cc-table { display: block; padding-block: 0; }

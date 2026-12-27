@@ -697,6 +697,7 @@ ruta	GET /api/system/status	CC-001	6	planeado	Pantalla de ejemplo de todas las c
 ruta	GET /api/me	CC-103	1	planeado	Respuesta con perfil, empresa, rol, obras y límites.
 ruta	PATCH /api/settings/profile	CC-107	1	planeado	
 ruta	GET, PATCH /api/settings/organization	CC-106	1	planeado	Límites de aprobación, IVA, vigencia y brecha de avance.
+ruta	PUT, DELETE /api/settings/organization/logo?version=N	CC-106	2	planeado	Logo de la empresa.
 ruta	POST /api/organizations	CC-102	1	planeado	Crear empresa con primer Admin.
 ruta	GET, POST /api/settings/team	CC-104	1	planeado	Listar e invitar.
 ruta	PATCH /api/settings/team/members/:id	CC-104	3	planeado	

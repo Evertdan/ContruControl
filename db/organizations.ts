@@ -41,3 +41,7 @@ export async function organizationIds(db: Database): Promise<string[]> {
   const { rows } = await db.execute<{ id: string }>(sql`select id from organizations order by id`);
   return rows.map(({ id }) => id);
 }
+
+export async function setLogo(tx: Transaction, id: string, fileId: string | null): Promise<void> {
+  await tx.execute(sql`update organizations set logo_file_id = ${fileId} where id = ${id}`);
+}
