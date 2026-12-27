@@ -1,5 +1,5 @@
 import type { Refusal, Result } from '@/core/sync/domain/protocol';
-import { addPhotos, type Photo, type Prepared } from './photos.ts';
+import { addPhotos, movePhotos, ownerOf, type Photo, type Prepared } from './photos.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
 export type Payload = { id: string } & Record<string, unknown>;
@@ -27,7 +27,7 @@ export async function capture(store: LocalStore, type: string, payload: Payload,
   const operation: Operation = { id: crypto.randomUUID(), type, created_at: new Date().toISOString(), depends_on: dependsOn, payload: clean(payload) };
   await store.write(['outbox', 'blobs'], async (stores) => {
     await request(stores('outbox').add({ ...operation, state: 'pending' }));
-    await addPhotos(stores, payload.id, files);
+    await addPhotos(stores, { transaction_id: payload.id }, files);
   });
   return operation.id;
 }
@@ -54,15 +54,31 @@ export function withDependents(queue: Queued[], id: string): Queued[] {
   return queue.filter((one) => lost.has(one.id));
 }
 
+type SavedLog = { id: string; type: string; log_date: string };
+/** The log of the server that a capture changes, as far as this phone knows. It can have another id if it joined the one of another person. */
+async function savedLogOf(stores: Stores, { payload, current }: Queued): Promise<string | undefined> {
+  if (current) return (current as SavedLog).id;
+  const kept: { type: string; record: SavedLog }[] = await request(stores('records').index('project').getAll(payload.project_id as string));
+  const found = kept.find(({ type, record }) => type === 'daily_log' && (record.id === payload.id || (payload.type === 'daily' && record.type === 'daily' && record.log_date === payload.log_date)));
+  return found?.record.id ?? (payload.version === null ? undefined : payload.id);
+}
+
 /** Forgets a capture, its dependents and their receipts. The screen already said which ones and asked. */
 export const discard = (store: LocalStore, id: string) =>
-  store.write(['outbox', 'blobs'], async (stores) => {
+  store.write(['records', 'outbox', 'blobs'], async (stores) => {
     const lost = withDependents(await all(stores), id);
+    const records = new Set<string>();
+    for (const one of lost) {
+      // A log that the server already has keeps its photos: only a change to it is forgotten.
+      const log = one.type === 'daily_log.upsert' ? await savedLogOf(stores, one) : undefined;
+      if (!log) records.add(one.payload.id);
+      else if (log !== one.payload.id) await movePhotos(stores, one.payload.id, log);
+    }
     for (const { place } of lost) await request(stores('outbox').delete(place));
     // One by one, because together they may not fit in the memory of the phone.
     for (const key of await request(stores('blobs').getAllKeys())) {
       const photo: Photo = await request(stores('blobs').get(key));
-      if (lost.some(({ payload }) => payload.id === photo.transaction_id)) await request(stores('blobs').delete(key));
+      if (records.has(ownerOf(photo))) await request(stores('blobs').delete(key));
     }
   });
 
@@ -74,11 +90,14 @@ export function sendable(queue: Queued[]): Queued[] {
 
 /** Keeps what the server said. A capture leaves the queue only when the server has it. */
 export const saveResults = (store: LocalStore, results: Result[]) =>
-  store.write(['outbox'], async (stores) => {
+  store.write(['outbox', 'blobs'], async (stores) => {
     for (const result of results) {
       const one = await find(stores, result.id);
       if (!one) continue;
-      if (result.status === 'applied') await request(stores('outbox').delete(one.place));
+      if (result.status === 'applied') {
+        await request(stores('outbox').delete(one.place));
+        if (one.type === 'daily_log.upsert' && result.record.id !== one.payload.id) await movePhotos(stores, one.payload.id, result.record.id);
+      }
       if (result.status === 'rejected') await request(stores('outbox').put({ ...one, state: 'rejected', error: result.error }));
       if (result.status === 'conflict') await request(stores('outbox').put({ ...one, state: 'conflict', current: result.current, error: { code: 'VERSION_CONFLICT', message: result.message } }));
     }

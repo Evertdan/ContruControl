@@ -62,12 +62,12 @@ export async function saveThumbnail(tx: Transaction, id: string, key: string) {
   await tx.execute(sql`update files set thumbnail_key = ${key} where id = ${id}`);
 }
 
-export type LinkedFile = Pick<StoredFile, 'id' | 'name' | 'type' | 'size' | 'status'> & { width: number | null; height: number | null };
-/** The receipts of a movement. One that is still arriving from a phone is `pending`. */
-export async function filesOfMovement(tx: Transaction, id: string): Promise<LinkedFile[]> {
+export type LinkedFile = Pick<StoredFile, 'id' | 'name' | 'type' | 'size' | 'status'> & { width: number | null; height: number | null; created_by: string; captured_at: string | null; latitude: number | null; longitude: number | null };
+/** The receipts of a movement or the photos of a log. One that is still arriving from a phone is `pending`. */
+export async function filesOf(tx: Transaction, entityType: 'transaction' | 'daily_log', id: string): Promise<LinkedFile[]> {
   const { rows } = await tx.execute<LinkedFile>(sql`
-    select f.id, f.original_name as name, f.mime_type as type, f.size_bytes::int as size, f.status, f.width, f.height
-    from file_links l join files f on f.id = l.file_id where l.entity_type = 'transaction' and l.entity_id = ${id} order by f.created_at, f.id`);
+    select f.id, f.original_name as name, f.mime_type as type, f.size_bytes::int as size, f.status, f.width, f.height, f.created_by, to_char(f.captured_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as captured_at, f.latitude::float8 as latitude, f.longitude::float8 as longitude
+    from file_links l join files f on f.id = l.file_id where l.entity_type = ${entityType} and l.entity_id = ${id} order by f.created_at, f.id`);
   return rows;
 }
 
@@ -78,6 +78,14 @@ export async function linkToMovement(tx: Transaction, file: Pick<NewFile, 'id' |
     select gen_random_uuid(), ${file.organizationId}, ${file.createdBy}, ${file.id}, 'transaction', id from transactions where id = ${id} or replaces_id = ${id}
     on conflict (file_id, entity_type, entity_id) do nothing`);
   return rowCount! > 0;
+}
+
+/** Links a file to a log. Answers whether it is new. */
+export async function linkToLog(tx: Transaction, file: Pick<NewFile, 'id' | 'organizationId' | 'createdBy'>, id: string): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
+    insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id) values (gen_random_uuid(), ${file.organizationId}, ${file.createdBy}, ${file.id}, 'daily_log', ${id})
+    on conflict (file_id, entity_type, entity_id) do nothing`);
+  return rowCount === 1;
 }
 
 export type FileRecord = { action: Action; projectId: string | null; createdBy: string };

@@ -1,6 +1,6 @@
 import { batchSize, schemaVersion, type Download, type Result } from '@/core/sync/domain/protocol';
 import { listQueue, saveResults, sendable, type Queued } from './queue.ts';
-import { findPhoto, forgetPhoto, markPhoto, photoIds, type Photo } from './photos.ts';
+import { findPhoto, forgetPhoto, markPhoto, ownerOf, photoIds, type Photo } from './photos.ts';
 import { forgetCursor, readCursor, saveDownload, saveProject } from './records.ts';
 import { keepStorage } from './space.ts';
 import { eraseAccount, request, type LocalStore } from './store.ts';
@@ -34,7 +34,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<{ status: numb
   // Only this receipt: the account was already checked when downloading.
   if (code === 'FORBIDDEN' && path === '/api/files') throw new Refused(body.error.message);
   if (code === 'FORBIDDEN' || code === 'NO_ACTIVE_ORGANIZATION') throw new Stopped('other_account');
-  if (code === 'VALIDATION_FAILED' || code === 'NOT_FOUND' || code === 'IDEMPOTENCY_CONFLICT') throw new Refused(body.error.message);
+  if (code === 'VALIDATION_FAILED' || code === 'NOT_FOUND' || code === 'IDEMPOTENCY_CONFLICT' || code === 'DAILY_LOG_CLOSED') throw new Refused(body.error.message);
   throw new Error(`HTTP ${answer.status}`);
 }
 
@@ -81,11 +81,11 @@ async function pull(store: LocalStore) {
 }
 
 async function upload(photo: Photo) {
-  const { id, transaction_id, name, type, bytes, captured_at } = photo;
+  const { id, transaction_id, daily_log_id, name, type, bytes, captured_at, latitude, longitude } = photo;
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
   const asked = await call<{ upload?: { url: string; headers: Record<string, string> } }>('/api/files', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, transaction_id, name, type, size: bytes.byteLength, sha256, captured_at }),
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, transaction_id, daily_log_id, name, type, size: bytes.byteLength, sha256, captured_at, latitude, longitude }),
   });
   const target = asked.body.upload;
   if (!target) return; // it had arrived, and only the answer was lost
@@ -103,7 +103,7 @@ async function sendPhotos(store: LocalStore, isInterrupted: () => boolean): Prom
   for (const id of ids) {
     if (isInterrupted()) break;
     const photo = await findPhoto(store, id);
-    if (!photo || photo.error || waiting.has(photo.transaction_id)) continue;
+    if (!photo || photo.error || waiting.has(ownerOf(photo))) continue;
     try {
       await upload(photo);
       await forgetPhoto(store, id);

@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
+import { addPhoto } from '@/core/daily-logs/application/daily-logs';
 import { findMovement } from '@/core/finance/application/expenses';
 import { permissions, reaches } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -34,6 +35,8 @@ const newFile = z
     longitude: z.number().min(-180).max(180).optional(),
     /** The expense or income that it proves, which is already saved. */
     transaction_id: z.uuid().toLowerCase().optional(),
+    /** The log that it illustrates, also already saved. */
+    daily_log_id: z.uuid().toLowerCase().optional(),
   })
   .refine(({ type, size }) => size <= fileTypes[type], { path: ['size'], message: 'El archivo es demasiado grande.' });
 
@@ -56,7 +59,7 @@ async function addReceipt(tx: Transaction, person: AuthContext, fileId: string, 
 export async function requestUpload({ db, storage }: Services, person: AuthContext, input: unknown) {
   const parsed = newFile.safeParse(input);
   if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Revisa el archivo.', Object.fromEntries(parsed.error.issues.map(({ path, message }) => [path.join('.'), message])));
-  const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude, transaction_id: movementId } = parsed.data;
+  const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude, transaction_id: movementId, daily_log_id: logId } = parsed.data;
   const { organizationId, userId } = person;
   const uploadKey = uploadKeyOf(organizationId, id);
   const asked = { id, organizationId, createdBy: userId, storageKey: uploadKey, name, type, size, sha256, capturedAt, latitude, longitude };
@@ -66,6 +69,7 @@ export async function requestUpload({ db, storage }: Services, person: AuthConte
     const saved = (await isSameFile(tx, asked)) && (await findFile(tx, id));
     if (!saved) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese archivo ya existe con otro contenido.');
     if (movementId) await addReceipt(tx, person, id, movementId);
+    if (logId) await addPhoto(tx, person, id, logId);
     if (saved.status === 'failed') await updateFile(tx, id, { status: 'pending' });
     return saved;
   });

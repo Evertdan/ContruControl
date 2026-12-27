@@ -6,14 +6,16 @@ import { authorize, authorizeProject, reaches } from '@/core/shared/permissions'
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { changedByPhone, countPresent, deleteEntry, findLog, insertEntry, insertLog, namesOf, updateEntry, updateLog, type EntryFields, type SavedLog } from '@/db/daily-logs';
+import { linkToLog } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
-import { incidentTypes, isSameEntry, isSamePerson, logTypes, maxEntries, results, weathers } from '../domain/daily-log';
+import { incidentTypes, isSameEntry, isSamePerson, logTypes, maxEntries, maxPhotos, results, weathers } from '../domain/daily-log';
 
 const invalid = 'Revisa la bitácora.';
 const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esta captura ya se guardó con otros datos.');
+const closed = (log: SavedLog) => new AppError('DAILY_LOG_CLOSED', 'Esta bitácora ya se cerró. Agrega lo que falta como nota aclaratoria.', undefined, log);
 const uuid = z.uuid().toLowerCase();
 const keys = <Key extends string>(options: Record<Key, string>) => Object.keys(options) as [Key, ...Key[]];
 const version = z.int().positive().nullable().default(null);
@@ -78,7 +80,7 @@ async function apply(tx: Transaction, { organizationId, userId }: AuthContext, l
   const present = asked.workers_present ?? log.workers_present;
   const isGeneral = weather !== log.weather || present !== log.workers_present;
   if (!isNew && !isGeneral && added.length + changed.length + removed.length === 0) return log;
-  if (log.status === 'closed') throw new AppError('DAILY_LOG_CLOSED', 'Esta bitácora ya se cerró. Agrega lo que falta como nota aclaratoria.', undefined, log);
+  if (log.status === 'closed') throw closed(log);
   const general = asked.version === log.version ? [] : [...(weather !== log.weather ? ['weather'] : []), ...(present !== log.workers_present ? ['workers_present'] : [])];
   const stale = [...general, ...[...changed, ...removed].filter((one) => saved.get(one.id)!.version !== one.version).map(({ id }) => `entry ${id}`)];
   // The queue of a phone goes in order, so it may send two captures in a row without knowing the versions of the first.
@@ -150,4 +152,19 @@ export async function readLogs(tx: Transaction, person: AuthContext, ids: string
     if (log && reaches(person, 'daily_log.read', { projectId: log.project_id, createdBy: log.created_by })) logs.push(log);
   }
   return logs;
+}
+
+/** Adds a photo that is being uploaded. Whoever can fill the log can add one, until it is closed. */
+export async function addPhoto(tx: Transaction, person: AuthContext, fileId: string, logId: string): Promise<void> {
+  authorize(person, 'daily_log.create');
+  const { organizationId, userId } = person;
+  const log = await findVisible(tx, person, logId, true);
+  const before = log.photos.find(({ id }) => id === fileId);
+  if (!before && log.status === 'closed') throw closed(log);
+  // One that failed leaves its place to others until it is sent again.
+  if ((!before || before.status === 'failed') && log.photos.filter(({ status }) => status !== 'failed').length >= maxPhotos) throw new AppError('VALIDATION_FAILED', `Esta bitácora ya tiene ${maxPhotos} fotos.`);
+  // It arrived before, and only the answer was lost.
+  if (before) return;
+  await linkToLog(tx, { id: fileId, organizationId, createdBy: userId }, logId);
+  await recordChange(tx, { organizationId, userId, projectId: log.project_id, action: 'daily_log.create', entityType: 'daily_log', entityId: log.id, summary: `Agregó una foto a la bitácora del ${formatDay(log.log_date)}.` });
 }

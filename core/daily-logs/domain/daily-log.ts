@@ -7,6 +7,7 @@ export const incidentTypes = { accident: 'Accidente', technical: 'Problema técn
 
 /** The most entries of a log, so that one never becomes too heavy for a phone. */
 export const maxEntries = 200;
+export const maxPhotos = 20;
 
 type Payload = Record<string, string | number | boolean | null>;
 export type Entry = { id: string; kind: string; description: string; payload: Payload };
