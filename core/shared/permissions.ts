@@ -64,6 +64,7 @@ const matrix = {
   'estimate.create': site,
   'estimate.update': { ...site, resident: 'own' },
   'estimate.send': managed,
+  'estimate.sign_paper': { admin: all },
   'estimate.review': managed,
   'estimate.collect': accounts,
   'supplier.read': { ...everywhere, resident: all },

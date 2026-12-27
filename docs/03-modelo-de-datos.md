@@ -445,6 +445,8 @@ CREATE TABLE estimates (LIKE _base INCLUDING ALL,
   tax_cents bigint NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
   total_cents bigint NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
   content_hash text,
+  -- Lo que se firmó, completo: un cambio en el cliente o la empresa no lo altera.
+  signed_content jsonb,
   signed_pdf_file_id uuid,
   status_reason text,
   notes text,
@@ -455,6 +457,8 @@ CREATE TABLE estimates (LIKE _base INCLUDING ALL,
   FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
   FOREIGN KEY (organization_id, signed_pdf_file_id) REFERENCES files(organization_id, id)
 );
+
+CREATE INDEX estimates_signed_pdf ON estimates (organization_id, signed_pdf_file_id) WHERE signed_pdf_file_id IS NOT NULL;
 
 CREATE TABLE estimate_items (LIKE _base INCLUDING ALL,
   estimate_id uuid NOT NULL,
@@ -471,7 +475,7 @@ CREATE TABLE estimate_signatures (LIKE _base INCLUDING ALL,
   estimate_id uuid NOT NULL,
   party text NOT NULL CHECK (party IN ('client','contractor')),
   signer_name text NOT NULL,
-  signature_file_id uuid NOT NULL,
+  signature_file_id uuid NOT NULL UNIQUE,
   content_hash text NOT NULL,
   signed_at timestamptz NOT NULL DEFAULT now(),
   voided_at timestamptz,
@@ -1067,6 +1071,41 @@ BEGIN
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
 END $$;
 CREATE TRIGGER attendance_signed BEFORE INSERT OR UPDATE OR DELETE ON attendance FOR EACH ROW EXECUTE FUNCTION protect_signed_day();
+
+-- Fuera de borrador, una estimación no cambia; una firma solo se anula.
+CREATE FUNCTION protect_estimate() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.status <> 'draft' AND (TG_OP = 'DELETE'
+    OR (NEW.project_id, NEW.issue_date, NEW.due_date, NEW.notes, NEW.rounding_cents, NEW.subtotal_cents, NEW.amortization_rate, NEW.amortization_cents, NEW.tax_rate, NEW.tax_cents, NEW.total_cents)
+      IS DISTINCT FROM (OLD.project_id, OLD.issue_date, OLD.due_date, OLD.notes, OLD.rounding_cents, OLD.subtotal_cents, OLD.amortization_rate, OLD.amortization_cents, OLD.tax_rate, OLD.tax_cents, OLD.total_cents)
+    OR (NEW.status <> 'draft' AND OLD.signed_content IS NOT NULL AND (NEW.signed_content, NEW.content_hash) IS DISTINCT FROM (OLD.signed_content, OLD.content_hash))) THEN
+    RAISE EXCEPTION 'ESTIMATE_IS_FIXED' USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+
+CREATE TRIGGER estimate_fixed BEFORE UPDATE OR DELETE ON estimates FOR EACH ROW EXECUTE FUNCTION protect_estimate();
+
+CREATE FUNCTION protect_estimate_item() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM estimates WHERE id IN (CASE WHEN TG_OP <> 'INSERT' THEN OLD.estimate_id END, CASE WHEN TG_OP <> 'DELETE' THEN NEW.estimate_id END) AND status <> 'draft') THEN
+    RAISE EXCEPTION 'ESTIMATE_IS_FIXED' USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END $$;
+
+CREATE TRIGGER estimate_item_fixed BEFORE INSERT OR UPDATE OR DELETE ON estimate_items FOR EACH ROW EXECUTE FUNCTION protect_estimate_item();
+
+CREATE FUNCTION protect_estimate_signature() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'DELETE' OR OLD.voided_at IS NOT NULL OR (NEW.estimate_id, NEW.party, NEW.signer_name, NEW.signature_file_id, NEW.content_hash, NEW.signed_at)
+      IS DISTINCT FROM (OLD.estimate_id, OLD.party, OLD.signer_name, OLD.signature_file_id, OLD.content_hash, OLD.signed_at) THEN
+    RAISE EXCEPTION 'SIGNATURE_IS_FIXED' USING ERRCODE = 'restrict_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER estimate_signature_fixed BEFORE UPDATE OR DELETE ON estimate_signatures FOR EACH ROW EXECUTE FUNCTION protect_estimate_signature();
 
 DO $$
 DECLARE t text;

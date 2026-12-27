@@ -10,14 +10,14 @@ export type EstimateFields = {
   amortization_rate: string; amortization_cents: number; tax_rate: string; tax_cents: number; total_cents: number;
 };
 export type EstimateItem = { budget_item_id: string; name: string; unit: string; category: string; quantity: string; unit_price_cents: number; total_cents: number };
-export type SavedEstimate = EstimateFields & { id: string; version: number; created_by: string; folio: string | null; status: EstimateStatus; status_reason: string | null };
+export type SavedEstimate = EstimateFields & { id: string; version: number; created_by: string; folio: string | null; status: EstimateStatus; status_reason: string | null; signed_pdf_file_id: string | null };
 
 export const estimates: Kind<EstimateFields> = {
   table: 'estimates',
   entityType: 'estimate',
   action: 'estimate.create',
   fields: ['project_id', 'issue_date', 'due_date', 'notes', 'rounding_cents', 'subtotal_cents', 'amortization_rate', 'amortization_cents', 'tax_rate', 'tax_cents', 'total_cents'],
-  columns: sql`id, version, created_by, folio, status, status_reason, project_id, issue_date::text as issue_date, due_date::text as due_date, notes, rounding_cents::float8 as rounding_cents, subtotal_cents::float8 as subtotal_cents,
+  columns: sql`id, version, created_by, folio, status, status_reason, signed_pdf_file_id, project_id, issue_date::text as issue_date, due_date::text as due_date, notes, rounding_cents::float8 as rounding_cents, subtotal_cents::float8 as subtotal_cents,
     trim_scale(amortization_rate)::text as amortization_rate, amortization_cents::float8 as amortization_cents, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents`,
   messages: { missing: 'No encontramos esta estimación.', duplicate: 'Esa estimación ya existe con otros datos.', changed: 'Alguien cambió esta estimación. Revisa los datos actuales.' },
 };
@@ -68,14 +68,47 @@ export async function isBelowEstimated(tx: Transaction, itemId: string, { quanti
 }
 
 export type PrintedEstimate = Pick<EstimateFields, 'issue_date' | 'due_date' | 'notes' | 'rounding_cents' | 'subtotal_cents' | 'amortization_rate' | 'amortization_cents' | 'tax_rate' | 'tax_cents' | 'total_cents'> & {
-  folio: string | null; project_name: string; client_name: string; company: Letterhead;
+  folio: string | null; project_name: string; client_name: string; company: Letterhead; timezone: string;
   /** `progress` is the part of the whole concept, from 0 to 1. */
   items: (Pick<EstimateItem, 'name' | 'unit' | 'quantity' | 'unit_price_cents' | 'total_cents'> & { progress: string })[];
 };
+export type Party = 'client' | 'contractor';
+export type EstimateSignature = { party: Party; signer_name: string; signed_at: string; /** At the company. */ signed_on: string; signed_time: string; signature_file_id: string; signature_key: string };
+/** The signatures that still count. */
+export async function signaturesOf(tx: Transaction, estimateId: string): Promise<EstimateSignature[]> {
+  const { rows } = await tx.execute<EstimateSignature>(sql`
+    select s.party, s.signer_name, to_char(s.signed_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as signed_at, (s.signed_at at time zone coalesce(e.signed_content->>'timezone', o.timezone))::date::text as signed_on, to_char(s.signed_at at time zone coalesce(e.signed_content->>'timezone', o.timezone), 'HH24:MI') as signed_time, s.signature_file_id, f.storage_key as signature_key
+    from estimate_signatures s join estimates e on e.id = s.estimate_id join files f on f.id = s.signature_file_id join organizations o on o.id = s.organization_id where s.estimate_id = ${estimateId} and s.voided_at is null order by s.party`);
+  return rows;
+}
+
+/** What was signed, if someone signed it. */
+export async function signedContent(tx: Transaction, id: string): Promise<PrintedEstimate | undefined> {
+  return (await tx.execute<{ content: PrintedEstimate | null }>(sql`select signed_content as content from estimates where id = ${id}`)).rows[0]?.content ?? undefined;
+}
+
+/** Keeps what the paper says now. The next signature is of the same content. */
+export async function fixContent(tx: Transaction, id: string): Promise<void> {
+  const content = JSON.stringify(await findPrintedEstimate(tx, id));
+  await tx.execute(sql`
+    update estimates set signed_content = c.content, content_hash = encode(sha256(convert_to(c.content::text, 'UTF8')), 'hex')
+    from (select ${content}::jsonb as content) c where id = ${id} and signed_content is null`);
+}
+
+export async function addSignature(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, estimateId: string, { party, signer_name, signature_file_id }: Pick<EstimateSignature, 'party' | 'signer_name' | 'signature_file_id'>): Promise<void> {
+  await tx.execute(sql`
+    insert into estimate_signatures (id, organization_id, created_by, estimate_id, party, signer_name, signature_file_id, content_hash)
+    select gen_random_uuid(), ${organizationId}, ${userId}, id, ${party}, ${signer_name}, ${signature_file_id}, content_hash from estimates where id = ${estimateId}`);
+}
+
+export async function setSignedDocument(tx: Transaction, id: string, fileId: string): Promise<void> {
+  await tx.execute(sql`update estimates set signed_pdf_file_id = ${fileId} where id = ${id}`);
+}
+
 /** Only what the paper shows, so nothing else draws it again. */
 export async function findPrintedEstimate(tx: Transaction, id: string): Promise<PrintedEstimate | undefined> {
   const { rows } = await tx.execute<PrintedEstimate>(sql`
-    select e.folio, p.name as project_name, c.name as client_name, ${letterhead} as company, e.issue_date::text as issue_date, e.due_date::text as due_date, e.notes, e.rounding_cents::float8 as rounding_cents, e.subtotal_cents::float8 as subtotal_cents,
+    select e.folio, p.name as project_name, c.name as client_name, ${letterhead} as company, o.timezone, e.issue_date::text as issue_date, e.due_date::text as due_date, e.notes, e.rounding_cents::float8 as rounding_cents, e.subtotal_cents::float8 as subtotal_cents,
       trim_scale(e.amortization_rate)::text as amortization_rate, e.amortization_cents::float8 as amortization_cents, trim_scale(e.tax_rate)::text as tax_rate, e.tax_cents::float8 as tax_cents, e.total_cents::float8 as total_cents,
       (select json_agg(json_build_object('name', b.name, 'unit', b.unit, 'quantity', trim_scale(i.quantity)::text, 'progress', round(i.quantity / b.quantity, 4)::text, 'unit_price_cents', i.unit_price_cents, 'total_cents', i.total_cents) order by g.created_at, g.position, g.id, b.created_at, b.position, b.id)
         from estimate_items i join budget_items b on b.id = i.budget_item_id join budget_categories g on g.id = b.budget_category_id where i.estimate_id = e.id) as items

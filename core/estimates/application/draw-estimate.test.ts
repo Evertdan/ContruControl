@@ -4,7 +4,7 @@ import type { PrintedEstimate } from '@/db/estimates';
 import { drawEstimate } from './draw-estimate';
 
 const estimate: PrintedEstimate = {
-  folio: 'EST-2026-003', project_name: 'Casa García', client_name: 'Juan García', issue_date: '2026-01-22', due_date: '2026-01-29', notes: 'Avance de enero.',
+  folio: 'EST-2026-003', timezone: 'America/Mexico_City', project_name: 'Casa García', client_name: 'Juan García', issue_date: '2026-01-22', due_date: '2026-01-29', notes: 'Avance de enero.',
   items: [{ name: 'Cimentación', unit: 'lote', quantity: '1', progress: '1.0000', unit_price_cents: 25_000_00, total_cents: 25_000_00 }, { name: 'Muros planta baja', unit: 'm²', quantity: '96', progress: '0.8000', unit_price_cents: 125_00, total_cents: 12_000_00 }],
   rounding_cents: 0, subtotal_cents: 37_000_00, amortization_rate: '0.3', amortization_cents: 11_100_00, tax_rate: '0.16', tax_cents: 4_144_00, total_cents: 30_044_00,
   company: { name: 'Constructora López', rfc: null, phone: '7715550100', address: null, header: null, footer: null, color: '#F58220', logo_key: null },

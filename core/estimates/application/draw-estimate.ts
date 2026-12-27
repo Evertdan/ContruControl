@@ -1,5 +1,5 @@
 import { formatDay } from '@/core/shared/dates';
-import type { PrintedEstimate } from '@/db/estimates';
+import type { EstimateSignature, PrintedEstimate } from '@/db/estimates';
 import { drawCompany, drawFooters, drawTable, drawTotals, ink, margin, money, percent, readable, soft, startPdf, width } from '@/lib/server/pdf';
 
 /** Raise it when the design changes: the saved PDFs are drawn again. */
@@ -13,7 +13,8 @@ const columns = [
   { title: 'Importe', x: 430, width: 86, align: 'right' },
 ] as const;
 
-export function drawEstimate(saved: PrintedEstimate, logo?: Buffer): Promise<Uint8Array<ArrayBuffer>> {
+export type Signed = Pick<EstimateSignature, 'party' | 'signer_name' | 'signed_on' | 'signed_time'>;
+export function drawEstimate(saved: PrintedEstimate, logo?: Buffer, signatures: (Signed & { drawing: Buffer })[] = []): Promise<Uint8Array<ArrayBuffer>> {
   const name = saved.folio ?? 'Borrador';
   const pdf = startPdf(`${name} · ${saved.project_name}`, saved.company.name);
   const { doc, done, style, room } = pdf;
@@ -41,10 +42,12 @@ export function drawEstimate(saved: PrintedEstimate, logo?: Buffer): Promise<Uin
 
   room(130);
   const y = doc.y + 90;
-  for (const [x, person, party] of [[margin, estimate.client_name, 'Cliente'], [margin + width - 230, company.name, 'Contratista']] as const) {
+  for (const [x, person, party] of [[margin, estimate.client_name, 'client'], [margin + width - 230, company.name, 'contractor']] as const) {
+    const signed = signatures.find((one) => one.party === party);
+    if (signed) doc.image(signed.drawing, x, y - 82, { fit: [230, 78], align: 'center', valign: 'bottom' });
     doc.moveTo(x, y).lineTo(x + 230, y).lineWidth(0.75).strokeColor(ink).stroke();
-    style(9.5, ink, 'bold').text(person, x, y + 6, { width: 230, height: 12, ellipsis: true, align: 'center' });
-    style(9, soft).text(party, x, y + 20, { width: 230, align: 'center' });
+    style(9.5, ink, 'bold').text(signed ? readable(doc, signed.signer_name) : person, x, y + 6, { width: 230, height: 12, ellipsis: true, align: 'center' });
+    style(9, soft).text([party === 'client' ? 'Cliente' : 'Contratista', signed && `firmó el ${formatDay(signed.signed_on)}, ${signed.signed_time}`].filter(Boolean).join(' · '), x, y + 20, { width: 230, align: 'center' });
   }
   drawFooters(doc, company);
   doc.end();

@@ -4,7 +4,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions, reaches } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { budgetedItems, estimatedMoney, estimateItems, estimates, replaceItems, type EstimateItem, type SavedEstimate } from '@/db/estimates';
+import { budgetedItems, estimatedMoney, estimateItems, estimates, replaceItems, signaturesOf, type EstimateItem, type EstimateSignature, type SavedEstimate } from '@/db/estimates';
 import { filesOf, linkPhoto, type LinkedFile } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { collectedAdvance, collectedOf } from '@/db/receivables';
@@ -34,13 +34,14 @@ const changes = z.strictObject({ version: z.int().positive(), ...typed.shape, no
 
 /** A resident says how much was built; what it is worth is for who runs the project. */
 const seesMoney = ({ role }: AuthContext) => permissions['project.read_costs'][role] !== undefined;
-export type Estimate = Partial<SavedEstimate> & Pick<SavedEstimate, 'id' | 'version' | 'status' | 'project_id'> & { items: (Partial<EstimateItem> & Progress)[]; photos: LinkedFile[] };
+export type Estimate = Partial<SavedEstimate> & Pick<SavedEstimate, 'id' | 'version' | 'status' | 'project_id'> & { items: (Partial<EstimateItem> & Progress)[]; photos: LinkedFile[]; signatures: Pick<EstimateSignature, 'party' | 'signer_name' | 'signed_at' | 'signature_file_id'>[] };
 
-async function shown(tx: Transaction, person: AuthContext, saved: SavedEstimate): Promise<Estimate> {
+export async function shown(tx: Transaction, person: AuthContext, saved: SavedEstimate): Promise<Estimate> {
   const [items, photos] = [await estimateItems(tx, saved.id), await filesOf(tx, 'estimate', saved.id)];
-  if (seesMoney(person)) return { ...saved, items, photos };
+  const signatures = (await signaturesOf(tx, saved.id)).map(({ party, signer_name, signed_at, signature_file_id }) => ({ party, signer_name, signed_at, signature_file_id }));
+  if (seesMoney(person)) return { ...saved, items, photos, signatures };
   const { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes } = saved;
-  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, photos, items: items.map(({ budget_item_id, name, unit, category, quantity }) => ({ budget_item_id, name, unit, category, quantity })) };
+  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, photos, signatures, items: items.map(({ budget_item_id, name, unit, category, quantity }) => ({ budget_item_id, name, unit, category, quantity })) };
 }
 
 const textOf = (items: Progress[]) => JSON.stringify(items.map(({ budget_item_id, quantity }) => [budget_item_id, quantity]).sort());
@@ -101,12 +102,16 @@ export async function findVisibleEstimate(tx: Transaction, person: AuthContext, 
   return found;
 }
 
-/** The draft, with its project locked first, like a new estimate. Nobody else can change it until the transaction ends. */
+/** With its project locked first, like a new estimate. Nobody else can change it until the transaction ends. */
+export async function lockEstimate(tx: Transaction, person: AuthContext, id: string) {
+  const project = await findProject(tx, (await findVisibleEstimate(tx, person, id)).project_id, true);
+  return { project, estimate: await findVisibleEstimate(tx, person, id, true) };
+}
+
+/** The estimate, if this person can still edit it. */
 export async function ownDraft(tx: Transaction, person: AuthContext, id: string) {
-  const { project_id } = await findVisibleEstimate(tx, person, id);
-  const project = await findProject(tx, project_id, true);
-  const draft = await findVisibleEstimate(tx, person, id, true);
-  if (!reaches(person, 'estimate.update', { projectId: project_id, createdBy: draft.created_by })) throw new AppError('FORBIDDEN', 'Solo puedes editar las estimaciones que creaste.');
+  const { estimate: draft, project } = await lockEstimate(tx, person, id);
+  if (!reaches(person, 'estimate.update', { projectId: project.id, createdBy: draft.created_by })) throw new AppError('FORBIDDEN', 'Solo puedes editar las estimaciones que creaste.');
   if (draft.status !== 'draft') throw new AppError('INVALID_TRANSITION', 'Esta estimación ya no es un borrador. No se puede editar.');
   if (project.status !== 'active') throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. No se puede estimar.');
   return { draft, project };
