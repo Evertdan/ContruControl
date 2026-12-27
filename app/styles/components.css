@@ -373,4 +373,3 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-signature canvas { display: block; width: 100%; aspect-ratio: 2; border: 2px dashed var(--cc-border); border-radius: var(--cc-radius-control); background: #fff; touch-action: none; }
 .cc-signature__saved { display: block; width: min(100%, 20rem); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-control); background: #fff; }
 .cc-table tfoot td { border-top: 2px solid var(--cc-nav-bg); font-weight: 700; }
-.cc-grow { flex: 1; min-width: 0; }
