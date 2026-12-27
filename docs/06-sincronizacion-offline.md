@@ -88,6 +88,8 @@ En `daily_log.upsert` va solo lo que la persona agregó, cambió o quitó. Si la
 
 En `attendance.upsert` va la lista de una obra y fecha. Una lista nueva sustituye en la cola a la anterior del mismo día. Si lo guardado cambió después de lo que se vio, responde `conflict`; salvo que ese cambio haya salido de la misma cola, donde vale lo último que se capturó.
 
+`reception.create` lleva `order_id` y lo que llegó. Si excede lo pedido se guarda con `needs_review`; si el pedido se canceló, responde `rejected` con el motivo. Sus fotos se envían después.
+
 ## Descargar
 
 `GET /api/sync/pull?user_id=<id>&organization_id=<id>&cursor=<opaco>&limit=500` devuelve `changes`, `next_cursor`, `has_more`, `project_ids` e `is_first`.
