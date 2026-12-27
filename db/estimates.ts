@@ -1,0 +1,58 @@
+import { sql } from 'drizzle-orm';
+import type { Kind } from './records';
+import type { Transaction } from './tenant';
+
+export type EstimateStatus = 'draft' | 'sent' | 'approved' | 'rejected' | 'paid' | 'cancelled';
+export type EstimateFields = {
+  project_id: string; issue_date: string; due_date: string; notes: string | null; rounding_cents: number; subtotal_cents: number;
+  amortization_rate: string; amortization_cents: number; tax_rate: string; tax_cents: number; total_cents: number;
+};
+export type EstimateItem = { budget_item_id: string; name: string; unit: string; category: string; quantity: string; unit_price_cents: number; total_cents: number };
+export type SavedEstimate = EstimateFields & { id: string; version: number; created_by: string; folio: string | null; status: EstimateStatus; status_reason: string | null };
+
+export const estimates: Kind<EstimateFields> = {
+  table: 'estimates',
+  entityType: 'estimate',
+  action: 'estimate.create',
+  fields: ['project_id', 'issue_date', 'due_date', 'notes', 'rounding_cents', 'subtotal_cents', 'amortization_rate', 'amortization_cents', 'tax_rate', 'tax_cents', 'total_cents'],
+  columns: sql`id, version, created_by, folio, status, status_reason, project_id, issue_date::text as issue_date, due_date::text as due_date, notes, rounding_cents::float8 as rounding_cents, subtotal_cents::float8 as subtotal_cents,
+    trim_scale(amortization_rate)::text as amortization_rate, amortization_cents::float8 as amortization_cents, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents`,
+  messages: { missing: 'No encontramos esta estimación.', duplicate: 'Esa estimación ya existe con otros datos.', changed: 'Alguien cambió esta estimación. Revisa los datos actuales.' },
+};
+
+/** The concepts of an estimate, in the order of the budget. */
+export async function estimateItems(tx: Transaction, estimateId: string): Promise<EstimateItem[]> {
+  const { rows } = await tx.execute<EstimateItem>(sql`
+    select i.budget_item_id, b.name, b.unit, c.name as category, trim_scale(i.quantity)::text as quantity, i.unit_price_cents::float8 as unit_price_cents, i.total_cents::float8 as total_cents
+    from estimate_items i join budget_items b on b.id = i.budget_item_id join budget_categories c on c.id = b.budget_category_id
+    where i.estimate_id = ${estimateId} order by c.created_at, c.position, c.id, b.created_at, b.position, b.id`);
+  return rows;
+}
+
+export async function replaceItems(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, estimateId: string, items: Pick<EstimateItem, 'budget_item_id' | 'quantity' | 'unit_price_cents' | 'total_cents'>[]): Promise<void> {
+  await tx.execute(sql`delete from estimate_items where estimate_id = ${estimateId}`);
+  await tx.execute(sql`
+    insert into estimate_items (id, organization_id, created_by, estimate_id, budget_item_id, quantity, unit_price_cents, total_cents)
+    select gen_random_uuid(), ${organizationId}, ${userId}, ${estimateId}, budget_item_id, quantity, unit_price_cents, total_cents
+    from json_to_recordset(${JSON.stringify(items)}::json) as i (budget_item_id uuid, quantity numeric, unit_price_cents bigint, total_cents bigint)`);
+}
+
+type Budgeted = { id: string; name: string; unit: string; category: string; quantity: string; unit_price_cents: number; total_price_cents: number; taken: { quantity: string; total: string }[] };
+/** Every concept of a project, with what each estimate that was not cancelled takes from it. `except` is the one being edited. */
+export async function budgetedItems(tx: Transaction, projectId: string, except?: string): Promise<Budgeted[]> {
+  const { rows } = await tx.execute<Budgeted>(sql`
+    select b.id, b.name, b.unit, c.name as category, trim_scale(b.quantity)::text as quantity, b.unit_price_cents::float8 as unit_price_cents, b.total_price_cents::float8 as total_price_cents,
+      coalesce((select json_agg(json_build_object('quantity', trim_scale(i.quantity)::text, 'total', i.total_cents::text)) from estimate_items i join estimates e on e.id = i.estimate_id
+        where i.budget_item_id = b.id and e.status <> 'cancelled' and e.id is distinct from ${except ?? null}::uuid), '[]') as taken
+    from budget_items b join budget_categories c on c.id = b.budget_category_id
+    where b.project_id = ${projectId} order by c.created_at, c.position, c.id, b.created_at, b.position, b.id`);
+  return rows;
+}
+
+/** What the estimates that were not cancelled already took from the advance and from the rounding of the quote. */
+export async function estimatedMoney(tx: Transaction, projectId: string, except?: string): Promise<{ amortized: bigint; rounding: number }> {
+  const { rows } = await tx.execute<{ amortized: string; rounding: number }>(sql`
+    select coalesce(sum(amortization_cents), 0) as amortized, coalesce(sum(rounding_cents), 0)::float8 as rounding
+    from estimates where project_id = ${projectId} and status <> 'cancelled' and id is distinct from ${except ?? null}::uuid`);
+  return { amortized: BigInt(rows[0]!.amortized), rounding: rows[0]!.rounding };
+}
