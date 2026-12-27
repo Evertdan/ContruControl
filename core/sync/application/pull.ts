@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { readExpenses, visibleExpenses } from '@/core/finance/application/expenses';
 import { budgetOf } from '@/core/projects/application/budget';
 import { shownProject } from '@/core/projects/application/projects';
 import { complete } from '@/core/quotes/application/quotes';
@@ -9,40 +10,57 @@ import { withItems } from '@/core/templates/application/templates';
 import { database, type Database } from '@/db/client';
 import { clients } from '@/db/clients';
 import { concepts } from '@/db/concepts';
-import { organizationIds } from '@/db/organizations';
+import { findOrganization, organizationIds } from '@/db/organizations';
 import { projects, type SavedProject } from '@/db/projects';
 import { quotes, type Quote } from '@/db/quotes';
 import { findRecords } from '@/db/records';
 import { forgetChanges, idsAfter, listChanges, logEnd } from '@/db/sync';
 import { templates } from '@/db/templates';
 import { withOrganization, type Transaction } from '@/db/tenant';
+import { expensesAfter } from '@/db/transactions';
 import { withContext } from '@/lib/server/log';
 import { reportError } from '@/lib/server/monitor';
 
 /** The log keeps this many days. The cursors end one day before, for the changes that were being saved. */
 const logDays = 90;
 const day = 86_400_000;
+/** The phone keeps the records of the last 60 days. */
+const operationalDays = 60;
+/** The most expenses that a project brings when it is new for the phone. */
+const projectExpenses = 10_000;
 const none = '00000000-0000-0000-0000-000000000000';
 
 type Row = { id: string };
-/** `batch` limits the records of a page that need more queries or are big. */
-type Source = { action: Action; table: string; days?: number; batch?: number; read: (tx: Transaction, person: AuthContext, ids: string[]) => Promise<Row[]> };
+/**
+ * `batch` limits the records of a page that need more queries or are big. `next` finds the ids when
+ * not everybody sees the same ones; with it, a record that the person cannot see is not mentioned.
+ */
+type Source = { action: Action; table: string; days?: number; batch?: number; next?: (tx: Transaction, person: AuthContext, after: string, limit: number) => Promise<string[]>; read: (tx: Transaction, person: AuthContext, ids: string[]) => Promise<Row[]> };
 /**
  * What the phone keeps, in the order in which it is first downloaded. Each record is made with the
  * fields that the role can see. A budget goes whole, with the id of its project.
  */
 const sources = {
+  // What the phone needs to warn that an expense will wait for someone.
+  company: {
+    action: 'project.read', table: 'organizations', next: async (_, { organizationId }, after) => (organizationId > after ? [organizationId] : []),
+    read: async (tx, { organizationId }) => {
+      const { name, tax_rate, auto_approve_limit_cents, manager_approve_limit_cents } = await findOrganization(tx, organizationId);
+      return [{ id: organizationId, name, tax_rate, auto_approve_limit_cents, manager_approve_limit_cents }];
+    },
+  },
   client: { action: 'client.read', table: 'clients', read: (tx, _, ids) => findRecords(tx, clients, ids) },
   concept: { action: 'concept.read', table: 'concepts', read: (tx, _, ids) => findRecords(tx, concepts, ids) },
   quote_template: { action: 'concept.read', table: 'quote_templates', batch: 50, read: async (tx, _, ids) => inOrder(await findRecords(tx, templates, ids), (one) => withItems(tx, one)) },
-  quote: { action: 'quote.read', table: 'quotes', days: 60, batch: 50, read: async (tx, _, ids) => inOrder(await findRecords(tx, quotes, ids), (one) => complete(tx, one as Quote)) },
+  quote: { action: 'quote.read', table: 'quotes', days: operationalDays, batch: 50, read: async (tx, _, ids) => inOrder(await findRecords(tx, quotes, ids), (one) => complete(tx, one as Quote)) },
   project: { action: 'project.read', table: 'projects', read: async (tx, person, ids) => (await findRecords(tx, projects, ids)).map((one) => shownProject(person, one as unknown as SavedProject)) },
   budget: { action: 'budget.read', table: 'projects', batch: 20, read: (tx, person, ids) => inOrder(ids, (id) => budgetOf(tx, person, id)) },
+  expense: { action: 'expense.read', table: 'transactions', next: (tx, person, after, limit) => expensesAfter(tx, after, limit, operationalDays, visibleExpenses(person)), read: readExpenses },
 } as const satisfies Record<string, Source>;
 type Type = keyof typeof sources;
 const types = Object.keys(sources) as Type[];
 /** Which records change with each kind of the log. */
-const changedBy: Partial<Record<EntityType, Type[]>> = { client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], budget_category: ['budget'], budget_item: ['budget'] };
+const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], budget_category: ['budget'], budget_item: ['budget'] };
 
 /** One after another: a transaction attends one query at a time. */
 async function inOrder<One, Other>(list: One[], work: (one: One) => Promise<Other>): Promise<Other[]> {
@@ -54,7 +72,8 @@ async function inOrder<One, Other>(list: One[], work: (one: One) => Promise<Othe
 export type SyncChange = { type: Type; id: string; operation: 'upsert'; record: object } | { type: Type; id: string; operation: 'delete' };
 async function changesOf(tx: Transaction, person: AuthContext, type: Type, ids: string[]): Promise<SyncChange[]> {
   const records = new Map((await sources[type].read(tx, person, ids)).map((record) => [record.id, record]));
-  return ids.map((id) => (records.has(id) ? { type, id, operation: 'upsert', record: records.get(id)! } : { type, id, operation: 'delete' }));
+  const { next }: Source = sources[type];
+  return ids.filter((id) => records.has(id) || !next).map((id) => (records.has(id) ? { type, id, operation: 'upsert', record: records.get(id)! } : { type, id, operation: 'delete' }));
 }
 
 /** `full` is the last record of a first download that has not ended. After it come the changes made since it started. */
@@ -92,7 +111,9 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
       // A project that is new for this phone. Its later changes come with the cursor that it already has.
       authorizeProject(person, 'project.read', project_id);
       if (!project_ids.includes(project_id)) throw new AppError('NOT_FOUND', projects.messages.missing);
-      return answer((await inOrder((['project', 'budget'] as const).filter(allowed), (type) => changesOf(tx, person, type, [project_id]))).flat(), null, false);
+      const spent = !allowed('expense') ? [] : await expensesAfter(tx, none, projectExpenses, operationalDays, { ...visibleExpenses(person), project_id });
+      const parts: [Type, string[]][] = [['project', [project_id]], ['budget', [project_id]], ['expense', spent]];
+      return answer((await inOrder(parts.filter(([type]) => allowed(type)), ([type, ids]) => changesOf(tx, person, type, ids))).flat(), null, false);
     }
 
     const cursor: Cursor = text ? read(text, person) : { organization: person.organizationId, role: person.role, at: Date.now(), log: await logEnd(tx), full: { type: types[0]!, after: none } };
@@ -102,7 +123,7 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
       for (;;) {
         const source: Source = sources[type];
         const wanted = Math.min(limit - changes.length, source.batch ?? limit);
-        const ids = allowed(type) ? await idsAfter(tx, source.table, after, wanted, { days: source.days, among: source.table === 'projects' ? project_ids : undefined }) : [];
+        const ids = !allowed(type) ? [] : source.next ? await source.next(tx, person, after, wanted) : await idsAfter(tx, source.table, after, wanted, { days: source.days, among: source.table === 'projects' ? project_ids : undefined });
         changes.push(...(await changesOf(tx, person, type, ids)));
         if (ids.length === wanted) return answer(changes, { ...cursor, full: { type, after: ids.at(-1)! } }, true);
         const next = types[types.indexOf(type) + 1];

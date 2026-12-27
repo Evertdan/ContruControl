@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { createExpense } from '@/core/finance/application/expenses';
 import { createQuote, editQuote } from '@/core/quotes/application/quotes';
 import { AppError } from '@/core/shared/errors';
 import { database, type Database } from '@/db/client';
@@ -24,6 +25,7 @@ const operations: Record<string, (person: AuthContext, payload: Payload, db: Dat
     const { id, ...changes } = payload;
     return editQuote(person, id, changes, db);
   },
+  'transaction.create': async (person, payload, db) => (await createExpense(person, payload, db)).record,
 };
 
 const id = z.uuid().toLowerCase();

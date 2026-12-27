@@ -82,6 +82,7 @@ test('the first download brings everything in pages, and then only what changed'
   await expect.poll(async () => (await run(sql`select bool_and(xid < pg_snapshot_xmin(pg_current_snapshot())) as ended from change_log`)).rows[0]!.ended, { timeout: 15_000 }).toBe(true);
   const first = await sync(undefined, '2');
   const types = first.changes.map(({ type }) => type);
+  expect(first.changes[0]).toEqual({ type: 'company', id: company.id, operation: 'upsert', record: { id: company.id, name: 'Constructora ficticia', tax_rate: '0.16', auto_approve_limit_cents: 200_000, manager_approve_limit_cents: 2_000_000 } });
   expect(['client', 'concept', 'quote_template', 'quote', 'project', 'budget'].map((type) => types.filter((one) => one === type).length)).toEqual([4, 1, 1, 1, 1, 1]);
   expect(first.changes.filter(({ type }) => type.startsWith('quote'))).toMatchObject([{ record: { items: [{ concept_id: concept }] } }, { record: { items: [] } }]);
   expect(first.projects).toEqual([company.project]);
@@ -122,9 +123,9 @@ test('a resident downloads only assigned projects, and no cost', async () => {
   await as('resident', [company.project]);
   const { changes, projects, cursor } = await sync();
   expect(projects).toEqual([company.project]);
-  expect(names(changes)).toEqual([`budget ${company.project}`, `project ${company.project}`]);
+  expect(names(changes)).toEqual([`budget ${company.project}`, `company ${company.id}`, `project ${company.project}`]);
   expect(changes.find(({ type }) => type === 'budget')).toMatchObject({ record: { categories: [{ id: category, name: 'Cimentación', items: 1, version: 1 }], items: [{ id: item, version: 1, budget_category_id: category, name: 'Concreto', unit: 'm³', quantity: '2' }] } });
-  expect(JSON.stringify(changes)).not.toMatch(/cents|rate|payment|123456|234567|246912|469134/);
+  expect(JSON.stringify(changes.filter(({ type }) => type !== 'company'))).not.toMatch(/cents|rate|payment|123456|234567|246912|469134/);
 
   // A new project is asked for by itself. One that is not theirs does not exist.
   expect((await pull({ project_id: other })).status).toBe(404);
@@ -138,6 +139,36 @@ test('a resident downloads only assigned projects, and no cost', async () => {
   await change(company.project);
   await until(cursor, [`budget ${company.project}`]);
   expect((await sync(cursor)).projects).toEqual([company.project]);
+});
+
+test('each person downloads the expenses that they can see', async () => {
+  const spend = async (author: string, project: string | null, days = 0) => {
+    const id = randomUUID();
+    await run(sql`insert into transactions (id, organization_id, created_by, project_id, type, category, description, occurred_on, subtotal_cents, total_cents, payment_method, updated_at)
+      values (${id}, ${company.id}, ${author}, ${project}, 'expense', 'materials', 'Cemento', '2026-01-18', 100, 100, 'cash', now() - ${days}::int * interval '1 day')`);
+    return id;
+  };
+  const changed = (id: string, project: string) => company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId: project, action: 'expense.create', entityType: 'expense', entityId: id, summary: 'Registró.' }));
+  const other = await addProject();
+  await as('resident', [company.project]);
+  const [mine, theirs, elsewhere] = [await spend(user, company.project), await spend('user', company.project), await spend('user', other)];
+  await spend(user, company.project, 61);
+  const seen = (changes: SyncChange[]) => changes.filter(({ type }) => type === 'expense').map(({ id }) => id).sort();
+  const { changes, cursor } = await sync();
+  expect(seen(changes)).toEqual([mine]);
+  // New limits reach the phone, so it warns with the current ones.
+  await run(sql`update organizations set auto_approve_limit_cents = 5 where id = ${company.id}`);
+  await company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', action: 'organization.update', entityType: 'organization', entityId: company.id, summary: 'Cambió.' }));
+  await until(cursor, [`company ${company.id}`]);
+  // The change of another person's expense is not even mentioned.
+  await changed(theirs, company.project);
+  await changed(mine, company.project);
+  await until(cursor, [`company ${company.id}`, `expense ${mine}`]);
+  await as('manager', [company.project]);
+  expect(seen((await sync(undefined, '1')).changes)).toEqual([mine, theirs].sort());
+  expect(seen((await pull({ project_id: company.project })).body.changes)).toEqual([mine, theirs].sort());
+  await as('accountant');
+  expect(seen((await sync()).changes)).toEqual([mine, theirs, elsewhere].sort());
 });
 
 test('another role, an old cursor or a broken one start again, and an ended access gets nothing', async () => {
