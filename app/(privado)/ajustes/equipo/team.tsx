@@ -18,6 +18,7 @@ import { permissions, type Role } from '@/core/shared/permissions';
 import { Invitation } from './invitation';
 import { InviteForm } from './invite-form';
 import { MemberForm } from './member-form';
+import { SettingsTabs } from '../tabs';
 import { RemoveAccess } from './remove-access';
 import { RoleTable } from './role-table';
 
@@ -61,7 +62,8 @@ export function Team() {
     </>
   );
   return (
-    <Screen title="Equipo y permisos" subtitle={data && count(all.length)} back="/inicio" needs="organization.read" footer={canManage && <Link className="cc-btn cc-btn--primary" href="/ajustes/equipo/invitar"><Icon name="add" />Invitar persona</Link>}>
+    <Screen title="Equipo y permisos" subtitle={data && count(all.length)} back="/ajustes" needs="organization.read" footer={canManage && <Link className="cc-btn cc-btn--primary" href="/ajustes/equipo/invitar"><Icon name="add" />Invitar persona</Link>}>
+      <SettingsTabs />
       {canManage && <Button className="cc-desktop-action" onClick={() => setIsInviting(true)}><Icon name="add" />Invitar persona</Button>}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar tu equipo" onRetry={reload} />}

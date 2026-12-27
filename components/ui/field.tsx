@@ -44,3 +44,12 @@ export function SelectField({ label, error, hint, ...select }: Common & Omit<Com
     </Frame>
   );
 }
+
+export function TextAreaField({ label, error, hint, ...area }: Common & Omit<ComponentProps<'textarea'>, 'id' | 'className'>) {
+  const control = useControl({ error, hint });
+  return (
+    <Frame id={control.id} label={label} error={error} hint={hint} required={area.required}>
+      <textarea {...area} {...control} />
+    </Frame>
+  );
+}

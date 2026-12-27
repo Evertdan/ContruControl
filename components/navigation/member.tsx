@@ -9,7 +9,7 @@ import { SignOut } from './sign-out';
 export type Limits = { auto_approve_limit_cents: number; manager_approve_limit_cents: number };
 type Organization = { id: string; name: string; role: Role; project_ids: string[]; read_only_since: string | null; limits: Limits };
 type Me = { profile: { name: string } | null; organization: Organization | null };
-export type Member = { name: string; organization: Organization };
+export type Member = { name: string; organization: Organization; /** Reads it again after changing what every screen shows. */ reload: () => void };
 
 const Context = createContext<Member | null>(null);
 /** Who is using the screen and in which company. */
@@ -24,7 +24,7 @@ export function MemberProvider({ children }: { children: ReactNode }) {
   const { status, data, reload } = useLoad<Me>('/api/me');
   const isWithout = status === 403 || data?.organization === null; // the access to this company ended, or there is none
   useEffect(() => { if (isWithout) window.location.replace('/empresas'); }, [isWithout]);
-  if (data?.organization) return <Context value={{ name: data.profile?.name ?? '', organization: data.organization }}>{children}</Context>;
+  if (data?.organization) return <Context value={{ name: data.profile?.name ?? '', organization: data.organization, reload }}>{children}</Context>;
   return (
     <main className="cc-start">
       <h1>ContruControl</h1>

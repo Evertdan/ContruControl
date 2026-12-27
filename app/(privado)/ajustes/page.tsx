@@ -1,6 +1,8 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import { Settings } from './settings';
 
-/** Until the index of the settings arrives with CC-106, the team is the only one. */
+export const metadata: Metadata = { title: 'Ajustes · ContruControl' };
+
 export default function SettingsPage() {
-  redirect('/ajustes/equipo');
+  return <Settings />;
 }
