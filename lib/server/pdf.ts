@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import { formatPhone } from '@/core/shared/contact';
+import { formatMxn } from '@/core/shared/money';
 import { reportError } from './monitor';
 import type { Storage } from './storage';
 
@@ -59,6 +60,52 @@ export function drawFooters(doc: PDFKit.PDFDocument, company: Letterhead) {
     doc.font('text').fontSize(8).fillColor(soft).text([company.phone && formatPhone(company.phone), company.footer ?? 'Gracias por su confianza'].filter(Boolean).join(' · '), margin, 740, { width, align: 'center', height: 20, ellipsis: true });
     doc.text(`Generado por ContruControl · Página ${page + 1} de ${count}`, margin, 762, { width, align: 'center', lineBreak: false });
   }
+}
+
+type Pdf = ReturnType<typeof startPdf>;
+type Column = { title: string; x: number; width: number; align: 'left' | 'right' };
+export const money = (cents: number) => formatMxn(BigInt(cents));
+export const percent = (rate: string) => `${Number((Number(rate) * 100).toFixed(4))} %`;
+/** A number cut in two lines reads as another one: it gets smaller instead. */
+const whole = (doc: PDFKit.PDFDocument, text: string, size: number, room: number) => { while (size > 5 && doc.fontSize(size).widthOfString(text) > room) size -= 0.5; return doc; };
+
+/** The rows, with the headings again in each page. */
+export function drawTable({ doc, style, line, room }: Pdf, columns: readonly Column[], color: string, rows: string[][]) {
+  const row = (cells: string[], weight: 'text' | 'bold', height: number) => {
+    const y = doc.y;
+    columns.forEach(({ x, width: cell, align }, i) => {
+      style(9.5, weight === 'bold' ? soft : ink, weight);
+      if (align === 'right') whole(doc, cells[i]!, 9.5, cell);
+      doc.text(cells[i]!, margin + x, y + 7, { width: cell, align });
+    });
+    doc.y = y + height;
+  };
+  const header = () => { row(columns.map(({ title }) => title), 'bold', 26); line(doc.y, color, 1.5); };
+  room(80);
+  header();
+  for (const cells of rows) {
+    style(9.5);
+    const height = Math.max(...cells.map((cell, i) => doc.heightOfString(cell, { width: columns[i]!.width }))) + 14;
+    if (room(height)) header();
+    row(cells, 'text', height);
+    line(doc.y);
+  }
+}
+
+export function drawTotals({ doc, style, room }: Pdf, color: string, totals: [string, number][], total: number) {
+  room(totals.length * 18 + 60);
+  doc.y += 12;
+  const amount = (label: string, cents: number, size: number, weight: 'text' | 'bold') => {
+    const y = doc.y;
+    style(size, weight === 'bold' ? ink : soft, weight).text(label, margin + 250, y, { width: 126 });
+    style(size, ink, weight);
+    whole(doc, money(cents), size, 140).text(money(cents), margin + 376, y, { width: 140, align: 'right' });
+    doc.y = y + size + 8;
+  };
+  for (const [label, cents] of totals) amount(label, cents, 10, 'text');
+  doc.moveTo(margin + 250, doc.y).lineTo(margin + width, doc.y).lineWidth(1.5).strokeColor(color).stroke();
+  doc.y += 8;
+  amount('Total', total, 15, 'bold');
 }
 
 /** The same data with the characters that the font can draw. What it cannot draw would leave a hole that nobody notices. */

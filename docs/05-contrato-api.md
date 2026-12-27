@@ -127,7 +127,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/estimates/:id/decide` | Aprobar o rechazar |
 | `POST /api/estimates/:id/reopen` | De enviada o rechazada a borrador; anula firmas |
 | `POST /api/estimates/:id/cancel` | Cancelar con motivo |
-| `GET /api/estimates/:id/pdf` | PDF |
+| `GET /api/estimates/:id/pdf` | PDF, para quien ve importes; `202` mientras se prepara, como el de la cotización |
 
 ### Finanzas
 
