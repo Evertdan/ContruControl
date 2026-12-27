@@ -1,0 +1,62 @@
+:root {
+  color-scheme: light;
+
+  --cc-brand-orange: #f58220;
+  --cc-brand-graphite: #222a32;
+  --cc-brand-steel: #64748b;
+  --cc-brand-concrete: #f5f5f5;
+
+  --cc-bg: var(--cc-brand-concrete);
+  --cc-surface: #ffffff;
+  --cc-surface-subtle: #f8fafc;
+
+  --cc-text: var(--cc-brand-graphite);
+  --cc-text-secondary: #475569;
+  --cc-text-muted: var(--cc-brand-steel);
+  --cc-border: #dce2e8;
+  --cc-control-border: #64748b;
+
+  --cc-primary: var(--cc-brand-orange);
+  --cc-on-primary: var(--cc-brand-graphite);
+  --cc-primary-hover: #f9a34f;
+  --cc-primary-pressed: #e87512;
+  --cc-link: #9a4100;
+  --cc-focus: #9a4100;
+
+  --cc-nav-bg: var(--cc-brand-graphite);
+  --cc-nav-text: #ffffff;
+  --cc-nav-muted: #a0aec0;
+
+  --cc-success-bg: #dcfce7;
+  --cc-success-text: #166534;
+  --cc-warning-bg: #fef3c7;
+  --cc-warning-text: #92400e;
+  --cc-error-bg: #fee2e2;
+  --cc-error-text: #991b1b;
+  --cc-info-bg: #dbeafe;
+  --cc-info-text: #1d4ed8;
+  --cc-neutral-bg: #e2e8f0;
+  --cc-neutral-text: #475569;
+
+  --cc-font: var(--font-inter); /* Inter, served by app/layout.tsx */
+
+  --cc-space-1: 0.25rem;
+  --cc-space-2: 0.5rem;
+  --cc-space-3: 0.75rem;
+  --cc-space-4: 1rem;
+  --cc-space-5: 1.25rem;
+  --cc-space-6: 1.5rem;
+  --cc-space-8: 2rem;
+  --cc-space-10: 2.5rem;
+  --cc-space-12: 3rem;
+  --cc-space-16: 4rem;
+
+  --cc-radius-control: 8px;
+  --cc-radius-card: 12px;
+  --cc-radius-panel: 16px;
+  --cc-radius-badge: 999px;
+
+  --cc-shadow-card: 0 2px 8px rgba(34, 42, 50, 0.06);
+  --cc-shadow-overlay: 0 12px 32px rgba(34, 42, 50, 0.14);
+  --cc-transition-fast: 120ms;
+}
