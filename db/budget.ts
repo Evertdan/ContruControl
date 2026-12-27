@@ -73,6 +73,6 @@ export async function listItems(tx: Transaction, projectId: string, categoryId: 
 export async function deleteLine(tx: Transaction, table: 'budget_categories' | 'budget_items', id: string): Promise<void> {
   await tx.execute(sql`delete from ${sql.identifier(table)} where id = ${id}`).catch((error) => {
     if (error.cause?.code !== '23503') throw error;
-    throw new AppError('INVALID_TRANSITION', table === 'budget_items' ? 'Este concepto ya está en una estimación. No se puede quitar.' : 'Esta partida ya tiene conceptos o movimientos. No se puede quitar.');
+    throw new AppError('INVALID_TRANSITION', table === 'budget_items' ? 'Este concepto ya está en una estimación. No se puede quitar.' : 'Esta partida ya tiene conceptos, movimientos o fotos. No se puede quitar.');
   });
 }

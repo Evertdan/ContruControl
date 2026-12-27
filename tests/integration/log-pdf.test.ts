@@ -78,6 +78,6 @@ test('only who reads the log gets its PDF, and a log only takes photos', async (
   await as('accountant');
   expect((await ask()).status).toBe(403);
   const pdf = { id: randomUUID(), name: 'plano.pdf', type: 'application/pdf', size: 10, sha256: 'a'.repeat(64), daily_log_id: id };
-  await expect(requestUpload(services(), person(), pdf)).rejects.toMatchObject({ code: 'VALIDATION_FAILED', message: 'La bitácora solo admite fotos.' });
+  await expect(requestUpload(services(), person(), pdf)).rejects.toMatchObject({ code: 'VALIDATION_FAILED', message: 'Aquí solo se admiten fotos.' });
   await makeLogPdf({ organizationId: company.id, logId: randomUUID() });
 });

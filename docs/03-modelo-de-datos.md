@@ -197,6 +197,10 @@ CREATE TABLE file_links (LIKE _base INCLUDING ALL,
   entity_type text NOT NULL,
   entity_id uuid NOT NULL,
   position integer NOT NULL DEFAULT 0,
+  -- Qué muestra una foto.
+  description text,
+  place text,
+  budget_category_id uuid,
   UNIQUE (file_id, entity_type, entity_id),
   FOREIGN KEY (organization_id, file_id) REFERENCES files(organization_id, id)
 );
@@ -377,6 +381,8 @@ CREATE TABLE budget_categories (LIKE _base INCLUDING ALL,
   UNIQUE (organization_id, project_id, id),
   FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
 );
+-- La partida que muestra una foto.
+ALTER TABLE file_links ADD FOREIGN KEY (organization_id, budget_category_id) REFERENCES budget_categories(organization_id, id);
 
 CREATE TABLE budget_items (LIKE _base INCLUDING ALL,
   project_id uuid NOT NULL,
@@ -509,6 +515,7 @@ CREATE TABLE transactions (LIKE _base INCLUDING ALL,
   FOREIGN KEY (organization_id, replaces_id) REFERENCES transactions(organization_id, id),
   FOREIGN KEY (organization_id, project_id, budget_category_id) REFERENCES budget_categories(organization_id, project_id, id)
 );
+CREATE INDEX file_links_entity ON file_links (organization_id, entity_type, entity_id);
 CREATE INDEX transactions_by_date ON transactions (organization_id, occurred_on DESC);
 CREATE INDEX transactions_by_project ON transactions (project_id, status);
 CREATE INDEX transactions_by_author ON transactions (organization_id, created_by, occurred_on);

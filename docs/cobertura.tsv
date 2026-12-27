@@ -775,6 +775,7 @@ ruta	POST /api/payables/:id/payments	CC-1105	2	planeado	Pago.
 ruta	POST /api/payables/:id/payments/:payment_id/cancel	CC-1105	2	planeado	Cancelar pago con motivo.
 ruta	POST /api/reports	CC-1003	1,2	planeado	Reportes PDF.
 ruta	CRUD /api/employees	CC-701	1	planeado	Trabajadores.
+ruta	GET /api/projects/:id/photos	CC-706	1	planeado	Galería de la obra.
 ruta	GET, PUT /api/projects/:id/employees	CC-701	2	planeado	Personal asignado a la obra.
 ruta	POST /api/employees/:id/status	CC-701	1	planeado	Descanso, enfermedad, lesión, baja y reingreso.
 ruta	GET, PUT /api/attendance	CC-702	2	planeado	Lista del día.

@@ -85,6 +85,13 @@
       "when": 1798368623102,
       "tag": "0011_closed_log_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798369223102,
+      "tag": "0012_photo_details",
+      "breakpoints": true
     }
   ]
 }

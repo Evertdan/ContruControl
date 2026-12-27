@@ -6,12 +6,13 @@ import { authorize, authorizeProject, reaches } from '@/core/shared/permissions'
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { changedByPhone, countPresent, deleteEntry, findLog, insertEntry, insertLog, namesOf, updateEntry, updateLog, type EntryFields, type SavedLog } from '@/db/daily-logs';
-import { linkToLog } from '@/db/files';
+import { linkPhoto, type PhotoDetails } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
 import { incidentTypes, isSameEntry, isSamePerson, logTypes, maxEntries, maxPhotos, results, weathers } from '../domain/daily-log';
+import { checkCategory } from './photos';
 
 const invalid = 'Revisa la bitácora.';
 const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esta captura ya se guardó con otros datos.');
@@ -155,7 +156,7 @@ export async function readLogs(tx: Transaction, person: AuthContext, ids: string
 }
 
 /** Adds a photo that is being uploaded. Whoever can fill the log can add one, until it is closed. */
-export async function addPhoto(tx: Transaction, person: AuthContext, fileId: string, logId: string): Promise<void> {
+export async function addPhoto(tx: Transaction, person: AuthContext, fileId: string, logId: string, details: PhotoDetails = {}): Promise<void> {
   authorize(person, 'daily_log.create');
   const { organizationId, userId } = person;
   const log = await findVisible(tx, person, logId, true);
@@ -163,8 +164,8 @@ export async function addPhoto(tx: Transaction, person: AuthContext, fileId: str
   if (!before && log.status === 'closed') throw closed(log);
   // One that failed leaves its place to others until it is sent again.
   if ((!before || before.status === 'failed') && log.photos.filter(({ status }) => status !== 'failed').length >= maxPhotos) throw new AppError('VALIDATION_FAILED', `Esta bitácora ya tiene ${maxPhotos} fotos.`);
+  if (!before) await checkCategory(tx, log.project_id, details);
   // It arrived before, and only the answer was lost.
-  if (before) return;
-  await linkToLog(tx, { id: fileId, organizationId, createdBy: userId }, logId);
+  if (!(await linkPhoto(tx, { id: fileId, organizationId, createdBy: userId }, { type: 'daily_log', id: logId }, details))) return;
   await recordChange(tx, { organizationId, userId, projectId: log.project_id, action: 'daily_log.create', entityType: 'daily_log', entityId: log.id, summary: `Agregó una foto a la bitácora del ${formatDay(log.log_date)}.` });
 }
