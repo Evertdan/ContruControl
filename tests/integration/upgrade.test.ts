@@ -39,9 +39,11 @@ test('the newest migration runs on the previous version and keeps its data', asy
     expect(await applied()).toBe(journal.entries.length - 1);
     await applyMigrations(url);
     expect(await applied()).toBe(journal.entries.length);
+    // A project of before also is a place to deliver, and once.
+    expect((await client.query('select name, kind, project_id from inventory_locations')).rows).toEqual([{ name: 'Casa', kind: 'project', project_id: project }]);
     // The 10 was his last day, until midnight in Mexico City.
     expect((await client.query('select removed_at from employee_projects')).rows).toEqual([{ removed_at: new Date('2026-01-11T05:59:59Z') }]);
-    expect((await client.query("select count(*)::int as n from pg_class where relname in ('employees', 'employee_projects') and relforcerowsecurity")).rows).toEqual([{ n: 2 }]);
+    expect((await client.query("select count(*)::int as n from pg_class where relname in ('employees', 'employee_projects', 'projects', 'inventory_locations') and relforcerowsecurity")).rows).toEqual([{ n: 4 }]);
     expect((await client.query('select email from team_members')).rows).toEqual([{ email: 'admin@example.com' }]);
   } finally {
     await client.end();
