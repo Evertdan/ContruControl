@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { filesOf, type LinkedFile } from './files';
+import { letterhead } from './quotes';
 import type { Transaction } from './tenant';
+import type { Letterhead } from '@/lib/server/pdf';
 
 type Payload = Record<string, string | number | boolean | null>;
 export type EntryFields = { id: string; kind: string; description: string; payload: Payload };
@@ -91,4 +93,11 @@ export async function markClosed(tx: Transaction, id: string, userId: string, fo
 export async function insertNote(tx: Transaction, { organizationId, userId }: Owner, logId: string, { id, body }: Pick<SavedNote, 'id' | 'body'>): Promise<boolean> {
   const { rowCount } = await tx.execute(sql`insert into daily_log_notes (id, organization_id, created_by, daily_log_id, body) values (${id}, ${organizationId}, ${userId}, ${logId}, ${body}) on conflict (id) do nothing`);
   return rowCount === 1;
+}
+
+/** What a document of this project says besides the log. */
+export async function findPrintedProject(tx: Transaction, projectId: string): Promise<{ project_name: string; timezone: string; company: Letterhead }> {
+  const { rows } = await tx.execute<{ project_name: string; timezone: string; company: Letterhead }>(sql`
+    select p.name as project_name, o.timezone, ${letterhead} as company from projects p join organizations o on o.id = p.organization_id where p.id = ${projectId}`);
+  return rows[0]!;
 }

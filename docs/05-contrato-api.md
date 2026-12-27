@@ -119,7 +119,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/daily-logs` | Bitácoras; filtra por obra (`project_id`, obligatorio), fechas (`from`, `to`) y tipo. `is_today_missing` avisa que una obra activa aún no tiene la de hoy. No se eliminan. La segunda captura diaria de la misma obra y fecha se une a la primera |
 | `POST /api/daily-logs/:id/close` | Cerrar |
 | `POST /api/daily-logs/:id/notes` | Nota aclaratoria |
-| `GET /api/daily-logs/:id/pdf` | PDF |
+| `GET /api/daily-logs/:id/pdf` | PDF con fotos, notas y folio; `202` mientras se prepara, como el de la cotización |
 | `CRUD /api/estimates` | Estimaciones; solo se editan en borrador |
 | `GET /api/projects/:id/estimable` | Pendiente por concepto y anticipo disponible |
 | `POST /api/estimates/:id/send` | Enviar |

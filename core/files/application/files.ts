@@ -60,6 +60,7 @@ export async function requestUpload({ db, storage }: Services, person: AuthConte
   const parsed = newFile.safeParse(input);
   if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Revisa el archivo.', Object.fromEntries(parsed.error.issues.map(({ path, message }) => [path.join('.'), message])));
   const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude, transaction_id: movementId, daily_log_id: logId } = parsed.data;
+  if (logId && !type.startsWith('image/')) throw new AppError('VALIDATION_FAILED', 'La bitácora solo admite fotos.');
   const { organizationId, userId } = person;
   const uploadKey = uploadKeyOf(organizationId, id);
   const asked = { id, organizationId, createdBy: userId, storageKey: uploadKey, name, type, size, sha256, capturedAt, latitude, longitude };

@@ -1,3 +1,4 @@
+import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
 import { makeQuotePdf } from '@/core/quotes/application/quote-pdf';
@@ -10,6 +11,7 @@ import { runTasks, type TaskHandlers } from './run-tasks';
 const handlers: TaskHandlers = {
   'file.thumbnail': (data, save) => makeThumbnail(data, save),
   'quote.pdf': (data) => makeQuotePdf(data),
+  'daily_log.pdf': (data) => makeLogPdf(data),
 };
 
 const HOUR = 3_600_000;
