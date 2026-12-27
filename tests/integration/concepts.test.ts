@@ -62,7 +62,7 @@ test('a new cost does not change a quote that already has the concept', async ()
     await tx.execute(sql`insert into quotes (id, organization_id, created_by, project_name, tax_rate) values (${quote}, ${company.id}, 'user', 'Casa', 0.16)`);
     await tx.execute(sql`insert into quote_items (id, organization_id, created_by, quote_id, concept_id, name, unit, quantity, unit_cost_cents, unit_price_cents, total_cents) values (${randomUUID()}, ${company.id}, 'user', ${quote}, ${id}, ${data.name}, 'm²', 1, 28500, 35625, 35625)`);
   });
-  await PATCH(request('PATCH', { version: 1, ...data, cost_cents: 99900 }), on(id));
+  expect(await (await PATCH(request('PATCH', { version: 1, ...data, cost_cents: 99900 }), on(id))).json()).toMatchObject({ cost_cents: 99900 });
   const { rows } = await company.run((tx) => tx.execute(sql`select unit_cost_cents::int as cost from quote_items`));
   expect(rows).toEqual([{ cost: 28500 }]);
 });
@@ -72,6 +72,7 @@ test('a new company starts with the concepts of guide 06, in pages by name', asy
   const first = await list('?limit=6');
   const second = await list(`?limit=6&cursor=${first.next_cursor}`);
   expect([first.data.length, second.data.length, second.next_cursor]).toEqual([6, 4, null]);
+  expect([...first.data, ...second.data].map(({ name }) => name)).toEqual(['Castillos', 'Columnas', 'Contratrabes', 'Excavación', 'Losa', 'Muro de block', 'Muro de tabique', 'Plantilla de concreto', 'Trabes', 'Zapatas']);
   expect([...first.data, ...second.data].find(({ name }) => name === 'Zapatas')).toMatchObject({ category: 'Cimentación', unit: 'm³', cost_cents: 280000 });
 });
 

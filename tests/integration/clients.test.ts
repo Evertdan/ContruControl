@@ -134,3 +134,46 @@ test('each role does what guide 07 says, and other companies see nothing', async
   vi.mocked(currentIdentity).mockResolvedValue(null);
   expect(await code(GET(request('GET')))).toBe(401);
 });
+
+test('clients are found, filtered and sorted', async () => {
+  await company.run((tx) => tx.execute(sql`update clients set archived_at = now()`));
+  const people = [
+    { name: 'Familia García', contact_name: 'Ana Núñez', phone: '7715550101', email: 'ana@uno.test' },
+    { name: 'Logística 100% del Norte', contact_name: 'Luis Ruiz', phone: '5512345678', email: 'luis_r@dos.test' },
+    { name: 'Marta López', contact_name: 'Marta López', phone: '7715550103', email: null },
+  ].map((person) => ({ ...data, ...person, id: randomUUID() }));
+  for (const person of people) await create(person);
+  const [garcia, norte, marta] = people.map(({ id }) => id);
+  const project = randomUUID();
+  await company.run(async (tx) => {
+    await tx.execute(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days, status) values (${project}, ${company.id}, 'user', ${norte}, 'Nave', 'Pachuca', 100, 0.16, '2026-01-05', 30, 'active')`);
+    for (const [client, cents, day] of [[garcia, 500, '1 day'], [norte, 900, '-2 days'], [marta, 500, '1 day'], [garcia, 100, '0 days']] as const) {
+      await tx.execute(sql`insert into receivables (id, organization_id, created_by, client_id, debtor_name, source_type, description, due_date, subtotal_cents, total_cents) values (${randomUUID()}, ${company.id}, 'user', ${client}, 'x', 'other', 'x', (now() at time zone 'America/Mexico_City')::date + ${day}::interval, ${cents}, ${cents})`);
+    }
+    await tx.execute(sql`update receivables set paid_cents = total_cents, status = 'paid' where client_id = ${marta}`);
+  });
+  const names = async (query: string) => (await list(`?${new URLSearchParams(query)}`)).data.map(({ name }: { name: string }) => name.split(' ').at(-1));
+  for (const [query, expected] of [
+    ['q=garcia', ['García']], ['q=NUÑEZ', ['García']], ['q=dos.test', ['Norte']], ['q=%2B52 771 555', []], ['q=771 555', ['García', 'López']], ['q=%2B52 771 555 0103', ['López']],
+    ['q=100%25', ['Norte']], ['q=_', ['Norte']], ['q=nadie', []],
+    ['balance=owed', ['García', 'Norte']], ['balance=overdue', ['Norte']], ['projects=active', ['Norte']], ['projects=none', ['García', 'López']],
+    ['order=balance', ['Norte', 'García', 'López']], ['order=recent', ['López', 'Norte', 'García']], ['balance=owed&projects=none&q=ana', ['García']],
+  ] as const) expect([query, await names(query)]).toEqual([query, expected]);
+  // Two clients that owe the same keep a fixed order between pages.
+  await create({ ...data, id: randomUUID(), name: 'Sin deuda' });
+  for (const order of ['name', 'balance', 'recent']) {
+    const all = (await list(`?order=${order}`)).data;
+    const paged = [];
+    let cursor: string | null = '';
+    while (cursor !== null) {
+      const page = await list(`?order=${order}&limit=1${cursor && `&cursor=${cursor}`}`);
+      paged.push(...page.data);
+      cursor = page.next_cursor;
+    }
+    expect(paged).toEqual(all);
+    expect(Object.keys(all[0])).not.toContain('place');
+  }
+  const { next_cursor: byName } = await list('?limit=1');
+  const forged = Buffer.from(JSON.stringify(['recent:2026-99-99', garcia])).toString('base64url');
+  for (const query of [`?order=balance&cursor=${byName}`, `?order=recent&cursor=${forged}`, '?order=x', '?balance=x', '?projects=x', '?archived=x']) expect(await code(GET(request('GET', undefined, query)))).toBe(422);
+});

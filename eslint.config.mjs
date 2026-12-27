@@ -24,6 +24,7 @@ const config = [
   { ignores: ['.next/', 'docs/', 'coverage/', 'playwright-report/', 'test-results/', 'next-env.d.ts'] },
   ...coreWebVitals,
   ...typescript,
+  { rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] } },
   {
     files: ['**/*.{ts,tsx}'],
     ignores: ['**/*.test.{ts,tsx}', 'tests/**', '*.config.ts', 'instrumentation.ts', 'proxy.ts'],
