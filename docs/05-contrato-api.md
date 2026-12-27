@@ -116,7 +116,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/projects/:id/budget-items` | Conceptos de cada partida; `?category_id=` filtra y `DELETE` lleva `?version=` |
 | `POST /api/projects/:id/budget-items/import` | Excel o CSV, con los mismos límites que el catálogo. Crea las partidas que falten y responde `rows`, `valid`, `imported`, `new_categories`, `cost_cents` y `problems`; `?dry_run=true` solo valida |
 | `GET /api/projects/:id/budget-report` | Presupuesto contra gasto por partida, más "Sin partida" |
-| `CRUD /api/daily-logs` | Bitácoras; filtra por proyecto y fecha |
+| `CRUD /api/daily-logs` | Bitácoras; filtra por proyecto y fecha. No se eliminan. La segunda captura diaria de la misma obra y fecha se une a la primera |
 | `POST /api/daily-logs/:id/close` | Cerrar |
 | `POST /api/daily-logs/:id/notes` | Nota aclaratoria |
 | `GET /api/daily-logs/:id/pdf` | PDF |
