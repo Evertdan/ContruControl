@@ -40,3 +40,19 @@ test('another page takes as long as it needs and shows its own errors', async ()
   expect(await shown('/estado', async () => new Response('x', { status: 503 }))).toBe('x');
   expect(await shown('/estado', async () => { throw new Error('offline'); })).toBe('saved');
 });
+
+test('a push always shows something, and touching it opens the app', async () => {
+  const listeners: Record<string, (event: object) => void> = {};
+  const [show, openWindow, focus, close] = [vi.fn(async () => {}), vi.fn(async () => {}), vi.fn(async () => {}), vi.fn()];
+  let windows: object[] = [];
+  const self = { location: new URL(`${site}/sw.js?v=1`), registration: { showNotification: show }, clients: { matchAll: async () => windows, openWindow }, addEventListener: (name: string, listener: (event: object) => void) => { listeners[name] = listener; } };
+  runInContext(readFileSync('public/sw.js', 'utf8'), createContext({ self, URL }));
+  const fire = async (name: string, event: object) => { let work: Promise<unknown> | undefined; listeners[name]!({ ...event, waitUntil: (promise: Promise<unknown>) => { work = promise; } }); await work; };
+  await fire('push', { data: { json: () => ({ id: 'a', title: 'Cobro vencido', body: 'Familia García' }) } });
+  await fire('push', { data: { json: () => { throw new Error('not JSON'); } } });
+  expect(show.mock.calls).toMatchObject([['Cobro vencido', { body: 'Familia García', tag: 'a' }], ['ContruControl', { body: 'Tienes un aviso nuevo.' }]]);
+  await fire('notificationclick', { notification: { close } });
+  windows = [{ focus }];
+  await fire('notificationclick', { notification: { close } });
+  expect([openWindow.mock.calls.length, focus.mock.calls.length, close.mock.calls.length]).toEqual([1, 1, 2]);
+});

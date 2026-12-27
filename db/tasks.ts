@@ -10,12 +10,13 @@ export type Tasks = {
   'receipt.pdf': { organizationId: string; receiptId: string };
   'estimate.pdf': { organizationId: string; estimateId: string };
   'collection.pdf': { organizationId: string; paymentId: string };
+  'notification.push': { organizationId: string; userId: string; deviceId: string; noticeIds: string[] };
 };
 export type TaskName = keyof Tasks;
 
 // Waits 30 s, 1, 2, 4 and 8 min, more or less, before each of the 5 retries.
 const retries = { retryLimit: 5, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 };
-const names: Record<TaskName, true> = { 'file.thumbnail': true, 'quote.pdf': true, 'daily_log.pdf': true, 'receipt.pdf': true, 'estimate.pdf': true, 'collection.pdf': true };
+const names: Record<TaskName, true> = { 'file.thumbnail': true, 'quote.pdf': true, 'daily_log.pdf': true, 'receipt.pdf': true, 'estimate.pdf': true, 'collection.pdf': true, 'notification.push': true };
 
 /** Saves a task in the transaction of the data that needs it: both are saved or neither is. */
 export async function addTask<Name extends TaskName>(tx: Transaction, name: Name, data: Tasks[Name]): Promise<string> {

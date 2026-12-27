@@ -60,3 +60,16 @@ self.addEventListener('fetch', (event) => {
   // These files never change under the same name.
   else if (pathname.startsWith('/_next/static/') || pathname.startsWith('/brand/')) event.respondWith(caches.match(request).then((saved) => saved ?? fetch(request)));
 });
+
+// Every notice must show something: a browser removes the permission of an app that receives in silence.
+self.addEventListener('push', (event) => {
+  let message = {};
+  try { message = event.data?.json() ?? {}; } catch { /* it still shows that something arrived */ }
+  const { id, title = 'ContruControl', body = 'Tienes un aviso nuevo.' } = message;
+  event.waitUntil(self.registration.showNotification(title, { body, tag: id, icon: '/brand/app-icon-192.png' }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(([open]) => (open ? open.focus() : self.clients.openWindow(start))));
+});

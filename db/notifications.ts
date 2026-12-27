@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
 import type { EntityType } from '@/core/shared/permissions';
 import type { Page } from '@/lib/server/page';
+import { addTask } from './tasks';
 import type { Transaction } from './tenant';
 
 export const noticeTypes = ['receivables', 'approvals', 'projects', 'stock', 'attendance', 'equipment'] as const;
@@ -36,13 +37,28 @@ export type Notice = {
   period: string;
 };
 
+/** Asks for the sound in their phones, if they have any. */
+async function ring(tx: Transaction, organizationId: string, userId: string, noticeIds: string[]): Promise<void> {
+  if (noticeIds.length === 0) return;
+  const { rows } = await tx.execute<{ id: string }>(sql`select id from push_subscriptions where user_id = ${userId}`);
+  for (const { id } of rows) await addTask(tx, 'notification.push', { organizationId, userId, deviceId: id, noticeIds });
+}
+
+/** Of these, the ones that the person has not read and that did not end. */
+export async function unreadAmong(tx: Transaction, userId: string, ids: string[]): Promise<{ id: string; title: string; body: string | null }[]> {
+  const { rows } = await tx.execute<{ id: string; title: string; body: string | null }>(sql`
+    select id, title, body from notifications where user_id = ${userId} and id = any(${sql.param(ids)}::uuid[]) and read_at is null and resolved_at is null order by severity, created_at desc, id`);
+  return rows;
+}
+
 /** Leaves a notice for one person, unless they silenced its type, in the transaction of what caused it. */
 export async function notify(tx: Transaction, { organizationId, userId, type, severity, title, body, entityType, entityId, period }: Notice): Promise<void> {
   if (!(await preferencesOf(tx, userId)).types.includes(type)) return;
-  await tx.execute(sql`
+  const { rows } = await tx.execute<{ id: string }>(sql`
     insert into notifications (id, organization_id, created_by, user_id, type, severity, title, body, entity_type, entity_id, dedupe_key)
     values (${crypto.randomUUID()}, ${organizationId}, 'system', ${userId}, ${type}, ${severity}, ${title}, ${body}, ${entityType}, ${entityId}, ${`${type}:${entityType}:${entityId}:${period}`})
-    on conflict (organization_id, user_id, dedupe_key) do nothing`);
+    on conflict (organization_id, user_id, dedupe_key) do nothing returning id`);
+  await ring(tx, organizationId, userId, rows.map(({ id }) => id));
 }
 
 export type Watch = Omit<Notice, 'organizationId' | 'userId'>;
@@ -53,13 +69,15 @@ export async function saveWatched(tx: Transaction, { organizationId, userId }: {
     update notifications set resolved_at = now()
     where user_id = ${userId} and dedupe_key like 'watch:%' and resolved_at is null and dedupe_key <> all(${sql.param(rows.map(({ key }) => key))}::text[])`);
   if (rows.length === 0) return;
-  await tx.execute(sql`
+  const { rows: saved } = await tx.execute<{ id: string; is_new: boolean }>(sql`
     insert into notifications (id, organization_id, created_by, user_id, type, severity, title, body, entity_type, entity_id, dedupe_key)
     select gen_random_uuid(), ${organizationId}, 'system', ${userId}, n.type, n.severity, n.title, n.body, n."entityType", n."entityId", n.key
     from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as n(type text, severity text, title text, body text, "entityType" text, "entityId" uuid, key text)
     on conflict (organization_id, user_id, dedupe_key) do update set resolved_at = null, title = excluded.title, body = excluded.body,
       read_at = case when notifications.resolved_at is null then notifications.read_at end, created_at = case when notifications.resolved_at is null then notifications.created_at else now() end
-    where notifications.resolved_at is not null or (notifications.title, notifications.body) is distinct from (excluded.title, excluded.body)`);
+    where notifications.resolved_at is not null or (notifications.title, notifications.body) is distinct from (excluded.title, excluded.body)
+    returning id, created_at = now() as is_new`);
+  await ring(tx, organizationId, userId, saved.filter((one) => one.is_new).map(({ id }) => id));
 }
 
 export const inboxViews = ['all', 'critical', 'to_approve'] as const;
