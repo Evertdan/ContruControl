@@ -188,9 +188,9 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/purchase-orders/:id/submit` | Enviar con `version`. Le pone folio; queda `approved` dentro del límite y `pending_approval` si lo supera. Para el límite, cada material cuenta con el precio escrito o el del catálogo, el mayor |
 | `POST /api/purchase-orders/:id/decide` | Aprobar o rechazar con `version` y `decision`: `approved` o `rejected` con `reason` |
 | `POST /api/purchase-orders/:id/reopen` | De rechazado, o aprobado sin recepciones, a borrador, con `version`. Conserva el folio y pide otra vez la autorización |
-| `POST /api/purchase-orders/:id/close` | Cerrar con faltantes |
+| `POST /api/purchase-orders/:id/close` | Cerrar con faltantes uno recibido en parte, con `version` y, si se quiere, `reason` |
 | `POST /api/purchase-orders/:id/cancel` | Cancelar sin recepciones, con `version` y `reason` |
-| `POST /api/purchase-orders/:id/receptions` | Recibir |
+| `POST /api/purchase-orders/:id/receptions` | Recibir: por renglón, `ok_quantity` y `damaged_quantity`; el servidor calcula lo que falta. Más de lo que falta se rechaza, salvo con `accepts_excess`: entonces queda en `needs_review`. `unstocked` nombra lo que no entró al inventario porque el producto no está ligado a un material. El historial viene en el detalle del pedido |
 | `CRUD /api/inventory/locations` | Bodegas y obras. Se crean y editan bodegas; el lugar de cada obra nace con ella y lleva su nombre. Una bodega con existencias, herramienta o pedidos por recibir no se archiva |
 | `CRUD /api/materials` | Materiales; busca con `?q=`. Al crear, `start` lleva `location_id`, `quantity`, `unit_cost_cents` y `minimum_quantity`; la existencia inicial queda como ajuste |
 | `GET /api/inventory/stock` | Existencias |

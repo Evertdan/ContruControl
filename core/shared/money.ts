@@ -9,6 +9,9 @@ export function dec(value: string): bigint {
   return BigInt(match[1]!) * SCALE + BigInt((match[2] ?? '').padEnd(6, '0'));
 }
 
+/** Whole millionths as decimal text, without the zeros that add nothing. */
+export const decimalText = (value: bigint): string => `${value / SCALE}.${(value % SCALE).toString().padStart(6, '0')}`.replace(/\.?0+$/, '');
+
 /** Divides rounding to the nearest integer; half goes up. Only for non-negative values. */
 export function divRound(a: bigint, b: bigint): bigint {
   if (a < 0n || b <= 0n) throw new Error('INVALID_DIVISION');
