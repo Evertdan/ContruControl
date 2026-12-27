@@ -63,10 +63,10 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/organizations` | Crear empresa con un `id` del cliente; quien la crea queda como Admin y entra en ella |
 | `GET /api/organizations` | Empresas donde trabaja la persona, con su rol y obras activas, y cuál está abierta |
 | `POST /api/organizations/:id/enter` | Entrar a una empresa. Si no pertenece a ella, `404` |
-| `GET, POST /api/settings/team` | Listar e invitar |
+| `GET, POST /api/settings/team` | Listar e invitar. `email_sent` dice si el correo salió; el enlace funciona 7 días |
 | `PATCH /api/settings/team/members/:id` | Cambiar rol o proyectos |
 | `POST /api/settings/team/members/:id/revoke` | Revocar; cuerpo `{ "transfer_to": "<member_id>" }` |
-| `POST, DELETE /api/settings/team/invitations/:id` | Reenviar o cancelar |
+| `POST, DELETE /api/settings/team/invitations/:id` | Reenviar o cancelar. Al reenviar, el enlace anterior deja de funcionar |
 | `GET /api/settings/subscription` | Plan, uso y vencimiento |
 | `POST /api/settings/subscription/checkout` | Contratar o cambiar plan |
 | `POST /api/settings/subscription/cancel` | Cancelar al fin del periodo |
