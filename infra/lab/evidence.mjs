@@ -40,13 +40,29 @@ async function chromeInFront(device) {
 async function photographPhone(device, page, path) {
   const stretches = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight / window.innerHeight));
   if (stretches > MAX_STRETCHES) failures.push(`android ${path}: mide ${stretches} pantallas; el máximo es ${MAX_STRETCHES}`);
+  await page.evaluate(() => document.getAnimations().forEach((animation) => animation.pause()));
+  let previous = Buffer.alloc(0);
   for (let i = 0; i < Math.min(stretches, MAX_STRETCHES); i += 1) {
     await page.evaluate((index) => window.scrollTo({ top: index * window.innerHeight, behavior: 'instant' }), i);
     await painted(page);
-    const image = await device.screenshot();
-    if (image.length < BLANK_BYTES) failures.push(`android ${path}: la captura ${i + 1} salió en blanco`);
-    writeFileSync(join(OUT, `android-${name(path)}${i ? `-${i + 1}` : ''}.png`), image);
+    const image = await steadyScreen(device, previous);
+    if (!image) failures.push(`android ${path}: la pantalla no mostró el tramo ${i + 1}`);
+    else if (image.length < BLANK_BYTES) failures.push(`android ${path}: la captura ${i + 1} salió en blanco`);
+    if (image) writeFileSync(join(OUT, `android-${name(path)}${i ? `-${i + 1}` : ''}.png`), image);
+    previous = image ?? previous;
   }
+}
+
+// The emulator draws late: wait until the screen stops changing and is not the previous stretch.
+async function steadyScreen(device, previous) {
+  let last = await device.screenshot();
+  for (let i = 0; i < 15; i += 1) {
+    await setTimeout(700);
+    const image = await device.screenshot();
+    if (image.equals(last) && !image.equals(previous)) return image;
+    last = image;
+  }
+  return null;
 }
 
 // Loaded is not painted: wait for the fonts, two frames and the screen of the phone.

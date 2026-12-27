@@ -1,6 +1,11 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { SelectField, TextField } from '@/components/ui/field';
+import { Loading, Message } from '@/components/ui/states';
+import { ConfirmDemo, FieldErrorDemo, TableDemo } from './demos';
 
 export const metadata: Metadata = { title: 'Componentes base · ContruControl', robots: { index: false } };
 
@@ -50,6 +55,38 @@ export default function ComponentsPage() {
           <Button variant="tertiary">Ver detalle</Button>
           <Button variant="danger">Cancelar pedido</Button>
         </div>
+      </Section>
+      <Section title="Campos">
+        <div className="cc-card cc-grid">
+          <TextField label="Nombre de la obra" required defaultValue="Casa García" />
+          <FieldErrorDemo />
+          <SelectField label="Forma de pago" defaultValue="avance"><option value="avance">Por avance</option><option value="fecha">Por fecha</option></SelectField>
+        </div>
+      </Section>
+      <Section title="Estados">
+        <div className="cc-card cc-row">
+          <Badge tone="success" icon="check">Aprobada</Badge>
+          <Badge tone="warning" icon="clock">Por aprobar</Badge>
+          <Badge tone="error" icon="close">Rechazada</Badge>
+          <Badge tone="info" icon="upload">Enviada</Badge>
+          <Badge tone="neutral" icon="file">Borrador</Badge>
+          <Badge tone="neutral" icon="sync">Pendiente de sincronizar</Badge>
+          <Badge tone="success" icon="cloud">Sincronizado</Badge>
+          <Badge tone="error" icon="warning">Conflicto</Badge>
+        </div>
+      </Section>
+      <Section title="Pantallas sin datos">
+        <div className="cc-grid">
+          <div className="cc-card"><Loading /></div>
+          <div className="cc-card"><Message title="Aún no tienes cotizaciones" action={<Button>Crear la primera</Button>} /></div>
+          <div className="cc-card"><Message error title="No pudimos cargar tus obras" detail="Revisa tu conexión e intenta de nuevo." action={<Button variant="secondary">Reintentar</Button>} /></div>
+        </div>
+      </Section>
+      <Section title="Tablas"><div className="cc-card"><TableDemo /></div></Section>
+      <Section title="Avisos y confirmaciones">
+        <Alert tone="info">Guardado en este dispositivo. Se sincronizará cuando sea posible.</Alert>
+        <Alert tone="warning">Sin conexión. Tus capturas se guardan aquí.</Alert>
+        <ConfirmDemo />
       </Section>
     </main>
   );
