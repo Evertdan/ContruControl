@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as answer } from '@/app/api/public/quotes/[token]/decide/route';
 import { GET as view } from '@/app/api/public/quotes/[token]/route';
+import { POST as decide } from '@/app/api/quotes/[id]/decide/route';
 import { POST as revoke } from '@/app/api/quotes/[id]/revoke-link/route';
 import { PATCH } from '@/app/api/quotes/[id]/route';
 import { POST as send } from '@/app/api/quotes/[id]/send/route';
@@ -207,4 +209,92 @@ test('sharing a draft days later gives the older link the same last day, but doe
   expect(latest!.until).toBe(older!.until);
   expect(ended!.until).not.toBe(older!.until);
   expect([(await open(old)).body.expires_on, (await open(token)).body.expires_on]).toEqual([quote.expires_on, quote.expires_on]);
+});
+
+const mark = async (id: string, body: unknown) => { const reply = await decide(request('POST', body), on(id)); return { status: reply.status, body: await reply.json() }; };
+const reply = async (token: string, body: unknown, address = randomUUID()) => {
+  const result = await answer(new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body), headers: { 'x-forwarded-for': address } }), { params: Promise.resolve({ token }) });
+  return { status: result.status, body: await result.json() };
+};
+const decided = async (id: string) => (await run(sql`
+  select status, decision_source as source, decision_reason as reason, sent_at is not null as sent, decided_at is not null as decided,
+    (select json_agg(summary order by created_at) from audit_log where entity_id = q.id and summary ~ 'cliente') as notes from quotes q where id = ${id}`)).rows[0];
+
+test('the client answers a shared draft once, and it is saved as sent and decided', async () => {
+  const id = await create();
+  const { token, quote } = (await act(share, id)).body;
+  expect((await reply(token, { decision: 'maybe' })).status).toBe(422);
+  const accepted = await reply(token, { decision: 'accepted' });
+  expect(accepted).toMatchObject({ status: 200, body: { folio: quote.folio, status: 'accepted' } });
+  expect(JSON.stringify(accepted.body)).not.toMatch(/cost|"id"/);
+  expect(await reply(token, { decision: 'accepted' })).toEqual(accepted);
+  expect((await reply(token, { decision: 'rejected' })).body.error.code).toBe('INVALID_TRANSITION');
+  expect(await decided(id)).toEqual({ status: 'accepted', source: 'client_link', reason: null, sent: true, decided: true, notes: [`El cliente aceptó la cotización ${quote.folio} desde el enlace.`] });
+  expect((await act(send, id)).body.status).toBe('accepted');
+});
+
+test('the client can say no, and two confirmations at once count as one', async () => {
+  const id = await create();
+  const { token, quote } = (await act(share, id)).body;
+  const [first, second] = await Promise.all([act(send, id), act(send, id)]);
+  expect(first).toEqual(second);
+  expect((await run(sql`select 1 from audit_log where entity_id = ${id} and summary like 'Envió%'`)).rows).toHaveLength(1);
+  expect((await reply(token, { decision: 'rejected' })).body.status).toBe('rejected');
+  expect(await decided(id)).toMatchObject({ status: 'rejected', source: 'client_link', notes: [`El cliente rechazó la cotización ${quote.folio} desde el enlace.`] });
+});
+
+test('a link that stopped working does not accept answers', async () => {
+  const id = await create();
+  const { token } = (await act(share, id)).body;
+  await act(revoke, id);
+  const refusals = [await reply(token, { decision: 'accepted' }), await reply('x', { decision: 'accepted' })];
+  expect(refusals.map(({ status, body }) => [status, body.error.message])).toEqual(Array(2).fill([404, 'Este enlace ya no funciona. Pide uno nuevo a la empresa que te lo envió.']));
+  expect(await decided(id)).toMatchObject({ status: 'draft', decided: false });
+  const address = randomUUID();
+  const statuses = [];
+  for (let i = 0; i < 21; i += 1) statuses.push((await reply('x', { decision: 'accepted' }, address)).status);
+  expect(statuses.slice(-2)).toEqual([404, 429]);
+});
+
+test('an edit and an answer at the same time never accept what the client did not see', async () => {
+  for (let i = 0; i < 5; i += 1) {
+    const id = await create();
+    const { token, quote } = (await act(share, id)).body;
+    const [edited, answered] = await Promise.all([PATCH(request('PATCH', { version: quote.version, ...data({ project_name: 'Otra' }) }), on(id)), reply(token, { decision: 'accepted' })]);
+    expect([[200, 404], [409, 200]]).toContainEqual([edited.status, answered.status]);
+  }
+});
+
+test('a rejection by hand keeps its reason and note', async () => {
+  const id = await create();
+  await act(share, id);
+  expect((await mark(id, { decision: 'accepted' })).body.error.message).toBe('Confirma primero que la enviaste.');
+  await act(send, id);
+  expect((await mark(id, { decision: 'rejected' })).body.error).toMatchObject({ code: 'VALIDATION_FAILED', fields: { reason: 'Elige un motivo.' } });
+  expect((await mark(id, { decision: 'rejected', reason: 'price', note: ' Pidió 10 % menos ' })).body.status).toBe('rejected');
+  expect((await mark(id, { decision: 'rejected', reason: 'time' })).status).toBe(200);
+  expect((await mark(id, { decision: 'accepted' })).status).toBe(409);
+  expect(await decided(id)).toMatchObject({ source: 'manual', reason: 'Precio: Pidió 10 % menos', notes: [expect.stringContaining('Registró que el cliente rechazó')] });
+});
+
+test('a quote that ended can only be accepted, and only by hand', async () => {
+  for (const status of ['sent', 'expired']) {
+    const id = await create();
+    await act(share, id);
+    await run(sql`update quotes set status = ${status}, expires_on = (now() at time zone 'America/Mexico_City')::date - 1 where id = ${id}`);
+    expect((await mark(id, { decision: 'rejected', reason: 'other' })).status).toBe(409);
+    expect((await mark(id, { decision: 'accepted' })).body.status).toBe('accepted');
+  }
+});
+
+test('people decide only what they may change', async () => {
+  const id = await create();
+  await act(share, id);
+  await act(send, id);
+  for (const role of ['manager', 'accountant', 'resident'] as const) {
+    await as(role);
+    expect([role, (await mark(id, { decision: 'accepted' })).status]).toEqual([role, 403]);
+  }
+  await as('admin', await createCompany(db));
+  expect((await mark(id, { decision: 'accepted' })).status).toBe(404);
 });

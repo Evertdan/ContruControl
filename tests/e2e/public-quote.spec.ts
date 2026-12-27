@@ -52,3 +52,42 @@ test('a link that ended, too many attempts and failures explain what to do', asy
   const answer = await request.get('/api/public/quotes/no-es-un-enlace');
   expect([answer.status(), answer.headers()['x-robots-tag'], answer.headers()['referrer-policy']]).toEqual([404, 'noindex, nofollow', 'no-referrer']);
 });
+
+test('the client confirms the answer, and a failure lets them try again', async ({ page }) => {
+  await open(page, { json: quote });
+  const sent: unknown[] = [];
+  let fails = true;
+  await page.route('**/api/public/quotes/*/decide', async (route) => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill(fails ? { status: 503, body: 'x' } : { json: { ...quote, status: 'accepted' } });
+  });
+  await page.getByRole('button', { name: 'No me interesa' }).click();
+  await expect(page.getByRole('dialog', { name: '¿Rechazar la cotización?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Regresar' }).click();
+  expect(sent).toEqual([]);
+  for (const failure of [true, false]) {
+    fails = failure;
+    await page.getByRole('button', { name: 'Aceptar cotización' }).click();
+    await expect(page.getByText('Avisaremos a Constructora López que aceptas $616,250.00 con IVA.')).toBeVisible();
+    await page.getByRole('button', { name: 'Sí, aceptar' }).click();
+    if (fails) await expect(page.getByText('No pudimos enviar tu respuesta.')).toBeVisible();
+  }
+  await expect(page.getByText('Aceptaste esta cotización.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aceptar cotización' })).toHaveCount(0);
+  expect(sent).toEqual([{ decision: 'accepted' }, { decision: 'accepted' }]);
+});
+
+test('an answer that arrives late shows how the quote is now', async ({ page }) => {
+  let status = 'sent';
+  let code = 429;
+  await page.route('**/api/public/quotes/*', (route) => route.fulfill({ json: { ...quote, status } }));
+  await page.route('**/api/public/quotes/*/decide', (route) => route.fulfill({ status: code, json: {} }));
+  await page.goto('/cotizacion/empresa.secreto');
+  await page.getByRole('button', { name: 'No me interesa' }).click();
+  await page.getByRole('button', { name: 'Sí, rechazar' }).click();
+  await expect(page.getByText('Hubo muchos intentos desde tu conexión.')).toBeVisible();
+  [status, code] = ['accepted', 409];
+  await page.getByRole('button', { name: 'No me interesa' }).click();
+  await page.getByRole('button', { name: 'Sí, rechazar' }).click();
+  await expect(page.getByText('Aceptaste esta cotización.')).toBeVisible();
+});
