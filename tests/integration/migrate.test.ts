@@ -19,7 +19,8 @@ async function query(url: string, sql: string) {
   }
 }
 
-test('migrations run on an empty database and can be repeated', async () => {
+// Starting the command takes up to 9 seconds while the other files run.
+test('migrations run on an empty database and can be repeated', { timeout: 60_000 }, async () => {
   migrate();
   migrate();
   expect(await query(adminUrl, "select to_regclass('drizzle.__drizzle_migrations') is not null as ok")).toEqual([{ ok: true }]);

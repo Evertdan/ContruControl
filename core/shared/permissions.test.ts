@@ -98,6 +98,7 @@ const reviewed = `
   equipment.write               A A - -
   equipment.use                 A - a -
   simulator.use                 A A - -
+  simulator.write               A A - -
   profile.update                o o o o
   organization.read             A A - -
   organization.update           A - - -
