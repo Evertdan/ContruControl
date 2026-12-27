@@ -153,7 +153,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
-| `CRUD /api/employees` | Trabajadores |
+| `CRUD /api/employees` | Trabajadores. Filtros `q`, `kind`, `project_id` y `state=active` o `inactive`; la lista incluye `counts` y las categorías en uso. El residente no recibe sueldos |
 | `GET, PUT /api/attendance` | Lista del día; `PUT` recibe varios registros |
 | `CRUD /api/salary-advances` | Adelantos |
 | `POST /api/salary-advances/:id/cancel` | Cancelar si no tiene descuentos |

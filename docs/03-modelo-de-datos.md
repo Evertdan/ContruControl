@@ -575,6 +575,9 @@ CREATE TABLE employees (LIKE _base INCLUDING ALL,
   overtime_rate_cents bigint CHECK (overtime_rate_cents >= 0),
   phone text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','resting','sick','injured','terminated')),
+  -- Último día trabajado; solo lo lleva quien causó baja.
+  terminated_on date,
+  CHECK ((status = 'terminated') = (terminated_on IS NOT NULL)),
   CHECK (NOT pays_overtime OR coalesce(overtime_rate_cents, 0) > 0)
 );
 
