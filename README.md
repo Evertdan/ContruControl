@@ -9,6 +9,7 @@ Todo lo necesario para construir ContruControl: producto, arquitectura, datos, r
 1. [Producto y alcance](docs/01-producto-y-alcance.md): qué se construye y qué no.
 2. [Arquitectura](docs/02-arquitectura.md): capas y decisiones.
 3. [Plan Scrum y backlog](docs/10-plan-scrum-y-backlog.md): qué sigue. Inicia en "Primeros pasos".
+4. [Reglas para agentes](AGENTS.md): cómo tomar una historia y subir un PR probado.
 
 ## Documentos
 

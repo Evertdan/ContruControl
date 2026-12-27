@@ -1,0 +1,32 @@
+# Preparar GitHub para trabajo Scrum con varios agentes
+
+Objetivo: que el plan, sus reglas y sus PRs vivan en GitHub. Issue: CC-000.
+Entrega: stack de dos PRs hacia `main`. Pruebas: `scripts/verify.sh`.
+
+## Specs
+
+- **S1.** "primero arma todo el plan los pr y todo en e proyect de github": las 71 historias existen como issues, con sprint, puntos, dependencias, riesgo y PRs previstos, dentro de un proyecto.
+- **S2.** "usando odd": las reglas para agentes siguen el flujo ODD.
+- **S3.** "enfatisando que solo se suven pr probados": el contenido sin probar no se puede subir con el gancho activo, y un PR sin evidencia vigente no pasa el control.
+- **S4.** "quiero nuevo es desde cero": el proyecto de GitHub es nuevo; no se reutiliza ninguno anterior.
+- **S5.** "mutiples agentes lo trabajen estilo scrum": está definido cómo tomar, bloquear, revisar y terminar una historia.
+
+Supuesto: un PR se abre cuando existe código probado. Hasta entonces, los PRs previstos se listan en su issue.
+
+## Tasks
+
+- [x] **T1** (S3) Control de PR, gancho, verificación, CI y plantillas. Directo.
+- [x] **T2** (S2, S5) `AGENTS.md`, `CLAUDE.md` y documentación. Directo.
+- [x] **T3** (S1, S4) Etiquetas, sprints, issues, dependencias y proyecto. Directo.
+- [x] **T4** (S3) Protección de `main` y detección de secretos. Directo.
+
+## Log
+
+- **L1** (2026-12-27) Pedido original: "si primero arma todo el plan los pr y todo en e proyect de github usando odd y enfatisando que solo se suven pr probados".
+- **L2** (2026-12-27) Corrección: "quiero nuevo es desde cero".
+- **L3** T1: 15 pruebas del control pasan. El gancho bloqueó una rama sin probar, la dejó pasar después de `scripts/verify.sh` y volvió a bloquearla tras un commit nuevo.
+- **L4** Límite conocido: `--no-verify` salta el gancho local. La segunda barrera es la CI, que vuelve a ejecutar todo y compara el árbol probado.
+- **L5** Pendiente del Product Owner: una identidad separada para los agentes. GitHub no permite aprobar un PR propio, por lo que aún no se puede exigir una aprobación.
+- **L6** T3: 72 issues (71 historias y CC-000), 15 sprints, 286 puntos, 104 dependencias y 142 PRs previstos en <https://github.com/users/Evertdan/projects/7>. Se comprobaron los totales leyendo el proyecto.
+- **L7** T4: `main` exige PR y los controles `pr-policy` y `verify`; no admite borrado ni reescritura. La detección de secretos y el bloqueo al subir están activos.
+- **L8** Prueba en GitHub: un PR sin evidencia quedó en rojo y volvió a verde al restaurarla.
