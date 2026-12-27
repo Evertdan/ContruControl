@@ -42,7 +42,7 @@ Si una guía contradice a otra o falta una regla de negocio, pregunta en el issu
 
 - **Rama:** `tipo/cc-303-1-formulas`, donde `1` es la posición en el stack.
 - **Commits y título:** Conventional Commits, por ejemplo `feat(quotes): calcula la utilidad sobre el costo`. Sin firmas ni atribución de IA.
-- **Tamaño:** hasta 400 líneas, sumando altas y bajas. Las pruebas van con el código que comprueban.
+- **Tamaño:** hasta 400 líneas, sumando altas y bajas. No cuentan `package-lock.json`, `docs/maquetado/`, los snapshots ni `db/migrations/meta/`. Solo el Product Owner concede `size:exception`. Las pruebas van con el código que comprueban.
 - **Issue:** `Part of #N`; el último PR de la historia usa `Closes #N`.
 - **Etiqueta:** exactamente una `type:*`.
 - **Fusión:** la decide una persona. Ningún agente fusiona ni aprueba.

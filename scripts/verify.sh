@@ -9,6 +9,9 @@ if [[ -n $(git status --porcelain) ]]; then
   exit 1
 fi
 
+# Record this tree only if it is still the current one when the checks finish.
+tree=$(git rev-parse 'HEAD^{tree}')
+
 mapfile -t shell_files < <(git ls-files '*.sh' '.githooks/*')
 if command -v shellcheck >/dev/null; then
   shellcheck "${shell_files[@]}"
@@ -31,6 +34,16 @@ if [[ -n $(git status --porcelain) ]]; then
   exit 1
 fi
 
-tree=$(git rev-parse 'HEAD^{tree}')
+if [[ $(git rev-parse 'HEAD^{tree}') != "$tree" ]]; then
+  echo "El contenido cambió durante las pruebas: vuelve a ejecutar scripts/verify.sh." >&2
+  exit 1
+fi
+
+# CI may test a merge with main, so its tree is not evidence for the pull request.
+if [[ ${CI:-} == true ]]; then
+  echo "Todo pasó."
+  exit 0
+fi
+
 echo "$tree" >>"$(git rev-parse --git-common-dir)/verified-trees"
 printf "\nTodo pasó. Pega esta línea en el PR:\n\nÁrbol probado: \`%s\`\n" "$tree"
