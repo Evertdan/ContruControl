@@ -51,12 +51,13 @@ export async function addMembers(tx: Transaction, owner: Owner, ids: string[]): 
     on conflict (project_id, team_member_id) do update set removed_at = null`);
 }
 
-/** Groups the items by category, in the order in which each one first appears. */
-export async function addBudget(tx: Transaction, owner: Owner, items: BudgetItem[]): Promise<void> {
+/** Groups the items by category, in the order in which each one first appears. `known` has the ones that the project already has, by name. */
+export async function addBudget(tx: Transaction, owner: Owner, items: BudgetItem[], known = new Map<string, string>()): Promise<void> {
   if (items.length === 0) return;
-  const categories = new Map([...new Set(items.map((item) => item.category))].map((name) => [name, randomUUID()]));
-  const groups = [...categories].map(([name, id], position) => sql`(${baseOf(owner, id)}, ${owner.projectId}, ${name}, ${position}::int)`);
-  await tx.execute(sql`insert into budget_categories (id, organization_id, created_by, project_id, name, position) values ${sql.join(groups, sql`, `)}`);
+  const added = [...new Set(items.map((item) => item.category))].filter((name) => !known.has(name)).map((name) => [name, randomUUID()] as const);
+  const categories = new Map([...known, ...added]);
+  const groups = added.map(([name, id], position) => sql`(${baseOf(owner, id)}, ${owner.projectId}, ${name}, ${position}::int)`);
+  if (groups.length > 0) await tx.execute(sql`insert into budget_categories (id, organization_id, created_by, project_id, name, position) values ${sql.join(groups, sql`, `)}`);
   const rows = items.map((item, position) => sql`(${baseOf(owner)}, ${owner.projectId}, ${categories.get(item.category)!}, ${item.name}, ${item.unit}, ${item.quantity}::numeric,
     ${item.unit_cost_cents}::bigint, ${item.unit_price_cents}::bigint, ${item.total_cost_cents}::bigint, ${item.total_price_cents}::bigint, ${position}::int)`);
   await tx.execute(sql`
