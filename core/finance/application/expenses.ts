@@ -10,6 +10,7 @@ import { findOrganization } from '@/db/organizations';
 import { findProject, type SavedProject } from '@/db/projects';
 import { createRecord, findRecord, findRecords } from '@/db/records';
 import { lockOperation } from '@/db/sync';
+import { filesOfMovement } from '@/db/files';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { chargeProject, companyDays, expenses, incomes, listMovements, spentOn, type Expense, type ExpenseFields } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
@@ -168,11 +169,11 @@ export async function findMovement(tx: Transaction, person: AuthContext, id: str
   return record;
 }
 
-/** An expense or an income, with what its budget category has spent for whoever can see costs. */
+/** An expense or an income with its receipts, and with what its budget category has spent for whoever can see costs. */
 export async function getMovement(person: AuthContext, id: string, db: Database = database()) {
   authorize(person, 'expense.read');
   return withOrganization(db, person.organizationId, async (tx) => {
-    const record = await findMovement(tx, person, id);
+    const record = { ...(await findMovement(tx, person, id)), files: await filesOfMovement(tx, id) };
     const seesCosts = reaches(person, 'project.read_costs', { projectId: record.project_id, createdBy: record.created_by });
     return seesCosts ? { ...record, budget_line: record.budget_category_id && (await categorySpending(tx, record.budget_category_id)) } : record;
   });
