@@ -57,6 +57,7 @@ test('partial progress adds up to the line', () => {
 });
 test('from the simulator to a quote the price stays fixed', () => {
   expect(m.markupFromPrice(500_000n, 424_000n)).toBe('0.179245');
+  expect([m.markupFromPrice(150n, 100n), m.markupFromPrice(100n, 100n), m.markupFromPrice(1_100n, 100n)]).toEqual(['0.5', '0', '10']);
   const q = m.quote([{ quantity: '3', unitCost: 141_333n }, { quantity: '1', unitCost: 1n }], '0.179245', vat, 500_000n);
   expect(q.subtotal).toBe(500_000n);
   expect(q.itemsTotal + q.rounding).toBe(500_000n);

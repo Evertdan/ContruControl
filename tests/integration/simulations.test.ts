@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as EXPORT } from '@/app/api/exports/route';
+import { PATCH as EDIT_QUOTE } from '@/app/api/quotes/[id]/route';
+import { POST as CONVERT } from '@/app/api/simulations/[id]/convert/route';
 import { DELETE, GET, PATCH } from '@/app/api/simulations/[id]/route';
 import { GET as LIST, POST } from '@/app/api/simulations/route';
 import type { Role } from '@/core/shared/permissions';
@@ -32,6 +34,7 @@ const as = async (role: Role, where = company) => vi.mocked(currentIdentity).moc
 const request = (method: string, body?: unknown, query = '') => new Request(`https://app.test/?${query}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
 const on = (id: string) => ({ params: Promise.resolve({ id }) });
 const read = async (answer: Response) => ({ status: answer.status, body: answer.status === 204 ? null : await answer.json() });
+const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
 const line = (description: string, quantity: string, unit: string, unit_cost_cents: number) => ({ description, quantity, unit, unit_cost_cents });
 const grill = { name: 'Parrilla de block', price_cents: 5_000_00, target_margin: '0.25', items: [line('Mano de obra', '2', 'jornales', 400_00), line('Block 15×20×40', '150', 'pza', 12_00), line('Cemento gris 50 kg', '8', 'bultos', 180_00), line('Flete', '1', 'viaje', 200_00)] };
 const save = async (more = {}) => read(await POST(request('POST', { id: randomUUID(), ...grill, ...more })));
@@ -112,4 +115,43 @@ test('two or more are compared and exported, for internal use', async () => {
   expect((await ask('csv', [slab, randomUUID()])).status).toBe(404);
   await as('accountant');
   expect((await ask('csv', [wall, slab])).status).toBe(403);
+});
+
+const convert = async (id: string, body: object) => read(await CONVERT(request('POST', body), on(id)));
+
+test('the price does not change when it becomes a quote, until its concepts are edited', async () => {
+  const { body: { id } } = await save({ description: 'Dejar margen para regatear' });
+  const quoteId = randomUUID();
+  const answers = await Promise.all([convert(id, { id: quoteId, version: 1 }), convert(id, { id: quoteId, version: 1 })]);
+  expect(answers.map(({ status }) => status).sort()).toEqual([200, 201]);
+  const { body: quote } = answers.find(({ status }) => status === 201)!;
+  expect(quote).toMatchObject({ id: quoteId, status: 'draft', project_name: 'Parrilla de block', client_id: null, notes: null, markup_rate: '0.179245', cost_cents: 4_240_00, target_subtotal_cents: 5_000_00, subtotal_cents: 5_000_00, tax_cents: 800_00, total_cents: 5_800_00, margin_bp: 1520 });
+  expect(quote.items_cents + quote.rounding_cents).toBe(5_000_00);
+  expect((await get(id)).body.quote_id).toBe(quoteId);
+  const { version, validity_days, client_id, project_name, surface_m2, levels, payment_terms, advance_rate, markup_rate, notes } = quote;
+  const items = quote.items.map(({ unit_price_cents: _, total_cents: __, ...one }: Record<string, unknown>) => one);
+  const change = async (more: object) => read(await EDIT_QUOTE(request('PATCH', { version, validity_days, client_id, project_name, surface_m2, levels, payment_terms, advance_rate, markup_rate, notes, items, ...more }), on(quoteId)));
+  const renamed = await change({ project_name: 'Parrilla de la casa' });
+  expect(renamed.body).toMatchObject({ subtotal_cents: 5_000_00, target_subtotal_cents: 5_000_00 });
+  const freed = (await change({ version: renamed.body.version, markup_rate: '0.2' })).body;
+  expect([freed.target_subtotal_cents, freed.rounding_cents, freed.subtotal_cents]).toEqual([null, 0, 5_088_00]);
+});
+
+test('a price below the cost is not converted, nor a simulation that somebody changed', async () => {
+  const { body: { id } } = await save({ price_cents: 4_239_99 });
+  const { status, body } = await convert(id, { id: randomUUID(), version: 1 });
+  expect([status, body.error.code, body.error.fields]).toEqual([422, 'PRICE_BELOW_COST', { price_cents: 'Debe cubrir el costo.' }]);
+  await edit(id, { ...grill, version: 1, price_cents: 4_240_00 });
+  expect((await convert(id, { id: randomUUID(), version: 1 })).body.error.code).toBe('VERSION_CONFLICT');
+  expect((await convert(id, { id: randomUUID(), version: 2 })).body).toMatchObject({ markup_rate: '0', subtotal_cents: 4_240_00, rounding_cents: 0 });
+  // The id of another quote is not taken over.
+  const taken = (await run(sql`select id from quotes limit 1`))[0]!.id;
+  const { body: other } = await save({ name: 'Otra' });
+  expect((await convert(other.id, { id: taken, version: 1 })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  const { body: free } = await save({ items: [line('Flete', '1', 'viaje', 0)] });
+  expect((await convert(free.id, { id: randomUUID(), version: 1 })).body.error.code).toBe('PRICE_BELOW_COST');
+  for (const role of ['resident', 'accountant'] as const) {
+    await as(role);
+    expect((await convert(id, { id: randomUUID(), version: 3 })).status).toBe(403);
+  }
 });

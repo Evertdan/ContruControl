@@ -57,11 +57,10 @@ export function quote(
   return { lines, cost, itemsTotal, rounding: subtotal - itemsTotal, subtotal, profit: subtotal - cost, tax, total: subtotal + tax };
 }
 
-/** Markup over cost that matches a price, truncated to 6 decimals. */
+/** Markup over cost that matches a price, truncated to 6 decimals and without the zeros that add nothing, as it is saved. */
 export function markupFromPrice(price: bigint, cost: bigint): string {
   if (cost <= 0n || price < cost) throw new Error('PRICE_BELOW_COST');
-  const micro = ((price - cost) * SCALE) / cost;
-  return `${micro / SCALE}.${(micro % SCALE).toString().padStart(6, '0')}`;
+  return decimalText(((price - cost) * SCALE) / cost);
 }
 
 /** Margin over the sale in basis points: 2000 = 20.00 %. */
