@@ -105,3 +105,36 @@ test('only the admin and the resident register it, each one where they are', asy
   expect([(await work(other.id)).status, (await work(mine.id, { project_id: randomUUID() })).status]).toEqual([404, 404]);
   for (const role of ['manager', 'accountant'] as const) { await as(role); expect((await work(mine.id)).status).toBe(403); }
 });
+
+const fill = async (id: string, more = {}) => read(await EVENT(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: randomUUID(), type: 'fuel', liters: '200', total_cents: 5_600_00, payment_method: 'cash', occurred_on: '2026-01-26', ...more }) }), context(id)));
+const spending = () => run(sql`select folio, description, category, project_id, total_cents::int as total, status, source_type from transactions order by created_at`);
+
+test('a load of fuel is one expense of the project, once', async () => {
+  const { body: machine } = await create();
+  const id = randomUUID();
+  expect((await Promise.all([fill(machine.id, { id }), fill(machine.id, { id })])).map(({ status }) => status).sort()).toEqual([200, 201]);
+  for (const other of [{ total_cents: 5_700_00 }, { payment_method: 'transfer' }]) expect((await fill(machine.id, { id, ...other })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect(await spending()).toEqual([{ folio: expect.any(String), description: 'Combustible de Retroexcavadora CAT 320: 200 L', category: 'tools', project_id: company.project, total: 5_600_00, status: 'approved', source_type: 'equipment_event' }]);
+  expect(await charged()).toEqual([{ project_id: company.project, budget_category_id: null, category: 'tools', cents: 5_600_00, source_type: 'transaction' }]);
+});
+
+test('its work, its operator and its fuel are charged once each', async () => {
+  const { body: { id } } = await create();
+  await work(id);
+  await fill(id, { meter_value: '2508' });
+  expect((await charged()).map(({ cents }) => cents)).toEqual([2_000_00, 5_600_00]);
+});
+
+test('fuel over the limit waits for approval, and its data are checked', async () => {
+  const { body: { id } } = await create();
+  await run(sql`update organizations set auto_approve_limit_cents = 200000, manager_approve_limit_cents = 500000 where id = ${company.id}`);
+  await as('resident');
+  expect((await fill(id, { liters: '0', total_cents: 0 })).body.error.fields).toMatchObject({ liters: 'Escribe cuántos litros.', total_cents: expect.any(String) });
+  expect((await fill(id, { meter_value: '2499' })).body.error.fields).toEqual({ meter_value: 'El contador ya marcaba 2500.' });
+  expect((await fill(id, { occurred_on: '2099-01-01' })).body.error.fields).toEqual({ occurred_on: 'La fecha no puede ser futura.' });
+  expect((await fill(id)).status).toBe(201);
+  expect(await spending()).toMatchObject([{ status: 'pending' }]);
+  expect(await charged()).toEqual([]);
+  await as('manager');
+  expect((await fill(id)).status).toBe(403);
+});
