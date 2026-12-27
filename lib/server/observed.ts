@@ -1,4 +1,5 @@
 import { unstable_rethrow } from 'next/navigation';
+import { AppError } from '@/core/shared/errors';
 import { log, withContext } from './log.ts';
 import { reportError } from './monitor.ts';
 
@@ -16,9 +17,11 @@ export function observed<Rest extends unknown[]>(route: string, handler: (reques
         response = await handler(request, ...rest);
       } catch (error) {
         unstable_rethrow(error); // redirect() and notFound() are answers, not failures
-        reportError(error);
-        const message = 'Algo falló de nuestro lado. Inténtalo de nuevo.';
-        response = Response.json({ error: { code: 'INTERNAL', message, request_id } }, { status: 500, headers: { 'cache-control': 'no-store' } });
+        // A refusal of the contract is an answer; anything else is a failure to investigate.
+        const known = error instanceof AppError ? error : undefined;
+        if (!known) reportError(error);
+        const { code, message, fields, status } = known ?? { code: 'INTERNAL', message: 'Algo falló de nuestro lado. Inténtalo de nuevo.', status: 500 };
+        response = Response.json({ error: { code, message, fields, request_id } }, { status, headers: { 'cache-control': 'no-store' } });
       } finally {
         const duration_ms = Math.round(performance.now() - started);
         log((response?.status ?? 0) >= 500 ? 'error' : 'info', 'request', { method: request.method, status: response?.status, duration_ms });

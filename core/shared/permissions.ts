@@ -1,0 +1,109 @@
+import { AppError } from './errors.ts';
+
+export const roles = ['admin', 'manager', 'resident', 'accountant'] as const;
+export type Role = (typeof roles)[number];
+/**
+ * Which records an action reaches: all, those of the person's projects, or those the person
+ * created. If the record belongs to a project, `own` also needs the person to still be in it.
+ */
+export type Scope = 'organization' | 'assigned' | 'own';
+export type Person = { role: Role; projectIds: string[] };
+type Rule = Partial<Record<Role, Scope>>;
+
+const all = 'organization';
+const everywhere = { admin: all, manager: all, accountant: all } satisfies Rule;
+const office = { admin: all, manager: all } satisfies Rule;
+const site = { admin: all, manager: 'assigned', resident: 'assigned' } satisfies Rule;
+// The guide does not list the manager here; the question is open in issue #9.
+const field = { admin: all, resident: 'assigned' } satisfies Rule;
+const books = { admin: all, accountant: all } satisfies Rule;
+const managed = { admin: all, manager: 'assigned' } satisfies Rule;
+const accounts = { admin: all, manager: 'assigned', accountant: all } satisfies Rule;
+const everyone = { admin: all, manager: 'assigned', resident: 'assigned', accountant: all } satisfies Rule;
+
+/** Matrix of docs/07-permisos-y-seguridad.md. A role that is not listed cannot do it. */
+const matrix = {
+  'dashboard.read': everyone,
+  'dashboard.read_money': accounts,
+  'client.read': everywhere,
+  'client.write': office,
+  'concept.read': everywhere,
+  'concept.write': office,
+  'quote.read': everywhere,
+  'quote.create': office,
+  'quote.update': { admin: all, manager: 'own' },
+  'project.read': everyone,
+  'project.read_costs': accounts,
+  'project.create': office,
+  'project.update': managed,
+  'budget.read': everyone,
+  'budget.update': managed,
+  'expense.read': { ...everyone, resident: 'own' },
+  'expense.create': everyone,
+  'expense.update': books,
+  // Up to the manager's limit, and never one's own unless Admin.
+  'expense.approve': managed,
+  'expense.request_correction': managed,
+  // Only a rejected one, by whoever captured it.
+  'expense.resubmit': { admin: all, manager: 'own', resident: 'own', accountant: all },
+  'income.read': accounts,
+  'income.create': accounts,
+  'income.update': books,
+  'worker.read': { ...everywhere, resident: 'assigned' },
+  'worker.read_wage': everywhere,
+  'worker.write': office,
+  'attendance.read': everyone,
+  'attendance.write': site,
+  'payroll.read': accounts,
+  'payroll.write': books,
+  'payroll.close': books,
+  'daily_log.read': site,
+  'daily_log.create': site,
+  'daily_log.close': site,
+  'estimate.read': everyone,
+  'estimate.create': site,
+  'estimate.update': { ...site, resident: 'own' },
+  'estimate.send': managed,
+  'estimate.review': managed,
+  'estimate.collect': accounts,
+  'supplier.read': { ...everywhere, resident: all },
+  'supplier.create': { ...office, resident: all },
+  'supplier.update': office,
+  'order.read': everyone,
+  'order.create': site,
+  'order.approve': managed,
+  'order.receive': field,
+  'order.pay': books,
+  'inventory.read': everyone,
+  'inventory.move': site,
+  'inventory.adjust': managed,
+  'equipment.read': { ...everywhere, resident: 'assigned' },
+  'equipment.read_costs': everywhere,
+  'equipment.write': office,
+  'equipment.use': field,
+  'simulator.use': office,
+  'profile.update': { admin: 'own', manager: 'own', resident: 'own', accountant: 'own' },
+  'organization.read': office,
+  'organization.update': { admin: all },
+  'team.manage': { admin: all },
+} satisfies Record<string, Rule>;
+
+export type Action = keyof typeof matrix;
+export const permissions: Record<Action, Rule> = matrix;
+
+/** The scope of an action for this person; the query must turn it into a filter. */
+export function authorize({ role }: Pick<Person, 'role'>, action: Action): Scope {
+  const scope = permissions[action][role];
+  if (!scope) throw new AppError('FORBIDDEN', 'Tu rol no permite hacer esto.');
+  return scope;
+}
+
+/**
+ * Checks an action on one project. Without the role it answers 403; with it, a project the person
+ * is not in answers 404, the same as one that does not exist. The company is the query's filter.
+ */
+export function authorizeProject(person: Person, action: Action, projectId: string): Scope {
+  const scope = authorize(person, action);
+  if (scope !== 'organization' && !person.projectIds.includes(projectId)) throw new AppError('NOT_FOUND', 'No encontramos esta obra.');
+  return scope;
+}

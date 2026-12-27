@@ -1,0 +1,23 @@
+/** Codes of docs/05-contrato-api.md with their HTTP status. Each story adds the ones it starts to use. */
+const statuses = {
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  MEMBERSHIP_REVOKED: 403,
+  NOT_FOUND: 404,
+  NO_ACTIVE_ORGANIZATION: 409,
+} as const;
+export type ErrorCode = keyof typeof statuses;
+
+/** A refusal the person can understand. Any other error is a failure of ours and answers 500. */
+export class AppError extends Error {
+  readonly code: ErrorCode;
+  readonly status: number;
+  readonly fields?: Record<string, string>;
+  constructor(code: ErrorCode, message: string, fields?: Record<string, string>) {
+    super(message);
+    this.name = 'AppError';
+    this.code = code;
+    this.fields = fields;
+    this.status = statuses[code];
+  }
+}

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { notFound, redirect } from 'next/navigation';
 import { afterEach, expect, test, vi } from 'vitest';
+import { AppError } from '@/core/shared/errors';
 import { describeError, identify } from './log.ts';
 import { observed } from './observed.ts';
 
@@ -95,6 +96,17 @@ test('nobody waits for a monitor that does not answer', async () => {
   expect(asked).toBe(1);
   expect(lines.map((line) => JSON.parse(line).event)).toEqual(['error', 'request', 'monitor_unreachable']);
   expect(JSON.parse(lines[2]!).error_type).toBe('TimeoutError');
+});
+
+test('a refusal answers with the code of the contract and is not reported', async () => {
+  const lines = captureLogs();
+  const response = await observed('/api/x', () => {
+    throw new AppError('NOT_FOUND', 'No encontramos esta obra.', { project_id: 'No existe' });
+  })(request());
+  expect(response.status).toBe(404);
+  const request_id = response.headers.get('x-request-id');
+  expect(await response.json()).toEqual({ error: { code: 'NOT_FOUND', message: 'No encontramos esta obra.', fields: { project_id: 'No existe' }, request_id } });
+  expect(lines.map((line) => JSON.parse(line).event)).toEqual(['request']);
 });
 
 test('a redirect or a missing record is an answer, not an error', async () => {
