@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as decidePost } from '@/app/api/transactions/[id]/decide/route';
+import { POST as requestPost } from '@/app/api/transactions/[id]/request-correction/route';
 import { POST as resubmitPost } from '@/app/api/transactions/[id]/resubmit/route';
 import { GET, PATCH } from '@/app/api/transactions/[id]/route';
 import { POST } from '@/app/api/transactions/route';
@@ -165,4 +166,41 @@ test('the limits of a correction are those of who captured it, with the current 
   expect((await edit(id, 3, 100, { project_id: null, budget_category_id: null })).body).toMatchObject({ project_id: null, budget_category_id: null });
   // It is logged in the project that it left, so the phones there forget it.
   expect(await run(sql`select project_id from change_log order by seq desc limit 1`)).toEqual([{ project_id: company.project }]);
+});
+
+test('asking to correct an approved expense cancels it, returns its cost and leaves a copy with its receipts', async () => {
+  const request = async (id: string, version: number, body: object = {}) => read(await requestPost(post({ version, wrong: 'receipt', note: 'No se alcanza a leer', ...body }), on(id)));
+  const { id, folio } = await spend(1_160_00);
+  const resident = vi.mocked(currentIdentity).getMockImplementation()!;
+  const file = randomUUID();
+  await run(sql`insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, status) values (${file}, ${company.id}, ${author}, ${file}, 'ticket.jpg', 'image/jpeg', 10, 'ready')`);
+  await run(sql`insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id) values (${randomUUID()}, ${company.id}, ${author}, ${file}, 'transaction', ${id})`);
+  expect((await request(id, 1)).status).toBe(403);
+  await as('manager');
+  expect((await request(id, 1, { wrong: 'x' })).body.error.fields).toHaveProperty('wrong');
+  expect((await request(id, 9)).body.error.code).toBe('VERSION_CONFLICT');
+  const waiting = await spend(5_000_00);
+  const paid = randomUUID();
+  await run(sql`insert into transactions (id, organization_id, created_by, project_id, type, category, description, occurred_on, subtotal_cents, total_cents, payment_method, status, source_type, source_id)
+    values (${paid}, ${company.id}, 'user', ${company.project}, 'expense', 'materials', 'Pago', '2026-01-18', 100, 100, 'cash', 'approved', 'payable_payment', ${randomUUID()})`);
+  for (const refused of [waiting.id, paid]) expect((await request(refused, 1)).body.error.code).toBe('INVALID_TRANSITION');
+  expect([(await open(waiting.id)).status, (await open(paid)).status]).toEqual(['pending', 'approved']);
+  const [one, other] = await Promise.all([request(id, 1), request(id, 1)]);
+  expect(one).toEqual(other);
+  expect(one).toMatchObject({ status: 200, body: { status: 'rejected', replaces_id: id, created_by: author, total_cents: 1_160_00, decision_reason: 'Comprobante: No se alcanza a leer' } });
+  expect(one.body.folio).not.toBe(folio);
+  expect(await open(id)).toMatchObject({ status: 'cancelled', folio, total_cents: 1_160_00, budget_line: { spent_cents: 0 } });
+  expect((await costs()).map(({ amount }) => amount).sort()).toEqual([-1_000_00, 1_000_00]);
+  expect(await run(sql`select file_id from file_links where entity_id = ${one.body.id}`)).toEqual([{ file_id: file }]);
+  expect(await notices()).toEqual([{ user_id: author, severity: 'warning', title: 'Corrige un gasto', body: 'Retroexcavadora: Comprobante: No se alcanza a leer' }]);
+  vi.mocked(currentIdentity).mockImplementation(resident);
+  expect((await resubmit(one.body.id, 1, 1_160_00)).body.status).toBe('pending');
+  await as('manager');
+  expect((await decide(one.body.id, { version: 2 })).body.status).toBe('approved');
+  expect((await open(one.body.id)).budget_line.spent_cents).toBe(1_000_00);
+
+  await as('admin');
+  const big = await spend(20_001_00);
+  await as('manager');
+  expect((await request(big.id, 1)).status).toBe(403);
 });
