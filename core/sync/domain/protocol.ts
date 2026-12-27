@@ -8,4 +8,4 @@ export type SavedResult = { status: 'applied'; record: { id: string; version?: n
 export type Result = { id: string } & (SavedResult | { status: 'conflict'; current?: object; message: string } | { status: 'blocked' } | { status: 'retry' });
 
 export type RecordChange = { type: string; id: string; operation: 'upsert'; record: object } | { type: string; id: string; operation: 'delete' };
-export type Download = { changes: RecordChange[]; next_cursor: string | null; has_more: boolean; project_ids: string[] };
+export type Download = { changes: RecordChange[]; next_cursor: string | null; has_more: boolean; project_ids: string[]; /** Part of a download from the start, which brings every project whole. */ is_first: boolean };

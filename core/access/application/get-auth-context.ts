@@ -8,14 +8,16 @@ import { identify } from '@/lib/server/log';
 export type Identity = { userId: string; clerkOrganizationId: string | null };
 export type AuthContext = Person & { userId: string; organizationId: string; memberId: string };
 
-/** Reads the membership on every request, so a revoked person loses access on the next one. */
-export async function getAuthContext(identity: Identity | null, db: Database = database()): Promise<AuthContext> {
+/** Reads the membership on every request, so a revoked person loses access on the next one. `account` is the one whose data a phone keeps. */
+export async function getAuthContext(identity: Identity | null, db: Database = database(), account?: { user_id: unknown; organization_id: unknown }): Promise<AuthContext> {
   if (!identity) throw new AppError('UNAUTHENTICATED', 'Inicia sesión para continuar.');
   const { userId, clerkOrganizationId } = identity;
   identify({ user_id: userId });
   const organizationId = clerkOrganizationId && (await findOrganizationId(db, clerkOrganizationId));
   if (!organizationId) throw new AppError('NO_ACTIVE_ORGANIZATION', 'Elige una empresa para continuar.');
   identify({ organization_id: organizationId });
+  // Before the membership: a phone that hears of an ended access erases its data, and it must be its own.
+  if (account && (account.user_id !== userId || account.organization_id !== organizationId)) throw new AppError('FORBIDDEN', 'Los datos de este teléfono son de otra cuenta. Entra con ella para sincronizarlos.');
   const member = await findMembership(db, organizationId, userId);
   if (member?.status === 'revoked') throw new AppError('MEMBERSHIP_REVOKED', 'Tu acceso a esta empresa terminó.');
   if (member?.status !== 'active') throw new AppError('FORBIDDEN', 'No tienes acceso a esta empresa.');
