@@ -180,7 +180,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/suppliers` | Proveedores. Filtros `q`, `category`, `balance` (`all`, `owed`) y `order` (`name`, `balance`); compras y saldo solo para quien ve costos. El detalle trae sus últimos pedidos y el mensaje para pedir precios. `/archive` y `/unarchive`, solo Admin |
 | `CRUD /api/products` | Productos por proveedor, con `supplier_id` y `q`. La lista trae la fecha y la variación del último precio, y el detalle, su historial |
 | `POST /api/products/:id/prices` | Nuevo precio |
-| `GET /api/materials/:id/prices` | Comparar proveedores |
+| `GET /api/materials/:id/prices` | Comparar proveedores, del más barato al más caro. `GET /api/materials?offers=true` trae la misma comparación de cada material de la lista |
 | `CRUD /api/purchase-orders` | Pedidos |
 | `POST /api/purchase-orders/:id/submit` | Enviar a aprobación |
 | `POST /api/purchase-orders/:id/decide` | Aprobar o rechazar |

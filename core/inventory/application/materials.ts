@@ -6,6 +6,7 @@ import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { filesOf, linkPhoto } from '@/db/files';
 import { addStart, findPlace, findStart, isMeasured, listMaterials, materials, type Material } from '@/db/materials';
+import { offersOf } from '@/db/products';
 import { archiveRecord, createRecord, editRecord, findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, optional, readFields, requiredText, text } from '@/lib/server/fields';
@@ -18,7 +19,7 @@ const fields = { name: requiredText(200), unit: text(20).min(1, 'Escribe la unid
 const start = z.strictObject({ location_id: uuid, quantity: quantity.default('0'), unit_cost_cents: z.int('Escribe el costo.').min(0, 'Escribe un costo de cero o más.').max(100_000_000_00, 'Revisa el costo: es demasiado grande.').default(0), minimum_quantity: quantity.nullable().default(null) });
 const newMaterial = z.strictObject({ id: uuid, ...fields, start: start.nullable().default(null) });
 const changes = z.strictObject({ version: z.int().positive(), name: fields.name, unit: fields.unit, category: optional(text(100)) });
-const filters = z.object({ archived: z.stringbool().default(false), q: text(100).default('') });
+const filters = z.object({ archived: z.stringbool().default(false), q: text(100).default(''), offers: z.stringbool().default(false) });
 
 /** What it cost is only for who sees costs. */
 const shown = (person: AuthContext, { last_cost_cents, ...material }: Material) => ({ ...material, ...(permissions['project.read_costs'][person.role] && { last_cost_cents }) });
@@ -53,12 +54,17 @@ export async function createMaterial(person: AuthContext, input: unknown, db: Da
   });
 }
 
+/** With `offers`, each one says who sells it, to compare several at once. */
 export async function getMaterials(person: AuthContext, query: URLSearchParams, db: Database = database()) {
   authorize(person, 'material.read');
   const page = readPage(query);
   const filter = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
-  const { data, next_cursor } = toPage(await withOrganization(db, person.organizationId, (tx) => listMaterials(tx, page, filter)), page, ({ name }) => name);
-  return { data: data.map((material) => shown(person, material)), next_cursor };
+  if (filter.offers) authorize(person, 'product.read');
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const { data, next_cursor } = toPage(await listMaterials(tx, page, filter), page, ({ name }) => name);
+    const offers = filter.offers ? await offersOf(tx, data.map(({ id }) => id)) : [];
+    return { data: data.map((material) => ({ ...shown(person, material), ...(filter.offers && { offers: offers.filter(({ material_id }) => material_id === material.id) }) })), next_cursor };
+  });
 }
 
 export async function getMaterial(person: AuthContext, id: string, db: Database = database()) {
