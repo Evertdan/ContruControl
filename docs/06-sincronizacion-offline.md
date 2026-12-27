@@ -82,6 +82,8 @@ Dos envíos simultáneos de la misma operación chocan en la llave primaria: el 
 
 `transaction.create`, `attendance.upsert`, `daily_log.upsert`, `daily_log.close`, `daily_log.note`, `reception.create`, `stock_movement.create`, `equipment_event.create`, `quote.upsert`, `purchase_order.upsert`, `file.link`.
 
+En `daily_log.upsert` va solo lo que la persona agregó, cambió o quitó. Si la bitácora diaria ya existía, la respuesta trae el id de esa bitácora. Los registros nuevos nunca chocan; un clima, un número de personas o un registro que otra persona cambió después responde `conflict`.
+
 En `attendance.upsert` va la lista de una obra y fecha. Una lista nueva sustituye en la cola a la anterior del mismo día. Si lo guardado cambió después de lo que se vio, responde `conflict`; salvo que ese cambio haya salido de la misma cola, donde vale lo último que se capturó.
 
 ## Descargar

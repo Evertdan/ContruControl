@@ -233,3 +233,20 @@ test('the phone keeps who is in each list and the last lists, without wages', as
   await as('manager', [other]);
   expect(names((await pull({ project_id: other })).body.changes)).toEqual([`attendance ${theirs}`, `budget ${other}`, `crew ${other}`, `project ${other}`]);
 });
+
+test('the phone keeps the logs of the last days of its projects', async () => {
+  const other = await addProject();
+  const write = async (project: string, ago: number) => (await run(sql`insert into daily_logs (id, organization_id, created_by, project_id, log_date, weather, updated_at) values (${randomUUID()}, ${company.id}, 'user', ${project}, current_date - ${ago}::int, 'sunny', now() - ${ago}::int * interval '1 day') returning id`)).rows[0]!.id as string;
+  const [mine, theirs] = [await write(company.project, 1), await write(other, 1)];
+  await write(company.project, 61);
+  await run(sql`insert into daily_log_entries (id, organization_id, created_by, daily_log_id, kind, description) values (${randomUUID()}, ${company.id}, 'user', ${mine}, 'activity', 'Colado')`);
+  await as('resident', [company.project]);
+  const { changes, cursor } = await sync();
+  expect(changes.filter(({ type }) => type === 'daily_log')).toMatchObject([{ id: mine, record: { project_id: company.project, status: 'draft', entries: [{ description: 'Colado', version: 1 }] } }]);
+  const log = (entityId: string, projectId: string) => company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId, action: 'daily_log.create', entityType: 'daily_log', entityId, summary: 'Cambió.' }));
+  await log(theirs, other);
+  await log(mine, company.project);
+  await until(cursor, [`daily_log ${mine}`]);
+  await as('accountant', []);
+  expect((await sync()).changes.filter(({ type }) => type === 'daily_log')).toEqual([]);
+});

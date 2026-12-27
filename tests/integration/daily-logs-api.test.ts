@@ -68,7 +68,8 @@ test('two people who capture the same day keep all their entries, also at the sa
   expect(body.entries.map(({ description }: { description: string }) => description).sort()).toEqual(['Ana', 'Mía', 'Suya']);
   // Somebody taken out and added again in the same capture stays.
   const before = body.entries.find(({ kind }: { kind: string }) => kind === 'person');
-  const swap = await edit(body.id, { entries: [{ id: randomUUID(), kind: 'person', payload: { employee_id: ana } }], removed: [{ id: before.id, version: 1 }] });
+  const twice = [randomUUID(), randomUUID()].map((id) => ({ id, kind: 'person', payload: { employee_id: ana } }));
+  const swap = await edit(body.id, { entries: twice, removed: [{ id: before.id, version: 1 }] });
   expect(swap.body.entries.filter(({ kind }: { kind: string }) => kind === 'person')).toHaveLength(1);
   expect([(await save(capture({ type: 'visit' }))).status, (await save(capture({ type: 'visit' }))).status]).toEqual([201, 201]);
 });
@@ -113,6 +114,7 @@ test('what makes no sense is explained', async () => {
   const wrong = [
     { weather: undefined }, { log_date: '2999-01-01' }, { workers_present: -1 }, { type: 'monthly' }, { entries: [activity('no', {})] }, { entries: [activity('Colado', { payload: { progress: '1.5' } })] },
     { entries: [{ id: randomUUID(), kind: 'incident', description: 'Caída', payload: { type: 'otro' } }] }, { entries: [{ id: randomUUID(), kind: 'person', payload: { employee_id: randomUUID() } }] },
+    { entries: [{ id: randomUUID(), kind: 'material', description: 'Cemento', payload: { quantity: '1', unit: 'bulto', material_id: ana } }] },
     { entries: [{ id: randomUUID(), kind: 'material', description: 'Cemento', payload: { quantity: '0', unit: 'bulto' } }] },
   ];
   for (const fields of wrong) expect((await save(capture(fields))).status).toBe(422);

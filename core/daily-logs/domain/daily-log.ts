@@ -11,10 +11,10 @@ export const maxEntries = 200;
 type Payload = Record<string, string | number | boolean | null>;
 export type Entry = { id: string; kind: string; description: string; payload: Payload };
 
-/** Whether two captures of an entry say the same. The database does not keep the order of the payload. */
+/** Whether two captures of an entry say the same. The database does not keep the order of the payload, and the name of a worker can change. */
 export function isSameEntry(one: Entry, other: Entry): boolean {
   const names = [...new Set([...Object.keys(one.payload), ...Object.keys(other.payload)])];
-  return one.kind === other.kind && one.description === other.description && names.every((name) => (one.payload[name] ?? null) === (other.payload[name] ?? null));
+  return one.kind === other.kind && (one.kind === 'person' || one.description === other.description) && names.every((name) => (one.payload[name] ?? null) === (other.payload[name] ?? null));
 }
 
 /** Two people can add the same worker. It is one presence, not two. */
