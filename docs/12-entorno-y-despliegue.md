@@ -50,6 +50,8 @@ ssh -i ~/.ssh/contrucontrol_lab root@"$ANDROID_HOST" APP_IP="$LAB_HOST" bash -s 
 infra/lab/check.sh --publish / /componentes
 ```
 
+En el teléfono se recorre cada pantalla de arriba abajo y se guarda una imagen por tramo. La prueba falla si una captura sale en blanco.
+
 Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
 
 ## Variables

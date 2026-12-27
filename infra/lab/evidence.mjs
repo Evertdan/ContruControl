@@ -10,6 +10,8 @@ const { ADB_PORT, DESKTOP_WS, LAB_HOST, OUT } = process.env;
 const paths = process.argv.slice(2);
 const name = (path) => path.replaceAll(/\W+/g, '-').replaceAll(/^-|-$/g, '') || 'inicio';
 const failures = [];
+const MAX_STRETCHES = 12;
+const BLANK_BYTES = 50_000; // an empty page weighs 44 KB; the shortest real one, 60 KB
 
 async function visit(page, url, label) {
   const problems = [];
@@ -34,6 +36,28 @@ async function chromeInFront(device) {
   return false;
 }
 
+// Scrolls the real screen from top to bottom: one image per stretch.
+async function photographPhone(device, page, path) {
+  const stretches = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight / window.innerHeight));
+  if (stretches > MAX_STRETCHES) failures.push(`android ${path}: mide ${stretches} pantallas; el máximo es ${MAX_STRETCHES}`);
+  for (let i = 0; i < Math.min(stretches, MAX_STRETCHES); i += 1) {
+    await page.evaluate((index) => window.scrollTo({ top: index * window.innerHeight, behavior: 'instant' }), i);
+    await painted(page);
+    const image = await device.screenshot();
+    if (image.length < BLANK_BYTES) failures.push(`android ${path}: la captura ${i + 1} salió en blanco`);
+    writeFileSync(join(OUT, `android-${name(path)}${i ? `-${i + 1}` : ''}.png`), image);
+  }
+}
+
+// Loaded is not painted: wait for the fonts, two frames and the screen of the phone.
+async function painted(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await setTimeout(1000);
+}
+
 const [device] = await _android.devices({ port: Number(ADB_PORT) });
 if (!device) throw new Error('El teléfono de pruebas no está disponible.');
 const phone = await device.launchBrowser({ args: ['--ignore-certificate-errors'] });
@@ -41,7 +65,7 @@ for (const path of paths) {
   const page = await phone.newPage();
   await visit(page, `https://contrucontrol.test${path}`, `android ${path}`);
   if (!(await chromeInFront(device))) failures.push(`android ${path}: otra ventana tapa la app`);
-  writeFileSync(join(OUT, `android-${name(path)}.png`), await device.screenshot());
+  await photographPhone(device, page, path);
   await page.close();
 }
 await phone.close();
@@ -52,7 +76,8 @@ const desktop = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { 
 for (const path of paths) {
   const page = await desktop.newPage();
   await visit(page, `https://${LAB_HOST}${path}`, `escritorio ${path}`);
-  await page.screenshot({ path: join(OUT, `escritorio-${name(path)}.png`) });
+  await painted(page);
+  await page.screenshot({ path: join(OUT, `escritorio-${name(path)}.png`), fullPage: true });
 }
 await browser.close();
 
