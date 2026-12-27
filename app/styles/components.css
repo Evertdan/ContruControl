@@ -111,6 +111,20 @@ svg { flex: none; }
 .cc-dialog[open] { display: grid; gap: var(--cc-space-4); }
 .cc-dialog::backdrop { background: rgb(34 42 50 / 0.5); }
 
+.cc-sheet { width: 100%; max-width: none; margin: auto 0 0; padding: 0; border: 0; border-radius: var(--cc-radius-panel) var(--cc-radius-panel) 0 0; color: var(--cc-text); }
+.cc-sheet::backdrop { background: rgb(34 42 50 / 0.55); }
+.cc-sheet__content { display: grid; gap: 0.875rem; padding: var(--cc-space-5) var(--cc-space-4) calc(var(--cc-space-5) + env(safe-area-inset-bottom)); }
+.cc-sheet header { display: flex; justify-content: space-between; align-items: center; }
+.cc-install { display: flex; gap: 0.875rem; align-items: center; color: var(--cc-text-secondary); }
+.cc-install img { flex: none; border-radius: 14px; }
+
+.cc-splash {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--cc-space-5); min-height: 100dvh; padding: 5rem var(--cc-space-4);
+  background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') top left / auto 64px repeat-x; color: #cbd5e1; position: relative;
+}
+.cc-splash::after { content: ''; position: absolute; inset: auto 0 0; height: 64px; background: url('/brand/greca-vigas-inversa.svg') left / auto 100% repeat-x; }
+.cc-splash img { display: block; }
+
 .cc-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .cc-table caption { text-align: start; font-weight: 600; padding-bottom: var(--cc-space-3); }
 .cc-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
@@ -121,6 +135,7 @@ svg { flex: none; }
 @keyframes cc-spin { to { transform: rotate(360deg); } }
 @keyframes cc-pulse { 50% { opacity: 0.5; } }
 @media (min-width: 640px) {
+  .cc-sheet { width: min(30rem, calc(100vw - 2rem)); margin: auto; border-radius: var(--cc-radius-panel); }
   .cc-page { padding: var(--cc-space-6); }
   .cc-table thead { position: static; clip-path: none; }
   .cc-table thead, .cc-table tr, .cc-table th, .cc-table td { display: revert; }
