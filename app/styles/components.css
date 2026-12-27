@@ -449,3 +449,5 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 .cc-progress progress::-moz-progress-bar { background: var(--cc-brand-graphite); }
 .cc-progress--collected progress::-webkit-progress-value { background: var(--cc-brand-orange); }
 .cc-progress--collected progress::-moz-progress-bar { background: var(--cc-brand-orange); }
+.cc-facts__total { padding-top: var(--cc-space-3); border-top: 1px solid var(--cc-border); font-size: 1.125rem; }
+.cc-facts .cc-facts__total dt { color: inherit; font-weight: 600; }

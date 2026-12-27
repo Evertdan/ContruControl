@@ -63,3 +63,57 @@ test('without projects, or without a signal, it says what to do', async ({ page 
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByText('Aún no tienes obras')).toBeVisible();
 });
+
+const detail = { ...garcia, version: 3, status_reason: null, description: null, start_date: '2026-01-05', execution_days: 90, payment_terms: null };
+const maria = { id: '40000000-0000-4000-8000-000000000001', name: 'María Pérez', role: 'manager', status: 'active' };
+const luis = { ...maria, id: '40000000-0000-4000-8000-000000000002', name: 'Luis Hernández', role: 'resident' };
+const money = { physical_progress: '0.38', financial_progress: '0.5', contract_cents: 531_250_00, budget_cents: 425_000_00, spent_cents: 185_500_00, committed_cents: 50_000_00, available_cents: 189_500_00, estimated_profit_cents: 106_250_00, cash: { in_cents: 300_000_00, out_cents: 200_000_00, flow_cents: 100_000_00 }, pending_expenses: { count: 2, total_cents: 1_500_00 } };
+
+test('a project shows its progress and money, and its people are changed', async ({ page }) => {
+  await enter(page);
+  const sent: object[] = [];
+  let team = { version: 3, members: [maria], available: [luis] };
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: detail }));
+  await page.route(`**/api/projects/${garcia.id}/summary`, (route) => route.fulfill({ json: money }));
+  await page.route(`**/api/projects/${garcia.id}/members`, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: team });
+    sent.push(route.request().postDataJSON());
+    team = sent.length === 1 ? { ...team, version: 4 } : { version: 5, members: [luis], available: [maria] };
+    return sent.length === 1 ? route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT', message: 'Alguien cambió esta obra. Revisa los datos actuales.' } } }) : route.fulfill({ json: team });
+  });
+  await page.goto(`/proyectos/${garcia.id}`);
+  await expect(page.getByText('Cobraste 12 puntos más de lo ejecutado. Ese dinero aún no es utilidad.')).toBeVisible();
+  await expect(page.getByText('$106,250.00')).toBeVisible();
+  await expect(page.getByText('Hay 2 gastos por autorizar: $1,500.00. Todavía no se suman.')).toBeVisible();
+  await expect(page.getByText('5 ene 2026')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Cambiar' }).click();
+  await page.getByRole('checkbox', { name: /María Pérez/ }).uncheck();
+  await page.getByRole('checkbox', { name: /Luis Hernández/ }).check();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('button', { name: 'Ver los datos actuales' }).click();
+  await expect(page.getByRole('checkbox', { name: /María Pérez/ })).toBeChecked();
+  await page.getByRole('checkbox', { name: /María Pérez/ }).uncheck();
+  await page.getByRole('checkbox', { name: /Luis Hernández/ }).check();
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.cc-facts dd', { hasText: 'Luis Hernández' })).toBeVisible();
+  expect(sent).toEqual([{ version: 3, members: [luis.id] }, { version: 4, members: [luis.id] }]);
+});
+
+test('a resident sees the project without money, and one of somebody else is not found', async ({ page }) => {
+  await enter(page, 'resident');
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(request.url()));
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: { ...detail, status: 'suspended', status_reason: 'Falta el permiso' } }));
+  await page.route(`**/api/projects/${garcia.id}/members`, (route) => route.fulfill({ json: { version: 3, members: [maria, luis] } }));
+  await page.goto(`/proyectos/${garcia.id}`);
+  await expect(page.getByText('Falta el permiso')).toBeVisible();
+  await expect(page.getByText('Luis Hernández')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cambiar' })).toHaveCount(0);
+  expect(asked.filter((url) => url.endsWith('/summary'))).toEqual([]);
+  await page.route(`**/api/projects/${nave.id}`, (route) => route.fulfill({ status: 404, json: {} }));
+  await page.goto(`/proyectos/${nave.id}`);
+  await expect(page.getByText('No encontramos esta obra')).toBeVisible();
+});
