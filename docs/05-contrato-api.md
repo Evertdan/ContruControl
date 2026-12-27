@@ -134,7 +134,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | Ruta | Uso |
 | --- | --- |
 | `CRUD /api/transactions` | Gastos e ingresos; se editan por autorizar o rechazados |
-| `POST /api/transactions/:id/decide` | Aprobar o rechazar |
+| `POST /api/transactions/:id/decide` | Aprobar o rechazar. Cuerpo: `version`, `decision` (`approved` o `rejected`) y, al rechazar, `reason`. `GET /api/transactions/:id` trae `budget_line`, con el presupuesto y lo ejercido de la partida, para quien ve costos |
 | `POST /api/transactions/:id/resubmit` | De rechazado a por autorizar |
 | `POST /api/transactions/:id/request-correction` | Cancela un gasto aprobado y crea su copia por corregir |
 | `POST /api/transactions/:id/cancel` | Cancelar con motivo |

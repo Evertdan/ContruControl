@@ -3,7 +3,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { splitTaxIncluded } from '@/core/shared/money';
 import { authorize, authorizeProject, reaches } from '@/core/shared/permissions';
-import { categories } from '@/db/budget';
+import { categories, categorySpending } from '@/db/budget';
 import { database, type Database } from '@/db/client';
 import { nextFolio } from '@/db/folios';
 import { findOrganization } from '@/db/organizations';
@@ -106,12 +106,19 @@ export const readExpenses = async (tx: Transaction, person: AuthContext, ids: st
   ((await findRecords(tx, expenses, ids)) as unknown as Expense[]).filter((one) => isVisible(person, one));
 
 /** An expense that this person cannot see answers the same as one that does not exist. */
-export async function getExpense(person: AuthContext, id: string, db: Database = database()): Promise<Expense> {
+export async function findExpense(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<Expense> {
+  const record = (await findRecord(tx, expenses, id, lock)) as unknown as Expense;
+  if (!isVisible(person, record)) throw new AppError('NOT_FOUND', expenses.messages.missing);
+  return record;
+}
+
+/** With what its budget category has spent, for whoever can see costs and has to approve it. */
+export async function getExpense(person: AuthContext, id: string, db: Database = database()) {
   authorize(person, 'expense.read');
   return withOrganization(db, person.organizationId, async (tx) => {
-    const record = (await findRecord(tx, expenses, id)) as unknown as Expense;
-    if (!isVisible(person, record)) throw new AppError('NOT_FOUND', expenses.messages.missing);
-    return record;
+    const record = await findExpense(tx, person, id);
+    const seesCosts = reaches(person, 'project.read_costs', { projectId: record.project_id, createdBy: record.created_by });
+    return seesCosts ? { ...record, budget_line: record.budget_category_id && (await categorySpending(tx, record.budget_category_id)) } : record;
   });
 }
 

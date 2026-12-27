@@ -40,6 +40,15 @@ export async function listCategories(tx: Transaction, projectId: string): Promis
   return rows;
 }
 
+/** What a category is expected to cost and what it already cost, both without VAT. */
+export async function categorySpending(tx: Transaction, id: string): Promise<{ name: string; budget_cents: number; spent_cents: number } | null> {
+  const { rows } = await tx.execute<{ name: string; budget_cents: number; spent_cents: number }>(sql`
+    select c.name, (c.adjustment_cents + (select coalesce(sum(total_cost_cents), 0) from budget_items where budget_category_id = c.id))::float8 as budget_cents,
+      (select coalesce(sum(amount_cents), 0) from cost_entries where budget_category_id = c.id)::float8 as spent_cents
+    from budget_categories c where c.id = ${id}`);
+  return rows[0] ?? null;
+}
+
 /** The concepts of a project, to know which ones a file repeats. */
 export async function budgetNames(tx: Transaction, projectId: string): Promise<{ category_id: string; name: string }[]> {
   const { rows } = await tx.execute<{ category_id: string; name: string }>(sql`select budget_category_id as category_id, name from budget_items where project_id = ${projectId}`);

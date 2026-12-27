@@ -1,0 +1,114 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as decidePost } from '@/app/api/transactions/[id]/decide/route';
+import { GET } from '@/app/api/transactions/[id]/route';
+import { POST } from '@/app/api/transactions/route';
+import type { Role } from '@/core/shared/permissions';
+import { applyMigrations } from '@/db/apply-migrations';
+import { createDatabase } from '@/db/client';
+import { currentIdentity } from '@/lib/server/session';
+import { createCompany, signIn } from './fixtures';
+
+vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+
+const url = process.env.INTEGRATION_DATABASE_URL!;
+const db = createDatabase(url);
+let company: Awaited<ReturnType<typeof createCompany>>;
+let author: string;
+let line: string;
+beforeAll(async () => {
+  await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+  vi.stubEnv('DATABASE_URL', url);
+});
+beforeEach(async () => {
+  company = await createCompany(db);
+  line = randomUUID();
+  await run(sql`insert into budget_categories (id, organization_id, created_by, project_id, name, adjustment_cents) values (${line}, ${company.id}, 'user', ${company.project}, 'Cimentación', 9500000)`);
+  author = await as('resident');
+});
+afterAll(() => db.$client.end());
+
+const as = async (role: Role, projects = [company.project]) => {
+  const session = await signIn(company, role, projects);
+  vi.mocked(currentIdentity).mockResolvedValue(session);
+  return session.userId;
+};
+const run = (query: ReturnType<typeof sql>) => company.run((tx) => tx.execute(query)).then(({ rows }) => rows);
+const read = async (answer: Response) => ({ status: answer.status, body: await answer.json() });
+const post = (body: object) => new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) });
+const on = (id: string) => ({ params: Promise.resolve({ id }) });
+const spend = async (total_cents: number, changes = {}) => (await read(await POST(post({
+  id: randomUUID(), type: 'expense', total_cents, has_invoice: true, category: 'machinery_rental', payment_method: 'cash', description: 'Retroexcavadora', occurred_on: '2026-01-18', project_id: company.project, budget_category_id: line, ...changes,
+})))).body;
+const decide = async (id: string, body: object = {}) => read(await decidePost(post({ version: 1, decision: 'approved', ...body }), on(id)));
+const open = async (id: string) => (await read(await GET(new Request('https://app.test/'), on(id)))).body;
+const costs = () => run(sql`select amount_cents::int as amount, budget_category_id as line, source_id from cost_entries`);
+const notices = () => run(sql`select user_id, severity, title, body from notifications`);
+
+test('approving charges the project once, without VAT, and tells who captured it', async () => {
+  const { id, status } = await spend(11_600_00);
+  expect([status, await costs()]).toEqual(['pending', []]);
+  await as('manager');
+  expect((await open(id)).budget_line).toEqual({ name: 'Cimentación', budget_cents: 95_000_00, spent_cents: 0 });
+  const answers = await Promise.all([decide(id), decide(id)]);
+  expect(answers.map(({ status }) => status)).toEqual([200, 200]);
+  expect(answers[0]!.body).toMatchObject({ status: 'approved', version: 2, decision_reason: null });
+  expect(await costs()).toEqual([{ amount: 10_000_00, line, source_id: id }]);
+  expect((await open(id)).budget_line.spent_cents).toBe(10_000_00);
+  expect(await notices()).toEqual([{ user_id: author, severity: 'info', title: 'Gasto autorizado', body: 'Retroexcavadora' }]);
+  expect(await run(sql`select summary, project_id from audit_log where action = 'expense.approve'`)).toEqual([{ summary: expect.stringMatching(/^Autorizó el gasto TRX-\d{4}-\d{6}: Retroexcavadora\.$/), project_id: company.project }]);
+  expect((await decide(id, { version: 2, decision: 'rejected', reason: 'Precio alto' })).body.error.code).toBe('INVALID_TRANSITION');
+});
+
+test('rejecting needs a reason, which the person who captured it sees', async () => {
+  const { id } = await spend(5_000_00);
+  await as('manager');
+  for (const reason of [undefined, '  ']) expect((await decide(id, { decision: 'rejected', reason })).body.error.fields).toHaveProperty('reason');
+  expect((await decide(id, { decision: 'rejected', reason: 'Falta el comprobante' })).body).toMatchObject({ status: 'rejected', decision_reason: 'Falta el comprobante' });
+  expect((await decide(id, { decision: 'rejected', reason: 'Falta el comprobante' })).status).toBe(200);
+  expect((await decide(id, { decision: 'rejected', reason: 'Otro motivo' })).body.error.code).toBe('INVALID_TRANSITION');
+  expect([await costs(), await notices()]).toEqual([[], [{ user_id: author, severity: 'warning', title: 'Corrige un gasto', body: 'Retroexcavadora: Falta el comprobante' }]]);
+});
+
+test('each one approves up to their limit, and nobody their own except the Admin', async () => {
+  const [small, big] = [await spend(2_001_00), await spend(20_001_00, { occurred_on: '2026-01-19' })];
+  expect([(await decide(small.id)).status, (await open(small.id)).budget_line]).toEqual([403, undefined]);
+  await as('accountant');
+  expect((await decide(small.id)).status).toBe(403);
+  await as('manager', []);
+  expect((await decide(small.id)).status).toBe(404);
+  await as('manager');
+  expect([(await decide(small.id)).status, (await decide(big.id)).status]).toEqual([200, 403]);
+  const own = await spend(3_000_00);
+  expect((await decide(own.id)).body.error).toMatchObject({ code: 'FORBIDDEN', message: 'No puedes autorizar un gasto que registraste. Lo autoriza un Admin.' });
+  const admin = await as('admin');
+  expect([(await decide(big.id)).status, (await decide(own.id)).status]).toEqual([200, 200]);
+  const mine = randomUUID();
+  await run(sql`insert into transactions (id, organization_id, created_by, project_id, type, category, description, occurred_on, subtotal_cents, total_cents, payment_method, required_approver)
+    values (${mine}, ${company.id}, ${admin}, ${company.project}, 'expense', 'materials', 'Cemento', '2026-01-18', 100, 100, 'cash', 'admin')`);
+  expect((await decide(mine)).body.status).toBe('approved');
+  expect(await notices()).toHaveLength(3); // not to oneself
+});
+
+test('a change that the person did not see stops the approval', async () => {
+  const { id } = await spend(5_000_00);
+  await run(sql`update transactions set total_cents = 900000, subtotal_cents = 900000, tax_cents = 0 where id = ${id}`);
+  await as('manager');
+  expect(await decide(id)).toMatchObject({ status: 409, body: { error: { code: 'VERSION_CONFLICT', current: { total_cents: 9_000_00 } } } });
+  expect(await costs()).toEqual([]);
+});
+
+test('an expense that changes project during the approval is not approved without its cost', async () => {
+  await as('accountant');
+  const { id } = await spend(5_000_00, { project_id: null, budget_category_id: null });
+  await as('admin');
+  let answer: ReturnType<typeof decide>;
+  await company.run(async (tx) => {
+    await tx.execute(sql`update transactions set project_id = ${company.project} where id = ${id}`);
+    answer = decide(id, { version: 2 });
+    await expect.poll(async () => (await db.execute(sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%"transactions"%for update%'`)).rows.length, { timeout: 10_000 }).toBeGreaterThan(0);
+  });
+  expect((await answer!).body.error.code).toBe('VERSION_CONFLICT');
+  expect([(await open(id)).status, await costs()]).toEqual(['pending', []]);
+});
