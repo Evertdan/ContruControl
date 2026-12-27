@@ -1,0 +1,87 @@
+// Runs the real scripts inside temporary repositories.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+const root = join(import.meta.dirname, '..');
+
+function repo(t, files = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'contrucontrol-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bin = join(dir, '.git-test-bin');
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CI: '' };
+  delete env.NODE_TEST_CONTEXT;
+  const git = (...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir, env, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  mkdirSync(join(dir, 'scripts'));
+  mkdirSync(join(dir, '.githooks'));
+  for (const file of ['scripts/verify.sh', 'scripts/check-links.mjs', '.githooks/pre-push']) cpSync(join(root, file), join(dir, file));
+  // shellcheck itself is not under test here.
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'shellcheck'), '#!/bin/sh\n');
+  chmodSync(join(bin, 'shellcheck'), 0o755);
+  writeFileSync(join(dir, '.gitignore'), '.git-test-bin/\n');
+  const all = { 'README.md': 'Hola\n', 'scripts/ok.test.mjs': '', ...files };
+  for (const [name, content] of Object.entries(all)) writeFileSync(join(dir, name), content);
+  git('add', '-A');
+  git('commit', '-qm', 'chore: start');
+  const run = (cmd, args = [], input = '', extra = {}) => spawnSync(cmd, args, { cwd: dir, env: { ...env, ...extra }, input, encoding: 'utf8' });
+  const verified = () => {
+    const path = join(dir, '.git/verified-trees');
+    return existsSync(path) ? readFileSync(path, 'utf8') : '';
+  };
+  const push = (sha = git('rev-parse', 'HEAD')) => run('.githooks/pre-push', [], `refs/heads/x ${sha} refs/heads/x ${'0'.repeat(40)}\n`);
+  return { dir, git, run, push, verified };
+}
+
+test('the hook allows only verified content', (t) => {
+  const r = repo(t);
+  assert.equal(r.push().status, 1);
+  const result = r.run('scripts/verify.sh');
+  assert.equal(result.status, 0, result.stderr + result.stdout);
+  assert.match(result.stdout, new RegExp(`Árbol probado: \`${r.git('rev-parse', 'HEAD^{tree}')}\``));
+  assert.equal(r.push().status, 0);
+  writeFileSync(join(r.dir, 'README.md'), 'Cambio\n');
+  r.git('commit', '-qam', 'docs: change');
+  assert.equal(r.push().status, 1);
+});
+
+test('the hook allows deleting a remote branch', (t) => assert.equal(repo(t).push('0'.repeat(40)).status, 0));
+
+test('verify rejects uncommitted changes', (t) => {
+  const r = repo(t);
+  writeFileSync(join(r.dir, 'README.md'), 'Cambio\n');
+  assert.equal(r.run('scripts/verify.sh').status, 1);
+  assert.equal(r.verified(), '');
+});
+
+test('verify records nothing when a check fails', (t) => {
+  const r = repo(t, { 'scripts/ok.test.mjs': 'throw new Error("no");' });
+  assert.notEqual(r.run('scripts/verify.sh').status, 0);
+  assert.equal(r.verified(), '');
+});
+
+test('verify rejects a commit made while the checks run', (t) => {
+  const r = repo(t, {
+    'scripts/ok.test.mjs': `import { execSync } from 'node:child_process';
+execSync('git -c user.name=t -c user.email=t@example.com rm -q README.md && git -c user.name=t -c user.email=t@example.com commit -qm "docs: sneak"');`,
+  });
+  assert.equal(r.run('scripts/verify.sh').status, 1);
+  assert.equal(r.verified(), '');
+});
+
+test('verify does not offer CI output as evidence', (t) => {
+  const result = repo(t).run('scripts/verify.sh', [], '', { CI: 'true' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(result.stdout, /Árbol probado/);
+});
+
+test('verify rejects a broken link', (t) => {
+  const result = repo(t, { 'README.md': '[x](no-existe.md)\n' }).run('scripts/verify.sh');
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /no-existe\.md/);
+});

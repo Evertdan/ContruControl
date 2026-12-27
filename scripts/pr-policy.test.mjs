@@ -7,6 +7,10 @@ const body = `## Issue
 
 Part of #7
 
+| Criterio del issue | Prueba que lo demuestra | Resultado |
+| --- | --- | --- |
+| Utilidad de $106,250 | quote.test.ts | Pasa |
+
 ### Comprobación manual
 
 Probé la pantalla en Chrome.
@@ -37,6 +41,9 @@ test('rejects missing test evidence', () => rejects({ body }, /falta "Árbol pro
 test('rejects evidence hidden in a comment', () => rejects({ body: `<!--\n${evidence}-->\n${body}` }, /falta "Árbol probado"/));
 test('rejects evidence from different content', () => rejects({ headTree: 'b'.repeat(40) }, /Vuelve a probar/));
 test('rejects an empty manual check', () => rejects({ body: evidence + body.replace('Probé la pantalla en Chrome.', '') }, /comprobación manual/));
+test('rejects an empty evidence table', () => rejects({ body: evidence + body.replace(/\| Utilidad.*/, '| | | |') }, /tabla/));
+test('rejects a removed checklist', () => rejects({ body: evidence + body.replace('- [x] Todo', '') }, /lista/i));
+test('rejects a linked issue that does not exist', () => rejects({ issues: [{ number: 99, labels: null }] }, /#99.*no existe/));
 test('rejects unchecked boxes', () => rejects({ body: evidence + body.replace('[x]', '[ ]') }, /casillas/));
 test('rejects an issue without approval', () => rejects({ issues: [{ number: 7, labels: [] }] }, /status:approved/));
 test('rejects a missing issue', () => rejects({ issues: [] }, /una sola línea/));
@@ -56,4 +63,7 @@ test('reads both ways of linking an issue', () => {
   assert.deepEqual(linkedIssues('Closes #12\r\n'), [12]);
   assert.deepEqual(linkedIssues('Part of #3'), [3]);
   assert.deepEqual(linkedIssues('See #9'), []);
+});
+test('ignores issue links inside comments', () => {
+  assert.deepEqual(linkedIssues('<!--\nPart of #1\n-->\nPart of #7'), [7]);
 });
