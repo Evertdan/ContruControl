@@ -54,7 +54,9 @@ El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`.
 | `ERROR_MONITOR_DSN` | Errores | No |
 | `APP_URL` | Enlaces en correos y PDF | No |
 
-La app valida las variables al arrancar y se detiene si falta una. `.env.example` lleva nombres sin valores.
+La app valida las variables al arrancar y se detiene si falta una que ya usa. Hoy son `DATABASE_URL` y `APP_URL`; cada historia agrega las suyas en `lib/server/env.ts` cuando empieza a usarlas. `.env.example` lleva todos los nombres sin valores.
+
+`npm run test:integration` inicia un PostgreSQL 16 desechable con Docker, salvo que existan `INTEGRATION_DATABASE_URL` e `INTEGRATION_DATABASE_ADMIN_URL`. `npm run test:e2e` usa la imagen oficial de Playwright, también con Docker.
 
 ## Comandos que debe ofrecer el repositorio
 

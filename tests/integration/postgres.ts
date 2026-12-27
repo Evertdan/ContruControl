@@ -1,0 +1,41 @@
+import { execFileSync } from 'node:child_process';
+import { setTimeout } from 'node:timers/promises';
+import pg from 'pg';
+
+const docker = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf8' }).trim();
+
+// Uses the given database, or starts a disposable PostgreSQL 16 with the same
+// roles as infra/lab/provision.sh.
+export default async function setup() {
+  if (process.env.INTEGRATION_DATABASE_ADMIN_URL && process.env.INTEGRATION_DATABASE_URL) return;
+  const id = docker('run', '-d', '--rm', '-e', 'POSTGRES_PASSWORD=local', '-p', '127.0.0.1::5432', 'postgres:16-alpine');
+  const stop = () => void docker('stop', '-t', '1', id);
+  try {
+    const host = docker('port', id, '5432/tcp');
+    const url = (role: string, db: string) => `postgresql://${role}:local@${host}/${db}`;
+    const admin = await connect(url('postgres', 'postgres'));
+    await admin.query("create role cc_admin login password 'local' nosuperuser nobypassrls");
+    await admin.query("create role cc_app login password 'local' nosuperuser nobypassrls");
+    await admin.query('create database integration owner cc_admin');
+    await admin.end();
+    process.env.INTEGRATION_DATABASE_ADMIN_URL = url('cc_admin', 'integration');
+    process.env.INTEGRATION_DATABASE_URL = url('cc_app', 'integration');
+    return stop;
+  } catch (error) {
+    stop();
+    throw error;
+  }
+}
+
+async function connect(url: string, attempts = 60): Promise<pg.Client> {
+  const client = new pg.Client(url);
+  client.on('error', () => {});
+  try {
+    await client.connect();
+    return client;
+  } catch (error) {
+    if (attempts === 0) throw error;
+    await setTimeout(500);
+    return connect(url, attempts - 1);
+  }
+}
