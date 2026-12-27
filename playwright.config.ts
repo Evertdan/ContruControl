@@ -7,7 +7,8 @@ const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: 'tests/e2e',
   forbidOnly: Boolean(process.env.CI),
-  use: { baseURL },
+  // Requests that a service worker makes cannot be simulated. airplane.spec.ts allows it.
+  use: { baseURL, serviceWorkers: 'block' },
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'] } },
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },

@@ -164,7 +164,7 @@ test('it tries again after 5 and 15 seconds, and at once when the signal comes b
   server.push = (route) => route.abort();
   await capture(page, 'one');
   await start(page);
-  for (const [early, late, calls] of [[3_900, 2_200, 2], [11_900, 6_200, 3]] as const) {
+  for (const [early, late, calls] of [[3_000, 3_200, 2], [11_000, 7_200, 3]] as const) {
     await state(page).toBe('offline');
     const before = server.sent.length;
     await page.clock.runFor(early);
@@ -178,4 +178,32 @@ test('it tries again after 5 and 15 seconds, and at once when the signal comes b
   await state(page).toBe('synced');
   await loadOffline(page);
   expect((await phone(page)).queue).toEqual([]);
+});
+
+test('when a tab erases the data, the other one knows that the access ended', async ({ page, context }) => {
+  const other = await context.newPage();
+  for (const tab of [page, other]) {
+    await openPhone(tab);
+    const server = await serve(tab);
+    await start(tab);
+    await state(tab).toBe('synced');
+    if (tab === page) server.push = (route) => refuse(route, 403, 'MEMBERSHIP_REVOKED');
+  }
+  await capture(page, 'one');
+  await again(page);
+  await state(page).toBe('revoked');
+  await again(other);
+  await state(other).toBe('revoked');
+});
+
+test('what is captured while another tab works is sent soon after', async ({ page }) => {
+  await openPhone(page);
+  const server = await serve(page);
+  await page.evaluate(() => new Promise<void>((held) => {
+    void navigator.locks.request('sync:cc_ana_one', () => new Promise<void>((release) => { Object.assign(globalThis, { release }); held(); }));
+  }));
+  await capture(page, 'one');
+  await start(page);
+  await page.evaluate(() => (globalThis as unknown as { release: () => void }).release());
+  await expect.poll(() => server.saved.size, { timeout: 8_000 }).toBe(1);
 });

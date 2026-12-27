@@ -1,4 +1,5 @@
 import { InstallApp } from '@/components/install-app';
+import { OpenOffline } from '@/components/open-offline';
 
 /** What the app shows when it starts without a session. */
 export default function HomePage() {
@@ -10,6 +11,7 @@ export default function HomePage() {
       </h1>
       <p>Tu obra, bajo control.</p>
       <InstallApp />
+      <OpenOffline />
     </main>
   );
 }

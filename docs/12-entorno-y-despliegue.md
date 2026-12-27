@@ -164,7 +164,7 @@ Las historias de sincronización y de tareas en segundo plano deben dejar estos 
 - [ ] Prueba en Android y iPhone.
 - [ ] Publicar y revisar errores durante 30 minutos.
 
-Si falla, se regresa a la versión anterior del código. La base no se revierte: se corrige con una migración nueva. El service worker debe poder actualizarse sin borrar la cola local.
+Si falla, se regresa a la versión anterior del código. La base no se revierte: se corrige con una migración nueva. El service worker (`public/sw.js`) debe poder actualizarse sin borrar la cola local: solo guarda la página de inicio y sus archivos, con la versión de la app en el nombre.
 
 ## Convenciones de código
 
