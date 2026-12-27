@@ -8,10 +8,12 @@ import { TextField } from '@/components/ui/field';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
+import { SecurityCards } from '../seguridad/security';
 import { SettingsTabs } from '../tabs';
 import { Photo } from './photo';
+import { Signature } from './signature';
 
-type OwnProfile = { name: string; phone: string | null; email: string | null; has_photo: boolean };
+type OwnProfile = { name: string; phone: string | null; email: string | null; has_photo: boolean; has_signature: boolean };
 
 export function Profile() {
   const { reload: reloadMember } = useMember();
@@ -35,16 +37,24 @@ export function Profile() {
       {problem && Object.keys(fields).length === 0 && <Alert tone="error">{problem.message}</Alert>}
       {status === undefined && <LoadingList label="Cargando tu perfil" />}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar tu perfil" onRetry={reload} />}
-      {data && <Photo hasPhoto={data.has_photo} />}
       {data && (
-        <form id="profile" method="post" className="cc-card cc-form" noValidate onSubmit={save} onChange={() => setIsSaved(false)}>
-          <div className="cc-pair">
-            <TextField label="Nombre" name="name" autoComplete="name" maxLength={120} defaultValue={data.name} error={fields.name} />
-            <TextField label="Teléfono" name="phone" type="tel" autoComplete="tel" defaultValue={data.phone ?? ''} error={fields.phone} />
+        <div className="cc-company">
+          <Photo hasPhoto={data.has_photo} />
+          <div className="cc-company__main">
+            <form id="profile" method="post" className="cc-card cc-form" noValidate onSubmit={save} onChange={() => setIsSaved(false)}>
+              <h2 className="cc-only-desktop">Tus datos</h2>
+              <div className="cc-pair">
+                <TextField label="Nombre" name="name" autoComplete="name" maxLength={120} defaultValue={data.name} error={fields.name} />
+                <TextField label="Teléfono" name="phone" type="tel" autoComplete="tel" defaultValue={data.phone ?? ''} error={fields.phone} />
+              </div>
+              <TextField label="Correo" type="email" readOnly value={data.email ?? ''} hint="Es con el que entras. Por ahora no se puede cambiar." />
+              <Button type="submit" busy={busy} className="cc-desktop-action">Guardar cambios</Button>
+            </form>
+            {/* A phone has it in its own screen. */}
+            <div className="cc-only-desktop"><SecurityCards /></div>
           </div>
-          <TextField label="Correo" type="email" readOnly value={data.email ?? ''} hint="Es con el que entras. Por ahora no se puede cambiar." />
-          <Button type="submit" busy={busy} className="cc-desktop-action">Guardar cambios</Button>
-        </form>
+          <Signature hasSignature={data.has_signature} />
+        </div>
       )}
     </Screen>
   );
