@@ -776,6 +776,8 @@ ruta	GET /api/receivables/:id/payments/:payment_id/pdf	CC-1001	3	planeado	Recibo
 ruta	GET /api/payables	CC-1105	1	planeado	Cuentas por pagar.
 ruta	POST /api/payables/:id/payments	CC-1105	2	planeado	Pago.
 ruta	POST /api/payables/:id/payments/:payment_id/cancel	CC-1105	2	planeado	Cancelar pago con motivo.
+ruta	GET /api/reports/flow	CC-1003	3	planeado	Flujo por categoría y resultado por obra.
+ruta	GET /api/reports/clients	CC-1003	3	planeado	Contratado, cobrado y saldo por cliente.
 ruta	POST /api/reports	CC-1003	1,2	planeado	Reportes PDF.
 ruta	CRUD /api/employees	CC-701	1	planeado	Trabajadores.
 ruta	GET /api/projects/:id/photos	CC-706	1	planeado	Galería de la obra.

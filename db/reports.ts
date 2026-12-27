@@ -1,0 +1,49 @@
+import { sql } from 'drizzle-orm';
+import type { Transaction } from './tenant';
+
+/** `projectIds` limits it to those projects, and `project_id`, to one of them. */
+export type Reach = { projectIds?: string[] | undefined; project_id?: string | undefined };
+const within = ({ projectIds, project_id }: Reach, column = sql`project_id`) => sql`${projectIds ? sql`and ${column} = any(${sql.param(projectIds)}::uuid[])` : sql``} ${project_id ? sql`and ${column} = ${project_id}` : sql``}`;
+
+export type CategoryFlow = { type: 'income' | 'expense'; category: string; total_cents: number };
+/** What came in and out between two days, both included, by category and with VAT. The largest first. */
+export async function flowByCategory(tx: Transaction, from: string, to: string, reach: Reach): Promise<CategoryFlow[]> {
+  const { rows } = await tx.execute<CategoryFlow>(sql`
+    select type, category, sum(total_cents)::float8 as total_cents from transactions
+    where status = 'approved' and occurred_on between ${from} and ${to} ${within(reach)} group by type, category order by type, total_cents desc, category`);
+  return rows;
+}
+
+export type ProjectResult = { id: string; name: string; contract_cents: number; budget_cents: number; spent_cents: number; committed_cents: number };
+/** The contract and the costs of each active project, without VAT and until today: a result has no period. */
+export async function projectResults(tx: Transaction, reach: Reach): Promise<ProjectResult[]> {
+  const { rows } = await tx.execute<ProjectResult>(sql`
+    select p.id, p.name, p.contract_cents::float8 as contract_cents,
+      ((select coalesce(sum(total_cost_cents), 0) from budget_items where project_id = p.id) + (select coalesce(sum(adjustment_cents), 0) from budget_categories where project_id = p.id))::float8 as budget_cents,
+      (select coalesce(sum(amount_cents), 0) from cost_entries where project_id = p.id)::float8 as spent_cents,
+      (select coalesce(sum(round((i.quantity - i.received_quantity) * i.unit_price_cents)), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
+        where o.project_id = p.id and o.status in ('approved', 'partial') and i.quantity > i.received_quantity)::float8 as committed_cents
+    from projects p where p.status = 'active' ${within(reach, sql`p.id`)} order by p.name, p.id`);
+  return rows;
+}
+
+/** What came in from each client: paid in an account of theirs, or recorded directly in one of their projects. */
+const clientIncome = sql`
+  select t.id, t.occurred_on, t.description, t.total_cents, t.project_id, case when r.id is null then p.client_id else r.client_id end as client_id
+  from transactions t left join projects p on p.id = t.project_id
+    left join receivable_payments m on t.source_type = 'receivable_payment' and m.id = t.source_id left join receivables r on r.id = m.receivable_id
+  where t.type = 'income' and t.status = 'approved'`;
+
+export type ClientBalance = { id: string; name: string; projects: number; contract_cents: number; collected_cents: number; pending_cents: number };
+/** What each client agreed, paid and still has to pay, with VAT. The accounts without a project count too, but only for who sees the whole company. */
+export async function clientBalances(tx: Transaction, reach: Reach): Promise<ClientBalance[]> {
+  const mine = within(reach);
+  const { rows } = await tx.execute<ClientBalance>(sql`
+    with agreed as (select client_id, count(*)::int as projects, sum(contract_cents + round(contract_cents * tax_rate)) as contract from projects where status <> 'cancelled' ${within(reach, sql`id`)} group by client_id),
+      income as (select client_id, sum(total_cents) as collected from (${clientIncome}) one where client_id is not null ${mine} group by client_id),
+      owed as (select client_id, sum(total_cents - paid_cents) as pending from receivables where status in ('open', 'partial') and client_id is not null ${mine} group by client_id)
+    select c.id, c.name, coalesce(a.projects, 0) as projects, coalesce(a.contract, 0)::float8 as contract_cents, coalesce(i.collected, 0)::float8 as collected_cents, coalesce(o.pending, 0)::float8 as pending_cents
+    from clients c left join agreed a on a.client_id = c.id left join income i on i.client_id = c.id left join owed o on o.client_id = c.id
+    where a.client_id is not null or i.client_id is not null or o.client_id is not null order by c.name, c.id`);
+  return rows;
+}
