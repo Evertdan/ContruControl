@@ -23,9 +23,10 @@ Todo lo necesario para construir ContruControl: producto, arquitectura, datos, r
 | [07 Permisos y seguridad](07-permisos-y-seguridad.md) | Qué puede hacer cada rol |
 | [08 Estados y flujos](08-estados-y-flujos.md) | Transiciones y avisos |
 | [09 Interfaz](09-interfaz.md) | Navegación, estados y textos |
-| [10 Plan Scrum y backlog](10-plan-scrum-y-backlog.md) | 71 historias en 15 sprints |
+| [10 Plan Scrum y backlog](10-plan-scrum-y-backlog.md) | 82 historias en 15 sprints |
 | [11 Pruebas](11-pruebas.md) | Qué debe pasar para integrar |
 | [12 Entorno y despliegue](12-entorno-y-despliegue.md) | Ambientes, variables y publicación |
+| [13 PRs por historia](13-prs-por-historia.md) | Qué debe entregar cada PR, sin omitir nada |
 | [decisiones/](decisiones/) | Qué se decidió, por qué y qué falta confirmar |
 | [Sistema de diseño](../design.md) | Colores, tipografía, componentes y tokens |
 | [maquetado/](maquetado/index.html) | Las 321 pantallas de app y web |

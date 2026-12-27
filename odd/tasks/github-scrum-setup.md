@@ -10,6 +10,7 @@ Entrega: stack de tres PRs hacia `main`. Pruebas: `scripts/verify.sh`.
 - **S3.** "enfatisando que solo se suven pr probados": el contenido sin probar no se puede subir con el gancho activo, y un PR sin evidencia vigente no pasa el control.
 - **S4.** "quiero nuevo es desde cero": el proyecto de GitHub es nuevo; no se reutiliza ninguno anterior.
 - **S5.** "mutiples agentes lo trabajen estilo scrum": está definido cómo tomar, bloquear, revisar y terminar una historia.
+- **S6.** "que los pr contemplen toda la documentacion y maquetado" y "que quien tome os pr los entrege completos y bien y que no falte nada del proyecto": cada pantalla, ruta, tabla, estado y regla tiene historia y PR, el issue la enumera y un control falla si algo queda sin asignar.
 
 Supuesto: un PR se abre cuando existe código probado. Hasta entonces, los PRs previstos se listan en su issue.
 
@@ -21,6 +22,8 @@ Supuesto: un PR se abre cuando existe código probado. Hasta entonces, los PRs p
 - [x] **T4** (S3) Protección de `main` y detección de secretos. Directo.
 - [x] **T5** (S3) Corregir los huecos que encontró la revisión nativa. Directo.
 - [x] **T6** (S3) Ejecutar el control desde `main` y cerrar las observaciones de la segunda revisión. Directo.
+- [x] **T7** (S1, S6) Auditar documentación y maquetado, y asignar cada elemento a una historia y un PR. Cinco exploradores de solo lectura; escritura directa.
+- [ ] **T8** (S1, S6) Actualizar issues, dependencias y tablero con el alcance completo. Directo.
 
 ## Log
 
@@ -37,3 +40,7 @@ Supuesto: un PR se abre cuando existe código probado. Hasta entonces, los PRs p
 - **L11** (2026-12-27) Pedido: "cuando termine la revision une los prs y da uba segunda revision para que los pr contemplen toda la documentacion y maquetado". #21, #24 y #76 se unieron a `main` con la CI en verde.
 - **L12** (2026-12-27) Pedido: "todo suvelo a github para que quien tome os pr los entrege completos y bien y que no falte nada del proyecto".
 - **L13** T6: `pr-rules` usa `pull_request_target`, toma el flujo y el script de `main` y nunca ejecuta código del PR. Al unirse, reemplaza a `pr-policy` como control obligatorio. Tres pruebas fallaron antes del cambio.
+- **L14** Revisión nativa del #77: encontró que una evidencia guardada desde la web de GitHub se rechazaba. Se reprodujo, se corrigió y se aprobó antes de unirlo.
+- **L15** T7: 1,097 elementos revisados. El backlog pasa de 71 a 82 historias, de 286 a 324 puntos y de 142 a 174 PRs. Se corrigieron cuatro dependencias invertidas; ver la decisión 0002.
+- **L16** `pr-rules` nunca arrancó: GitHub bloquea `pull_request_target` en repositorios públicos. Se retiró sin relajar esa protección. `pr-policy` ejecuta ahora el script de `main`; un cambio al propio archivo del flujo lo revisa la persona que une.
+- **L17** El cambio se dividió en dos PRs: el control y los documentos. Los listados de alcance superan 400 líneas y necesitan `size:exception` del Product Owner.

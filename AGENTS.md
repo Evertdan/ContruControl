@@ -38,6 +38,16 @@ Después:
 
 Si una guía contradice a otra o falta una regla de negocio, pregunta en el issue. No elijas por tu cuenta.
 
+## Entregar completo
+
+Cada issue trae el alcance de cada PR: pantallas, rutas, tablas, estados y reglas. También está en [docs/13](docs/13-prs-por-historia.md).
+
+- Un PR está completo cuando construye **todos** los elementos de su lista, con sus estados de carga, vacío, error y sin conexión.
+- Compara cada pantalla con su imagen del maquetado, en la medida de teléfono o escritorio que le corresponde.
+- Si algo no se puede entregar, no lo omitas: comenta el motivo en el issue y espera una decisión.
+- El último PR usa `Closes #N` solo si todas las casillas del issue tienen prueba.
+- Si agregas una pantalla, tabla o ruta, asígnala en `docs/cobertura.tsv`; la verificación falla si queda sin dueño.
+
 ## Pull requests
 
 - **Rama:** `tipo/cc-303-1-formulas`, donde `1` es la posición en el stack.
