@@ -6,10 +6,11 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { createRecord, editRecord, findRecord, type Lines } from '@/db/records';
-import { deleteSimulation, listSimulations, replaceSimulationItems, simulationItems, simulations, type SavedItem, type SavedSimulation, type SimulationItem } from '@/db/simulations';
+import { deleteSimulation, listSimulations, maxCompared, replaceSimulationItems, simulationItems, simulations, type SavedItem, type SavedSimulation, type SimulationItem } from '@/db/simulations';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, optional, readFields, requiredText, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
+import { compare } from '../domain/compare';
 import { lineTotal, simulate } from '../domain/simulate';
 
 const invalid = 'Revisa los datos de la simulación.';
@@ -44,6 +45,8 @@ const linesOf = (tx: Transaction, person: AuthContext, id: string, items: SavedI
   value: asText(items), read: async () => asText(await simulationItems(tx, id)), attach: (one) => detailOf(tx, one), save: () => replaceSimulationItems(tx, person, id, items),
 });
 
+const withMargin = <One extends SavedSimulation>(one: One) => ({ ...one, margin_bp: Number(marginBp(BigInt(one.price_cents), BigInt(one.cost_cents))) });
+
 /** Only the company sees its simulations: they show what it earns. */
 export async function createSimulation(person: AuthContext, input: unknown, db: Database = database()) {
   authorize(person, 'simulator.write');
@@ -64,8 +67,18 @@ export async function getSimulations(person: AuthContext, query: URLSearchParams
   authorize(person, 'simulator.use');
   const page = readPage(query);
   const { q } = readFields(z.object({ q: text(100).default('') }), Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
-  const { data, next_cursor } = toPage(await withOrganization(db, person.organizationId, (tx) => listSimulations(tx, page, q)), page, ({ name }) => name);
-  return { data: data.map((one) => ({ ...one, margin_bp: Number(marginBp(BigInt(one.price_cents), BigInt(one.cost_cents))) })), next_cursor };
+  const { data, next_cursor } = toPage(await withOrganization(db, person.organizationId, (tx) => listSimulations(tx, page, { q })), page, ({ name }) => name);
+  return { data: data.map(withMargin), next_cursor };
+}
+
+/** Two or more, side by side: `ids` has them separated by commas. */
+export async function compareSimulations(person: AuthContext, ids: string | null, db: Database = database()) {
+  authorize(person, 'simulator.use');
+  const chosen = z.array(z.uuid().toLowerCase()).min(2).max(maxCompared).safeParse([...new Set(ids?.toLowerCase().split(','))]);
+  if (!chosen.success) throw new AppError('VALIDATION_FAILED', `Elige de 2 a ${maxCompared} simulaciones para compararlas.`);
+  const data = (await withOrganization(db, person.organizationId, (tx) => listSimulations(tx, { limit: maxCompared }, { q: '', ids: chosen.data }))).map(withMargin);
+  if (data.length !== chosen.data.length) throw new AppError('NOT_FOUND', 'Una de las simulaciones ya no existe. Vuelve a elegirlas.');
+  return { data, winner: compare(data) };
 }
 
 export async function editSimulation(person: AuthContext, id: string, input: unknown, db: Database = database()) {

@@ -72,7 +72,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/notifications/read` | Marcar leídos todos los que ya se vieron: `until` es el `created_at` del más nuevo en pantalla |
 | `POST /api/push-subscriptions`, `DELETE /api/push-subscriptions/:id` | Activar o quitar avisos en este dispositivo |
 | `GET /api/search?q=` | Obras, clientes, cotizaciones y proveedores que el rol puede ver, por texto, folio o teléfono. Hasta 5 de cada tipo; `has_more` dice si hay más |
-| `POST /api/exports` | Lista completa o filtrada: `{ "type", "format", "filters" }`; mismos permisos y filtros que la lista. `type`: `clients`, `receivables`, `payables`, `flow`, `client_balances` o `payroll` (`filters.period_id`). `format`: `xlsx` y `csv` responden el archivo; `pdf` responde 202 mientras se genera |
+| `POST /api/exports` | Lista completa o filtrada: `{ "type", "format", "filters" }`; mismos permisos y filtros que la lista. `type`: `clients`, `receivables`, `payables`, `flow`, `client_balances`, `payroll` (`filters.period_id`) o `simulations` (`filters.ids`: de 2 a 20 separadas por comas). `format`: `xlsx` y `csv` responden el archivo; `pdf` responde 202 mientras se genera |
 | `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash. Con `transaction_id` o `daily_log_id`, el archivo queda como comprobante de ese movimiento, que lo muestra en `files` aunque siga pendiente. Con `estimate_id`, la foto muestra el avance de esa estimación en borrador. Con `material_id`, es la foto de ese material; con `asset_id`, de esa herramienta; con `equipment_event_id`, de esa falla. Con `reception_id`, es una foto o la remisión de esa entrega. Con `project_id`, la foto va directo a la galería de la obra. Una foto admite `description`, `place` y `budget_category_id` |
 | `POST /api/files/:id/complete` | Confirmar subida; el servidor verifica |
 | `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado. Con `?size=thumbnail`, a la miniatura |
@@ -103,7 +103,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/public/quotes/:token` | Vista del cliente, sin sesión |
 | `GET /api/public/quotes/:token/pdf` | El mismo PDF para el cliente, mientras el enlace funcione. Responde igual que el anterior |
 | `POST /api/public/quotes/:token/decide` | Decisión del cliente. Cuerpo: `decision`. Responde la cotización pública actualizada |
-| `CRUD /api/simulations` | Simulador: `name`, `price_cents`, `target_margin` (0.25 = 25 % sobre la venta) e `items`. La ficha trae `result`, con el margen, el precio sugerido y el costo máximo. `DELETE` la elimina y lleva `version` |
+| `CRUD /api/simulations` | Simulador: `name`, `price_cents`, `target_margin` (0.25 = 25 % sobre la venta) e `items`. La ficha trae `result`, con el margen, el precio sugerido y el costo máximo. `DELETE` la elimina y lleva `version`. La lista acepta `q` |
 | `POST /api/simulations/:id/convert` | Pasar a cotización; rechaza un precio menor al costo |
 
 ### Obra
