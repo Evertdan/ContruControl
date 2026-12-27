@@ -13,14 +13,16 @@ src=$(cd "${1:-$(dirname "$0")/../..}" && pwd)
 ssh_opts=(-i "$key" -o IdentitiesOnly=yes -o IdentityAgent=none)
 release=$(date -u +%Y%m%d%H%M%S)
 dir=/srv/contrucontrol/releases/$release
+version=$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo "$release")
 
 rsync -az -e "ssh ${ssh_opts[*]}" \
   --exclude .git --exclude node_modules --exclude .next --exclude '.env*' --exclude docs/maquetado \
   "$src/" "root@$LAB_HOST:$dir/"
 
-ssh "${ssh_opts[@]}" "root@$LAB_HOST" bash -s -- "$dir" <<'REMOTE'
+ssh "${ssh_opts[@]}" "root@$LAB_HOST" bash -s -- "$dir" "$version" <<'REMOTE'
 set -euo pipefail
 dir=$1
+version=$2
 current=/srv/contrucontrol/current
 previous=$(readlink -f "$current" || true)
 # A release that was not published leaves no code behind; its database copy stays.
@@ -41,9 +43,9 @@ runuser -u contrucontrol -- bash -c '
   cd "$1"
   NODE_ENV=development npm ci --no-audit --no-fund
   set -a; . /etc/contrucontrol/env; set +a
-  npm run build
+  APP_VERSION=$2 npm run build
   npm run db:migrate --if-present
-' _ "$dir"
+' _ "$dir" "$version"
 
 healthy() {
   for _ in $(seq 30); do

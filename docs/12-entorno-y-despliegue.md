@@ -141,6 +141,10 @@ Pendiente: guardar las copias fuera del servidor. Mientras vivan en la misma má
 
 Cada registro incluye `request_id`, versión, ruta, duración e ids internos. Nunca lleva nombres, montos ni cuerpos de petición.
 
+Los registros son una línea JSON por petición en la salida del servidor; en el laboratorio se leen con `journalctl -u contrucontrol -o cat`. Toda ruta de `app/api/` se envuelve con `observed` de `lib/server/observed.ts`; una prueba lo exige, salvo en `/api/health`. `getAuthContext` agrega la persona y la empresa con `identify`.
+
+Un error inesperado también se envía al servicio de `ERROR_MONITOR_DSN`, que debe aceptar el protocolo de Sentry. Solo salen el tipo de error, el código, el lugar del programa y los ids internos: el mensaje se descarta, porque puede citar lo que alguien escribió. Sin esa variable, el error queda solo en los registros.
+
 ## Publicar y revertir
 
 - [ ] Integración continua en verde y aceptación del Product Owner.

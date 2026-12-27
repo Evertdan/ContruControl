@@ -6,6 +6,7 @@ test('without its database the app says so and reveals no detail', async ({ page
   const response = await request.get('/api/system/status');
   expect(response.status()).toBe(503);
   expect(Object.keys(await response.json()).sort()).toEqual(['checked_at', 'state']);
+  expect(response.headers()['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
   await page.goto('/estado');
   await expect(page.getByText('Sin servicio')).toBeVisible();
 });
