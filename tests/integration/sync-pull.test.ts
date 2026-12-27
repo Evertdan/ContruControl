@@ -164,7 +164,18 @@ test('each person downloads the expenses that they can see', async () => {
   await changed(theirs, company.project);
   await changed(mine, company.project);
   await until(cursor, [`company ${company.id}`, `expense ${mine}`]);
+  const { cursor: later } = await sync();
+  const gone = await spend(user, other);
+  await changed(gone, company.project);
+  await expect.poll(async () => (await sync(later)).changes, { timeout: 15_000 }).toEqual([{ type: 'expense', id: gone, operation: 'delete' }]);
+  await run(sql`delete from transactions where id = ${gone}`);
   await as('manager', [company.project]);
+  const { cursor: before } = await sync();
+  // It moved to a project where this person is not: the phone forgets it.
+  const moved = await spend('user', other);
+  await changed(moved, company.project);
+  await expect.poll(async () => (await sync(before)).changes, { timeout: 15_000 }).toEqual([{ type: 'expense', id: moved, operation: 'delete' }]);
+  await run(sql`delete from transactions where id = ${moved}`);
   expect(seen((await sync(undefined, '1')).changes)).toEqual([mine, theirs].sort());
   expect(seen((await pull({ project_id: company.project })).body.changes)).toEqual([mine, theirs].sort());
   await as('accountant');

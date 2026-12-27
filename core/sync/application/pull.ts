@@ -17,7 +17,7 @@ import { findRecords } from '@/db/records';
 import { forgetChanges, idsAfter, listChanges, logEnd } from '@/db/sync';
 import { templates } from '@/db/templates';
 import { withOrganization, type Transaction } from '@/db/tenant';
-import { expensesAfter } from '@/db/transactions';
+import { expensesAfter, expensesOfOthers } from '@/db/transactions';
 import { withContext } from '@/lib/server/log';
 import { reportError } from '@/lib/server/monitor';
 
@@ -33,7 +33,8 @@ const none = '00000000-0000-0000-0000-000000000000';
 type Row = { id: string };
 /**
  * `batch` limits the records of a page that need more queries or are big. `next` finds the ids when
- * not everybody sees the same ones; with it, a record that the person cannot see is not mentioned.
+ * not everybody sees the same ones; with it, a record that the person cannot see is not mentioned,
+ * unless it is in `moved`: it left one of their projects.
  */
 type Source = { action: Action; table: string; days?: number; batch?: number; next?: (tx: Transaction, person: AuthContext, after: string, limit: number) => Promise<string[]>; read: (tx: Transaction, person: AuthContext, ids: string[]) => Promise<Row[]> };
 /**
@@ -70,10 +71,10 @@ async function inOrder<One, Other>(list: One[], work: (one: One) => Promise<Othe
 }
 
 export type SyncChange = { type: Type; id: string; operation: 'upsert'; record: object } | { type: Type; id: string; operation: 'delete' };
-async function changesOf(tx: Transaction, person: AuthContext, type: Type, ids: string[]): Promise<SyncChange[]> {
+async function changesOf(tx: Transaction, person: AuthContext, type: Type, ids: string[], moved?: Set<string>): Promise<SyncChange[]> {
   const records = new Map((await sources[type].read(tx, person, ids)).map((record) => [record.id, record]));
   const { next }: Source = sources[type];
-  return ids.filter((id) => records.has(id) || !next).map((id) => (records.has(id) ? { type, id, operation: 'upsert', record: records.get(id)! } : { type, id, operation: 'delete' }));
+  return ids.filter((id) => records.has(id) || !next || moved?.has(id)).map((id) => (records.has(id) ? { type, id, operation: 'upsert', record: records.get(id)! } : { type, id, operation: 'delete' }));
 }
 
 /** `full` is the last record of a first download that has not ended. After it come the changes made since it started. */
@@ -136,13 +137,18 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
     const rows = await listChanges(tx, cursor.log, limit + 1);
     const page = rows.slice(0, limit);
     const found = Object.fromEntries(types.map((type) => [type, new Set<string>()])) as Record<Type, Set<string>>;
+    const moved = new Set<string>();
     for (const { entity_type, entity_id, project_id: project } of page) {
       for (const type of changedBy[entity_type as EntityType] ?? []) {
         const id = type === 'budget' ? project : entity_id;
         if (id && allowed(type) && (sources[type].table !== 'projects' || project_ids.includes(id))) found[type].add(id);
       }
+      // The change of an expense is logged in the project where it was.
+      if (entity_type === 'expense' && project && project_ids.includes(project) && !everyProject) moved.add(entity_id);
     }
-    const changes = (await inOrder(types, (type) => changesOf(tx, person, type, [...found[type]]))).flat();
+    // Whoever sees only their own expenses is not told about the rest.
+    if (permissions['expense.read'][person.role] === 'own') for (const id of await expensesOfOthers(tx, [...moved], person.userId)) moved.delete(id);
+    const changes = (await inOrder(types, (type) => changesOf(tx, person, type, [...found[type]], moved))).flat();
     const last = page.at(-1);
     const has_more = rows.length > limit;
     return answer(changes, { ...cursor, at: has_more ? cursor.at : now, log: last ? [last.xid, last.seq] : cursor.log }, has_more);

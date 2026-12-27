@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as decidePost } from '@/app/api/transactions/[id]/decide/route';
-import { GET } from '@/app/api/transactions/[id]/route';
+import { POST as resubmitPost } from '@/app/api/transactions/[id]/resubmit/route';
+import { GET, PATCH } from '@/app/api/transactions/[id]/route';
 import { POST } from '@/app/api/transactions/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -38,9 +39,12 @@ const run = (query: ReturnType<typeof sql>) => company.run((tx) => tx.execute(qu
 const read = async (answer: Response) => ({ status: answer.status, body: await answer.json() });
 const post = (body: object) => new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) });
 const on = (id: string) => ({ params: Promise.resolve({ id }) });
-const spend = async (total_cents: number, changes = {}) => (await read(await POST(post({
-  id: randomUUID(), type: 'expense', total_cents, has_invoice: true, category: 'machinery_rental', payment_method: 'cash', description: 'Retroexcavadora', occurred_on: '2026-01-18', project_id: company.project, budget_category_id: line, ...changes,
-})))).body;
+const captured = (total_cents: number, changes = {}) => ({
+  total_cents, has_invoice: true, category: 'machinery_rental', payment_method: 'cash', description: 'Retroexcavadora', occurred_on: '2026-01-18', project_id: company.project, budget_category_id: line, ...changes,
+});
+const spend = async (total_cents: number, changes = {}) => (await read(await POST(post({ id: randomUUID(), type: 'expense', ...captured(total_cents, changes) })))).body;
+const resubmit = async (id: string, version: number, total_cents: number, changes = {}) => read(await resubmitPost(post({ version, ...captured(total_cents, changes) }), on(id)));
+const edit = async (id: string, version: number, total_cents: number, changes = {}) => read(await PATCH(post({ version, ...captured(total_cents, changes) }), on(id)));
 const decide = async (id: string, body: object = {}) => read(await decidePost(post({ version: 1, decision: 'approved', ...body }), on(id)));
 const open = async (id: string) => (await read(await GET(new Request('https://app.test/'), on(id)))).body;
 const costs = () => run(sql`select amount_cents::int as amount, budget_category_id as line, source_id from cost_entries`);
@@ -111,4 +115,54 @@ test('an expense that changes project during the approval is not approved withou
   });
   expect((await answer!).body.error.code).toBe('VERSION_CONFLICT');
   expect([(await open(id)).status, await costs()]).toEqual(['pending', []]);
+});
+
+test('a rejected expense is corrected and waits again, even within the limit', async () => {
+  const { id, folio } = await spend(24_350_00);
+  const resident = vi.mocked(currentIdentity).getMockImplementation()!;
+  expect((await resubmit(id, 1, 100)).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Este gasto ya espera autorización.' });
+  await as('admin');
+  await decide(id, { decision: 'rejected', reason: 'Precio alto' });
+  await as('resident');
+  expect((await resubmit(id, 2, 1_000_00)).status).toBe(404); // of another person
+  await as('manager');
+  expect((await resubmit(id, 2, 1_000_00)).status).toBe(403);
+  vi.mocked(currentIdentity).mockImplementation(resident);
+  expect((await resubmit(id, 1, 1_160_00)).body.error.code).toBe('VERSION_CONFLICT');
+  const again = await resubmit(id, 2, 1_160_00);
+  expect(again).toMatchObject({ status: 200, body: { status: 'pending', folio, version: 3, decision_reason: null, decided_by: null, required_approver: 'manager', total_cents: 1_160_00, tax_cents: 160_00 } });
+  expect(await resubmit(id, 2, 1_160_00)).toEqual(again); // the phone lost the answer
+  await as('manager');
+  expect((await decide(id, { version: 3 })).body.status).toBe('approved');
+  expect(await costs()).toMatchObject([{ amount: 1_000_00 }]);
+  vi.mocked(currentIdentity).mockImplementation(resident);
+  expect((await resubmit(id, 4, 100)).body.error.code).toBe('INVALID_TRANSITION');
+});
+
+test('an edit never opens an approved expense, and a rejected one waits again', async () => {
+  const [approved, rejected] = [await spend(5_000_00), await spend(6_000_00)];
+  await as('admin');
+  await decide(approved.id);
+  await decide(rejected.id, { decision: 'rejected', reason: 'Precio alto' });
+  const charged = await costs();
+  expect((await edit(approved.id, 2, 100)).body.error.code).toBe('INVALID_TRANSITION');
+  expect(await costs()).toEqual(charged);
+  expect((await edit(rejected.id, 2, 6_500_00)).body).toMatchObject({ status: 'pending', decision_reason: null, decided_by: null });
+});
+
+test('the limits of a correction are those of who captured it, with the current limits', async () => {
+  const small = await spend(3_000_00);
+  const { id } = await spend(4_000_00);
+  await as('manager');
+  expect((await edit(small.id, 1, 100)).status).toBe(403);
+  await as('accountant');
+  // Its own amount does not count twice, and that of the other one does.
+  expect((await edit(id, 1, 17_000_00)).body).toMatchObject({ required_approver: 'manager', status: 'pending' });
+  expect((await edit(id, 2, 17_000_01)).body.required_approver).toBe('admin');
+  await run(sql`update organizations set auto_approve_limit_cents = 0, manager_approve_limit_cents = 100 where id = ${company.id}`);
+  expect((await edit(small.id, 1, 3_000_01)).body.required_approver).toBe('admin');
+  expect((await edit(id, 3, 100, { occurred_on: '2999-01-01' })).body.error.fields).toHaveProperty('occurred_on');
+  expect((await edit(id, 3, 100, { project_id: null, budget_category_id: null })).body).toMatchObject({ project_id: null, budget_category_id: null });
+  // It is logged in the project that it left, so the phones there forget it.
+  expect(await run(sql`select project_id from change_log order by seq desc limit 1`)).toEqual([{ project_id: company.project }]);
 });

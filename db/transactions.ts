@@ -8,25 +8,25 @@ import type { Transaction } from './tenant';
 export type Status = 'pending' | 'approved' | 'rejected' | 'cancelled';
 export type ExpenseFields = {
   type: 'expense'; folio: string; project_id: string | null; budget_category_id: string | null; category: string; description: string; occurred_on: string;
-  subtotal_cents: number; tax_cents: number; total_cents: number; payment_method: string; has_invoice: boolean; status: Status; required_approver: 'manager' | 'admin' | null;
+  subtotal_cents: number; tax_cents: number; total_cents: number; payment_method: string; has_invoice: boolean; status: Status; required_approver: 'manager' | 'admin' | null; decision_reason: string | null; decided_by: string | null;
 };
-export type Expense = Omit<Saved<ExpenseFields>, 'archived_at'> & { created_by: string; decision_reason: string | null; decided_by: string | null };
+export type Expense = Omit<Saved<ExpenseFields>, 'archived_at'> & { created_by: string };
 
 export const expenses: Kind<ExpenseFields> = {
   table: 'transactions',
   entityType: 'expense',
   action: 'expense.create',
-  fields: ['type', 'folio', 'project_id', 'budget_category_id', 'category', 'description', 'occurred_on', 'subtotal_cents', 'tax_cents', 'total_cents', 'payment_method', 'has_invoice', 'status', 'required_approver'],
+  fields: ['type', 'folio', 'project_id', 'budget_category_id', 'category', 'description', 'occurred_on', 'subtotal_cents', 'tax_cents', 'total_cents', 'payment_method', 'has_invoice', 'status', 'required_approver', 'decision_reason', 'decided_by'],
   columns: sql`id, version, created_by, type, folio, project_id, budget_category_id, category, description, occurred_on::text as occurred_on, subtotal_cents::float8 as subtotal_cents,
     tax_cents::float8 as tax_cents, total_cents::float8 as total_cents, payment_method, has_invoice, status, required_approver, decision_reason, decided_by`,
   messages: { missing: 'No encontramos este gasto.', duplicate: 'Ese gasto ya existe con otros datos.', changed: 'Alguien cambió este gasto. Revisa los datos actuales.' },
 };
 
-/** What this person already spent on that date in the same project, without what was refused. */
-export async function spentOn(tx: Transaction, { userId, projectId, day }: { userId: string; projectId: string | null; day: string }): Promise<number> {
+/** What this person already spent on that date in the same project, without what was refused nor the one `except`. */
+export async function spentOn(tx: Transaction, { userId, projectId, day, except }: { userId: string; projectId: string | null; day: string; except?: string }): Promise<number> {
   const { rows } = await tx.execute<{ total: number }>(sql`
     select coalesce(sum(total_cents), 0)::float8 as total from transactions
-    where type = 'expense' and source_type = 'direct' and created_by = ${userId} and occurred_on = ${day} and project_id is not distinct from ${projectId}::uuid and status in ('pending', 'approved')`);
+    where type = 'expense' and source_type = 'direct' and created_by = ${userId} and occurred_on = ${day} and project_id is not distinct from ${projectId}::uuid and status in ('pending', 'approved') ${except ? sql`and id <> ${except}` : sql``}`);
   return rows[0]!.total;
 }
 
@@ -55,6 +55,12 @@ export type ExpenseFilter = { projectIds?: string[]; userId?: string; project_id
 const within = ({ projectIds, userId, project_id }: ExpenseFilter) => sql`type = 'expense'
   ${projectIds ? sql`and (project_id = any(${sql.param(projectIds)}::uuid[]) ${userId ? sql`or project_id is null` : sql``})` : sql``}
   ${userId ? sql`and created_by = ${userId}` : sql``} ${project_id ? sql`and project_id = ${project_id}` : sql``}`;
+
+export async function expensesOfOthers(tx: Transaction, ids: string[], userId: string): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await tx.execute<{ id: string }>(sql`select id from transactions where id = any(${sql.param(ids)}::uuid[]) and created_by <> ${userId}`);
+  return rows.map(({ id }) => id);
+}
 
 /** The next ids of the ones that changed lately, for the phone. */
 export async function expensesAfter(tx: Transaction, after: string, limit: number, days: number, filter: ExpenseFilter): Promise<string[]> {
