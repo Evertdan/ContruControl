@@ -142,3 +142,53 @@ test('it is seen as the client will, without costs, and downloaded', async ({ pa
   await expect(page.getByText('No pudimos preparar el PDF')).toBeVisible();
   expect(asked).toBe(2);
 });
+
+async function openSend(page: Page, { hasFile }: { hasFile: boolean }) {
+  await page.addInitScript(() => {
+    const log: object[] = [];
+    Object.assign(window, { shared: log });
+    navigator.canShare = () => true;
+    navigator.share = async ({ text, files }: ShareData) => { log.push({ text, files: (files ?? []).map(({ name, type }) => `${name} ${type}`) }); };
+  });
+  await openQuote(page, 'draft');
+  const shared = { ...quote, client_id: garcia.id, folio: 'COT-2026-0025', expires_on: '2026-02-26' };
+  await page.route(`**/api/quotes/${quote.id}/share`, (route) => route.fulfill({ json: { token: 'empresa.secreto', quote: shared } }));
+  await page.route(`**/api/quotes/${quote.id}/pdf`, (route) => (hasFile ? route.fulfill({ json: { status: 'ready', url: '/archivo.pdf' } }) : route.fulfill({ status: 500, json: {} })));
+  await page.route('**/archivo.pdf', (route) => route.fulfill({ body: '%PDF', contentType: 'application/pdf' }));
+  await page.route(`**/api/quotes/${quote.id}/send`, (route) => route.fulfill({ json: { ...shared, status: 'sent' } }));
+  await page.getByRole('link', { name: 'Enviar al cliente' }).click();
+  await page.getByRole('button', { name: 'Preparar el envío' }).click();
+}
+const sharedIn = (page: Page) => page.evaluate(() => (window as unknown as { shared: { text: string; files: string[] }[] }).shared);
+
+test('it is shared with its PDF, and is sent only when the person says so', async ({ page }) => {
+  await openSend(page, { hasFile: true });
+  await page.getByRole('button', { name: 'Compartir' }).click();
+  const dialog = page.getByRole('dialog', { name: '¿Ya la enviaste?' });
+  await expect(dialog).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  const [first] = await sharedIn(page);
+  expect(first!.files).toEqual(['COT-2026-0025.pdf application/pdf']);
+  expect(first!.text).toMatch(/^Hola, Juan\. .*COT-2026-0025.*\/cotizacion\/empresa\.secreto$/);
+  await dialog.getByRole('button', { name: 'Todavía no' }).click();
+  await expect(page.getByText('Cotización enviada')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/527715550101\?text=Hola/);
+  await page.getByRole('button', { name: 'Ya la envié' }).click();
+  await dialog.getByRole('button', { name: 'Sí, ya la envié' }).click();
+  await expect(page.getByRole('heading', { name: 'Cotización enviada' })).toBeVisible();
+  await expect(page.getByText('Vence el 26 feb 2026')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+test('without the PDF the link leaves, and what is missing is said', async ({ page }) => {
+  await openSend(page, { hasFile: false });
+  await expect(page.getByText('El mensaje lleva el enlace')).toBeVisible();
+  await page.getByRole('button', { name: 'Compartir' }).click();
+  await expect(page.getByRole('dialog', { name: '¿Ya la enviaste?' })).toBeVisible();
+  expect((await sharedIn(page))[0]!.files).toEqual([]);
+  await page.route(`**/api/quotes/${quote.id}/share`, (route) => route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Completa la cotización antes de compartirla.', fields: { items: 'Agrega al menos un concepto.' } } } }));
+  await page.reload();
+  await page.getByRole('button', { name: 'Preparar el envío' }).click();
+  await expect(page.getByText(/Agrega al menos un concepto/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Completar' })).toHaveAttribute('href', `/cotizaciones/${quote.id}/editar`);
+});
