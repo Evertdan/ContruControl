@@ -948,6 +948,7 @@ CREATE TABLE equipment (LIKE _base INCLUDING ALL,
   operator_employee_id uuid,
   project_id uuid,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','failure','maintenance','inactive','in_transit')),
+  archived_at timestamptz,
   FOREIGN KEY (organization_id, operator_employee_id) REFERENCES employees(organization_id, id),
   FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
 );

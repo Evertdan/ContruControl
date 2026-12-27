@@ -148,6 +148,13 @@
       "when": 1798391485103,
       "tag": "0020_asset_details",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798391486103,
+      "tag": "0021_equipment_archive",
+      "breakpoints": true
     }
   ]
 }
