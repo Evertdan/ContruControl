@@ -55,6 +55,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at` |
 | `GET /api/me` | Perfil, empresa activa, rol, proyectos y límites |
 | `PATCH /api/settings/profile` | Perfil y preferencias propias |
+| `GET, PATCH /api/settings/notifications` | Qué avisos recibe la persona (`types`) y dónde (`push`, `email`) |
 | `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites |
 | `PUT, DELETE /api/settings/organization/logo?version=N` | Logo. El cuerpo es la imagen: PNG, JPG o SVG de hasta 2 MB. Se guarda siempre como PNG |
 | `POST /api/organizations` | Crear empresa; quien la crea queda como Admin |
@@ -66,8 +67,9 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/settings/subscription/checkout` | Contratar o cambiar plan |
 | `POST /api/settings/subscription/cancel` | Cancelar al fin del periodo |
 | `GET /api/audit` | Actividad, de lo más reciente a lo más antiguo, con filtro por `user_id` y `project_id`. Solo trae registros que la persona puede consultar, y no incluye los valores cambiados |
-| `GET /api/notifications` | Avisos propios |
+| `GET /api/notifications` | Avisos propios sin resolver, del más nuevo al más antiguo, con `unread`. Filtro `view`: `all`, `critical` o `to_approve` |
 | `POST /api/notifications/:id/read` | Marcar leído |
+| `POST /api/notifications/read` | Marcar leídos todos los que ya se vieron: `until` es el `created_at` del más nuevo en pantalla |
 | `POST /api/push-subscriptions`, `DELETE /api/push-subscriptions/:id` | Activar o quitar avisos en este dispositivo |
 | `GET /api/search?q=` | Obras, clientes, cotizaciones y proveedores que el rol puede ver, por texto, folio o teléfono. Hasta 5 de cada tipo; `has_more` dice si hay más |
 | `POST /api/exports` | Lista a Excel, CSV o PDF: `{ "type", "format", "filters" }`; mismos permisos que la lista |
