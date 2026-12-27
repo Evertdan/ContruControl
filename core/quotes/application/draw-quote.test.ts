@@ -40,3 +40,10 @@ test('a long quote repeats the headings in each page and loses no line', async (
     if (page.includes('Concepto número')) expect(page).toContain('Precio unitario');
   }
 });
+
+test('no character disappears without notice, and no number is cut in two lines', async () => {
+  const items = [{ ...quote.items[0]!, name: 'Varilla ⌀ φ12 ≥ 3 → m₂ 🏠\tŁukasz\r\nﬁn 中', quantity: '99999999.9999', unit_price_cents: 9_999_999_999_999, total_cents: 271_440_000_000_000 }];
+  const { text } = await read({ items, notes: '👷🏽‍♀️', client_name: null, subtotal_cents: 271_440_000_000_000, total_cents: 271_440_000_000_000 });
+  for (const part of ['Varilla Ø φ12 ≥ 3 → m₂ Łukasz fin ?', ' 99999999.9999 $99,999,999,999.99 $2,714,400,000,000.00', 'Total $2,714,400,000,000.00', 'Notas ?']) expect(text).toContain(part);
+  expect(text).not.toMatch(/\0|Preparada para/);
+});

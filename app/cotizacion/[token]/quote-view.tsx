@@ -55,7 +55,7 @@ export function QuoteView({ token }: { token: string }) {
       </>
     );
   }
-  return <><QuoteDocument quote={result} />{result.status === 'sent' && <Answer token={token} quote={result} onChange={show} />}<MadeWith /></>;
+  return <><QuoteDocument quote={result} /><Actions token={token} quote={result} onChange={show} /><MadeWith /></>;
 }
 
 function QuoteDocument({ quote }: { quote: PublicQuote }) {
@@ -85,7 +85,7 @@ function QuoteDocument({ quote }: { quote: PublicQuote }) {
           <dt>Total</dt><dd>{money(quote.total_cents)}</dd>
         </dl>
         <footer>
-          <p><strong>Forma de pago:</strong> {quote.payment_terms ?? 'Por acordar'}. Importes en MXN.</p>
+          <p><strong>Forma de pago:</strong> {(quote.payment_terms ?? 'Por acordar').replace(/\.+$/, '')}. Importes en MXN.</p>
           {quote.notes && <p className="cc-quote__notes"><strong>Notas:</strong> {quote.notes}</p>}
         </footer>
       </article>
@@ -100,12 +100,34 @@ const MadeWith = () => (
 
 type Decision = 'accepted' | 'rejected';
 const noAnswer = 'No pudimos enviar tu respuesta. Revisa tu conexión e intenta de nuevo.';
+const noPdf = 'No pudimos preparar el PDF. Intenta de nuevo en unos minutos.';
+/** Asks until the server has the PDF, and then opens it. Says what went wrong, if anything did. */
+async function download(token: string): Promise<string | undefined> {
+  const address = `/api/public/quotes/${encodeURIComponent(token)}/pdf`;
+  try {
+    for (let attempt = 0; attempt < 15; attempt += 1) {
+      const answer = await fetch(address, { signal: AbortSignal.timeout(15_000) });
+      // The browser downloads the file and this page stays.
+      if (answer.status === 200) return void window.location.assign((await answer.json()).url);
+      if (answer.status === 404) return 'Este enlace ya no funciona. Pide uno nuevo a quien te lo envió.';
+      if (answer.status === 429) return 'Hubo muchos intentos desde tu conexión. Espera unos minutos.';
+      if (answer.status !== 202) return noPdf;
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+    return noPdf;
+  } catch {
+    return navigator.onLine ? noPdf : 'Conéctate a internet para descargar el PDF.';
+  }
+}
+
 /** An answer cannot be undone from here, so it asks before sending it. */
-function Answer({ token, quote, onChange }: { token: string; quote: PublicQuote; onChange: (next: Result) => void }) {
+function Actions({ token, quote, onChange }: { token: string; quote: PublicQuote; onChange: (next: Result) => void }) {
   const [asked, setAsked] = useState<Decision>('accepted');
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
+  const [preparing, setPreparing] = useState(false);
+  const [noFile, setNoFile] = useState<string>();
   const ask = (decision: Decision) => { setAsked(decision); setFailed(undefined); setOpen(true); };
   const send = async () => {
     setBusy(true);
@@ -122,13 +144,20 @@ function Answer({ token, quote, onChange }: { token: string; quote: PublicQuote;
     setBusy(false);
     setOpen(false);
   };
+  const getPdf = async () => { setNoFile(undefined); setPreparing(true); setNoFile(await download(token)); setPreparing(false); };
   const accepts = asked === 'accepted';
   return (
     <>
       {failed && <Alert tone="error">{failed}</Alert>}
+      {noFile && <Alert tone="error">{noFile}</Alert>}
       <div className="cc-quote__answer">
-        <Button variant="secondary" onClick={() => ask('rejected')}>No me interesa</Button>
-        <Button onClick={() => ask('accepted')}>Aceptar cotización</Button>
+        <Button variant="secondary" busy={preparing} onClick={() => void getPdf()}>{preparing ? 'Preparando el PDF' : 'Descargar PDF'}</Button>
+        {quote.status === 'sent' && (
+          <>
+            <Button variant="secondary" onClick={() => ask('rejected')}>No me interesa</Button>
+            <Button onClick={() => ask('accepted')}>Aceptar cotización</Button>
+          </>
+        )}
       </div>
       <ConfirmDialog open={open} title={accepts ? '¿Aceptar la cotización?' : '¿Rechazar la cotización?'} confirm={accepts ? 'Sí, aceptar' : 'Sí, rechazar'} danger={!accepts} busy={busy} onConfirm={() => void send()} onClose={() => setOpen(false)}>
         <p>{accepts ? `Avisaremos a ${quote.company.name} que aceptas ${money(quote.total_cents)} con IVA.` : `Avisaremos a ${quote.company.name} que no te interesa.`}</p>

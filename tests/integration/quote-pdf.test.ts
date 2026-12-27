@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import sharp from 'sharp';
-import { extractImages, extractText } from 'unpdf';
+import { extractImages, extractText, getMeta } from 'unpdf';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { GET as getPublic } from '@/app/api/public/quotes/[token]/pdf/route';
 import { GET } from '@/app/api/quotes/[id]/pdf/route';
+import { getPublicQuote } from '@/core/quotes/application/public-quote';
 import { makeQuotePdf } from '@/core/quotes/application/quote-pdf';
+import { shareQuote } from '@/core/quotes/application/share';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -102,4 +105,47 @@ test('only for who can read quotes, in their company', async () => {
   for (const unknown of [id, 'x']) expect((await ask(unknown)).status).toBe(404);
   vi.mocked(currentIdentity).mockResolvedValue(null);
   expect((await ask()).status).toBe(401);
+});
+
+test('a draft that has no client yet also has its PDF, with its own validity', async () => {
+  await run(sql`update quotes set client_id = null, validity_days = 7 where id = ${id}`);
+  await make();
+  const { text } = await open();
+  expect(text).toContain('Válida por 7 días desde que se comparta');
+  expect(text).not.toContain('Preparada para');
+});
+
+test('never shows the cost, the profit or the margin', async () => {
+  // Cost $735.11 and price $987.00: profit of $251.89, which is 34.27 % over the cost and 25.52 % of the price.
+  await run(sql`update quotes set markup_rate = 0.342656, notes = 'Precio con materiales' where id = ${id}`);
+  await make();
+  const { bytes, text } = await open();
+  for (const secret of ['735', '251.89', '34.', '25.5', 'osto', 'tilidad', 'argen']) expect([secret, text.includes(secret)]).toEqual([secret, false]);
+  const { info } = await getMeta(bytes);
+  expect(info).toMatchObject({ Title: 'Borrador · Casa del lago', Author: 'Constructora ficticia' });
+  expect(JSON.stringify(info)).not.toMatch(/735|251/);
+});
+
+test('the client downloads the same PDF while the link works', async () => {
+  const person = { userId: 'user', organizationId: company.id, memberId: randomUUID(), role: 'admin' as const, projectIds: [] };
+  const { token } = await shareQuote(person as never, id, db);
+  const get = async (value = token) => getPublic(new Request('https://app.test/', { headers: { 'x-forwarded-for': randomUUID() } }), { params: Promise.resolve({ token: value }) });
+  vi.mocked(currentIdentity).mockResolvedValue(null);
+  expect((await get()).status).toBe(202);
+  await make();
+  const answer = await get();
+  expect([answer.status, answer.headers.get('cache-control')]).toEqual([200, 'no-store']);
+  const { text } = await extractText(new Uint8Array(await (await fetch((await answer.json()).url)).arrayBuffer()), { mergePages: true });
+  const { folio } = await getPublicQuote(token, db);
+  expect(text).toContain(folio);
+  expect(text).not.toContain('Borrador');
+  await run(sql`update quote_share_links set revoked_at = now()`);
+  for (const gone of [token, 'x', `${token}x`]) expect((await get(gone)).status).toBe(404);
+});
+
+test('the public download limits the attempts of each address', async () => {
+  const get = async (address: string) => (await getPublic(new Request('https://app.test/', { headers: { 'x-forwarded-for': address } }), { params: Promise.resolve({ token: 'x' }) })).status;
+  const answers = [];
+  for (let i = 0; i < 61; i += 1) answers.push(await get('192.0.2.1'));
+  expect([answers.at(-2), answers.at(-1), await get('192.0.2.2')]).toEqual([404, 429, 404]);
 });
