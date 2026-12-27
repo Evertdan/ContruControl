@@ -5,7 +5,15 @@ import { expireAllQuotes } from '@/core/quotes/application/expire';
 import { expireEveryHour } from '@/core/tasks/application/start-tasks';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { organizationIds } from '@/db/organizations';
 import { createCompany } from './fixtures';
+
+vi.mock('@/db/organizations', async (original) => {
+  const real = await original<typeof import('@/db/organizations')>();
+  return { ...real, organizationIds: vi.fn(real.organizationIds) };
+});
+/** The other files leave hundreds of companies in this database: only the first test walks them all. */
+const onlyThese = (...companies: Company[]) => vi.mocked(organizationIds).mockResolvedValue(companies.map(({ id }) => id));
 
 const url = process.env.INTEGRATION_DATABASE_URL!;
 const db = createDatabase(url);
@@ -44,6 +52,7 @@ test('the day ends where the company is', async () => {
   const [ahead, behind] = [await createCompany(db), await createCompany(db)];
   await db.execute(sql`update organizations set timezone = 'Pacific/Kiritimati' where id = ${ahead.id}`);
   await db.execute(sql`update organizations set timezone = 'Pacific/Pago_Pago' where id = ${behind.id}`);
+  onlyThese(ahead, behind);
   const [there, here] = [await add(ahead, 'sent', 0), await add(behind, 'sent', 0)];
   const day = (await behind.run((tx) => tx.execute(sql`select expires_on::text as day from quotes where id = ${here}`))).rows[0]!.day;
   await ahead.run((tx) => tx.execute(sql`update quotes set expires_on = ${day} where id = ${there}`));
@@ -53,6 +62,7 @@ test('the day ends where the company is', async () => {
 
 test('a quote that somebody is answering waits, and the server looks again each hour', async () => {
   const company = await createCompany(db);
+  onlyThese(company);
   const id = await add(company, 'sent', -1);
   let every = () => {};
   const timer = vi.spyOn(globalThis, 'setInterval').mockImplementation(((work: () => void) => { every = work; return { unref() {} }; }) as never);
@@ -70,6 +80,7 @@ test('a quote that somebody is answering waits, and the server looks again each 
 test('a company that fails does not stop the others', async () => {
   // They run in the order of their ids: the first one fails.
   const companies = [await createCompany(db), await createCompany(db)].sort((a, b) => (a.id < b.id ? -1 : 1));
+  onlyThese(...companies);
   const ids = await Promise.all(companies.map((company) => add(company, 'sent', -1)));
   const zone = (name: string) => db.execute(sql`update organizations set timezone = ${name} where id = ${companies[0]!.id}`);
   await zone('Marte/Base');
