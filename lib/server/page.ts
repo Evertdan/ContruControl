@@ -8,6 +8,8 @@ const invalid = () => new AppError('VALIDATION_FAILED', 'No pudimos leer esta li
 export type Page = { limit: number; after?: [text: string, id: string] };
 
 export function readPage(query: URLSearchParams): Page {
+  // PostgreSQL cannot read this character, in the cursor or in any filter.
+  if ([...query.values()].some((value) => value.includes('\0'))) throw invalid();
   const limit = z.coerce.number().int().min(1).max(100).safeParse(query.get('limit') ?? 50);
   if (!limit.success) throw invalid();
   const cursor = query.get('cursor');

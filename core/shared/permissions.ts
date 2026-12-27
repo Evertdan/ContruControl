@@ -91,6 +91,12 @@ const matrix = {
 export type Action = keyof typeof matrix;
 export const permissions: Record<Action, Rule> = matrix;
 
+/** What a person needs to read each kind of record, and so its activity. A new kind must be added here. */
+export const readers = {
+  client: 'client.read', concept: 'concept.read', organization: 'organization.read', project: 'project.read', quote: 'quote.read', quote_template: 'concept.read', receivable: 'income.read',
+} as const satisfies Record<string, Action>;
+export type EntityType = keyof typeof readers;
+
 /** The scope of an action for this person; the query must turn it into a filter. */
 export function authorize({ role }: Pick<Person, 'role'>, action: Action): Scope {
   const scope = permissions[action][role];

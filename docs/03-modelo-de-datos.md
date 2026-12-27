@@ -967,6 +967,7 @@ CREATE TABLE change_log (
   changed_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX change_log_pull ON change_log (organization_id, xid, seq);
+CREATE INDEX audit_log_latest ON audit_log (organization_id, created_at DESC, id DESC);
 
 ---------------------------------------------------------------- Reglas comunes
 DROP TABLE _base;
