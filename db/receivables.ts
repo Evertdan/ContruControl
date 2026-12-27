@@ -49,3 +49,12 @@ export async function collectedOf(tx: Transaction, projectId: string, source?: R
   return BigInt(rows[0]!.total);
 }
 export const collectedAdvance = (tx: Transaction, projectId: string) => collectedOf(tx, projectId, 'advance');
+
+/** What the client owes for an estimate that was approved. Its unique source prevents charging it twice. */
+export async function addEstimateAccount(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, estimateId: string): Promise<string> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    insert into receivables (id, organization_id, created_by, client_id, debtor_name, project_id, source_type, source_id, description, due_date, subtotal_cents, tax_cents, total_cents)
+    select gen_random_uuid(), ${organizationId}, ${userId}, c.id, c.name, p.id, 'estimate', e.id, 'Estimación ' || e.folio || ' de ' || p.name, e.due_date, e.subtotal_cents - e.amortization_cents, e.tax_cents, e.total_cents
+    from estimates e join projects p on p.id = e.project_id join clients c on c.id = p.client_id where e.id = ${estimateId} returning id`);
+  return rows[0]!.id;
+}
