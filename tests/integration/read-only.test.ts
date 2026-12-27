@@ -1,0 +1,84 @@
+import { randomUUID } from 'node:crypto';
+import { globSync } from 'node:fs';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as UPLOAD } from '@/app/api/files/route';
+import { GET as PROJECTS } from '@/app/api/projects/route';
+import { GET as PLAN } from '@/app/api/settings/subscription/route';
+import { POST as PUSH } from '@/app/api/sync/push/route';
+import { applyMigrations } from '@/db/apply-migrations';
+import { createDatabase } from '@/db/client';
+import { currentIdentity } from '@/lib/server/session';
+import { createCompany, signIn } from './fixtures';
+import { startStorage } from './storage';
+
+vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+
+const url = process.env.INTEGRATION_DATABASE_URL!;
+const db = createDatabase(url);
+let company: Awaited<ReturnType<typeof createCompany>>;
+let userId = '';
+beforeAll(async () => {
+  await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+  vi.stubEnv('DATABASE_URL', url);
+  await Promise.all(globSync('app/api/**/route.ts').map((file) => import(/* @vite-ignore */ `../../${file}`))); // loading them takes longer than asking them
+}, 120_000);
+beforeEach(async () => {
+  company = await createCompany(db);
+  const identity = await signIn(company, 'admin');
+  userId = identity.userId;
+  vi.mocked(currentIdentity).mockResolvedValue(identity);
+  await run(sql`insert into subscriptions (id, organization_id, created_by, plan, status, trial_ends_at) values (${randomUUID()}, ${company.id}, 'system', 'trial', 'trialing', now() - interval '1 day')`);
+});
+afterAll(() => db.$client.end());
+
+const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
+type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
+
+test('no route changes anything without a plan, and a new one is refused until it is reviewed here', async () => {
+  // They change nothing of the company, or take what was captured before. The last ones have no person of the company.
+  const open = ['notifications', 'notifications/[id]/read', 'notifications/read', 'push-subscriptions', 'push-subscriptions/[id]', 'reports', 'settings/notifications', 'sync/push', 'files', 'files/[id]/complete', 'health'];
+  const answers: Record<string, number> = {};
+  for (const file of globSync('app/api/**/route.ts')) {
+    const name = file.slice('app/api/'.length, -'/route.ts'.length);
+    if (open.some((one) => name === one) || name.startsWith('public/')) continue;
+    const route = (await import(/* @vite-ignore */ `../../${file}`)) as Record<string, Handler>;
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      if (!route[method]) continue;
+      const params = Object.fromEntries([...name.matchAll(/\[(\w+)\]/g)].map(([, key]) => [key, randomUUID()]));
+      answers[`${method} ${name}`] = (await route[method](new Request('https://app.test/?version=1', { method, body: '{}' }), { params: Promise.resolve(params) })).status;
+    }
+  }
+  expect(Object.keys(answers).length).toBeGreaterThan(50);
+  expect(Object.entries(answers).filter(([, status]) => status !== 402)).toEqual([]);
+});
+
+test('it can still read, and paying opens it again', async () => {
+  const projects = async () => (await PROJECTS(new Request('https://app.test/'))).status;
+  const plan = async () => (await PLAN(new Request('https://app.test/'))).json();
+  expect([await projects(), (await plan()).status]).toEqual([200, 'read_only']);
+  await run(sql`update subscriptions set status = 'active', plan = 'builder'`);
+  expect((await plan()).status).toBe('active');
+});
+
+test('what a phone captured before is accepted, and what came later can go again after paying', async () => {
+  const capture = (created_at: string) => ({ id: randomUUID(), type: 'quote.upsert', created_at, depends_on: [], payload: { id: randomUUID(), project_name: 'Casa sin red', advance_rate: '0', markup_rate: '0.25', items: [{ id: randomUUID(), name: 'Obra', unit: 'lote', quantity: '1', unit_cost_cents: 100 }] } });
+  const push = async (...operations: object[]) => (await (await PUSH(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ device_id: 'phone', schema_version: 1, user_id: userId, organization_id: company.id, operations }) }))).json()).results;
+  const [before, after] = [capture(new Date(Date.now() - 2 * 86_400_000).toISOString()), capture(new Date().toISOString())];
+  expect(await push(before, after)).toMatchObject([{ status: 'applied' }, { status: 'rejected', error: { code: 'SUBSCRIPTION_READ_ONLY' } }]);
+  await run(sql`update subscriptions set status = 'active', plan = 'builder'`);
+  expect(await push(after)).toMatchObject([{ status: 'applied' }]);
+});
+
+test('a photo taken before is accepted, one that was on its way finishes, and a new one waits', async () => {
+  const files = await startStorage();
+  for (const [name, value] of Object.entries(files.variables)) vi.stubEnv(name, value);
+  const ask = async (id: string, captured_at?: string) => (await UPLOAD(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id, name: 'foto.jpg', type: 'image/jpeg', size: 10, sha256: 'a'.repeat(64), captured_at }) }))).status;
+  const [before, started] = [new Date(Date.now() - 2 * 86_400_000).toISOString(), randomUUID()];
+  expect([await ask(randomUUID(), before), await ask(randomUUID(), new Date().toISOString()), await ask(randomUUID())]).toEqual([200, 402, 402]);
+  await run(sql`update subscriptions set status = 'active', plan = 'builder'`);
+  expect(await ask(started)).toBe(200);
+  await run(sql`update subscriptions set status = 'read_only'`);
+  expect(await ask(started)).toBe(200);
+  files.stop();
+});

@@ -105,6 +105,7 @@ async function apply(tx: Transaction, { organizationId, userId }: AuthContext, l
 
 /** Saves a capture. The second daily log of the same project and day joins the first one. */
 export async function saveLog(person: AuthContext, input: unknown, db: Database = database(), deviceId?: string): Promise<{ record: SavedLog; created: boolean }> {
+  authorize(person, 'daily_log.create');
   const { id, project_id, type, log_date, ...asked } = readFields(captured, input, invalid);
   authorizeProject(person, 'daily_log.create', project_id);
   return withOrganization(db, person.organizationId, async (tx) => {

@@ -7,7 +7,7 @@ import { addPhoto } from '@/core/daily-logs/application/daily-logs';
 import { addProjectPhoto } from '@/core/daily-logs/application/photos';
 import { addEstimatePhoto } from '@/core/estimates/application/estimates';
 import { findMovement } from '@/core/finance/application/expenses';
-import { permissions, reaches } from '@/core/shared/permissions';
+import { asOf, permissions, reaches, refuseReadOnly } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { countRecentFiles, findFile, findFileRecords, insertFile, isSameFile, isUsedElsewhere, linkToMovement, updateFile } from '@/db/files';
@@ -68,18 +68,22 @@ async function addReceipt(tx: Transaction, person: AuthContext, fileId: string, 
 }
 
 /** Asking again with the same id gives another address, so an interrupted upload can go on. */
-export async function requestUpload({ db, storage }: Services, person: AuthContext, input: unknown) {
+export async function requestUpload({ db, storage }: Services, who: AuthContext, input: unknown) {
   const parsed = newFile.safeParse(input);
   if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Revisa el archivo.', Object.fromEntries(parsed.error.issues.map(({ path, message }) => [path.join('.'), message])));
   const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude, transaction_id: movementId, daily_log_id: logId, project_id: projectId, estimate_id: estimateId, description, place, budget_category_id } = parsed.data;
   const details = { description, place, budget_category_id };
   if ((logId || projectId || estimateId) && !type.startsWith('image/')) throw new AppError('VALIDATION_FAILED', 'Aquí solo se admiten fotos.');
-  const { organizationId, userId } = person;
+  const { organizationId, userId } = who;
   const uploadKey = uploadKeyOf(organizationId, id);
   const asked = { id, organizationId, createdBy: userId, storageKey: uploadKey, name, type, size, sha256, capturedAt, latitude, longitude };
   const file = await withOrganization(db, organizationId, async (tx) => {
     const recent = await countRecentFiles(tx, userId);
-    if ((await insertFile(tx, asked)) && recent >= uploadsPerHour) throw new AppError('RATE_LIMITED', 'Subiste muchos archivos en poco tiempo. Continúa en unos minutos.');
+    const isNew = await insertFile(tx, asked);
+    // One that was already registered can finish, whatever happened to the plan since.
+    const person = isNew ? asOf(who, capturedAt) : { ...who, readOnlySince: undefined };
+    refuseReadOnly(person);
+    if (isNew && recent >= uploadsPerHour) throw new AppError('RATE_LIMITED', 'Subiste muchos archivos en poco tiempo. Continúa en unos minutos.');
     const saved = (await isSameFile(tx, asked)) && (await findFile(tx, id));
     if (!saved) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese archivo ya existe con otro contenido.');
     // Who can see a receipt is not who can see a photo.

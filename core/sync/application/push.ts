@@ -7,6 +7,7 @@ import { createExpense } from '@/core/finance/application/expenses';
 import { saveDay } from '@/core/people/application/attendance';
 import { createQuote, editQuote } from '@/core/quotes/application/quotes';
 import { AppError } from '@/core/shared/errors';
+import { asOf } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { findOperation, lockOperation, saveOperation } from '@/db/sync';
 import { withOrganization } from '@/db/tenant';
@@ -76,6 +77,8 @@ async function run(person: AuthContext, deviceId: string, { id: operationId, typ
       (error) => {
         if (!(error instanceof AppError) || error.code === 'RATE_LIMITED') throw error;
         if (error.code === 'VERSION_CONFLICT') throw new Unsaved({ id: operationId, status: 'conflict', current: error.current, message: error.message });
+        // Not saved either: it can go again when there is a plan.
+        if (error.code === 'SUBSCRIPTION_READ_ONLY') throw new Unsaved({ id: operationId, ...refused(error) });
         return refused(error);
       },
     );
@@ -114,7 +117,7 @@ export async function push(person: AuthContext, input: unknown, db: Database = d
     if (!read.success || !Object.hasOwn(operations, read.data.type)) result = { id: one.id, ...refused(new AppError('VALIDATION_FAILED', 'No pudimos leer esta captura. Actualiza la app.')) };
     else {
       try {
-        result = (await isReady(person, read.data.depends_on, results, db)) ? await run(person, device_id, read.data, db) : { id: one.id, status: 'blocked' };
+        result = (await isReady(person, read.data.depends_on, results, db)) ? await run(asOf(person, read.data.created_at), device_id, read.data, db) : { id: one.id, status: 'blocked' };
       } catch (error) {
         if (!(error instanceof AppError)) reportError(error);
         result = { id: one.id, status: 'retry' };

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { authorize, authorizeProject, permissions, reaches, roles, type Action, type Role, type Scope } from './permissions.ts';
+import { asOf, authorize, authorizeProject, permissions, reaches, roles, type Action, type Role, type Scope } from './permissions.ts';
 
 const guide = readFileSync('docs/07-permisos-y-seguridad.md', 'utf8');
 const names: Record<string, Role> = { Admin: 'admin', Gerente: 'manager', Residente: 'resident', Contador: 'accountant' };
@@ -137,4 +137,14 @@ test('an action reaches a record by company, by project or by author', () => {
   expect(reaches(person('resident'), 'expense.read', record('mine'))).toBe(false);
   expect(reaches(person('resident'), 'expense.read', record('else', 'me'))).toBe(false);
   expect(reaches(person('accountant'), 'daily_log.read', record('mine', 'me'))).toBe(false);
+});
+
+test('without a plan everything can be read and nothing changed', () => {
+  const ended = { role: 'admin' as const, projectIds: ['p'], userId: 'u', readOnlySince: '2026-01-31T00:00:00Z' };
+  const open = (Object.keys(permissions) as Action[]).filter((action) => { if (!permissions[action].admin) return false; try { return authorize(ended, action); } catch (error) { expect(error).toMatchObject({ code: 'SUBSCRIPTION_READ_ONLY', status: 402 }); return false; } });
+  expect(open.filter((action) => !/\.read(_|$)/.test(action)).sort()).toEqual(['profile.update', 'simulator.use']);
+  expect(open).toContain('expense.read');
+  expect([reaches(ended, 'expense.read', { projectId: 'p', createdBy: 'u' }), reaches(ended, 'expense.approve', { projectId: 'p', createdBy: 'u' })]).toEqual([true, false]);
+  expect(() => authorize({ ...ended, role: 'accountant' }, 'project.create')).toThrow('Tu rol');
+  expect([asOf(ended, '2026-01-30T12:00:00-06:00').readOnlySince, asOf(ended, '2026-01-31T00:00:00Z').readOnlySince, asOf(ended, undefined).readOnlySince]).toEqual([undefined, ended.readOnlySince, ended.readOnlySince]);
 });
