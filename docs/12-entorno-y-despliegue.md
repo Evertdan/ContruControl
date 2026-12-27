@@ -74,7 +74,7 @@ Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
 
 La app valida las variables al arrancar y se detiene si falta una que ya usa. Hoy son `DATABASE_URL` y `APP_URL`; cada historia agrega las suyas en `lib/server/env.ts` cuando empieza a usarlas. `.env.example` lleva todos los nombres sin valores.
 
-`npm run test:integration` inicia un PostgreSQL 16 desechable con Docker, salvo que existan `INTEGRATION_DATABASE_URL` e `INTEGRATION_DATABASE_ADMIN_URL`. `npm run test:e2e` usa la imagen oficial de Playwright, también con Docker.
+`npm run test:integration` inicia un PostgreSQL 16 desechable con Docker, salvo que existan `INTEGRATION_DATABASE_URL`, `INTEGRATION_DATABASE_ADMIN_URL` e `INTEGRATION_DATABASE_PREVIOUS_URL`, una base vacía donde se prueba la actualización. `npm run test:e2e` usa la imagen oficial de Playwright, también con Docker.
 
 ## Comandos que debe ofrecer el repositorio
 
