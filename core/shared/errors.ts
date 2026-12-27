@@ -1,5 +1,6 @@
 /** Codes of docs/05-contrato-api.md with their HTTP status. Each story adds the ones it starts to use. */
 const statuses = {
+  INVALID_JSON: 400,
   UNAUTHENTICATED: 401,
   FORBIDDEN: 403,
   MEMBERSHIP_REVOKED: 403,

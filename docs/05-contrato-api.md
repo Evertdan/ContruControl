@@ -70,7 +70,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/exports` | Lista a Excel, CSV o PDF: `{ "type", "format", "filters" }`; mismos permisos que la lista |
 | `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash |
 | `POST /api/files/:id/complete` | Confirmar subida; el servidor verifica |
-| `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado |
+| `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado. Con `?size=thumbnail`, a la miniatura |
 | `POST /api/account/export` | Exportar datos de la empresa |
 | `POST /api/account/close` | Solicitar cierre; guarda la fecha en `closure_requested_at` |
 | `POST /api/account/close/cancel` | Arrepentirse dentro de los 30 días |
