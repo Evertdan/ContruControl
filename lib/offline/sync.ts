@@ -1,6 +1,7 @@
 import { batchSize, schemaVersion, type Download, type Result } from '@/core/sync/domain/protocol';
 import { listQueue, saveResults, sendable, type Queued } from './queue.ts';
 import { forgetCursor, readCursor, saveDownload, saveProject } from './records.ts';
+import { keepStorage } from './space.ts';
 import { eraseAccount, request, type LocalStore } from './store.ts';
 
 /**
@@ -89,9 +90,9 @@ export function startSync(store: LocalStore, onState: (state: SyncState) => void
     again = false;
     let wait = 60_000;
     try {
-      // Only one tab works at a time; the others look again later.
+      // Only one tab works at a time; the others look again soon, for what was captured meanwhile.
       await navigator.locks.request(`sync:${store.name}`, { ifAvailable: true }, async (lock) => {
-        if (!lock) return;
+        if (!lock) { wait = 2000; return; }
         say('syncing');
         const complete = await push(store);
         await pull(store);
@@ -100,8 +101,8 @@ export function startSync(store: LocalStore, onState: (state: SyncState) => void
         say('synced');
       });
     } catch (error) {
-      const state = error instanceof Stopped ? error.state : 'offline';
-      if (state === 'revoked') {
+      const state = store.erased ? 'revoked' : error instanceof Stopped ? error.state : 'offline';
+      if (state === 'revoked' && !store.erased) {
         store.close();
         await eraseAccount(store.account);
       }
@@ -127,6 +128,7 @@ export function startSync(store: LocalStore, onState: (state: SyncState) => void
   }
   window.addEventListener('online', now);
   document.addEventListener('visibilitychange', shown);
+  void keepStorage().catch(() => {});
   now();
   return { now, stop };
 }

@@ -112,6 +112,8 @@ test('the queue of another person, an ended access or an old app send nothing', 
   await as('admin');
   await run(sql`update team_members set status = 'revoked' where user_id = ${user}`);
   expect((await push(queue)).body.error.code).toBe('MEMBERSHIP_REVOKED');
+  // A phone with the queue of another account must not hear that this access ended: it would erase that queue.
+  expect((await push(queue, { user_id: owner })).body.error.code).toBe('FORBIDDEN');
   expect(await count('quotes')).toBe(1);
 });
 

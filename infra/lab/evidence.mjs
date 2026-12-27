@@ -65,6 +65,31 @@ async function steadyScreen(device, previous) {
   return null;
 }
 
+// The real test of guide 06: the phone has no signal and the app opens again.
+async function openInAirplaneMode(device, page) {
+  const problem = await page.evaluate(() => Promise.race([navigator.serviceWorker.ready.then(() => null), new Promise((resolve) => setTimeout(() => resolve('no se preparó'), 30_000))]));
+  if (problem) return void failures.push(`android modo avión: ${problem}`);
+  await device.shell('cmd connectivity airplane-mode enable');
+  try {
+    await setTimeout(3000);
+    const online = await page.evaluate(() => fetch('/api/health', { cache: 'no-store' }).then(() => true, () => false));
+    if (online) failures.push('android modo avión: el teléfono todavía tenía red');
+    await page.goto('about:blank');
+    await page.goto('https://contrucontrol.test/', { waitUntil: 'load', timeout: 60_000 });
+    if (!(await page.locator('h1 img').evaluate((image) => image.complete && image.naturalWidth > 0))) failures.push('android modo avión: la app no abrió completa');
+    await painted(page);
+    const image = await steadyScreen(device, Buffer.alloc(0));
+    if (image) writeFileSync(join(OUT, 'android-modo-avion.png'), image);
+    else failures.push('android modo avión: la pantalla no se detuvo');
+    if (!failures.some((failure) => failure.startsWith('android modo avión'))) console.log('ok  android modo avión');
+  } catch (error) {
+    failures.push(`android modo avión: ${error.message}`);
+  } finally {
+    await device.shell('cmd connectivity airplane-mode disable');
+    await setTimeout(5000);
+  }
+}
+
 // Loaded is not painted: wait for the fonts, two frames and the screen of the phone.
 async function painted(page) {
   await page.evaluate(async () => {
@@ -82,13 +107,17 @@ for (const path of paths) {
   await visit(page, `https://contrucontrol.test${path}`, `android ${path}`);
   if (!(await chromeInFront(device))) failures.push(`android ${path}: otra ventana tapa la app`);
   await photographPhone(device, page, path);
+  if (path === '/') await openInAirplaneMode(device, page);
   await page.close();
 }
 await phone.close();
 await device.close();
 
 const browser = await chromium.connect(DESKTOP_WS);
-const desktop = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, locale: 'es-MX' });
+const desktop = await browser.newContext({
+  // The browser fetches the service worker by itself, without accepting the local certificate. The phone tests it.
+  serviceWorkers: 'block',
+  ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 }, locale: 'es-MX' });
 for (const path of paths) {
   const page = await desktop.newPage();
   await visit(page, `https://${LAB_HOST}${path}`, `escritorio ${path}`);
