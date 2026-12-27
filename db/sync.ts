@@ -23,3 +23,35 @@ export async function saveOperation(tx: Transaction, { id, organizationId, userI
     values (${id}, ${organizationId}, ${userId}, ${userId}, ${deviceId}, ${type}, ${hash}, ${JSON.stringify(result)}::jsonb) on conflict (id) do nothing`);
   return rowCount === 1;
 }
+
+/** A place in the log of changes: the transaction and its row. */
+export type LogPlace = [xid: string, seq: string];
+export type LoggedChange = { xid: string; seq: string; project_id: string | null; entity_type: string; entity_id: string };
+
+/** From here on, everything that a query made now could miss. */
+export async function logEnd(tx: Transaction): Promise<LogPlace> {
+  const { rows } = await tx.execute<{ xid: string }>(sql`select pg_snapshot_xmin(pg_current_snapshot())::text as xid`);
+  return [rows[0]!.xid, '0'];
+}
+
+/** Only transactions that no older one can still precede, so a slow one is never skipped. */
+export async function listChanges(tx: Transaction, [xid, seq]: LogPlace, limit: number): Promise<LoggedChange[]> {
+  const { rows } = await tx.execute<LoggedChange>(sql`
+    select xid::text as xid, seq::text as seq, project_id, entity_type, entity_id from change_log
+    where xid < pg_snapshot_xmin(pg_current_snapshot()) and (xid, seq) > (${xid}::xid8, ${seq}::bigint)
+    order by change_log.xid, change_log.seq limit ${limit}`);
+  return rows;
+}
+
+/** The next ids of a table. With `days`, only what changed lately. */
+export async function idsAfter(tx: Transaction, table: string, after: string, limit: number, { days, among }: { days?: number; among?: string[] } = {}): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select id from ${sql.identifier(table)} where id > ${after}::uuid
+      ${days ? sql`and updated_at > now() - ${days}::int * interval '1 day'` : sql``} ${among ? sql`and id = any(${sql.param(among)}::uuid[])` : sql``}
+    order by id limit ${limit}`);
+  return rows.map(({ id }) => id);
+}
+
+export async function forgetChanges(tx: Transaction, days: number): Promise<void> {
+  await tx.execute(sql`delete from change_log where changed_at < now() - ${days}::int * interval '1 day'`);
+}

@@ -36,7 +36,7 @@ async function checkConcepts(tx: Transaction, items: TemplateItem[]) {
   const missing = items.flatMap(({ concept_id }, index) => (known.has(concept_id) ? [] : [[`items.${index}.concept_id`, 'No encontramos este concepto.']]));
   if (missing.length > 0) throw new AppError('VALIDATION_FAILED', invalid, Object.fromEntries(missing));
 }
-const withItems = async <T extends { id: string }>(tx: Transaction, template: T) => ({ ...template, items: await templateItems(tx, template.id) });
+export const withItems = async <T extends { id: string }>(tx: Transaction, template: T) => ({ ...template, items: await templateItems(tx, template.id) });
 
 export async function createTemplate(person: AuthContext, input: unknown, db: Database = database()) {
   authorize(person, 'concept.write');

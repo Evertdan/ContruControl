@@ -38,6 +38,7 @@ Rutas bajo `/api`, JSON en UTF-8. La empresa sale de la sesión: si el cliente e
 | 403 | `FORBIDDEN`, `MEMBERSHIP_REVOKED` | Explica; si fue revocado, borra datos locales |
 | 404 | `NOT_FOUND` | También para registros de otra empresa u otro proyecto |
 | 409 | `NO_ACTIVE_ORGANIZATION`, `VERSION_CONFLICT`, `IDEMPOTENCY_CONFLICT`, `INVALID_TRANSITION`, `LAST_ADMIN`, `CLIENT_HAS_ACTIVE_PROJECTS`, `DAILY_LOG_CLOSED`, `ATTENDANCE_ALREADY_PAID` | Muestra el estado actual y permite decidir |
+| 410 | `CURSOR_EXPIRED` | Vuelve a descargar todo; conserva la cola |
 | 422 | `VALIDATION_FAILED`, `ESTIMATE_EXCEEDS_BUDGET`, `ADVANCE_EXCEEDED`, `ATTENDANCE_EXCEEDS_DAY`, `PAYMENT_EXCEEDS_BALANCE`, `METER_WENT_BACK`, `SELF_APPROVAL`, `PRICE_BELOW_COST`, `ATTENDANCE_INCOMPLETE` | Marca el campo |
 | 426 | `APP_OUTDATED` | Se actualiza; conserva la cola |
 | 429 | `RATE_LIMITED` | Reintenta según `Retry-After` |

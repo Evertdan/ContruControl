@@ -1,0 +1,161 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { GET } from '@/app/api/sync/pull/route';
+import type { Role } from '@/core/shared/permissions';
+import { forgetOldChanges, type SyncChange } from '@/core/sync/application/pull';
+import { recordChange } from '@/db/activity';
+import { applyMigrations } from '@/db/apply-migrations';
+import { createDatabase } from '@/db/client';
+import type { Transaction } from '@/db/tenant';
+import { currentIdentity } from '@/lib/server/session';
+import { createCompany, signIn } from './fixtures';
+
+vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+
+const url = process.env.INTEGRATION_DATABASE_URL!;
+const db = createDatabase(url);
+let company: Awaited<ReturnType<typeof createCompany>>;
+let user: string;
+beforeAll(async () => {
+  await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+  vi.stubEnv('DATABASE_URL', url);
+});
+beforeEach(async () => {
+  company = await createCompany(db);
+  await as('admin');
+});
+afterAll(() => db.$client.end());
+
+const run = (query: ReturnType<typeof sql>) => company.run((tx) => tx.execute(query));
+async function as(role: Role, projects: string[] = []) {
+  const session = await signIn(company, role, projects);
+  user = session.userId;
+  vi.mocked(currentIdentity).mockResolvedValue(session);
+}
+async function pull(query: Record<string, string> = {}) {
+  const answer = await GET(new Request(`https://app.test/?${new URLSearchParams(query)}`));
+  return { status: answer.status, body: await answer.json() };
+}
+/** Asks for pages until there are no more, as the phone does. */
+async function sync(cursor?: string, limit = '500') {
+  const changes: SyncChange[] = [];
+  for (let next = cursor; ; ) {
+    const { status, body } = await pull({ limit, ...(next && { cursor: next }) });
+    expect(status).toBe(200);
+    expect(body.changes.length).toBeLessThanOrEqual(Number(limit) * 2);
+    changes.push(...body.changes);
+    next = body.next_cursor;
+    if (!body.has_more) return { changes, cursor: next!, projects: body.project_ids as string[] };
+  }
+}
+const names = (changes: SyncChange[]) => changes.map(({ type, id }) => `${type} ${id}`).sort();
+/** Other tests have open transactions for a moment, and a change waits for the ones before it. */
+const until = (cursor: string, expected: string[]) => expect.poll(async () => names((await sync(cursor)).changes), { timeout: 15_000 }).toEqual([...expected].sort());
+async function addClient(tx: Transaction, name = 'Ana') {
+  const id = randomUUID();
+  await tx.execute(sql`insert into clients (id, organization_id, created_by, name, contact_name, phone) values (${id}, ${company.id}, 'user', ${name}, 'Ana', '5500000000')`);
+  await recordChange(tx, { organizationId: company.id, userId: 'user', action: 'client.write', entityType: 'client', entityId: id, summary: 'Creó un cliente.' });
+  return id;
+}
+async function addProject() {
+  const id = randomUUID();
+  await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${id}, organization_id, 'user', client_id, 'Otra', 'Puebla', 987654, 0.16, '2026-01-05', 30 from projects where id = ${company.project}`);
+  return id;
+}
+async function addBudget() {
+  const [category, item] = [randomUUID(), randomUUID()];
+  await run(sql`insert into budget_categories (id, organization_id, created_by, project_id, name) values (${category}, ${company.id}, 'user', ${company.project}, 'Cimentación')`);
+  await run(sql`insert into budget_items (id, organization_id, created_by, project_id, budget_category_id, name, unit, quantity, unit_cost_cents, unit_price_cents, total_cost_cents, total_price_cents)
+    values (${item}, ${company.id}, 'user', ${company.project}, ${category}, 'Concreto', 'm³', 2, 123456, 234567, 246912, 469134)`);
+  return { category, item };
+}
+
+test('the first download brings everything in pages, and then only what changed', async () => {
+  await company.run(async (tx) => { for (const name of ['Ana', 'Beto', 'Caro']) await addClient(tx, name); });
+  await run(sql`insert into quotes (id, organization_id, created_by, project_name, validity_days, advance_rate, markup_rate, tax_rate, created_at, updated_at) select gen_random_uuid(), ${company.id}, 'user', 'Casa', 30, 0, 0.25, 0.16, at, at from unnest(array[now(), now() - interval '61 days']) as at`);
+  const concept = randomUUID();
+  await run(sql`insert into concepts (id, organization_id, created_by, name, category, unit, cost_cents) values (${concept}, ${company.id}, 'user', 'Muro', 'Obra', 'm²', 100)`);
+  await run(sql`with t as (insert into quote_templates (id, organization_id, created_by, name) values (gen_random_uuid(), ${company.id}, 'user', 'Casa') returning id)
+    insert into quote_template_items (id, organization_id, created_by, template_id, concept_id, fixed_quantity) select gen_random_uuid(), ${company.id}, 'user', id, ${concept}, 1 from t`);
+  // What was just saved could come twice while an older transaction is open.
+  await expect.poll(async () => (await run(sql`select bool_and(xid < pg_snapshot_xmin(pg_current_snapshot())) as ended from change_log`)).rows[0]!.ended, { timeout: 15_000 }).toBe(true);
+  const first = await sync(undefined, '2');
+  const types = first.changes.map(({ type }) => type);
+  expect(['client', 'concept', 'quote_template', 'quote', 'project', 'budget'].map((type) => types.filter((one) => one === type).length)).toEqual([4, 1, 1, 1, 1, 1]);
+  expect(first.changes.filter(({ type }) => type.startsWith('quote'))).toMatchObject([{ record: { items: [{ concept_id: concept }] } }, { record: { items: [] } }]);
+  expect(first.projects).toEqual([company.project]);
+  await until(first.cursor, []);
+  const id = await company.run((tx) => addClient(tx));
+  await until(first.cursor, [`client ${id}`]);
+  const quote = first.changes.find(({ type }) => type === 'quote')!.id;
+  for (const [entityType, entityId, action] of [['quote', quote, 'quote.update'], ['project', company.project, 'project.update'], ['concept', concept, 'concept.write']] as const) {
+    await company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId: entityType === 'project' ? entityId : undefined, action, entityType, entityId, summary: 'Editó.' }));
+  }
+  const changed = [`client ${id}`, `quote ${quote}`, `project ${company.project}`, `budget ${company.project}`, `concept ${concept}`];
+  await until(first.cursor, changed);
+  const { cursor, changes } = await sync(first.cursor, '1');
+  expect(names(changes)).toEqual(changed.sort());
+  await until(cursor, []);
+  await run(sql`delete from clients where id = ${id}`);
+  await company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', action: 'client.write', entityType: 'client', entityId: id, summary: 'Borró.', operation: 'delete' }));
+  await until(cursor, [`client ${id}`]);
+  expect((await sync(cursor)).changes).toEqual([{ type: 'client', id, operation: 'delete' }]);
+});
+
+test('a slow transaction that ends after a fast one is downloaded too', async () => {
+  const { cursor } = await sync();
+  let slow = '';
+  let fast = '';
+  await company.run(async (tx) => {
+    slow = await addClient(tx, 'Lenta');
+    fast = await company.run((other) => addClient(other, 'Rápida'));
+    // The fast one waits, so the cursor never goes past the slow one.
+    expect((await sync(cursor)).changes).toEqual([]);
+  });
+  await until(cursor, [`client ${slow}`, `client ${fast}`]);
+});
+
+test('a resident downloads only assigned projects, and no cost', async () => {
+  const { category, item } = await addBudget();
+  const other = await addProject();
+  await as('resident', [company.project]);
+  const { changes, projects, cursor } = await sync();
+  expect(projects).toEqual([company.project]);
+  expect(names(changes)).toEqual([`budget ${company.project}`, `project ${company.project}`]);
+  expect(changes.find(({ type }) => type === 'budget')).toMatchObject({ record: { categories: [{ id: category, name: 'Cimentación', items: 1, version: 1 }], items: [{ id: item, version: 1, budget_category_id: category, name: 'Concreto', unit: 'm³', quantity: '2' }] } });
+  expect(JSON.stringify(changes)).not.toMatch(/cents|rate|payment|123456|234567|246912|469134/);
+
+  // A new project is asked for by itself. One that is not theirs does not exist.
+  expect((await pull({ project_id: other })).status).toBe(404);
+  await run(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) select gen_random_uuid(), ${company.id}, 'user', ${other}, id from team_members where user_id = ${user}`);
+  expect((await sync(cursor)).projects.sort()).toEqual([company.project, other].sort());
+  const added = (await pull({ project_id: other })).body;
+  expect([names(added.changes), added.next_cursor, added.has_more]).toEqual([[`budget ${other}`, `project ${other}`], null, false]);
+  await run(sql`update project_members set removed_at = now() where project_id = ${other}`);
+  const change = (id: string) => company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId: id, action: 'budget.update', entityType: 'budget_item', entityId: item, summary: 'Editó.' }));
+  await change(other);
+  await change(company.project);
+  await until(cursor, [`budget ${company.project}`]);
+  expect((await sync(cursor)).projects).toEqual([company.project]);
+});
+
+test('another role, an old cursor or a broken one start again, and an ended access gets nothing', async () => {
+  const { cursor } = await sync();
+  await run(sql`update team_members set role = 'manager' where user_id = ${user}`);
+  expect(await pull({ cursor })).toMatchObject({ status: 410, body: { error: { code: 'CURSOR_EXPIRED' } } });
+  await run(sql`update team_members set role = 'admin' where user_id = ${user}`);
+  const old = JSON.parse(Buffer.from(cursor, 'base64url').toString());
+  const aged = (days: number) => Buffer.from(JSON.stringify({ ...old, at: Date.now() - days * 86_400_000 })).toString('base64url');
+  expect([(await pull({ cursor: aged(88) })).status, (await pull({ cursor: aged(90) })).status, (await pull({ cursor: 'x' })).status, (await pull({ cursor: Buffer.from(JSON.stringify({ ...old, organization: randomUUID() })).toString('base64url') })).status, (await pull({ limit: '501' })).status]).toEqual([200, 410, 410, 410, 422]);
+  await run(sql`update team_members set status = 'revoked' where user_id = ${user}`);
+  expect((await pull({ cursor })).body.error.code).toBe('MEMBERSHIP_REVOKED');
+});
+
+test('the log of changes keeps 90 days', async () => {
+  const [old, recent] = await company.run(async (tx) => [await addClient(tx), await addClient(tx)]);
+  await run(sql`insert into change_log (organization_id, entity_type, entity_id, operation, changed_at) values (${company.id}, 'client', ${old}, 'upsert', now() - interval '91 days'), (${company.id}, 'client', ${recent}, 'upsert', now() - interval '89 days')`);
+  await forgetOldChanges(db);
+  const { rows } = await run(sql`select entity_id, count(*)::int as n from change_log where entity_type = 'client' group by entity_id`);
+  expect(Object.fromEntries(rows.map(({ entity_id, n }) => [entity_id, n]))).toEqual({ [old!]: 1, [recent!]: 2 });
+});

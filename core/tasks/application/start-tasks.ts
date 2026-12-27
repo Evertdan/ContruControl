@@ -1,6 +1,7 @@
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
 import { makeQuotePdf } from '@/core/quotes/application/quote-pdf';
+import { forgetOldChanges } from '@/core/sync/application/pull';
 import { database } from '@/db/client';
 import { reportError } from '@/lib/server/monitor';
 import { runTasks, type TaskHandlers } from './run-tasks';
@@ -18,11 +19,8 @@ export async function expireEveryHour() {
   await expire();
 }
 async function expire() {
-  try {
-    await expireAllQuotes(database());
-  } catch (error) {
-    reportError(error);
-  }
+  await expireAllQuotes(database()).catch(reportError);
+  await forgetOldChanges(database()).catch(reportError);
 }
 
 /**

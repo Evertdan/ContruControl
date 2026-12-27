@@ -43,6 +43,13 @@ export async function findRecord<Fields extends Values>(tx: Transaction, kind: K
   return rows[0] as Saved<Fields>;
 }
 
+/** The ones that exist, in any order. */
+export async function findRecords<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, ids: string[]): Promise<Saved<Fields>[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await tx.execute(sql`select ${kind.columns} from ${sql.identifier(kind.table)} where id = any(${sql.param(ids)}::uuid[])`);
+  return rows as Saved<Fields>[];
+}
+
 /** Asking again with the same id and data answers the record already saved. */
 export async function createRecord<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, author: Author, id: string, fields: Fields, summary: string, lines?: Lines) {
   const values = Object.entries({ id, organization_id: author.organizationId, created_by: author.userId, ...pick(kind, fields) });

@@ -17,7 +17,7 @@ const money = ['contract_cents', 'rounding_cents', 'tax_rate', 'advance_rate', '
 type ShownProject = Omit<SavedProject, (typeof money)[number]> & Partial<SavedProject>;
 
 /** A resident sees the work, not what it is worth. */
-function shown({ role }: AuthContext, project: SavedProject): ShownProject {
+export function shownProject({ role }: AuthContext, project: SavedProject): ShownProject {
   if (permissions['project.read_costs'][role]) return project;
   return Object.fromEntries(Object.entries(project).filter(([name]) => !money.some((hidden) => hidden === name))) as ShownProject;
 }
@@ -53,7 +53,7 @@ export async function createNewProject(person: AuthContext, input: unknown, db: 
 
 export async function getProject(person: AuthContext, id: string, db: Database = database()): Promise<ShownProject> {
   authorizeProject(person, 'project.read', id.toLowerCase());
-  return withOrganization(db, person.organizationId, async (tx) => shown(person, await findProject(tx, id)));
+  return withOrganization(db, person.organizationId, async (tx) => shownProject(person, await findProject(tx, id)));
 }
 
 export async function getProjects(person: AuthContext, query: URLSearchParams, db: Database = database()) {
@@ -63,7 +63,7 @@ export async function getProjects(person: AuthContext, query: URLSearchParams, d
   if (filter.order === 'value') authorize(person, 'project.read_costs'); // the order would tell which one is worth more
   return withOrganization(db, person.organizationId, async (tx) => {
     const { data, next_cursor } = toPage(await listProjects(tx, page, { ...filter, search, projectIds }), page, ({ place }) => place);
-    return { data: data.map(({ place: _, ...project }) => shown(person, project)), next_cursor, counts: await countProjects(tx, projectIds) };
+    return { data: data.map(({ place: _, ...project }) => shownProject(person, project)), next_cursor, counts: await countProjects(tx, projectIds) };
   });
 }
 
@@ -73,5 +73,5 @@ export async function editProject(person: AuthContext, id: string, input: unknow
   const { version, ...fields } = readFields(projectChanges, input, invalid);
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) =>
-    shown(person, (await editRecord(tx, projectDetails, { organizationId, userId, projectId }, projectId, version, fields, `Editó la obra ${fields.name}.`)) as unknown as SavedProject));
+    shownProject(person, (await editRecord(tx, projectDetails, { organizationId, userId, projectId }, projectId, version, fields, `Editó la obra ${fields.name}.`)) as unknown as SavedProject));
 }
