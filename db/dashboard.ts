@@ -44,7 +44,7 @@ export async function countEquipment(tx: Transaction, projectId?: string): Promi
 }
 
 export type Attention = {
-  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock' | 'low' | 'failure'; severity: 'critical' | 'warning';
+  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock' | 'low' | 'failure' | 'maintenance'; severity: 'critical' | 'warning' | 'info';
   /** Of the receivable, budget line, project, expense, purchase order, material or equipment. */
   id: string; project_id: string | null; project_name: string | null; title: string; amount_cents: number | null; date: string | null;
 };
@@ -57,7 +57,7 @@ const inPlaces = ({ projectIds, projectId }: Reach) => sql`${projectIds ? sql`an
 
 /** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
 export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched, limit: number | null = 10): Promise<{ count: number; items: Attention[] }> {
-  const { receivable, budget, attendance, approval, order, correction, stock, low, failure } = watched;
+  const { receivable, budget, attendance, approval, order, correction, stock, low, failure, maintenance } = watched;
   const parts = [
     receivable && sql`select 'receivable', case when r.due_date < today + 3 then 'critical' else 'warning' end, r.id, r.project_id, r.debtor_name, r.total_cents - r.paid_cents, r.due_date
       from receivables r, company where r.status in ('open', 'partial') and r.due_date < today + 7 ${within(sql`r.project_id`, receivable)}`,
@@ -89,13 +89,16 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
       where coalesce(s.quantity, 0) <= n.minimum_quantity and l.archived_at is null and (p.id is null or p.status = 'active') ${inPlaces(low)} group by m.id`,
     failure && sql`select 'failure', 'critical', e.id, e.project_id, e.name || ' · ' || string_agg(f.description, ', ' order by f.created_at, f.id), null::bigint, min(f.occurred_on)
       from equipment e join equipment_events f on f.equipment_id = e.id and f.type = 'failure' and f.severity = 'critical' and f.resolved_at is null where e.archived_at is null ${within(sql`e.project_id`, failure)} group by e.id`,
+    // One that is already being serviced, or that nobody uses, does not ask for it.
+    maintenance && sql`select 'maintenance', 'info', e.id, e.project_id, e.name || ' · marca ' || trim_scale(e.meter_value) || case e.meter_unit when 'km' then ' km' else ' horas' end || ' y le toca a ' || trim_scale(e.last_maintenance_meter + e.maintenance_interval), null::bigint, null::date
+      from equipment e where e.archived_at is null and e.status not in ('maintenance', 'inactive') and e.maintenance_interval > 0 and e.meter_value >= e.last_maintenance_meter + e.maintenance_interval ${within(sql`e.project_id`, maintenance)}`,
   ].filter((part) => part !== undefined);
   if (parts.length === 0) return { count: 0, items: [] };
   const { rows } = await tx.execute<Attention & { count: number }>(sql`
     with company as (select now() at time zone timezone as local, (now() at time zone timezone)::date as today from organizations where id = ${organizationId})
     select a.kind, a.severity, a.id, a.project_id, p.name as project_name, a.title, a.amount_cents::float8 as amount_cents, a.date::text as date, (count(*) over ())::int as count
     from (${sql.join(parts, sql` union all `)}) as a (kind, severity, id, project_id, title, amount_cents, date) left join projects p on p.id = a.project_id
-    order by a.severity, a.date nulls first, a.kind, a.id limit ${limit}`);
+    order by array_position(array['critical', 'warning', 'info'], a.severity), a.date nulls first, a.kind, a.id limit ${limit}`);
   return { count: rows[0]?.count ?? 0, items: rows.map(({ count: _, ...one }) => one) };
 }
 
