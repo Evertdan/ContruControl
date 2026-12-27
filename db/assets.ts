@@ -47,17 +47,22 @@ export async function firstEvent(tx: Transaction, assetId: string): Promise<Asse
   return rows[0];
 }
 
-export type AssetFilter = { projectIds?: string[] | undefined; id?: string; location_id?: string | undefined; status?: AssetStatus | undefined; q: string };
-export type ListedAsset = Omit<Asset, 'archived_at'> & { location: string | null; location_kind: 'warehouse' | 'project' | null; responsible: string | null; /** The day of its last change. */ since: string };
+export type AssetFilter = { projectIds?: string[] | undefined; id?: string; location_id?: string | undefined; status?: AssetStatus | undefined; late?: boolean; q: string };
+export type ListedAsset = Omit<Asset, 'archived_at'> & { location: string | null; location_kind: 'warehouse' | 'project' | null; responsible: string | null; /** The day of its last change. */ since: string; rental: ShownRental | null };
+/** The rental that is open now. */
+export type ShownRental = RentalFields & { id: string; is_late: boolean; receivable_id: string; total_cents: number; pending_cents: number };
 /** A retired one is only there when it is asked for. `projectIds` limits the projects, not the warehouses. */
-export async function listAssets(tx: Transaction, { after, limit }: Page, { projectIds, id, location_id, status, q }: AssetFilter): Promise<ListedAsset[]> {
+export async function listAssets(tx: Transaction, { after, limit }: Page, { projectIds, id, location_id, status, late, q }: AssetFilter): Promise<ListedAsset[]> {
   const found = [sql`a.name`, sql`a.code`, sql`a.serial_number`].map((column) => sql`position(${plain(sql`${q}::text`)} in ${plain(sql`coalesce(${column}, '')`)}) > 0`);
   const { rows } = await tx.execute<ListedAsset>(sql`
     select a.id, a.code, a.name, a.serial_number, a.value_cents::float8 as value_cents, a.status, a.location_id, a.responsible_employee_id, a.version, coalesce(p.name, l.name) as location, l.kind as location_kind, w.name as responsible,
-      (coalesce((select max(created_at) from asset_events where asset_id = a.id), a.created_at) at time zone o.timezone)::date::text as since
+      (coalesce((select max(created_at) from asset_events where asset_id = a.id), a.created_at) at time zone o.timezone)::date::text as since, r.shown as rental
     from assets a join organizations o on o.id = a.organization_id left join inventory_locations l on l.id = a.location_id left join projects p on p.id = l.project_id left join employees w on w.id = a.responsible_employee_id
+      left join lateral (select r.expected_return_on < (now() at time zone o.timezone)::date as is_late, json_build_object('id', r.id, 'renter_name', r.renter_name, 'rate_period', r.rate_period, 'rate_cents', r.rate_cents, 'starts_on', r.starts_on, 'expected_return_on', r.expected_return_on,
+        'is_late', r.expected_return_on < (now() at time zone o.timezone)::date, 'receivable_id', c.id, 'total_cents', c.total_cents, 'pending_cents', case c.status when 'cancelled' then 0 else c.total_cents - c.paid_cents end) as shown
+        from asset_rentals r join receivables c on c.source_type = 'asset_rental' and c.source_id = r.id where r.asset_id = a.id and r.returned_on is null) r on true
     where ${projectIds ? sql`(l.project_id is null or l.project_id = any(${sql.param(projectIds)}::uuid[]))` : sql`true`} ${id ? sql`and a.id = ${id}` : status ? sql`and a.status = ${status}` : sql`and a.status <> 'retired'`}
-      ${location_id ? sql`and a.location_id = ${location_id}` : sql``} ${q ? sql`and (${sql.join(found, sql` or `)})` : sql``} ${after ? sql`and (lower(a.name), a.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``}
+      ${late ? sql`and r.is_late` : sql``} ${location_id ? sql`and a.location_id = ${location_id}` : sql``} ${q ? sql`and (${sql.join(found, sql` or `)})` : sql``} ${after ? sql`and (lower(a.name), a.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``}
     order by lower(a.name), a.id limit ${limit + 1}`);
   return rows;
 }
@@ -72,4 +77,36 @@ export async function historyOf(tx: Transaction, assetId: string, projectIds?: s
     from asset_events e left join seen a on a.id = e.from_location_id left join seen b on b.id = e.to_location_id left join employees w on w.id = e.responsible_employee_id
     where e.asset_id = ${assetId} order by e.created_at desc, e.id desc`);
   return rows;
+}
+
+export type RentalFields = { renter_name: string; rate_period: 'day' | 'week' | 'month'; rate_cents: number; starts_on: string; expected_return_on: string };
+export type Rental = RentalFields & { id: string; asset_id: string; returned_on: string | null; receivable_id: string; due_date: string; total_cents: number; tax_cents: number; created_by: string };
+const rentalColumns = sql`r.id, r.asset_id, r.renter_name, r.rate_period, r.rate_cents::float8 as rate_cents, r.starts_on::text as starts_on, r.expected_return_on::text as expected_return_on, r.returned_on::text as returned_on, r.created_by,
+  c.id as receivable_id, c.due_date::text as due_date, c.total_cents::float8 as total_cents, c.tax_cents::float8 as tax_cents`;
+export async function findRental(tx: Transaction, id: string): Promise<Rental | undefined> {
+  const { rows } = await tx.execute<Rental>(sql`select ${rentalColumns} from asset_rentals r join receivables c on c.source_type = 'asset_rental' and c.source_id = r.id where r.id = ${id}`);
+  return rows[0];
+}
+type Owner = { organizationId: string; userId: string };
+/** Rents a piece, with what will be collected for it. False when the id is of another company, which nobody can see. */
+export async function addRental(tx: Transaction, { organizationId, userId }: Owner, one: RentalFields & { id: string; asset_id: string }, account: { id: string; description: string; due_date: string; total_cents: number; tax_cents: number }): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
+    insert into asset_rentals (id, organization_id, created_by, asset_id, renter_name, rate_period, rate_cents, starts_on, expected_return_on)
+    values (${one.id}, ${organizationId}, ${userId}, ${one.asset_id}, ${one.renter_name}, ${one.rate_period}, ${one.rate_cents}, ${one.starts_on}, ${one.expected_return_on}) on conflict (id) do nothing`);
+  if (rowCount !== 1) return false;
+  await tx.execute(sql`
+    insert into receivables (id, organization_id, created_by, debtor_name, source_type, source_id, description, due_date, subtotal_cents, tax_cents, total_cents)
+    values (${account.id}, ${organizationId}, ${userId}, ${one.renter_name}, 'asset_rental', ${one.id}, ${account.description}, ${account.due_date}, ${account.total_cents - account.tax_cents}, ${account.tax_cents}, ${account.total_cents})`);
+  return true;
+}
+/** The day when the open rental of a piece began. */
+export async function openRental(tx: Transaction, assetId: string): Promise<{ id: string; starts_on: string } | undefined> {
+  const { rows } = await tx.execute<{ id: string; starts_on: string }>(sql`select id, starts_on::text as starts_on from asset_rentals where asset_id = ${assetId} and returned_on is null`);
+  return rows[0];
+}
+export const endRental = async (tx: Transaction, id: string, day: string): Promise<void> => void (await tx.execute(sql`update asset_rentals set returned_on = ${day} where id = ${id}`));
+/** The day that a return registered. Its event and the end of its rental are saved together, at the same instant. */
+export async function dayOfReturn(tx: Transaction, eventId: string): Promise<string | undefined> {
+  const { rows } = await tx.execute<{ day: string }>(sql`select r.returned_on::text as day from asset_events e join asset_rentals r on r.asset_id = e.asset_id and r.updated_at = e.created_at where e.id = ${eventId}`);
+  return rows[0]?.day;
 }

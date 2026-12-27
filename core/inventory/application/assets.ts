@@ -22,11 +22,15 @@ const fields = { name: requiredText(200), serial_number: optional(text(100)).def
 const newAsset = z.strictObject({ id: uuid, ...fields, location_id: place, responsible_employee_id: uuid.nullable().default(null) });
 /** Here a missing serial number is a mistake: it would erase the saved one. */
 const changes = z.strictObject({ version, ...fields, serial_number: optional(text(100)) });
-const filters = z.object({ q: text(100).default(''), status: z.enum(['available', 'in_use', 'in_transit', 'rented', 'in_repair', 'retired']).optional(), location_id: uuid.optional() });
+const filters = z.object({ q: text(100).default(''), status: z.enum(['available', 'in_use', 'in_transit', 'rented', 'in_repair', 'retired']).optional(), location_id: uuid.optional(), late: z.stringbool().default(false) });
 
 const reachOf = (person: AuthContext, action: Action) => (authorize(person, action) === 'organization' ? undefined : person.projectIds);
-/** What it is worth is only for who sees costs. */
-const shown = <One extends { value_cents: number }>(person: AuthContext, { value_cents, ...one }: One) => ({ ...one, ...(permissions['project.read_costs'][person.role] && { value_cents }) });
+/** What it is worth or rented for is only for who sees costs. */
+const shown = (person: AuthContext, one: ListedAsset) => {
+  if (permissions['project.read_costs'][person.role]) return one;
+  const { value_cents: _, rental, ...rest } = one;
+  return { ...rest, rental: rental && { id: rental.id, renter_name: rental.renter_name, starts_on: rental.starts_on, expected_return_on: rental.expected_return_on, is_late: rental.is_late } };
+};
 
 /** A piece in a project of others does not exist for this person. */
 export async function reachAsset(tx: Transaction, person: AuthContext, action: Action, id: string, lock = false): Promise<{ asset: Asset; from: Place | undefined }> {
@@ -55,7 +59,7 @@ export async function detailOf(tx: Transaction, person: AuthContext, id: string)
   const projectIds = reachOf(person, 'inventory.read');
   const [one] = await listAssets(tx, { limit: 1 }, { id, q: '', projectIds });
   if (!one) throw new AppError('NOT_FOUND', assets.messages.missing);
-  return { ...shown<ListedAsset>(person, one), history: await historyOf(tx, one.id, projectIds) };
+  return { ...shown(person, one), history: await historyOf(tx, one.id, projectIds) };
 }
 
 /** Registers a piece, with where it is and who has it. */
@@ -84,7 +88,7 @@ export async function getAssets(person: AuthContext, query: URLSearchParams, db:
   const page = readPage(query);
   const filter = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
   const { data, next_cursor } = toPage(await withOrganization(db, person.organizationId, (tx) => listAssets(tx, page, { ...filter, projectIds })), page, ({ name }) => name);
-  return { data: data.map((one) => shown<ListedAsset>(person, one)), next_cursor };
+  return { data: data.map((one) => shown(person, one)), next_cursor };
 }
 
 export async function getAsset(person: AuthContext, id: string, db: Database = database()) {

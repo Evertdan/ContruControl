@@ -197,10 +197,10 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/inventory/stock` | Existencias por material y ubicación, calculadas de los movimientos, con su mínimo y estado (`negative`, `low` o `enough`). Admite `location_id`, `material_id`, `low` y `q`. `places` resume cada ubicación. El valor, al último costo, es solo para quien ve costos |
 | `GET /api/inventory/movements` | Entradas, salidas, traslados y ajustes, del más reciente al más antiguo. Admite `view` (`all`, `in`, `out` o `transfer`), `location_id`, `material_id`, `from` y `to` |
 | `POST /api/inventory/movements` | Traslado (`from_location_id`, `to_location_id`, `quantity`, `carried_by`), consumo en obra (`location_id`, `quantity`, `notes`) o ajuste (`location_id`, `counted_quantity`, `reason`), según `type`. Los dos primeros aceptan `budget_category_id`. Se guarda aunque el saldo quede negativo. Un traslado carga la obra que recibe y le devuelve a la que entrega, al último costo |
-| `CRUD /api/assets` | Herramienta, una por pieza. Filtra por `q`, `status` y `location_id`. Al crear lleva `location_id` y `responsible_employee_id`; el servidor le asigna su clave |
+| `CRUD /api/assets` | Herramienta, una por pieza. Filtra por `q`, `status`, `location_id` y `late=true` (rentas vencidas); una rentada trae su `rental`. Al crear lleva `location_id` y `responsible_employee_id`; el servidor le asigna su clave |
 | `POST /api/assets/:id/events` | Según `type`: `transfer` (`to_location_id`, `responsible_employee_id`, `in_transit`), `repair` o `repaired`. Lleva `version` |
-| `POST /api/assets/:id/rentals` | Rentar |
-| `POST /api/assets/:id/return` | Devolver |
+| `POST /api/assets/:id/rentals` | Rentar: `renter_name`, `rate_period`, `rate_cents`, `starts_on`, `expected_return_on`, `due_date`, `total_cents` y `has_invoice`. Crea la cuenta por cobrar |
+| `POST /api/assets/:id/return` | Devolver: `to_location_id`, `returned_on` y `needs_repair`. No cambia la cuenta por cobrar |
 | `CRUD /api/equipment` | Equipos |
 | `POST /api/equipment/:id/events` | Uso, combustible, falla, mantenimiento o asignación |
 | `POST /api/equipment/:id/failures/:event_id/resolve` | Marcar reparada: qué se hizo, costo y contador |
