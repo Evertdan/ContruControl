@@ -27,11 +27,11 @@ const read = (page: Page) => page.evaluate(async ([account, asked]) => {
   store.close();
   return answer;
 }, [who, list] as const);
-const save = (page: Page, choices: Parameters<typeof Attendance.captureList>[2] | 'everybody', asked = list) => page.evaluate(async ([account, one, some]) => {
+const save = (page: Page, choices: Parameters<typeof Attendance.captureList>[2] | 'everybody', asked = list, reason?: string) => page.evaluate(async ([account, one, some, why]) => {
   const store = await offline.LocalStore.open(account);
-  await offline.captureList(store, one, some === 'everybody' ? offline.everybodyFull(await offline.readList(store, one)) : some);
+  await offline.captureList(store, one, some === 'everybody' ? offline.everybodyFull(await offline.readList(store, one)) : some, why);
   store.close();
-}, [who, asked, choices] as const);
+}, [who, asked, choices, reason] as const);
 
 test.beforeEach(async ({ page }) => {
   await openPhone(page);
@@ -66,6 +66,10 @@ test('a new list of the same day takes the place of the one that was waiting', a
   const today = await page.evaluate(() => new Date().toLocaleDateString('en-CA'));
   await save(page, [{ employee_id: 'jose', day_fraction: '1' }], { ...list, date: today });
   expect((await read(page)).queue.map(({ payload }) => [payload.date, payload.reason])).toEqual([['2026-01-26', null], [today, 'Cambio del mismo día.']]);
+  // Changing the list again does not lose why it was corrected.
+  await save(page, 'everybody', list, 'Faltó Luis.');
+  await save(page, 'everybody');
+  expect((await read(page)).queue.map(({ payload }) => payload.reason)).toContain('Faltó Luis.');
 });
 
 test('two lists of the same day are compared, and each difference is decided', async ({ page }) => {

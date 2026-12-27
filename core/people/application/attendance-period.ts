@@ -12,7 +12,8 @@ import { readFields } from '@/lib/server/fields';
 import { getEmployee } from './employees';
 
 const invalid = 'Elige las fechas.';
-const span = { from: z.iso.date(invalid), to: z.iso.date(invalid) };
+const date = z.iso.date(invalid).refine((day) => day >= '2000-01-01', invalid);
+const span = { from: date, to: date };
 function readSpan<Shape extends z.ZodRawShape>(shape: Shape, query: URLSearchParams) {
   const asked = readFields(z.object({ ...span, ...shape }), Object.fromEntries(query), invalid) as { from: string; to: string } & z.infer<z.ZodObject<Shape>>;
   const days = daysBetween(asked.from, asked.to) + 1;

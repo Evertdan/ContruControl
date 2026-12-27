@@ -33,15 +33,21 @@ export async function lastAttendance(tx: Transaction, id: string): Promise<strin
 }
 
 type Owner = { organizationId: string; userId: string; projectId: string };
-/** Who works in a project now. Whoever comes back starts again today: nobody owes a list for the days in between. */
+/** Each stay in a project is a row, so whoever comes back owes no list for the days in between, and still owes the ones before. */
 export async function assignEmployees(tx: Transaction, { organizationId, userId, projectId }: Owner, ids: string[]): Promise<void> {
   await tx.execute(sql`
     insert into employee_projects (id, organization_id, created_by, employee_id, project_id)
     select gen_random_uuid(), ${organizationId}, ${userId}, id, ${projectId} from unnest(${sql.param(ids)}::uuid[]) as id
-    on conflict (employee_id, project_id) do update set removed_at = null, created_at = now() where employee_projects.removed_at is not null`);
+    on conflict (employee_id, project_id) where removed_at is null do nothing`);
 }
 export async function removeEmployees(tx: Transaction, projectId: string, ids: string[]): Promise<void> {
   await tx.execute(sql`update employee_projects set removed_at = now() where project_id = ${projectId} and employee_id = any(${sql.param(ids)}::uuid[]) and removed_at is null`);
+}
+
+/** Whoever leaves the company also leaves its projects, at the end of the last day. Correcting that day moves the same stays. */
+export async function endStays(tx: Transaction, employeeId: string, lastDay: string, before: string | null): Promise<void> {
+  const endOf = (day: string | null) => sql`((${day}::date + 1)::timestamp at time zone (select timezone from organizations where id = organization_id)) - interval '1 second'`;
+  await tx.execute(sql`update employee_projects set removed_at = ${endOf(lastDay)} where employee_id = ${employeeId} and (removed_at is null or removed_at > ${endOf(lastDay)} or removed_at = ${endOf(before)})`);
 }
 
 export type Crew = Pick<Employee, 'id' | 'name' | 'kind' | 'category' | 'status' | 'daily_wage_cents'> & { assigned: boolean; days: number };

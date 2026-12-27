@@ -69,10 +69,10 @@ export async function readCrews(tx: Transaction, projectIds: string[]): Promise<
   return rows;
 }
 
-/** The projects where these workers are. */
+/** The projects where these workers are or were: the phones there also need to know that someone left. */
 export async function projectsOfEmployees(tx: Transaction, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
-  const { rows } = await tx.execute<{ id: string }>(sql`select distinct project_id as id from employee_projects where employee_id = any(${sql.param(ids)}::uuid[]) and removed_at is null`);
+  const { rows } = await tx.execute<{ id: string }>(sql`select distinct project_id as id from employee_projects where employee_id = any(${sql.param(ids)}::uuid[])`);
   return rows.map(({ id }) => id);
 }
 

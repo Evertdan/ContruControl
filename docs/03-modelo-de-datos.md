@@ -585,10 +585,11 @@ CREATE TABLE employee_projects (LIKE _base INCLUDING ALL,
   employee_id uuid NOT NULL,
   project_id uuid NOT NULL,
   removed_at timestamptz,
-  UNIQUE (employee_id, project_id),
   FOREIGN KEY (organization_id, employee_id) REFERENCES employees(organization_id, id),
   FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
 );
+-- Cada estancia es un registro.
+CREATE UNIQUE INDEX employee_projects_one_stay ON employee_projects (employee_id, project_id) WHERE removed_at IS NULL;
 
 CREATE TABLE payroll_periods (LIKE _base INCLUDING ALL,
   -- NULL: el periodo abarca todas las obras.
