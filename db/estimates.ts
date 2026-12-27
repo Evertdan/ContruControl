@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm';
+import type { Letterhead } from '@/lib/server/pdf';
+import { letterhead } from './quotes';
 import type { Kind } from './records';
 import type { Transaction } from './tenant';
 
@@ -63,4 +65,20 @@ export async function isBelowEstimated(tx: Transaction, itemId: string, { quanti
     select coalesce(sum(i.quantity) > ${quantity}::numeric or sum(i.total_cents) > ${total_price_cents}::bigint, false) as below
     from estimate_items i join estimates e on e.id = i.estimate_id where i.budget_item_id = ${itemId} and e.status <> 'cancelled'`);
   return rows[0]!.below;
+}
+
+export type PrintedEstimate = Pick<EstimateFields, 'issue_date' | 'due_date' | 'notes' | 'rounding_cents' | 'subtotal_cents' | 'amortization_rate' | 'amortization_cents' | 'tax_rate' | 'tax_cents' | 'total_cents'> & {
+  folio: string | null; project_name: string; client_name: string; company: Letterhead;
+  /** `progress` is the part of the whole concept, from 0 to 1. */
+  items: (Pick<EstimateItem, 'name' | 'unit' | 'quantity' | 'unit_price_cents' | 'total_cents'> & { progress: string })[];
+};
+/** Only what the paper shows, so nothing else draws it again. */
+export async function findPrintedEstimate(tx: Transaction, id: string): Promise<PrintedEstimate | undefined> {
+  const { rows } = await tx.execute<PrintedEstimate>(sql`
+    select e.folio, p.name as project_name, c.name as client_name, ${letterhead} as company, e.issue_date::text as issue_date, e.due_date::text as due_date, e.notes, e.rounding_cents::float8 as rounding_cents, e.subtotal_cents::float8 as subtotal_cents,
+      trim_scale(e.amortization_rate)::text as amortization_rate, e.amortization_cents::float8 as amortization_cents, trim_scale(e.tax_rate)::text as tax_rate, e.tax_cents::float8 as tax_cents, e.total_cents::float8 as total_cents,
+      (select json_agg(json_build_object('name', b.name, 'unit', b.unit, 'quantity', trim_scale(i.quantity)::text, 'progress', round(i.quantity / b.quantity, 4)::text, 'unit_price_cents', i.unit_price_cents, 'total_cents', i.total_cents) order by g.created_at, g.position, g.id, b.created_at, b.position, b.id)
+        from estimate_items i join budget_items b on b.id = i.budget_item_id join budget_categories g on g.id = b.budget_category_id where i.estimate_id = e.id) as items
+    from estimates e join projects p on p.id = e.project_id join clients c on c.id = p.client_id join organizations o on o.id = e.organization_id where e.id = ${id}`);
+  return rows[0];
 }
