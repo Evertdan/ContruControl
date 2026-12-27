@@ -141,3 +141,24 @@ export async function conceptCosts(tx: Transaction, ids: string[]): Promise<Map<
   const { rows } = await tx.execute<{ id: string; cost_cents: number }>(sql`select id, cost_cents::float8 as cost_cents from concepts where id = any(${sql.param(ids)}::uuid[])`);
   return new Map(rows.map((row) => [row.id, row.cost_cents]));
 }
+
+type SharedQuote = {
+  id: string; link_id: string; folio: string; status: 'draft' | 'sent' | 'accepted' | 'rejected'; company_name: string; company_phone: string | null; client_name: string; project_name: string;
+  issued_on: string; expires_on: string; rounding_cents: number; subtotal_cents: number; tax_rate: string; tax_cents: number; total_cents: number; payment_terms: string | null; notes: string | null;
+};
+/** Names each column that the client may see, so a new one never gets out by accident. */
+export async function findSharedQuote(tx: Transaction, hash: string): Promise<SharedQuote | undefined> {
+  const { rows } = await tx.execute<SharedQuote>(sql`
+    select q.id, l.id as link_id, q.folio, q.status, o.name as company_name, o.phone as company_phone, c.name as client_name, q.project_name,
+      (coalesce(q.sent_at, l.created_at) at time zone o.timezone)::date::text as issued_on, q.expires_on::text as expires_on,
+      q.rounding_cents::float8 as rounding_cents, q.subtotal_cents::float8 as subtotal_cents, trim_scale(q.tax_rate)::text as tax_rate,
+      q.tax_cents::float8 as tax_cents, q.total_cents::float8 as total_cents, q.payment_terms, q.notes
+    from quote_share_links l join quotes q on q.id = l.quote_id join clients c on c.id = q.client_id join organizations o on o.id = q.organization_id
+    where l.token_hash = ${hash} and l.revoked_at is null and l.expires_at > now() and q.status in ('draft', 'sent', 'accepted', 'rejected')`);
+  return rows[0];
+}
+
+/** Only the first time counts. It is a hint, because a forwarded link counts too. */
+export async function markViewed(tx: Transaction, linkId: string): Promise<void> {
+  await tx.execute(sql`update quote_share_links set first_viewed_at = now() where id = ${linkId} and first_viewed_at is null`);
+}

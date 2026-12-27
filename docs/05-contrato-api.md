@@ -233,6 +233,7 @@ Lista completa de campos permitidos. Ninguna otra propiedad puede salir por esta
   "items": [{ "name": "Cimentación", "unit": "m³", "quantity": "25", "unit_price_cents": 350000, "total_cents": 8750000 }],
   "rounding_cents": 0,
   "subtotal_cents": 8750000,
+  "tax_rate": "0.16",
   "tax_cents": 1400000,
   "total_cents": 10150000,
   "payment_terms": "50% anticipo, 50% al finalizar",

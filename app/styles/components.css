@@ -193,9 +193,33 @@ svg { flex: none; }
 
 @keyframes cc-spin { to { transform: rotate(360deg); } }
 @keyframes cc-pulse { 50% { opacity: 0.5; } }
+.cc-quote-page { display: grid; gap: var(--cc-space-6); width: min(100%, 55rem); margin: 0 auto; padding: var(--cc-space-4); }
+.cc-quote { background: var(--cc-surface); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); box-shadow: var(--cc-shadow-card); overflow: hidden; }
+.cc-quote > * { padding: var(--cc-space-5); }
+.cc-quote header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--cc-space-5); border-bottom: 1px solid var(--cc-border); }
+.cc-quote header, .cc-quote__title p { color: var(--cc-text-secondary); }
+.cc-quote header strong, .cc-quote__company { color: var(--cc-text); }
+.cc-quote__company { font-size: 1.25rem; font-weight: 700; }
+.cc-quote header a { display: inline-flex; align-items: center; min-height: 48px; }
+.cc-quote .cc-table { display: block; padding-block: 0; }
+.cc-quote .cc-table tbody { display: block; }
+.cc-quote .cc-table caption { position: absolute; clip-path: inset(50%); }
+.cc-quote dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--cc-space-2) 0; max-width: 24rem; margin: 0 0 0 auto; font-variant-numeric: tabular-nums; }
+.cc-quote dt { color: var(--cc-text-secondary); }
+.cc-quote dd { margin: 0; text-align: end; }
+.cc-quote dt:last-of-type, .cc-quote dd:last-of-type { padding-top: var(--cc-space-3); border-top: 2px solid var(--cc-text); color: var(--cc-text); font-size: 1.375rem; font-weight: 700; }
+.cc-quote footer { display: grid; gap: var(--cc-space-2); background: var(--cc-surface-subtle); border-top: 1px solid var(--cc-border); }
+.cc-quote__notes { white-space: pre-line; }
+.cc-quote__made { display: flex; justify-content: center; align-items: center; gap: var(--cc-space-2); color: var(--cc-text-secondary); font-size: 0.875rem; }
+
 @media (min-width: 640px) {
   .cc-sheet { width: min(30rem, calc(100vw - 2rem)); margin: auto; border-radius: var(--cc-radius-panel); }
   .cc-page { padding: var(--cc-space-6); }
+  .cc-quote-page { padding: var(--cc-space-8) var(--cc-space-5) var(--cc-space-12); }
+  .cc-quote > * { padding: 1.75rem var(--cc-space-8); }
+  .cc-quote .cc-table { display: table; width: calc(100% - 2rem); margin: 0 auto; padding: 0; }
+  .cc-quote .cc-table tbody { display: table-row-group; }
+  .cc-quote .cc-table thead { background: var(--cc-surface-subtle); }
   .cc-table thead { position: static; clip-path: none; }
   .cc-table thead, .cc-table tr, .cc-table th, .cc-table td { display: revert; }
   .cc-table th, .cc-table td { padding: var(--cc-space-3); text-align: start; border-top: 1px solid var(--cc-border); font-size: 0.875rem; }
