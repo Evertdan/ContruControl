@@ -115,3 +115,13 @@ export async function findPrintedEstimate(tx: Transaction, id: string): Promise<
     from estimates e join projects p on p.id = e.project_id join clients c on c.id = p.client_id join organizations o on o.id = e.organization_id where e.id = ${id}`);
   return rows[0];
 }
+
+export async function setEstimateStatus(tx: Transaction, id: string, { status, reason, folio }: { status: EstimateStatus; reason: string | null; folio?: string }): Promise<void> {
+  await tx.execute(sql`update estimates set status = ${status}, status_reason = ${reason}, folio = coalesce(folio, ${folio ?? null}) where id = ${id}`);
+}
+
+/** Nothing of what was signed counts for what is written next. */
+export async function reopenEstimate(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`update estimate_signatures set voided_at = now() where estimate_id = ${id} and voided_at is null`);
+  await tx.execute(sql`update estimates set status = 'draft', status_reason = null, signed_content = null, content_hash = null, signed_pdf_file_id = null where id = ${id}`);
+}
