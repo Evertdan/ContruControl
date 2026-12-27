@@ -37,8 +37,8 @@ export async function payrollToPay(tx: Transaction, reach: Reach): Promise<numbe
 }
 
 export type Equipment = Record<'available' | 'in_use' | 'in_transit' | 'rented' | 'in_repair', number>;
-export async function countEquipment(tx: Transaction): Promise<Equipment> {
-  const { rows } = await tx.execute<{ status: string; count: number }>(sql`select status, count(*)::int as count from assets where status <> 'retired' group by status`);
+export async function countEquipment(tx: Transaction, projectId?: string): Promise<Equipment> {
+  const { rows } = await tx.execute<{ status: string; count: number }>(sql`select status, count(*)::int as count from assets where status <> 'retired' ${projectId ? sql`and location_id in (select id from inventory_locations where project_id = ${projectId})` : sql``} group by status`);
   return { available: 0, in_use: 0, in_transit: 0, rented: 0, in_repair: 0, ...Object.fromEntries(rows.map(({ status, count }) => [status, count])) };
 }
 
