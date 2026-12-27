@@ -94,6 +94,11 @@ La app valida las variables al arrancar y se detiene si falta una que ya usa. Ho
 
 En cada propuesta de cambio: instalar con versión fija → tipos → lint → unitarias → migrar una base vacía → migrar una copia ficticia de la versión anterior → integración → compilar → extremo a extremo críticos → revisión de dependencias y secretos.
 
+`scripts/verify.sh` hace todo esto, igual en la computadora de quien desarrolla que en GitHub:
+
+- **Dependencias:** `npm audit` detiene el cambio si hay una vulnerabilidad alta o crítica. Las moderadas se revisan antes de cada release.
+- **Secretos:** `scripts/check-secrets.sh` lee todos los commits de la rama. Un secreto publicado se cambia en su servicio; borrarlo del código no basta. GitHub además rechaza los que reconoce al subir.
+
 ## Migraciones
 
 - Se aplican antes de publicar el código nuevo y deben funcionar con el anterior.

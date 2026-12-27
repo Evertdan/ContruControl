@@ -26,10 +26,14 @@ node scripts/check-coverage.mjs
 if [[ -f package.json ]]; then
   npm ci --no-audit --no-fund
   # These do not depend on each other. Every one must pass.
-  tasks=(lint typecheck test test:integration)
+  tasks=(lint typecheck test test:integration audit check-secrets)
   pids=()
   for task in "${tasks[@]}"; do
-    npm run "$task" &
+    case $task in
+      audit) npm audit --audit-level=high & ;;
+      check-secrets) scripts/check-secrets.sh & ;;
+      *) npm run "$task" & ;;
+    esac
     pids+=($!)
   done
   failed=()
