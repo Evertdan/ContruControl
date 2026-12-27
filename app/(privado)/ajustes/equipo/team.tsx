@@ -18,6 +18,7 @@ import { permissions, type Role } from '@/core/shared/permissions';
 import { Invitation } from './invitation';
 import { InviteForm } from './invite-form';
 import { MemberForm } from './member-form';
+import { RemoveAccess } from './remove-access';
 import { RoleTable } from './role-table';
 
 export type TeamMember = { id: string; name: string | null; email: string; role: Role; status: 'pending' | 'active'; last_access_at: string | null; invited_at: string; expires_at: string | null; project_ids: string[]; version: number; is_me: boolean };
@@ -34,11 +35,12 @@ export function Team() {
   const [invited, setInvited] = useState<TeamMember>();
   const [notice, setNotice] = useState<Notice>();
   const [edited, setEdited] = useState<TeamMember>();
+  const [leaving, setLeaving] = useState<TeamMember>();
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState<'all' | 'active' | 'pending'>('all');
   const [isInviting, setIsInviting] = useState(false);
   const canManage = Boolean(permissions['team.manage'][organization.role]);
-  const done = (one: Notice) => { setInvited(undefined); setEdited(undefined); setIsInviting(false); setNotice(one); reload(); };
+  const done = (one: Notice) => { setInvited(undefined); setEdited(undefined); setLeaving(undefined); setIsInviting(false); setNotice(one); reload(); };
   const all = data?.items ?? [];
   const items = all.filter((one) => (shown === 'all' || one.status === shown) && plain(`${one.name ?? ''} ${one.email}`).includes(plain(search.trim())));
   const people = items.filter((one) => one.status === 'active');
@@ -116,8 +118,10 @@ export function Team() {
               <Button type="submit" busy={busy}>Guardar cambios</Button>
             </div>
           )} />
+          <Button variant="tertiary" onClick={() => { setEdited(undefined); setLeaving(edited); }}>Quitar acceso</Button>
         </Sheet>
       )}
+      {leaving && <RemoveAccess member={leaving} team={all} onClose={() => setLeaving(undefined)} onDone={done} />}
       {isInviting && (
         <Sheet open title="Invitar persona" onClose={() => setIsInviting(false)}>
           <InviteForm id="invite" onDone={done} actions={(busy) => (

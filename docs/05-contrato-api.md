@@ -65,7 +65,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/organizations/:id/enter` | Entrar a una empresa. Si no pertenece a ella, `404` |
 | `GET, POST /api/settings/team` | Listar e invitar. `email_sent` dice si el correo salió; el enlace funciona 7 días |
 | `PATCH /api/settings/team/members/:id` | Cambiar rol y obras de otra persona; cuerpo `{ "version", "role", "project_ids" }`. Nadie cambia su propio rol |
-| `POST /api/settings/team/members/:id/revoke` | Revocar; cuerpo `{ "transfer_to": "<member_id>" }` |
+| `POST /api/settings/team/members/:id/revoke` | Quitar el acceso. Cuerpo `{ "transfer_to": "<member_id>" }`; `null` solo si la persona no tiene obras. Nadie quita su propio acceso |
 | `POST, DELETE /api/settings/team/invitations/:id` | Reenviar o cancelar. Al reenviar, el enlace anterior deja de funcionar |
 | `GET /api/settings/subscription` | Plan, uso y vencimiento |
 | `POST /api/settings/subscription/checkout` | Contratar o cambiar plan |

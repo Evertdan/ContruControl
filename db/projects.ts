@@ -33,10 +33,10 @@ export async function createProject(tx: Transaction, owner: Owner, project: Proj
       ${project.advance_rate}, ${project.start_date}, ${project.execution_days}, ${project.payment_terms})`);
 }
 
-/** How many of these people can still work in the company. */
+/** How many of these people can still work in the company. They stay locked: whoever takes an access away at once waits, and then passes on this project too. */
 export async function knownMembers(tx: Transaction, ids: string[]): Promise<number> {
-  const { rows } = await tx.execute<{ known: number }>(sql`select count(*)::int as known from team_members where id in (${sql.join(ids.map((id) => sql`${id}`), sql`, `)}) and status <> 'revoked'`);
-  return rows[0]!.known;
+  const { rows } = await tx.execute(sql`select 1 from team_members where id = any(${sql.param(ids)}::uuid[]) and status <> 'revoked' order by id for update`);
+  return rows.length;
 }
 
 export async function areInProject(tx: Transaction, projectId: string, ids: string[]): Promise<boolean> {
