@@ -3,6 +3,7 @@ import { authorizeProject, permissions } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { projectMoney } from '@/db/finance';
 import { progressOf } from '@/db/progress';
+import { projectResults } from '@/db/reports';
 import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { estimatedProfit } from '../domain/profit';
@@ -11,6 +12,11 @@ import { estimatedProfit } from '../domain/profit';
 export async function readProjectSummary(tx: Transaction, id: string) {
   const money = await projectMoney(tx, id);
   return { ...money, estimated_profit_cents: estimatedProfit(money), ...(await progressOf(tx, [id])).get(id)! };
+}
+
+/** What each of these projects would leave. */
+export async function profitsOf(tx: Transaction, projectIds: string[]): Promise<Map<string, number>> {
+  return new Map((await projectResults(tx, { projectIds }, true)).map((one) => [one.id, estimatedProfit(one)]));
 }
 
 /** Flow, cost and estimated profit are three different things, so each one goes with its name. */

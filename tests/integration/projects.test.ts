@@ -101,7 +101,7 @@ test('manager and resident see only their projects, and the resident sees no amo
   const seen = [(await open(body.id)).body, (await search()).body.data[0]];
   for (const project of seen) expect(Object.keys(project).filter((name) => hidden.includes(name))).toEqual([]);
   expect(seen[0]).toMatchObject({ name: 'Casa Ortega', client_name: 'Familia Ortega', execution_days: 90 });
-  expect((await search('?order=value')).status).toBe(403);
+  for (const order of ['value', 'progress']) expect((await search(`?order=${order}`)).status).toBe(403);
   await as('admin', [], await createCompany(db));
   expect([(await open(body.id)).status, (await search()).body.data.length]).toEqual([404, 1]);
 });
@@ -114,10 +114,11 @@ test('the list is searched, filtered, sorted and read page by page', async () =>
   expect((await search()).body.counts).toEqual({ active: 2, suspended: 1, completed: 1, cancelled: 0 });
   expect(await names('')).toEqual(['Barda', 'Nave Sur', 'Bodega Núñez', 'Casa de prueba']);
   expect(await names('?order=value')).toEqual(['Nave Sur', 'Barda', 'Bodega Núñez', 'Casa de prueba']);
+  expect((await search('?q=barda')).body.data[0]).toMatchObject({ physical_progress: null, financial_progress: '0', estimated_profit_cents: 500 });
   expect(await names('?q=nunez')).toEqual(['Bodega Núñez']);
   expect(await names('?q=ORTEGA&status=suspended')).toEqual(['Nave Sur']);
   expect(await names(`?client_id=${client}&status=active`)).toEqual(['Bodega Núñez']);
-  for (const order of ['recent', 'value']) {
+  for (const order of ['recent', 'value', 'progress']) {
     const all = await names(`?order=${order}`);
     const pages: string[] = [];
     let cursor = '';

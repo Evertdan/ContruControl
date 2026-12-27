@@ -119,7 +119,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
-| `CRUD /api/projects` | Proyectos visibles para el usuario. Filtros `q`, `status`, `client_id` y `order=recent` o `value`; la lista incluye `counts` por estado. El residente no recibe importes |
+| `CRUD /api/projects` | Proyectos visibles para el usuario. Filtros `q`, `status`, `client_id` y `order=recent`, `progress` o `value`; la lista incluye `counts` por estado y `estimated_profit_cents` de cada obra. El residente no recibe importes, avance ni utilidad, y no puede ordenar por ellos |
 | `POST /api/projects/:id/status` | Cambiar estado: `status` y `reason`. Repetir el estado actual no cambia nada |
 | `GET, PUT /api/projects/:id/members` | Personas asignadas. `PUT` recibe `version` y la lista completa en `members`; quien puede cambiarla recibe también `available` |
 | `GET /api/projects/:id/summary` | Contrato, presupuesto, ejercido por categoría, comprometido, disponible, utilidad estimada, avance físico y financiero (`physical_progress` y `financial_progress`, donde 1 es el total; el físico es `null` sin presupuesto; también llegan en la lista de obras y en el inicio), flujo y gastos por autorizar. El residente recibe solo estado y fechas |
