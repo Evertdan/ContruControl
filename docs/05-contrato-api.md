@@ -166,7 +166,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/payroll-items/:id` | Recibo: sus días, los renglones del cálculo y su firma |
 | `GET /api/payroll-items/:id/pdf` | PDF del recibo, con su firma. Responde 202 mientras se prepara |
 | `POST /api/payroll-items/:id/sign` | Firma del recibo, una sola vez. Recibe `signature_file_id`: un PNG que acaba de subir quien paga |
-| `POST /api/payroll-items/:id/pay` | Marcar pagado |
+| `POST /api/payroll-items/:id/pay` | Pagar el neto de un recibo firmado. Recibe `payment_method` (`cash` o `transfer`) y registra la salida de hoy. Con el último, el periodo pasa a `paid` |
 
 ### Suministro
 

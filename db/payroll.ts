@@ -125,13 +125,20 @@ export async function releasePeriod(tx: Transaction, { organizationId, userId }:
 }
 
 /** A receipt with the days that it pays. `signature_file_id` is what the worker drew. */
-export type SavedReceipt = Omit<SavedSlip, 'pay'> & Slip & { period_id: string; version: number; signature_file_id: string | null };
+export type SavedReceipt = Omit<SavedSlip, 'pay'> & Slip & { period_id: string; version: number; signature_file_id: string | null; /** The money that went out. One of $0 has none. */ payment: { folio: string; payment_method: string } | null };
 export async function findReceipt(tx: Transaction, id: string): Promise<SavedReceipt | undefined> {
-  const { rows } = await tx.execute<{ period_id: string; version: number; signature_file_id: string | null }>(sql`select period_id, version, signature_file_id from payroll_items where id = ${id}`);
+  const { rows } = await tx.execute<Pick<SavedReceipt, 'period_id' | 'version' | 'signature_file_id' | 'payment'>>(sql`
+    select period_id, version, signature_file_id, (select json_build_object('folio', folio, 'payment_method', payment_method) from transactions where source_type = 'payroll' and source_id = i.id) as payment from payroll_items i where id = ${id}`);
   const slip = rows[0] && (await readSlips(tx, rows[0].period_id)).find((one) => one.id === id);
   if (!slip) return undefined;
   const { pay, ...rest } = slip;
   return { ...rest, ...pay, ...rows[0]! };
+}
+
+/** Answers whether all the receipts of the period are paid. */
+export async function payReceipt(tx: Transaction, { id, period_id }: { id: string; period_id: string }): Promise<boolean> {
+  await tx.execute(sql`update payroll_items set paid_at = now() where id = ${id}`);
+  return (await tx.execute(sql`select 1 from payroll_items where period_id = ${period_id} and paid_at is null and gross_cents > 0 limit 1`)).rows.length === 0;
 }
 
 export type ReceiptDay = { date: string; project_name: string; day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number };
