@@ -1,0 +1,43 @@
+import { z } from 'zod';
+import { parsePhone } from '@/core/shared/contact';
+import { decimal, optional, parsed, requiredText, text } from '@/lib/server/fields';
+import { initialCategories, type WorkerKind } from '../domain/worker';
+
+const keys = <Key extends string>(object: Record<Key, unknown>) => Object.keys(object) as [Key];
+const money = (missing: string) => z.int(missing).positive('Escribe un importe mayor a cero.').max(100_000_00, 'Revisa el importe: es demasiado grande.');
+const fields = {
+  name: requiredText(200),
+  kind: z.enum(keys<WorkerKind>(initialCategories), 'Elige si es personal de obra o de oficina.'),
+  category: requiredText(60).transform((name) => name.replace(/\s+/g, ' ')),
+  daily_wage_cents: money('Escribe el sueldo por día.'),
+  work_hours: decimal(2, 'Escribe las horas de jornada.'),
+  lunch_hours: decimal(2, 'Escribe las horas de comida.'),
+  pays_overtime: z.boolean(),
+  overtime_rate_cents: money('Escribe cuánto pagas por hora extra.').nullable(),
+  phone: optional(parsed(parsePhone, 'Escribe los 10 dígitos del teléfono.')),
+};
+
+type Terms = { work_hours: string; lunch_hours: string; pays_overtime: boolean; overtime_rate_cents: number | null };
+function checkTerms({ work_hours, lunch_hours, pays_overtime, overtime_rate_cents }: Terms, context: z.RefinementCtx) {
+  const say = (field: string, message: string) => context.addIssue({ code: 'custom', path: [field], message });
+  if (Number(work_hours) <= 0 || Number(work_hours) + Number(lunch_hours) > 24) say('work_hours', 'Revisa la jornada: con la comida debe caber en un día.');
+  if (pays_overtime && overtime_rate_cents === null) say('overtime_rate_cents', 'Escribe cuánto pagas por hora extra.');
+}
+
+/** An unknown field is refused, so nobody can send a CURP, an NSS, a bank account or biometric data. */
+export const newEmployee = z.strictObject({
+  id: z.uuid().toLowerCase(), ...fields,
+  kind: fields.kind.default('site'), work_hours: fields.work_hours.default('8'), lunch_hours: fields.lunch_hours.default('1'),
+  pays_overtime: fields.pays_overtime.default(false), overtime_rate_cents: fields.overtime_rate_cents.default(null), phone: fields.phone.default(null),
+}).superRefine(checkTerms);
+
+/** Every field is required, so what is not sent is never erased. */
+export const employeeChanges = z.strictObject({ version: z.int().positive(), ...fields }).superRefine(checkTerms);
+
+const invalid = 'No pudimos leer esta lista. Vuelve a abrirla.';
+export const employeeQuery = z.object({
+  q: text(100).default(''),
+  state: z.enum(['active', 'inactive'], invalid).default('active'),
+  kind: fields.kind.optional(),
+  project_id: z.uuid().toLowerCase().optional(),
+});

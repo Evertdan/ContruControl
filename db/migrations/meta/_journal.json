@@ -64,6 +64,13 @@
       "when": 1798357823102,
       "tag": "0008_expense_approver",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798361423102,
+      "tag": "0009_employee_last_day",
+      "breakpoints": true
     }
   ]
 }
