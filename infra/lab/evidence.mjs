@@ -19,6 +19,9 @@ async function visit(page, url, label) {
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
   const response = await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
   if (!response?.ok()) problems.push(`HTTP ${response?.status()}`);
+  // The page can answer before its content replaces the loading state, which also has a title.
+  const isLoaded = await page.waitForFunction(() => !document.querySelector('.cc-skeleton, .cc-loading'), null, { timeout: 30_000 }).then(() => true, () => false);
+  if (!isLoaded) problems.push('se quedó cargando');
   if ((await page.locator('h1').filter({ visible: true }).count()) !== 1) problems.push('debe tener un título visible');
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (wide > 0) problems.push(`se desborda ${wide} px a lo ancho`);
