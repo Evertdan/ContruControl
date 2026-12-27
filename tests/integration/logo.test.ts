@@ -98,4 +98,6 @@ test('a late change gets the current data, and only an Admin of the company chan
   }
   await as('admin', await createCompany(db));
   expect((await open(body.logo_file_id)).status).toBe(404);
+  // An image for the previous company does not land in the one that is open now.
+  expect((await send(png, `1&organization_id=${randomUUID()}`)).status).toBe(403);
 });

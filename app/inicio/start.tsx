@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { SignOut } from '@/components/navigation/sign-out';
 import { Alert } from '@/components/ui/alert';
@@ -30,6 +31,7 @@ export function Start() {
     <main className="cc-start">
       <h1>Hola{me.profile && `, ${me.profile.name}`}</h1>
       <p>{me.organization ? `Entraste a ${me.organization.name}.` : 'Tu cuenta todavía no tiene una empresa.'}</p>
+      {!me.organization && <Link className="cc-btn cc-btn--primary" href="/crear-empresa">Crear mi empresa</Link>}
       <SignOut />
     </main>
   );

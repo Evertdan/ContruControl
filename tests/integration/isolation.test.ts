@@ -15,7 +15,8 @@ type Company = Awaited<ReturnType<typeof createCompany>>;
 type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
 type Route = { name: string; method: string; handler: Handler };
 /** They have no person of a company. */
-const open = (name: string) => name === 'health' || name === 'system/status' || name === 'auth/[action]' || name.startsWith('public/');
+/** A person without access to this company can still create another: `create-organization.test.ts` proves it. */
+const open = (name: string) => name === 'health' || name === 'organizations' || name === 'system/status' || name === 'auth/[action]' || name.startsWith('public/');
 let routes: Route[];
 let mine: Company;
 let theirs: Company;
