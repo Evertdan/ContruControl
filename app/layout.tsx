@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
+import { connection } from 'next/server';
 import type { ReactNode } from 'react';
 import './styles/tokens.css';
 import './styles/components.css';
@@ -13,7 +14,8 @@ const inter = localFont({
 
 export const metadata: Metadata = { title: 'ContruControl', description: 'Cotiza y controla tus obras.' };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  await connection(); // each response needs its own nonce, so no page is built in advance
   return (
     <html lang="es-MX" className={inter.variable}>
       <body>{children}</body>

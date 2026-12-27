@@ -34,7 +34,7 @@ ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision.s
 infra/lab/deploy.sh
 ```
 
-El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Si la versión nueva no responde, regresa la anterior; la base no se revierte. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Faltan Clerk, el almacenamiento de archivos y los respaldos, que se agregan en CC-002.
+El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Antes de migrar se guarda una copia de la base; quedan las cinco más recientes. Si una migración falla, no cambia nada; si la versión nueva no responde, regresa la anterior y la base no se revierte. `infra/lab/rehearse-rollback.sh` ensaya ambos casos. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Faltan Clerk, el almacenamiento de archivos y los respaldos, que se agregan en CC-002.
 
 ### Teléfono Android
 

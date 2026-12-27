@@ -10,7 +10,7 @@ const BRANCH = new RegExp(`^(${TYPES})/[a-z0-9._-]+$`);
 const NOT_AUTHORED = [/(^|\/)package-lock\.json$/, /^docs\/maquetado\//, /\.snap$/, /^db\/migrations\/meta\//];
 
 // Code that users run: it must work in the lab, on a phone and on a desktop. Same list as .githooks/pre-push.
-const APP = /^((app|components|core|db|lib|public)\/|(package\.json|next\.config\.ts|instrumentation\.ts)$)/;
+const APP = /^((app|components|core|db|lib|public)\/|(package\.json|next\.config\.ts|(instrumentation|proxy)\.ts)$)/;
 
 const visible = (body) => (body ?? '').replaceAll('\r\n', '\n').replace(/<!--[\s\S]*?-->/g, '');
 

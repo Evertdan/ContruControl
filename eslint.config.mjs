@@ -26,7 +26,7 @@ const config = [
   ...typescript,
   {
     files: ['**/*.{ts,tsx}'],
-    ignores: ['**/*.test.{ts,tsx}', 'tests/**', '*.config.ts', 'instrumentation.ts'],
+    ignores: ['**/*.test.{ts,tsx}', 'tests/**', '*.config.ts', 'instrumentation.ts', 'proxy.ts'],
     plugins: { boundaries },
     settings: {
       'boundaries/elements': elements,
