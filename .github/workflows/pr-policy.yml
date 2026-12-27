@@ -1,4 +1,7 @@
 name: PR policy
+# Runs the script from main, so a pull request cannot weaken it by editing the
+# script. GitHub blocks pull_request_target on public repositories by default,
+# so a change to this file must be checked by the person who merges.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
@@ -19,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - run: node scripts/pr-policy.mjs
         env:

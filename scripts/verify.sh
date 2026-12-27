@@ -20,6 +20,7 @@ else
 fi
 node --test scripts/*.test.mjs
 node scripts/check-links.mjs
+if [[ -f docs/cobertura.tsv ]]; then node scripts/check-coverage.mjs; fi
 
 # The application adds these scripts in CC-001. None of them is optional.
 if [[ -f package.json ]]; then
