@@ -493,6 +493,8 @@ CREATE TABLE transactions (LIKE _base INCLUDING ALL,
   source_type text NOT NULL DEFAULT 'direct' CHECK (source_type IN ('direct','receivable_payment','payable_payment','payroll','salary_advance','equipment_event')),
   source_id uuid,
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
+  -- Se decide al guardar: cambiar los límites no reevalúa los gastos anteriores.
+  required_approver text CHECK (required_approver IN ('manager','admin')),
   decided_by text,
   decided_at timestamptz,
   decision_reason text,
@@ -509,6 +511,7 @@ CREATE TABLE transactions (LIKE _base INCLUDING ALL,
 );
 CREATE INDEX transactions_by_date ON transactions (organization_id, occurred_on DESC);
 CREATE INDEX transactions_by_project ON transactions (project_id, status);
+CREATE INDEX transactions_by_author ON transactions (organization_id, created_by, occurred_on);
 
 CREATE TABLE cost_entries (LIKE _base INCLUDING ALL,
   project_id uuid NOT NULL,

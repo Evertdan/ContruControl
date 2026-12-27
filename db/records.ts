@@ -4,7 +4,7 @@ import type { Action, EntityType } from '@/core/shared/permissions';
 import { recordChange } from './activity';
 import type { Transaction } from './tenant';
 
-type Values = Record<string, string | number | null>;
+type Values = Record<string, string | number | boolean | null>;
 export type Saved<Fields> = Fields & { id: string; version: number; archived_at: string | null };
 /** A table that people edit field by field: clients, concepts, suppliers... */
 export type Kind<Fields extends Values> = {
