@@ -84,7 +84,7 @@ test('inviting asks for the email, the role and the projects', async ({ page }, 
   let answer: { status: number; json: object } = { status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos de la invitación.', fields: { email: 'Esta persona ya está en tu equipo.' } } } };
   await page.route('**/api/settings/team', (route) => (route.request().method() === 'POST' ? (sent.push(route.request().postDataJSON()), route.fulfill(answer)) : route.fallback()));
   const submit = page.getByRole('button', { name: project.name === 'desktop' ? 'Invitar' : 'Enviar invitación', exact: true });
-  await expect(page.getByText('Un residente no ve contratos, costos, utilidad ni sueldos.')).toBeVisible();
+  await expect(seen(page, 'Un residente no ve contratos, costos, utilidad ni sueldos.')).toBeVisible();
   await page.getByLabel('Correo').fill('maria@ejemplo.test');
   await page.getByLabel('Casa García').check();
   await submit.click();
@@ -93,7 +93,7 @@ test('inviting asks for the email, the role and the projects', async ({ page }, 
   answer = { status: 201, json: { email_sent: true } };
   await page.getByLabel('Correo').fill('nuevo@constructora.test');
   await submit.click();
-  await expect(page.getByText('Enviamos la invitación a nuevo@constructora.test.')).toBeVisible();
+  await expect(seen(page, 'Enviamos la invitación a nuevo@constructora.test.')).toBeVisible();
   expect(sent.at(-1)).toEqual({ email: 'nuevo@constructora.test', role: 'resident', project_ids: ['garcia'] });
 });
 
@@ -101,11 +101,53 @@ test('who sees every project is not asked for them, and only an Admin invites', 
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
   await open(page, people);
   await page.goto('/ajustes/equipo/invitar');
-  await expect(page.getByText('Todavía no hay obras activas.')).toBeVisible();
+  await expect(seen(page, 'Todavía no hay obras activas.')).toBeVisible();
   await page.getByRole('radio', { name: /Contador/ }).check();
-  await expect(page.getByText('Verá todas las obras de la empresa.')).toBeVisible();
+  await expect(seen(page, 'Verá todas las obras de la empresa.')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Obras que verá' })).toHaveCount(0);
   await open(page, people, 'manager');
   await page.goto('/ajustes/equipo/invitar');
   await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
+});
+
+const luis = person({ id: 'luis', name: 'Luis Hernández', email: 'luis@ejemplo.test', project_ids: ['garcia', 'old'], version: 3 });
+test('an Admin changes the role and the projects without losing the ones that are not in the list', async ({ page }, { project }) => {
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [{ id: 'garcia', name: 'Casa García' }, { id: 'norte', name: 'Bodega Norte' }], next_cursor: null } }));
+  await open(page, [...people, luis]);
+  const edit = () => page.getByRole('button', { name: 'Editar a Luis Hernández' }).click();
+  if (project.name === 'desktop') await edit();
+  else await page.getByRole('link', { name: /Luis Hernández/ }).click();
+  await expect(page.getByLabel('Casa García')).toBeChecked();
+  await expect(seen(page, 'También ve 1 obra que no aparece en esta lista.')).toBeVisible();
+  const sent: object[] = [];
+  let answer: { status: number; json: object } = { status: 409, json: { error: { code: 'VERSION_CONFLICT', message: 'Alguien cambió a esta persona. Revisa los datos actuales.' } } };
+  await page.route('**/api/settings/team/members/luis', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill(answer); });
+  await page.getByLabel('Rol').selectOption('manager');
+  const save = page.getByRole('button', { name: 'Guardar cambios' });
+  await save.click();
+  const current = page.getByRole('button', { name: 'Ver los datos actuales' });
+  await expect(current).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  // It brings what the other person left, and what is saved next starts from there.
+  await page.route('**/api/settings/team', (route) => route.fulfill({ json: { items: [...people, { ...luis, role: 'manager', project_ids: ['old'], version: 4 }] } }));
+  await current.click();
+  if (project.name === 'desktop') await edit();
+  await expect(page.getByLabel('Casa García')).not.toBeChecked();
+  await expect(page.getByLabel('Rol')).toHaveValue('manager');
+  await page.getByLabel('Bodega Norte').check();
+  answer = { status: 200, json: luis };
+  await save.click();
+  await expect(seen(page, 'Guardamos los cambios de Luis Hernández.')).toBeVisible();
+  expect(sent.at(-1)).toEqual({ version: 4, role: 'manager', project_ids: ['old', 'norte'] });
+});
+
+test('the team is found by name or email without accents, and by state', async ({ page }) => {
+  await open(page, [...people, luis, ana]);
+  await page.getByLabel('Buscar persona').fill('hernandez');
+  await expect(seen(page, 'Luis Hernández')).toBeVisible();
+  await expect(seen(page, 'María Pérez')).toHaveCount(0);
+  await page.getByLabel('Estado').selectOption('pending');
+  await expect(page.getByRole('heading', { name: 'Nadie coincide' })).toBeVisible();
+  await page.getByLabel('Buscar persona').fill('');
+  await expect(seen(page, 'ana@despacho.test')).toBeVisible();
 });

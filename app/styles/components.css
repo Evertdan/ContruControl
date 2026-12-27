@@ -147,6 +147,11 @@ svg { flex: none; }
 .cc-btn.cc-desktop-action { justify-self: end; }
 @media (max-width: 1023px) { .cc-btn.cc-desktop-action { display: none; } }
 
+.cc-facts { display: grid; gap: var(--cc-space-3); margin: 0; }
+.cc-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--cc-space-2); }
+.cc-facts dt { color: var(--cc-text-secondary); }
+.cc-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+
 /* The same data as a list for the thumb or as a table. */
 .cc-only-phone, .cc-only-desktop { display: grid; gap: var(--cc-space-4); }
 @media (max-width: 1023px) { .cc-only-desktop { display: none; } }
