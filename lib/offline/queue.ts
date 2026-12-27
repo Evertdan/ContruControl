@@ -1,4 +1,5 @@
 import type { Refusal, Result } from '@/core/sync/domain/protocol';
+import { addPhotos, type Photo, type Prepared } from './photos.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
 export type Payload = { id: string } & Record<string, unknown>;
@@ -21,10 +22,13 @@ const clean = (payload: Payload): Payload => JSON.parse(JSON.stringify(payload),
 /** Everything that has not reached the server, in order. */
 export const listQueue = (store: LocalStore) => store.read(['outbox'], all);
 
-/** Saves a capture in the phone. When it ends, the person can close the app. */
-export async function capture(store: LocalStore, type: string, payload: Payload, dependsOn: string[] = []): Promise<string> {
+/** Saves a capture in the phone, with its receipts. When it ends, the person can close the app. */
+export async function capture(store: LocalStore, type: string, payload: Payload, dependsOn: string[] = [], files: Prepared[] = []): Promise<string> {
   const operation: Operation = { id: crypto.randomUUID(), type, created_at: new Date().toISOString(), depends_on: dependsOn, payload: clean(payload) };
-  await store.write(['outbox'], (stores) => request(stores('outbox').add({ ...operation, state: 'pending' })));
+  await store.write(['outbox', 'blobs'], async (stores) => {
+    await request(stores('outbox').add({ ...operation, state: 'pending' }));
+    await addPhotos(stores, payload.id, files);
+  });
   return operation.id;
 }
 
@@ -50,9 +54,17 @@ export function withDependents(queue: Queued[], id: string): Queued[] {
   return queue.filter((one) => lost.has(one.id));
 }
 
-/** Forgets a capture and its dependents. The screen already said which ones and asked. */
+/** Forgets a capture, its dependents and their receipts. The screen already said which ones and asked. */
 export const discard = (store: LocalStore, id: string) =>
-  store.write(['outbox'], async (stores) => { for (const { place } of withDependents(await all(stores), id)) await request(stores('outbox').delete(place)); });
+  store.write(['outbox', 'blobs'], async (stores) => {
+    const lost = withDependents(await all(stores), id);
+    for (const { place } of lost) await request(stores('outbox').delete(place));
+    // One by one, because together they may not fit in the memory of the phone.
+    for (const key of await request(stores('blobs').getAllKeys())) {
+      const photo: Photo = await request(stores('blobs').get(key));
+      if (lost.some(({ payload }) => payload.id === photo.transaction_id)) await request(stores('blobs').delete(key));
+    }
+  });
 
 /** What can be sent now. A refused capture waits for the person, and so do its dependents. */
 export function sendable(queue: Queued[]): Queued[] {
