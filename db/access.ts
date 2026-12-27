@@ -22,8 +22,9 @@ export const findMembership = (db: Database, organizationId: string, userId: str
       where m.organization_id = ${organizationId} and m.user_id = ${userId}
       group by m.id, m.role, m.status`);
     // Every ten minutes is enough to know who is around, without a write in each request nor waiting for who edits the member.
+    // What the person captures shows this name, so a new one arrives here too.
     if (rows[0]?.status === 'active') await tx.execute(sql`
-      update team_members set last_access_at = now() where id in (select id from team_members where id = ${rows[0].id} and (last_access_at is null or last_access_at < now() - interval '10 minutes') for update skip locked)`);
+      update team_members m set last_access_at = now(), name = coalesce((select s.name from user_settings s where s.user_id = m.user_id), m.name) where id in (select id from team_members where id = ${rows[0].id} and (last_access_at is null or last_access_at < now() - interval '10 minutes') for update skip locked)`);
     return rows[0] && { ...rows[0], subscription: await findSubscription(tx, organizationId) };
   });
 
