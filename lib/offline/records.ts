@@ -22,7 +22,11 @@ const readMissing = async (stores: Stores): Promise<string[]> => (await request(
 export async function saveDownload(store: LocalStore, cursor: string | undefined, { changes, next_cursor, has_more, project_ids, is_first }: Download): Promise<string[]> {
   return store.write(['records', 'meta'], async (stores) => {
     // It starts again: what this person could see before may not be theirs now.
-    if (!cursor) await request(stores('records').clear());
+    if (!cursor) {
+      await request(stores('records').clear());
+      await request(stores('meta').delete('dashboard'));
+      await request(stores('meta').put(((await request(stores('meta').get('restarts'))) ?? 0) + 1, 'restarts'));
+    }
     // A change of a project that is new here brings only a part of it: it is missing until it is downloaded whole.
     const before = await savedProjects(stores);
     const waiting = cursor ? await readMissing(stores) : [];
