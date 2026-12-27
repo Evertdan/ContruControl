@@ -32,7 +32,7 @@ const create = async (name: string, body: object = {}) => answer(await POST(new 
 const read = async () => answer(await GET(new Request('https://app.test/'), on()));
 const put = async (version: number, employees: string[]) => answer(await PUT(new Request('https://app.test/', { method: 'PUT', body: JSON.stringify({ version, employees }) }), on()));
 const names = (people: { name: string }[]) => people.map(({ name }) => name);
-const since = async () => (await run(sql`select created_at::date::text as day, removed_at is null as here from employee_projects order by id`));
+const since = async () => (await run(sql`select created_at::date::text as day, removed_at is null as here from employee_projects order by created_at`));
 
 test('workers come and go, and the days that they worked stay', async () => {
   const [ana, luis] = [(await create('Ana')).body.id, (await create('Luis')).body.id];
@@ -57,7 +57,8 @@ test('whoever comes back starts again today', async () => {
   await put(2, []);
   expect(await since()).toEqual([{ day: '2026-01-05', here: false }]);
   await put(3, [id]);
-  expect(await since()).toEqual([{ day: (await run(sql`select current_date::text as day`))[0]!.day, here: true }]);
+  // The stay before is kept, with the days that nobody listed.
+  expect(await since()).toEqual([{ day: '2026-01-05', here: false }, { day: (await run(sql`select current_date::text as day`))[0]!.day, here: true }]);
 });
 
 test('a worker can be registered in their projects at once, only in those that the person manages', async () => {

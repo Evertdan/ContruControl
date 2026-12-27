@@ -3,7 +3,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { countEmployees, employees, findEmployee, lastAttendance, listEmployees, setEmployeeStatus, type EmployeeFields, type EmployeeReach, type ListedEmployee } from '@/db/employees';
+import { countEmployees, employees, endStays, findEmployee, lastAttendance, listEmployees, setEmployeeStatus, type EmployeeFields, type EmployeeReach, type ListedEmployee } from '@/db/employees';
 import { findProject } from '@/db/projects';
 import { createRecord, editRecord, findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -96,6 +96,7 @@ export async function changeEmployeeStatus(person: AuthContext, id: string, inpu
       if (worked && worked > lastDay) throw wrong(`${name} tiene pase de lista después de ese día. Corrige la fecha o la lista.`);
     }
     await setEmployeeStatus(tx, employeeId, status, lastDay);
+    if (lastDay) await endStays(tx, employeeId, lastDay, before.terminated_on);
     await recordChange(tx, {
       organizationId, userId, action: 'worker.write', entityType: 'employee', entityId: employeeId,
       summary: status === 'terminated' ? `Dio de baja a ${name}.` : before.status === 'terminated' ? `Reingresó a ${name}.` : `Cambió a ${name} de ${workerStatuses[before.status].toLowerCase()} a ${workerStatuses[status].toLowerCase()}.`,

@@ -31,6 +31,7 @@ type Choice = Pick<Entry, 'employee_id' | 'day_fraction'> & Partial<Entry>;
 /** One touch: everybody a full day. A day that is already paid stays as it is. */
 export const everybodyFull = (lines: Line[]): Choice[] => lines.filter(({ is_paid }) => !is_paid).map(({ employee_id, entry }) => ({ ...entry, employee_id, day_fraction: '1' }));
 
+const sameDay = 'Cambio del mismo día.';
 const localDay = (now: Date) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
 
 /**
@@ -53,7 +54,7 @@ export async function captureList(store: LocalStore, list: ListOf, choices: Choi
     const payload = {
       id: before?.payload.id ?? crypto.randomUUID(), project_id: list.projectId, date: list.date, entries: [...entries.values()],
       // It may arrive another day, when the server asks why the list changed.
-      reason: reason ?? (localDay(now) === list.date ? 'Cambio del mismo día.' : null),
+      reason: reason ?? (localDay(now) === list.date ? sameDay : before?.payload.reason === sameDay ? null : (before?.payload.reason ?? null)),
     };
     await request(stores('outbox').add({ id, type, created_at: now.toISOString(), depends_on: [], payload, state: 'pending' } satisfies Omit<Captured, 'place'>));
   });

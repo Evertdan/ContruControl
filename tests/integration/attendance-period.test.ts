@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET } from '@/app/api/attendance/route';
+import { changeEmployeeStatus } from '@/core/people/application/employees';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { assignEmployees } from '@/db/employees';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -74,6 +76,25 @@ test('nobody is missing after leaving, or while the project is stopped, or in th
   expect(next.body.employees).toEqual([]);
 });
 
+test('whoever leaves and comes back still owes the days before, and none of the ones in between', async () => {
+  const change = (body: object) => changeEmployeeStatus({ userId: 'admin-1', organizationId: company.id, memberId: randomUUID(), role: 'admin', projectIds: [] }, ana, body, db);
+  const stay = () => run(sql`select removed_at is not null as ended from employee_projects where employee_id = ${ana} order by created_at`);
+  await change({ status: 'terminated', last_day: '2026-01-21' });
+  expect((await missing()).Ana).toEqual([20, 21]);
+  await change({ status: 'terminated', last_day: '2026-01-22' });
+  expect((await missing()).Ana).toEqual([20, 21, 22]);
+  // Taken off the project after the real last day.
+  await run(sql`update employee_projects set removed_at = '2026-01-24T18:00:00Z' where employee_id = ${ana}`);
+  await change({ status: 'terminated', last_day: '2026-01-21' });
+  await change({ status: 'terminated', last_day: '2026-01-22' });
+  await change({ status: 'active' });
+  expect((await stay()).rows).toEqual([{ ended: true }]);
+  expect((await missing()).Ana).toEqual([20, 21, 22]);
+  await company.run((tx) => assignEmployees(tx, { organizationId: company.id, userId: 'user', projectId: company.project }, [ana, ana.toUpperCase()]));
+  expect((await stay()).rows).toEqual([{ ended: true }, { ended: false }]);
+  expect((await missing()).Ana).toEqual([20, 21, 22]);
+});
+
 test('the days of a worker have their totals, only from the projects that the person sees', async () => {
   await attend(ana, '2026-01-20', 1, 0.1);
   await attend(ana, '2026-01-21', 0.5, 0.2);
@@ -89,7 +110,7 @@ test('the days of a worker have their totals, only from the projects that the pe
 });
 
 test('a period has up to 31 days', async () => {
-  const wrong: Record<string, string>[] = [{ to: '2026-01-18' }, { to: '2026-02-19' }, { from: 'ayer' }];
+  const wrong: Record<string, string>[] = [{ to: '2026-01-18' }, { to: '2026-02-19' }, { from: 'ayer' }, { from: '0000-01-01', to: '0000-01-07' }];
   for (const one of wrong) expect((await read({ project_id: company.project, ...one })).status).toBe(422);
   expect((await read({ project_id: company.project, to: '2026-02-18' })).status).toBe(200);
 });
