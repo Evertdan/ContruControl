@@ -27,6 +27,7 @@ function run(t, over = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'cobertura-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const [name, content] of Object.entries({ ...base, ...over })) {
+    if (content === null) continue;
     mkdirSync(join(dir, name, '..'), { recursive: true });
     writeFileSync(join(dir, name), content);
   }
@@ -48,10 +49,7 @@ test('rejects a story without pull requests', (t) =>
   rejects(t, { 'docs/10-plan-scrum-y-backlog.md': `${base['docs/10-plan-scrum-y-backlog.md']}| CC-002 | Otra | 5 | 01 | Criterio |\n` }, /CC-002: no tiene PRs/));
 test('rejects an item listed twice', (t) => rejects(t, { 'docs/cobertura.tsv': `${tsv}tabla\tusers\tCC-001\t1\tplaneado\t\n` }, /aparece 2/));
 test('rejects a missing coverage file', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'cobertura-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const result = spawnSync(process.execPath, [join(import.meta.dirname, 'check-coverage.mjs'), dir], { encoding: 'utf8' });
-  assert.equal(result.status, 1);
+  rejects(t, { 'docs/cobertura.tsv': null }, /ENOENT.*cobertura\.tsv/);
 });
 test('verify.sh always runs the coverage check', () => {
   const lines = readFileSync(join(import.meta.dirname, 'verify.sh'), 'utf8').split('\n');

@@ -30,7 +30,7 @@ flowchart LR
 
 | Capa | Carpeta | Puede usar | No puede |
 | --- | --- | --- | --- |
-| Pantalla | `app/`, `components/` | API y almacenamiento local | Consultar la base |
+| Pantalla | `app/`, `components/` | API, almacenamiento local y reglas de dominio | Consultar la base |
 | Ruta | `app/api/` | Validación, permisos y casos de uso | Contener reglas de negocio |
 | Aplicación | `core/<módulo>/application/` | Dominio y repositorios | Conocer HTTP |
 | Dominio | `core/<módulo>/domain/` | Nada externo | Leer reloj, red o base |
@@ -47,8 +47,11 @@ contrucontrol/
 │   │   └── application/  # casos de uso
 ├── db/schema/            # tablas y migraciones
 ├── lib/offline/          # IndexedDB, cola y descarga
+├── lib/server/           # configuración del servidor
 └── tests/                # integración y extremo a extremo
 ```
+
+`lib/server/` guarda la configuración del servidor. ESLint rechaza cualquier dependencia que no permita esta tabla y todo archivo fuera de estas carpetas.
 
 Un módulo usa otro solo por sus casos de uso públicos. Por ejemplo, Suministro pide a Finanzas crear una cuenta por pagar; nunca escribe en su tabla.
 
