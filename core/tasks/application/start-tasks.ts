@@ -2,6 +2,7 @@ import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeEstimatePdf } from '@/core/estimates/application/estimate-pdf';
 import { makeCollectionPdf } from '@/core/finance/application/collection-pdf';
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
+import { makeReport } from '@/core/finance/application/report-pdf';
 import { sendPush } from '@/core/notifications/application/push';
 import { watchAll } from '@/core/notifications/application/watch';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
@@ -21,6 +22,7 @@ const handlers: TaskHandlers = {
   'estimate.pdf': (data) => makeEstimatePdf(data),
   'collection.pdf': (data) => makeCollectionPdf(data),
   'notification.push': (data) => sendPush(data),
+  'report.pdf': (data) => makeReport(data),
 };
 
 const [HOUR, QUARTER] = [3_600_000, 900_000];

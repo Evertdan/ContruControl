@@ -11,12 +11,14 @@ export type Tasks = {
   'estimate.pdf': { organizationId: string; estimateId: string };
   'collection.pdf': { organizationId: string; paymentId: string };
   'notification.push': { organizationId: string; userId: string; deviceId: string; noticeIds: string[] };
+  /** `ask` is what the person asked for and may see, already checked. */
+  'report.pdf': { organizationId: string; ask: object };
 };
 export type TaskName = keyof Tasks;
 
 // Waits 30 s, 1, 2, 4 and 8 min, more or less, before each of the 5 retries.
 const retries = { retryLimit: 5, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 };
-const names: Record<TaskName, true> = { 'file.thumbnail': true, 'quote.pdf': true, 'daily_log.pdf': true, 'receipt.pdf': true, 'estimate.pdf': true, 'collection.pdf': true, 'notification.push': true };
+const names: Record<TaskName, true> = { 'file.thumbnail': true, 'quote.pdf': true, 'daily_log.pdf': true, 'receipt.pdf': true, 'estimate.pdf': true, 'collection.pdf': true, 'notification.push': true, 'report.pdf': true };
 
 /** Saves a task in the transaction of the data that needs it: both are saved or neither is. */
 export async function addTask<Name extends TaskName>(tx: Transaction, name: Name, data: Tasks[Name]): Promise<string> {
@@ -27,7 +29,9 @@ export async function addTask<Name extends TaskName>(tx: Transaction, name: Name
 
 /** Saves the task unless the one with this key was asked in the last 30 seconds: whoever waits asks many times. Doing it twice must be harmless. */
 export async function addTaskOnce<Name extends TaskName>(tx: Transaction, name: Name, data: Tasks[Name], key: string): Promise<void> {
-  await new PgBoss({ db: fromDrizzle(tx, sql) }).send(name, data, { singletonKey: key, singletonSeconds: 30 });
+  // The queue counts in fixed slots of 30 seconds: two requests around the change of slot would both be saved.
+  const { rows } = await tx.execute(sql`select 1 from pgboss.job where name = ${name} and singleton_key = ${key} and state <> 'cancelled' and created_on > now() - interval '30 seconds' limit 1`);
+  if (rows.length === 0) await new PgBoss({ db: fromDrizzle(tx, sql) }).send(name, data, { singletonKey: key, singletonSeconds: 30 });
 }
 
 /** Creates or updates the queue. It needs the admin role; the app can only use the queue. */
