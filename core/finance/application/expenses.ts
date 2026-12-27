@@ -161,12 +161,18 @@ export async function findExpense(tx: Transaction, person: AuthContext, id: stri
   return record;
 }
 
+/** An expense or an income. One that this person cannot see answers the same as one that does not exist. */
+export async function findMovement(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<Expense> {
+  const record = (await findRecord(tx, expenses, id, lock)) as unknown as Expense;
+  if (!sees(person, record)) throw new AppError('NOT_FOUND', expenses.messages.missing);
+  return record;
+}
+
 /** An expense or an income, with what its budget category has spent for whoever can see costs. */
 export async function getMovement(person: AuthContext, id: string, db: Database = database()) {
   authorize(person, 'expense.read');
   return withOrganization(db, person.organizationId, async (tx) => {
-    const record = (await findRecord(tx, expenses, id)) as unknown as Expense;
-    if (!sees(person, record)) throw new AppError('NOT_FOUND', expenses.messages.missing);
+    const record = await findMovement(tx, person, id);
     const seesCosts = reaches(person, 'project.read_costs', { projectId: record.project_id, createdBy: record.created_by });
     return seesCosts ? { ...record, budget_line: record.budget_category_id && (await categorySpending(tx, record.budget_category_id)) } : record;
   });

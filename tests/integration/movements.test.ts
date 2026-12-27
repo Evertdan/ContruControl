@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as cancelPost } from '@/app/api/transactions/[id]/cancel/route';
 import * as one from '@/app/api/transactions/[id]/route';
 import { GET, POST } from '@/app/api/transactions/route';
 import type { Role } from '@/core/shared/permissions';
@@ -90,4 +91,34 @@ test('the movements are filtered by date, project, type, category, line, state a
   // An income is never edited nor corrected as if it were an expense.
   const edited = await one.PATCH(new Request('https://app.test/', { method: 'PATCH', body: JSON.stringify({ version: 1, ...base, category: 'materials', description: 'Cemento' }) }), { params: Promise.resolve({ id: first }) });
   expect(edited.status).toBe(404);
+});
+
+test('a movement is cancelled with a reason, stays, and its cost goes back to the project', async () => {
+  const cancel = async (id: string, body: object) => read(await cancelPost(new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) }), { params: Promise.resolve({ id }) }));
+  const [{ body: cost }, { body: money }] = [await post(expense()), await post(income())];
+  const waiting = (await post(expense())).body.id;
+  await run(sql`update transactions set status = 'pending' where id = ${waiting}`);
+  const spent = async () => (await open(cost.id)).body.budget_line.spent_cents;
+  await run(sql`insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id) select gen_random_uuid(), organization_id, created_by, project_id, budget_category_id, category, occurred_on, -amount_cents, 'reversal', id from cost_entries where source_id = ${waiting}`);
+  expect(await spent()).toBe(10_000_00);
+  for (const role of ['manager', 'resident'] as const) {
+    await as(role);
+    expect((await cancel(cost.id, { version: 1, reason: 'Repetido' })).status).toBe(403);
+  }
+  await as('accountant');
+  expect((await cancel(cost.id, { version: 1, reason: ' ' })).body.error.fields).toHaveProperty('reason');
+  expect((await cancel(cost.id, { version: 9, reason: 'Repetido' })).body.error.code).toBe('VERSION_CONFLICT');
+  expect((await cancel(waiting, { version: 2, reason: 'Repetido' })).body.error.code).toBe('INVALID_TRANSITION');
+  const [first, second] = await Promise.all([cancel(cost.id, { version: 1, reason: 'Repetido' }), cancel(cost.id, { version: 1, reason: 'Repetido' })]);
+  expect([first, first.body.status, first.body.decision_reason]).toEqual([second, 'cancelled', 'Repetido']);
+  expect((await cancel(cost.id, { version: 2, reason: 'Otro motivo' })).body.error.code).toBe('INVALID_TRANSITION');
+  expect(await spent()).toBe(0);
+  expect((await cancel(money.id, { version: 1, reason: 'No llegó' })).body.status).toBe('cancelled');
+  expect(await spent()).toBe(0);
+  expect((await list('status=cancelled')).data).toHaveLength(2);
+  expect(await run(sql`select entity_type, summary from audit_log where action in ('expense.update', 'income.update') order by summary`)).toEqual([
+    { entity_type: 'expense', summary: expect.stringContaining('Canceló el gasto') }, { entity_type: 'income', summary: expect.stringContaining('Canceló el ingreso') },
+  ]);
+  await run(sql`update transactions set source_type = 'payable_payment', source_id = gen_random_uuid(), status = 'approved' where id = ${waiting}`);
+  expect((await cancel(waiting, { version: 3, reason: 'Repetido' })).body.error.message).toBe('Este movimiento viene de un cobro o un pago. Cancélalo desde ahí.');
 });
