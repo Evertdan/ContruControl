@@ -1,7 +1,13 @@
 import { AppError } from '@/core/shared/errors';
 
-export const readJson = (request: Request): Promise<unknown> =>
-  request.json().catch(() => {
+export async function readJson(request: Request): Promise<unknown> {
+  try {
+    return JSON.parse(await request.text(), (key, value) => {
+      if (`${key}${typeof value === 'string' ? value : ''}`.includes('\0')) throw new Error('PostgreSQL cannot save this character');
+      return value;
+    });
+  } catch {
     // It is not JSON or the phone lost its connection: neither is a failure of ours.
-    throw new AppError('INVALID_JSON', 'No pudimos leer la solicitud.');
-  });
+  }
+  throw new AppError('INVALID_JSON', 'No pudimos leer la solicitud.');
+}
