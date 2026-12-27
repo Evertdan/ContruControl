@@ -25,8 +25,8 @@ const config = [
   ...coreWebVitals,
   ...typescript,
   {
-    files: ['{app,components,core,db,lib}/**/*.{ts,tsx}'],
-    ignores: ['**/*.test.{ts,tsx}'],
+    files: ['**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', 'tests/**', '*.config.ts', 'instrumentation.ts'],
     plugins: { boundaries },
     settings: {
       'boundaries/elements': elements,
@@ -63,10 +63,11 @@ const config = [
     ignores: ['**/*.test.ts'],
     rules: {
       'no-restricted-imports': ['error', { patterns: [{ regex: '^(?!\\.|@/core/)', message: 'El dominio no usa nada externo.' }] }],
-      'no-restricted-globals': ['error', 'fetch', 'process', 'window', 'document', 'localStorage', 'indexedDB'],
+      'no-restricted-globals': ['error', 'fetch', 'process', 'performance', 'globalThis', 'window', 'document', 'localStorage', 'indexedDB'],
       'no-restricted-syntax': [
         'error',
         { selector: "CallExpression[callee.object.name='Date'][callee.property.name='now']", message: clock },
+        { selector: "CallExpression[callee.name='Date']", message: clock },
         { selector: "NewExpression[callee.name='Date'][arguments.length=0]", message: clock },
       ],
     },

@@ -693,6 +693,7 @@ tabla	cost_simulations	CC-003	4	planeado	Incluida en el esquema de la guía 03.
 tabla	cost_simulation_items	CC-003	4	planeado	Incluida en el esquema de la guía 03.
 tabla	sync_operations	CC-003	4	planeado	Incluida en el esquema de la guía 03.
 tabla	change_log	CC-003	4	planeado	El bloque de reglas comunes (RLS y disparadores) debe aplicarse desde PR1.
+ruta	GET /api/system/status	CC-001	6	planeado	Pantalla de ejemplo de todas las capas.
 ruta	GET /api/me	CC-103	1	planeado	Respuesta con perfil, empresa, rol, obras y límites.
 ruta	PATCH /api/settings/profile	CC-107	1	planeado	
 ruta	GET, PATCH /api/settings/organization	CC-106	1	planeado	Límites de aprobación, IVA, vigencia y brecha de avance.

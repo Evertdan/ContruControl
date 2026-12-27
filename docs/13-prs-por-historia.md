@@ -56,7 +56,10 @@ Depende de: ninguna.
 
 **PR 6. Pantalla de ejemplo que recorre todas las capas**
 
-- Lo que indica su título y los criterios de la historia.
+- **Pantallas**
+  - Estado del sistema, en `/estado`: funcionando, lento, sin servicio, cargando, error y sin conexión. No tiene maquetado.
+- **Rutas**
+  - `GET /api/system/status`
 
 ### CC-002 · Desplegar sin pasos manuales
 

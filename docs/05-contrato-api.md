@@ -50,6 +50,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
+| `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at` |
 | `GET /api/me` | Perfil, empresa activa, rol, proyectos y límites |
 | `PATCH /api/settings/profile` | Perfil y preferencias propias |
 | `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites |
