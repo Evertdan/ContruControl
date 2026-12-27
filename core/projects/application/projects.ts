@@ -4,6 +4,7 @@ import { authorize, authorizeProject, permissions } from '@/core/shared/permissi
 import { database, type Database } from '@/db/client';
 import { clients } from '@/db/clients';
 import { findOrganization } from '@/db/organizations';
+import { progressOf } from '@/db/progress';
 import { addMembers, areInProject, countProjects, findProject, knownMembers, listProjects, projectDetails, projects, type SavedProject } from '@/db/projects';
 import { createRecord, editRecord, findRecord } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
@@ -63,7 +64,8 @@ export async function getProjects(person: AuthContext, query: URLSearchParams, d
   if (filter.order === 'value') authorize(person, 'project.read_costs'); // the order would tell which one is worth more
   return withOrganization(db, person.organizationId, async (tx) => {
     const { data, next_cursor } = toPage(await listProjects(tx, page, { ...filter, search, projectIds }), page, ({ place }) => place);
-    return { data: data.map(({ place: _, ...project }) => shownProject(person, project)), next_cursor, counts: await countProjects(tx, projectIds) };
+    const progress = permissions['project.read_costs'][person.role] ? await progressOf(tx, data.map(({ id }) => id)) : undefined;
+    return { data: data.map(({ place: _, ...project }) => ({ ...shownProject(person, project), ...progress?.get(project.id) })), next_cursor, counts: await countProjects(tx, projectIds) };
   });
 }
 

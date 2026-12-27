@@ -29,9 +29,9 @@ export async function getDashboard(person: AuthContext, query: URLSearchParams, 
     const projects = [];
     for (const project of latest) {
       if (!money) { projects.push({ ...project, money: null }); continue; }
-      const { contract_cents, estimated_profit_cents, budget_cents, spent_cents, committed_cents } = await readProjectSummary(tx, project.id);
+      const { contract_cents, estimated_profit_cents, budget_cents, spent_cents, committed_cents, physical_progress, financial_progress } = await readProjectSummary(tx, project.id);
       const collected_cents = await collected(tx, project.id);
-      projects.push({ ...project, money: { contract_cents, collected_cents, budget_cents, spent_cents, committed_cents, estimated_profit_cents } });
+      projects.push({ ...project, money: { contract_cents, collected_cents, budget_cents, spent_cents, committed_cents, estimated_profit_cents, physical_progress, financial_progress } });
     }
     return {
       // The phone keeps the answer, and only shows it to whom it belongs.
