@@ -86,7 +86,7 @@ La app valida las variables al arrancar y se detiene si falta una que ya usa. Ho
 | `npm run test` | Unitarias |
 | `npm run test:integration` | Integración con PostgreSQL |
 | `npm run test:e2e` | Compila y prueba de extremo a extremo |
-| `npm run db:generate` | Crea una migración |
+| `npx drizzle-kit generate --custom --name=nombre` | Crea una migración vacía |
 | `npm run db:migrate` | Aplica migraciones |
 | `npm run db:seed` | Carga datos ficticios |
 
@@ -98,7 +98,10 @@ En cada propuesta de cambio: instalar con versión fija → tipos → lint → u
 
 - Se aplican antes de publicar el código nuevo y deben funcionar con el anterior.
 - Quitar una columna toma dos versiones: primero se deja de usar y después se elimina.
-- Drizzle no genera por sí solo disparadores ni toda la configuración de RLS; van en migraciones SQL revisadas a mano.
+- Las migraciones son SQL revisado a mano: `npx drizzle-kit generate --custom --name=nombre` crea el archivo. Drizzle no genera disparadores ni RLS.
+- Una tabla nueva copia sus columnas comunes con `LIKE maintenance.base INCLUDING ALL`. La migración termina con `CALL maintenance.apply_common_rules();`, que agrega RLS, versión e inmutabilidad.
+- La tabla se agrega primero a la [guía 03](03-modelo-de-datos.md): una prueba compara la guía con las migraciones.
+- En `db/schema` se declaran solo las tablas que el código consulta.
 - Toda tabla nueva con `organization_id` necesita su política RLS. Una prueba falla si falta.
 - Antes de una migración destructiva se toma un respaldo.
 

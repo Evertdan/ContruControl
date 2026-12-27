@@ -1,2 +1,3 @@
-// Tables arrive with CC-003, following docs/03-modelo-de-datos.md.
+// The migrations in db/migrations define every table of docs/03-modelo-de-datos.md.
+// Each story declares here only the tables it queries, as it starts to use them.
 export {};
