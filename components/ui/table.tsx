@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export type Column<Row> = { key: string; header: string; numeric?: boolean; cell: (row: Row) => ReactNode };
+export type Column<Row> = { key: string; header: string; numeric?: boolean; /** Of the whole list, under the column. */ total?: ReactNode; cell: (row: Row) => ReactNode };
 type Props<Row> = { caption: string; columns: Column<Row>[]; rows: Row[]; rowKey: (row: Row) => string; empty: ReactNode };
 
 /** A table on wide screens; on phones each row reads as a card with its labels. */
@@ -19,6 +19,11 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, empty }: Props<
           </tr>
         ))}
       </tbody>
+      {columns.some(({ total }) => total !== undefined) && (
+        <tfoot>
+          <tr>{columns.map((c) => <td key={c.key} data-label={c.header} data-numeric={c.numeric}>{c.total}</td>)}</tr>
+        </tfoot>
+      )}
     </table>
   );
 }
