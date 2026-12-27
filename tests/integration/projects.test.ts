@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { GET } from '@/app/api/projects/[id]/route';
+import { GET, PATCH } from '@/app/api/projects/[id]/route';
+import { POST as changeStatus } from '@/app/api/projects/[id]/status/route';
 import { GET as list, POST } from '@/app/api/projects/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -38,6 +39,7 @@ const read = async (answer: Response) => ({ status: answer.status, body: await a
 const on = (id: string) => ({ params: Promise.resolve({ id }) });
 const create = async (body: object) => read(await POST(new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) })));
 const open = async (id: string) => read(await GET(new Request('https://app.test/'), on(id)));
+const edit = async (id: string, body: object) => read(await PATCH(new Request('https://app.test/', { method: 'PATCH', body: JSON.stringify(body) }), on(id)));
 const search = async (query = '') => read(await list(new Request(`https://app.test/api/projects${query}`)));
 const names = async (query: string) => (await search(query)).body.data.map(({ name }: { name: string }) => name);
 
@@ -47,7 +49,7 @@ test('a project that already started is created once, with its people and one ad
   await run(sql`update organizations set tax_rate = 0.08 where id = ${company.id}`);
   const sent = { ...base(), advance_rate: '0.30', description: ' Dos niveles ', members: [resident, resident] };
   const { id, members: _, ...fields } = sent;
-  const record = { ...fields, id, version: 1, status: 'active', status_reason: null, client_name: 'Familia Ortega', quote_id: null, description: 'Dos niveles', payment_terms: null, rounding_cents: 0, tax_rate: '0.08', advance_rate: '0.3' };
+  const record = { ...fields, id, version: 1, status: 'active', status_reason: null, status_changed_at: null, client_name: 'Familia Ortega', quote_id: null, description: 'Dos niveles', payment_terms: null, rounding_cents: 0, tax_rate: '0.08', advance_rate: '0.3' };
   expect(await create(sent)).toEqual({ status: 201, body: record });
   // The phone lost the answer and asks again, after the company changed its tax.
   await run(sql`update organizations set tax_rate = 0.16 where id = ${company.id}`);
@@ -88,7 +90,6 @@ test('manager and resident see only their projects, and the resident sees no amo
     const { status, body: found } = await search();
     expect([role, status, found.data.length, found.counts.active]).toEqual([role, 200, sees, sees]);
     expect([role, (await open(body.id)).status]).toEqual([role, sees ? 200 : 404]);
-    if (role === 'resident' || role === 'accountant') expect((await create(base())).status).toBe(403);
   }
   await as('manager', [body.id]);
   expect(await names('')).toEqual(['Casa Ortega']);
@@ -127,4 +128,46 @@ test('the list is searched, filtered, sorted and read page by page', async () =>
   }
   const { next_cursor } = (await search('?limit=1')).body;
   for (const query of [`?order=value&cursor=${next_cursor}`, '?status=x', '?client_id=x', '?limit=0']) expect([query, (await search(query)).status]).toEqual([query, 422]);
+});
+
+test('its data is edited with a record, by who is in charge, without touching what was agreed', async () => {
+  const { body } = await create({ ...base(), advance_rate: '0.3' });
+  const changes = { version: 1, name: 'Casa Ortega Ruiz', location: 'Tula', start_date: '2025-03-01', execution_days: 100, description: null, payment_terms: null };
+  await as('manager', [body.id]);
+  const edited = await edit(body.id, changes);
+  expect(edited).toEqual({ status: 200, body: { ...body, ...changes, version: 2 } });
+  expect((await edit(body.id, changes)).body.error).toMatchObject({ code: 'VERSION_CONFLICT', current: { version: 2 } });
+  expect((await edit(body.id, { ...changes, version: 2, contract_cents: 1 })).status).toBe(422);
+  const { rows } = await run(sql`select summary, changes->'location' as location from audit_log where project_id = ${body.id} and action = 'project.update'`);
+  expect(rows).toEqual([{ summary: 'Editó la obra Casa Ortega Ruiz.', location: { from: 'Pachuca, Hidalgo', to: 'Tula' } }]);
+  for (const [role, projects, status] of [['manager', [], 404], ['resident', [body.id], 403], ['accountant', [], 403]] as const) {
+    await as(role, [...projects]);
+    expect([role, (await edit(body.id, { ...changes, version: 2 })).status]).toEqual([role, status]);
+    if (role !== 'manager') expect((await create(base())).status).toBe(403);
+  }
+});
+
+test('the state changes with a reason, only where guide 08 allows it', async () => {
+  const { body } = await create(base());
+  const move = async (status: string, reason: string | undefined = 'Pidió el cliente') => read(await changeStatus(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ status, reason }) }), on(body.id)));
+  const admin = { ...(await vi.mocked(currentIdentity)())! };
+  const boss = async () => void vi.mocked(currentIdentity).mockResolvedValue(admin);
+  expect((await move('suspended', ' ')).body.error.fields).toEqual({ reason: 'Escribe el motivo.' });
+  await as('manager', [body.id]);
+  const suspended = await move('suspended', 'Falta de pago');
+  expect(suspended).toMatchObject({ status: 200, body: { status: 'suspended', status_reason: 'Falta de pago', version: 2, status_changed_at: expect.any(String) } });
+  expect(await move('suspended', 'Otra vez')).toEqual(suspended); // nothing to change
+  expect((await move('completed')).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Una obra suspendida no puede pasar a terminada.' });
+  for (const status of ['active', 'completed']) expect((await move(status)).body.status).toBe(status);
+  expect((await move('cancelled')).status).toBe(409);
+  expect((await move('active')).body.error.message).toBe('Solo un Admin puede reabrir una obra terminada.');
+  await boss();
+  for (const status of ['active', 'cancelled']) expect((await move(status)).body.status).toBe(status);
+  for (const status of ['active', 'suspended', 'completed']) expect([status, (await move(status)).status]).toEqual([status, 409]);
+  const { rows } = await run(sql`select summary from audit_log where project_id = ${body.id} and action = 'project.update' order by created_at`);
+  expect(rows.map((row) => row.summary)).toEqual(['Suspendió', 'Reactivó', 'Terminó', 'Reabrió', 'Canceló'].map((verb) => `${verb} la obra Casa Ortega.`));
+  for (const [role, projects, status] of [['resident', [body.id], 403], ['accountant', [], 403], ['manager', [], 404]] as const) {
+    await as(role, [...projects]);
+    expect([role, (await move('active')).status]).toEqual([role, status]);
+  }
 });

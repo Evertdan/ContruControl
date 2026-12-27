@@ -351,6 +351,8 @@ CREATE TABLE projects (LIKE _base INCLUDING ALL,
   payment_terms text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','completed','cancelled')),
   status_reason text,
+  -- Un gasto o una captura sin red anterior a este momento se acepta aunque la obra esté detenida.
+  status_changed_at timestamptz,
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
   FOREIGN KEY (organization_id, quote_id) REFERENCES quotes(organization_id, id)
 );

@@ -27,6 +27,14 @@ export const newProject = z.strictObject({
   members: projectMembers,
 });
 
+/** Every field is required, so what is not sent is never erased. The amounts agreed with the client are not edited here. */
+export const projectChanges = z.strictObject({ version: z.int().positive(), ...about, ...notes });
+
+export const statusChange = z.strictObject({
+  status: z.enum(['active', 'suspended', 'completed', 'cancelled'], 'Elige el nuevo estado.'),
+  reason: text(500).min(3, 'Escribe el motivo.'),
+});
+
 const invalid = 'No pudimos leer esta lista. Vuelve a abrirla.';
 export const projectQuery = z.object({
   q: text(100).default(''),

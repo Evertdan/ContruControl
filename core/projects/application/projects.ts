@@ -4,13 +4,13 @@ import { authorize, authorizeProject, permissions } from '@/core/shared/permissi
 import { database, type Database } from '@/db/client';
 import { clients } from '@/db/clients';
 import { findOrganization } from '@/db/organizations';
-import { addMembers, areInProject, countProjects, findProject, knownMembers, listProjects, projects, type SavedProject } from '@/db/projects';
-import { createRecord, findRecord } from '@/db/records';
+import { addMembers, areInProject, countProjects, findProject, knownMembers, listProjects, projectDetails, projects, type SavedProject } from '@/db/projects';
+import { createRecord, editRecord, findRecord } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { openAdvance } from './open-advance.ts';
-import { newProject, projectQuery } from './project-input.ts';
+import { newProject, projectChanges, projectQuery } from './project-input.ts';
 
 const invalid = 'Revisa los datos de la obra.';
 const money = ['contract_cents', 'rounding_cents', 'tax_rate', 'advance_rate', 'payment_terms'] as const;
@@ -64,4 +64,13 @@ export async function getProjects(person: AuthContext, query: URLSearchParams, d
     const { data, next_cursor } = toPage(await listProjects(tx, page, { ...filter, search, projectIds }), page, ({ place }) => place);
     return { data: data.map(({ place: _, ...project }) => shown(person, project)), next_cursor, counts: await countProjects(tx, projectIds) };
   });
+}
+
+export async function editProject(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<ShownProject> {
+  const projectId = id.toLowerCase();
+  authorizeProject(person, 'project.update', projectId);
+  const { version, ...fields } = readFields(projectChanges, input, invalid);
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) =>
+    shown(person, (await editRecord(tx, projectDetails, { organizationId, userId, projectId }, projectId, version, fields, `Editó la obra ${fields.name}.`)) as unknown as SavedProject));
 }
