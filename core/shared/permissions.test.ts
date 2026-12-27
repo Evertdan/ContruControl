@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { authorize, authorizeProject, permissions, roles, type Action, type Role, type Scope } from './permissions.ts';
+import { authorize, authorizeProject, permissions, reaches, roles, type Action, type Role, type Scope } from './permissions.ts';
 
 const guide = readFileSync('docs/07-permisos-y-seguridad.md', 'utf8');
 const names: Record<string, Role> = { Admin: 'admin', Gerente: 'manager', Residente: 'resident', Contador: 'accountant' };
@@ -121,4 +121,19 @@ test('a project the person is not in does not exist for them', () => {
   expect(() => authorizeProject(person, 'expense.read', 'other')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
   expect(() => authorizeProject(person, 'quote.read', 'mine')).toThrow(expect.objectContaining({ code: 'FORBIDDEN' }));
   expect(authorizeProject({ role: 'admin', projectIds: [] }, 'daily_log.read', 'other')).toBe('organization');
+});
+
+test('an action reaches a record by company, by project or by author', () => {
+  const person = (role: Role) => ({ role, userId: 'me', projectIds: ['mine'] });
+  const record = (projectId: string | null, createdBy = 'other') => ({ projectId, createdBy });
+  expect(reaches(person('accountant'), 'expense.read', record('else'))).toBe(true);
+  expect(reaches(person('manager'), 'expense.read', record('mine'))).toBe(true);
+  expect(reaches(person('manager'), 'expense.read', record('else', 'me'))).toBe(false);
+  expect(reaches(person('manager'), 'expense.read', record(null))).toBe(false);
+  expect(reaches(person('resident'), 'expense.read', record(null, 'me'))).toBe(true);
+  expect(reaches(person('resident'), 'expense.read', record(null))).toBe(false);
+  expect(reaches(person('resident'), 'expense.read', record('mine', 'me'))).toBe(true);
+  expect(reaches(person('resident'), 'expense.read', record('mine'))).toBe(false);
+  expect(reaches(person('resident'), 'expense.read', record('else', 'me'))).toBe(false);
+  expect(reaches(person('accountant'), 'daily_log.read', record('mine', 'me'))).toBe(false);
 });
