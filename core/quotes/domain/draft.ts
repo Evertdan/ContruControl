@@ -49,6 +49,9 @@ export const draftOf = (quote: SavedQuote, client?: Draft['client']): Draft => (
   markup: toPercent(quote.markup_rate), advance: quote.advance_rate === '0' ? '' : toPercent(quote.advance_rate), payment_terms: quote.payment_terms ?? '', validity_days: String(quote.validity_days), notes: quote.notes ?? '',
 });
 
+/** Another quote with the same content: the one in the server stays as somebody else left it. */
+export const asCopy = ({ version: _, ...draft }: Draft, newId: () => string): Draft => ({ ...draft, id: newId(), project_name: `${draft.project_name} (copia)`.slice(-200), lines: draft.lines.map((line) => ({ ...line, id: newId() })) });
+
 export const newDraft = (id: string): Draft => ({ id, project_name: '', surface_m2: '', levels: '1', lines: [], markup: '', advance: '', payment_terms: '', validity_days: '', notes: '' });
 
 /** `1,200.50` as the server reads it, or nothing when it is empty. */

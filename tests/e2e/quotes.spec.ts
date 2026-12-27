@@ -89,3 +89,38 @@ test('a draft is edited with its version, and a sent one is not', async ({ page,
   await page.goto(`/cotizaciones/${quote.id}/editar`);
   await expect(page.getByText('Esta cotización ya no se puede editar')).toBeVisible();
 });
+
+test('what was not saved survives closing the app without a signal, and a conflict keeps both copies', async ({ page, isMobile }) => {
+  await openQuote(page, 'draft');
+  const sent: { method: string; body: { id?: string; version?: number; project_name: string } }[] = [];
+  let isOffline = true;
+  await page.route(/\/api\/quotes(\/[^/]*)?$/, (route) => {
+    const method = route.request().method();
+    if (method === 'GET') return route.fallback();
+    if (isOffline) return route.abort();
+    sent.push({ method, body: route.request().postDataJSON() });
+    return method === 'PATCH' ? route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT', message: 'Alguien cambió esta cotización.' } } }) : route.fulfill({ status: 201, json: { version: 1, total_cents: 616_250_00 } });
+  });
+  const next = async (times: number) => { for (let left = isMobile ? times : 0; left > 0; left--) await page.getByRole('button', { name: 'Continuar' }).click(); };
+  const save = () => page.getByRole('button', { name: 'Guardar borrador' }).filter({ visible: true }).click();
+  await page.goto(`/cotizaciones/${quote.id}/editar`);
+  await page.getByLabel('Nombre de la obra').fill('Casa sin señal');
+  await next(2);
+  await save();
+  await expect(page.getByText('Tus cambios siguen en este teléfono')).toBeVisible();
+  await page.goto('/cotizaciones');
+  await page.goto(`/cotizaciones/${quote.id}/editar`);
+  await expect(page.getByText(/Casa sin señal, para Familia García/)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Seguir con esos cambios' }).click();
+  isOffline = false;
+  await next(2);
+  await save();
+  await page.getByRole('button', { name: 'Guardar la mía como copia' }).click();
+  await expect(page.getByText('Guardamos el borrador')).toBeVisible();
+  expect(sent.map(({ method, body }) => [method, body.version, body.project_name])).toEqual([['PATCH', 3, 'Casa sin señal'], ['POST', undefined, 'Casa sin señal (copia)']]);
+  expect(sent[1]!.body.id).not.toBe(quote.id);
+  // The server has it: there is nothing left to go on with.
+  await page.reload();
+  await expect(page.getByLabel('Nombre de la obra')).toHaveValue('Casa residencial');
+});
