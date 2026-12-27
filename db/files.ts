@@ -65,7 +65,7 @@ export async function saveThumbnail(tx: Transaction, id: string, key: string) {
 export type FileRecord = { action: Action; projectId: string | null; createdBy: string };
 /** The records that have this file, with the action that lets a person see each one. Each story adds its own. */
 export async function findFileRecords(tx: Transaction, id: string): Promise<{ linked: boolean; records: FileRecord[] }> {
-  const links = await tx.execute(sql`select 1 from file_links where file_id = ${id} limit 1`);
+  const links = await tx.execute(sql`select 1 from file_links where file_id = ${id} union all select 1 from organizations where logo_file_id = ${id} limit 1`);
   const { rows } = await tx.execute<FileRecord>(sql`
     select r.action, r.project_id as "projectId", r.created_by as "createdBy" from file_links l
     join (
@@ -73,6 +73,7 @@ export async function findFileRecords(tx: Transaction, id: string): Promise<{ li
       union all
       select 'daily_log', id, project_id, created_by, 'daily_log.read' from daily_logs
     ) r on r.entity_type = l.entity_type and r.id = l.entity_id
-    where l.file_id = ${id}`);
+    where l.file_id = ${id}
+    union all select 'organization.read', null, created_by from files where id = ${id} and id in (select logo_file_id from organizations where id = files.organization_id)`);
   return { linked: links.rows.length > 0, records: rows };
 }
