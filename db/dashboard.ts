@@ -1,4 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
+import { listDay } from './attendance';
 import type { Transaction } from './tenant';
 
 /** `projectIds` limits it to those projects, and `projectId`, to one of them. */
@@ -79,4 +80,30 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
     from (${sql.join(parts, sql` union all `)}) as a (kind, severity, id, project_id, title, amount_cents, date) left join projects p on p.id = a.project_id
     order by a.severity, a.date nulls first, a.kind, a.id limit 10`);
   return { count: rows[0]?.count ?? 0, items: rows.map(({ count: _, ...one }) => one) };
+}
+
+export type SiteDay = { id: string; name: string; expected: number; present: number; /** Null until the list is taken. */ absent: string[] | null; log: { id: string; status: 'draft' | 'closed' } | null };
+/** How the day goes in each active project of who takes the lists. */
+export async function siteDays(tx: Transaction, today: string, reach: Reach): Promise<SiteDay[]> {
+  const { rows } = await tx.execute<Pick<SiteDay, 'id' | 'name' | 'log'>>(sql`
+    select p.id, p.name, (select json_build_object('id', l.id, 'status', l.status) from daily_logs l where l.project_id = p.id and l.log_date = ${today} and l.type = 'daily' order by l.created_at limit 1) as log
+    from projects p where p.status = 'active' ${within(sql`p.id`, reach)} order by lower(p.name), p.id`);
+  const days: SiteDay[] = [];
+  for (const { id, name, log } of rows) {
+    const list = await listDay(tx, { projectId: id, date: today });
+    const saved = list.filter((one) => one.saved);
+    const absent = saved.filter((one) => one.saved!.day_fraction === '0').map((one) => one.name);
+    days.push({ id, name, expected: list.length, present: saved.length - absent.length, absent: saved.length > 0 ? absent : null, log });
+  }
+  return days;
+}
+
+export type OwnExpense = { id: string; project_id: string | null; description: string; total_cents: number; status: string; occurred_on: string };
+/** The last three that this person captured, in their projects. */
+export async function ownExpenses(tx: Transaction, userId: string, { projectIds, projectId }: Reach): Promise<OwnExpense[]> {
+  const { rows } = await tx.execute<OwnExpense>(sql`
+    select id, project_id, description, total_cents::float8 as total_cents, status, occurred_on::text as occurred_on from transactions
+    where type = 'expense' and source_type = 'direct' and created_by = ${userId} ${projectIds ? sql`and (project_id is null or project_id = any(${sql.param(projectIds)}::uuid[]))` : sql``} ${projectId ? sql`and project_id = ${projectId}` : sql``}
+    order by created_at desc, id desc limit 3`);
+  return rows;
 }

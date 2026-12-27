@@ -156,3 +156,27 @@ test('a list that is missing at 10:00 on a working day is critical', async () =>
   await run(sql`update organizations set timezone = ${early} where id = ${company.id}`);
   expect(await missing()).toEqual([]);
 });
+
+test('the start of a resident is the day of the work, with only their own expenses', async () => {
+  const other = await project('Otra obra');
+  const [jose, tomas] = [await worker('site', company.project), await worker('site', company.project)];
+  await run(sql`update employees set name = 'Tomás Vega' where id = ${tomas}`);
+  await as('resident');
+  const day = async () => (await ask()).body.day;
+  expect(await day()).toEqual({ projects: [{ id: company.project, name: 'Casa de prueba', expected: 2, present: 0, absent: null, log: null }], expenses: [] });
+
+  for (const [employee_id, day_fraction] of [[jose, '0.5'], [tomas, '0']]) await add('attendance', { employee_id, project_id: company.project, work_date: await today(), day_fraction, daily_wage_cents: 0 });
+  const log = await add('daily_logs', { project_id: company.project, log_date: await today(), weather: 'sunny' });
+  await add('daily_logs', { project_id: company.project, log_date: await today(-1), weather: 'sunny' });
+  await pending({ created_by: user });
+  await pending({ created_by: user, project_id: other });
+  await pending();
+  const now = await day();
+  expect(now.projects).toEqual([{ id: company.project, name: 'Casa de prueba', expected: 2, present: 1, absent: ['Tomás Vega'], log: { id: log, status: 'draft' } }]);
+  expect(now.expenses).toEqual([{ id: expect.any(String), project_id: company.project, description: 'Renta de retroexcavadora', total_cents: 24_350_00, status: 'pending', occurred_on: await today() }]);
+  for (let i = 1; i < 4; i += 1) await pending({ created_by: user, description: `Gasto ${i}`, created_at: new Date(Date.now() + i * 1000).toISOString() });
+  expect((await day()).expenses.map(({ description }: { description: string }) => description)).toEqual(['Gasto 3', 'Gasto 2', 'Gasto 1']);
+  await as('manager');
+  const manager = (await ask()).body;
+  expect(manager).toMatchObject({ day: null, organization_id: company.id, user_id: user });
+});

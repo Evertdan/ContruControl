@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { buildSync } from 'esbuild';
 
-const modules = ['store', 'queue', 'records', 'sync', 'space', 'photos', 'attendance', 'daily-logs', 'close-log'];
+const modules = ['store', 'queue', 'records', 'sync', 'space', 'photos', 'attendance', 'daily-logs', 'close-log', 'dashboard'];
 const source = modules.map((name) => `export * from './lib/offline/${name}.ts';`).join('\n');
 const { outputFiles } = buildSync({ stdin: { contents: source, resolveDir: process.cwd() }, bundle: true, write: false, format: 'iife', globalName: 'offline', footer: { js: 'globalThis.offline = offline;' }, tsconfig: 'tsconfig.json' });
 
