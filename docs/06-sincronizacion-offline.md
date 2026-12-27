@@ -84,6 +84,8 @@ Dos envíos simultáneos de la misma operación chocan en la llave primaria: el 
 
 En `daily_log.upsert` va solo lo que la persona agregó, cambió o quitó. Si la bitácora diaria ya existía, la respuesta trae el id de esa bitácora. Los registros nuevos nunca chocan; un clima, un número de personas o un registro que otra persona cambió después responde `conflict`.
 
+`daily_log.close` y `daily_log.note` identifican la bitácora por id, obra, tipo y fecha; así la encuentran aunque se haya unido a la de otra persona. El cierre se envía después de las fotos de esa bitácora. Si una captura llega cuando ya está cerrada, el teléfono la ofrece como nota.
+
 En `attendance.upsert` va la lista de una obra y fecha. Una lista nueva sustituye en la cola a la anterior del mismo día. Si lo guardado cambió después de lo que se vio, responde `conflict`; salvo que ese cambio haya salido de la misma cola, donde vale lo último que se capturó.
 
 ## Descargar

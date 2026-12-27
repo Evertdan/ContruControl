@@ -1,23 +1,32 @@
 import { isSameEntry, maxPhotos, type Entry, type LogType, type Weather } from '@/core/daily-logs/domain/daily-log';
 import { readList } from './attendance.ts';
 import { addPhotos, FileProblem, type Photo, type Prepared } from './photos.ts';
-import { correct, type Queued } from './queue.ts';
+import { closing, correct, type Queued } from './queue.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
 type SavedEntry = Entry & { version: number; author: string | null };
+export type Note = { id: string; body: string; author?: string | null; created_at: string };
 type General = { weather: Weather | null; workers_present: number | null };
-type SavedLog = { id: string; version: number; project_id: string; type: LogType; log_date: string; weather: Weather; workers_present: number; status: 'draft' | 'closed'; entries: SavedEntry[]; photos?: { id: string; status?: string }[] };
+export type SavedLog = { id: string; version: number; project_id: string; type: LogType; log_date: string; weather: Weather; workers_present: number; status: 'draft' | 'closed'; entries: SavedEntry[]; photos?: { id: string; status?: string }[]; folio?: string | null; closer?: string | null; closed_at?: string | null; notes?: Note[] };
 type Payload = General & { id: string; version: number | null; project_id: string; type: LogType; log_date: string; entries: (Entry & { version: number | null })[]; removed: { id: string; version: number }[] };
-type Captured = Queued & { payload: Payload };
+export type Captured = Queued & { payload: Payload };
 /** The daily log is found by its project and day. The other kinds can be several, so each one needs its id. */
 export type LogOf = { projectId: string; date: string } & ({ type: 'daily' } | { type: Exclude<LogType, 'daily'>; id: string });
 export type ShownLog = General & { id: string | null; status: SavedLog['status']; /** How many the list of the day has at work. */ present: number; entries: (Entry & { author?: string | null })[] };
 
-const type = 'daily_log.upsert';
-const isOf = (one: Pick<SavedLog, 'id' | 'project_id' | 'type' | 'log_date'>, log: LogOf) => one.project_id === log.projectId && one.log_date === log.date && one.type === log.type && (log.type === 'daily' || one.id === log.id);
-const queued = async (stores: Stores, log: LogOf): Promise<Captured | undefined> => ((await request(stores('outbox').getAll())) as Captured[]).find((one) => one.type === type && isOf(one.payload, log));
-const downloaded = async (stores: Stores, log: LogOf): Promise<SavedLog | undefined> =>
+export const type = 'daily_log.upsert';
+export const isOf = (one: Pick<SavedLog, 'id' | 'project_id' | 'type' | 'log_date'>, log: LogOf) => one.project_id === log.projectId && one.log_date === log.date && one.type === log.type && (log.type === 'daily' || one.id === log.id);
+export const queued = async (stores: Stores, log: LogOf): Promise<Captured | undefined> => ((await request(stores('outbox').getAll())) as Captured[]).find((one) => one.type === type && isOf(one.payload, log));
+export const downloaded = async (stores: Stores, log: LogOf): Promise<SavedLog | undefined> =>
   ((await request(stores('records').index('project').getAll(log.projectId))) as { type: string; record: unknown }[]).filter((one) => one.type === 'daily_log').map(({ record }) => record as SavedLog).find((one) => isOf(one, log));
+
+export class LogProblem extends Error {}
+/** Nothing changes in a log that is closed, or that this phone will close. */
+async function checkOpen(stores: Stores, log: LogOf, saved?: SavedLog) {
+  if (saved?.status === 'closed') throw new LogProblem('Esta bitácora ya se cerró. Agrega lo que falta como nota aclaratoria.');
+  const queue: Queued[] = await request(stores('outbox').getAll());
+  if (queue.some((one) => one.type === closing && isOf((one as Captured).payload, log))) throw new LogProblem('Esta bitácora está por cerrarse. Cancela el cierre para cambiarla.');
+}
 
 /** A log as this phone knows it: what the server has, with what was captured here on top. */
 export async function readLog(store: LocalStore, log: LogOf): Promise<ShownLog> {
@@ -40,6 +49,7 @@ export type LogChange = { weather?: Weather; workers_present?: number; entries?:
 export const captureLog = (store: LocalStore, log: LogOf, change: LogChange): Promise<string> =>
   store.write(['records', 'outbox'], async (stores) => {
     const saved = await downloaded(stores, log);
+    await checkOpen(stores, log, saved);
     const before = await queued(stores, log);
     const versions = new Map<string, number | null>([...(saved?.entries ?? []), ...(before?.payload.entries ?? []), ...(before?.payload.removed ?? [])].map((one) => [one.id, one.version]));
     const entries = new Map(before?.payload.entries.map((one) => [one.id, one]));
@@ -107,6 +117,7 @@ export async function decideLog(store: LocalStore, id: string, choices: Record<s
 export const addLogPhotos = (store: LocalStore, log: LogOf, files: Prepared[]): Promise<void> =>
   store.write(['records', 'outbox', 'blobs'], async (stores) => {
     const saved = await downloaded(stores, log);
+    await checkOpen(stores, log, saved);
     // The capture may join the log of another person, and its photos go with it.
     const id = (await queued(stores, log))?.payload.id ?? saved?.id;
     if (!id) throw new Error('The log is saved before its photos');

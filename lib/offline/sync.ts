@@ -1,5 +1,5 @@
 import { batchSize, schemaVersion, type Download, type Result } from '@/core/sync/domain/protocol';
-import { listQueue, saveResults, sendable, type Queued } from './queue.ts';
+import { closing, listQueue, saveResults, sendable, withDependents, type Queued } from './queue.ts';
 import { findPhoto, forgetPhoto, markPhoto, ownerOf, photoIds, type Photo } from './photos.ts';
 import { forgetCursor, readCursor, saveDownload, saveProject } from './records.ts';
 import { keepStorage } from './space.ts';
@@ -45,6 +45,18 @@ const deviceId = (store: LocalStore) => store.write(['meta'], async (stores): Pr
 });
 
 const asSent = ({ id, type, created_at, depends_on, payload }: Queued) => ({ id, type, created_at, depends_on, payload });
+/** The closings whose log still has photos to send, and what depends on them. A photo that was refused holds nothing. */
+async function heldClosings(store: LocalStore, queue: Queued[]): Promise<Set<string>> {
+  const closings = queue.filter(({ type }) => type === closing);
+  if (closings.length === 0) return new Set();
+  const logs = new Set<string>();
+  for (const id of await photoIds(store)) {
+    const photo = await findPhoto(store, id);
+    if (photo && !photo.error) logs.add(ownerOf(photo));
+  }
+  return new Set(closings.filter(({ payload }) => logs.has(payload.id)).flatMap(({ id }) => withDependents(queue, id).map((one) => one.id)));
+}
+
 /** Sends the queue in batches. If the answer never arrives, the same operations go again and the server recognizes them. */
 async function push(store: LocalStore): Promise<boolean> {
   const { userId: user_id, organizationId: organization_id } = store.account;
@@ -52,7 +64,10 @@ async function push(store: LocalStore): Promise<boolean> {
   // What could not be saved this time waits for the next one, without stopping the rest.
   const later = new Set<string>();
   for (;;) {
-    const batch = sendable(await listQueue(store)).filter(({ id }) => !later.has(id)).slice(0, batchSize);
+    // The same queue for both, so a closing captured in between waits for the next time.
+    const queue = await listQueue(store);
+    const held = await heldClosings(store, queue);
+    const batch = sendable(queue).filter(({ id }) => !later.has(id) && !held.has(id)).slice(0, batchSize);
     if (batch.length === 0) return later.size === 0;
     const { body } = await call<{ results: Result[] }>('/api/sync/push', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_id, schema_version: schemaVersion, user_id, organization_id, operations: batch.map(asSent) }),
@@ -99,7 +114,7 @@ async function sendPhotos(store: LocalStore, isInterrupted: () => boolean): Prom
   let complete = true;
   // Before the queue: a photo captured in between waits for the next time.
   const ids = await photoIds(store);
-  const waiting = new Set((await listQueue(store)).map(({ payload }) => payload.id));
+  const waiting = new Set((await listQueue(store)).filter(({ type }) => type !== closing).map(({ payload }) => payload.id));
   for (const id of ids) {
     if (isInterrupted()) break;
     const photo = await findPhoto(store, id);
@@ -137,10 +152,16 @@ export function startSync(store: LocalStore, onState: (state: SyncState) => void
       await navigator.locks.request(`sync:${store.name}`, { ifAvailable: true }, async (lock) => {
         if (!lock) { wait = 2000; return; }
         say('syncing');
-        const complete = await push(store);
+        const held = await heldClosings(store, await listQueue(store));
+        let complete = await push(store);
         await pull(store);
-        // The receipts go last: they are heavy, and nothing waits for them.
-        if (!(await sendPhotos(store, () => again)) || !complete) throw new Error('The server could not save everything');
+        // The receipts go last: they are heavy, and only the closing of a log waits for them.
+        complete = (await sendPhotos(store, () => again)) && complete;
+        if (held.size > 0 && complete) {
+          complete = await push(store);
+          await pull(store);
+        }
+        if (!complete) throw new Error('The server could not save everything');
         failures = 0;
         say('synced');
       });
