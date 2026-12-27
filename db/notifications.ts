@@ -1,12 +1,32 @@
 import { sql } from 'drizzle-orm';
+import { AppError } from '@/core/shared/errors';
 import type { EntityType } from '@/core/shared/permissions';
+import type { Page } from '@/lib/server/page';
 import type { Transaction } from './tenant';
+
+export const noticeTypes = ['receivables', 'approvals', 'projects', 'stock', 'attendance', 'equipment'] as const;
+export type NoticeType = (typeof noticeTypes)[number];
+/** What each person wants to hear, and where. They are of the person, not of a company. Who never chose hears everything. */
+export type Preferences = { types: NoticeType[]; push: boolean; email: boolean };
+export async function preferencesOf(tx: Transaction, userId: string): Promise<Preferences> {
+  const { rows } = await tx.execute<Preferences>(sql`select notification_types as types, push_notifications as push, email_notifications as email from user_settings where user_id = ${userId}`);
+  return rows[0] ?? { types: [...noticeTypes], push: true, email: true };
+}
+
+/** Only what is given, so two changes at the same time do not undo each other. Somebody without a profile takes the name that the company gave them. */
+export async function savePreferences(tx: Transaction, userId: string, { types, push, email }: Partial<Preferences>): Promise<void> {
+  const [chosen, rings, writes] = [sql`${types ? JSON.stringify(types) : null}::jsonb`, sql`${push ?? null}::boolean`, sql`${email ?? null}::boolean`];
+  await tx.execute(sql`
+    insert into user_settings as u (user_id, name, notification_types, push_notifications, email_notifications)
+    values (${userId}, coalesce((select coalesce(name, email) from team_members where user_id = ${userId} limit 1), ''), coalesce(${chosen}, ${JSON.stringify(noticeTypes)}::jsonb), coalesce(${rings}, true), coalesce(${writes}, true))
+    on conflict (user_id) do update set notification_types = coalesce(${chosen}, u.notification_types), push_notifications = coalesce(${rings}, u.push_notifications), email_notifications = coalesce(${writes}, u.email_notifications), updated_at = now()`);
+}
 
 export type Notice = {
   organizationId: string;
   /** Who receives it. */
   userId: string;
-  type: 'receivables' | 'approvals' | 'projects' | 'stock' | 'attendance' | 'equipment';
+  type: NoticeType;
   severity: 'critical' | 'warning' | 'info';
   title: string;
   body: string;
@@ -16,8 +36,9 @@ export type Notice = {
   period: string;
 };
 
-/** Leaves a notice for one person, in the transaction of what caused it. */
+/** Leaves a notice for one person, unless they silenced its type, in the transaction of what caused it. */
 export async function notify(tx: Transaction, { organizationId, userId, type, severity, title, body, entityType, entityId, period }: Notice): Promise<void> {
+  if (!(await preferencesOf(tx, userId)).types.includes(type)) return;
   await tx.execute(sql`
     insert into notifications (id, organization_id, created_by, user_id, type, severity, title, body, entity_type, entity_id, dedupe_key)
     values (${crypto.randomUUID()}, ${organizationId}, 'system', ${userId}, ${type}, ${severity}, ${title}, ${body}, ${entityType}, ${entityId}, ${`${type}:${entityType}:${entityId}:${period}`})
@@ -39,4 +60,32 @@ export async function saveWatched(tx: Transaction, { organizationId, userId }: {
     on conflict (organization_id, user_id, dedupe_key) do update set resolved_at = null, title = excluded.title, body = excluded.body,
       read_at = case when notifications.resolved_at is null then notifications.read_at end, created_at = case when notifications.resolved_at is null then notifications.created_at else now() end
     where notifications.resolved_at is not null or (notifications.title, notifications.body) is distinct from (excluded.title, excluded.body)`);
+}
+
+export const inboxViews = ['all', 'critical', 'to_approve'] as const;
+export type InboxNotice = { id: string; type: NoticeType; severity: Notice['severity']; title: string; body: string | null; entity_type: EntityType | null; entity_id: string | null; is_read: boolean; created_at: string };
+const isOpen = (userId: string) => sql`user_id = ${userId} and resolved_at is null`;
+const at = sql`to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const isTime = (text: string) => /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(text) && !Number.isNaN(Date.parse(text));
+
+/** The newest first. The ones that ended by themselves are not here: there is nothing left to do. */
+export async function listNotices(tx: Transaction, userId: string, { after, limit }: Page, view: (typeof inboxViews)[number]): Promise<InboxNotice[]> {
+  if (after && !isTime(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
+  const views = { all: sql`true`, critical: sql`severity = 'critical'`, to_approve: sql`type = 'approvals' and dedupe_key like 'watch:%'` };
+  const { rows } = await tx.execute<InboxNotice>(sql`
+    select id, type, severity, title, body, entity_type, entity_id, read_at is not null as is_read, ${at} as created_at from notifications
+    where ${isOpen(userId)} and ${views[view]} ${after ? sql`and (notifications.created_at, id) < (${after[0]}::timestamptz, ${after[1]}::uuid)` : sql``}
+    order by notifications.created_at desc, id desc limit ${limit + 1}`);
+  return rows;
+}
+
+export async function countUnread(tx: Transaction, userId: string): Promise<number> {
+  return (await tx.execute<{ count: number }>(sql`select count(*)::int as count from notifications where ${isOpen(userId)} and read_at is null`)).rows[0]!.count;
+}
+
+/** One of theirs, or all until a moment: what arrived later was not on the screen. Answers whether the one asked for exists. */
+export async function markRead(tx: Transaction, userId: string, which: { id: string } | { until: string }): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
+    update notifications set read_at = coalesce(read_at, now()) where user_id = ${userId} and ${'id' in which ? sql`id = ${which.id}` : sql`created_at <= ${which.until}::timestamptz and read_at is null`}`);
+  return rowCount! > 0;
 }

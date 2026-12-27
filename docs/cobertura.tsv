@@ -709,6 +709,8 @@ ruta	POST /api/settings/subscription/cancel	CC-1004	4	planeado	Cancelar al fin d
 ruta	GET /api/audit	CC-305	1	planeado	Consulta de actividad; agregar filtros y visibilidad por rol.
 ruta	GET /api/notifications	CC-1002	4	planeado	La bandeja de avisos propios.
 ruta	POST /api/notifications/:id/read	CC-1002	4	planeado	Marcar como leído.
+ruta	POST /api/notifications/read	CC-1002	4	planeado	Marcar todos como leídos.
+ruta	GET, PATCH /api/settings/notifications	CC-1002	2	planeado	Tipos y canales.
 ruta	POST /api/push-subscriptions, DELETE /api/push-subscriptions/:id	CC-1002	3	planeado	Avisos en el teléfono.
 ruta	GET /api/search?q=	CC-806	1	planeado	
 ruta	POST /api/exports	CC-1005	1	planeado	

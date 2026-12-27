@@ -2,7 +2,7 @@ import { watchedBy } from '@/core/dashboard/application/watched';
 import { activeMembers } from '@/db/access';
 import type { Database } from '@/db/client';
 import { needsAttention } from '@/db/dashboard';
-import { saveWatched } from '@/db/notifications';
+import { preferencesOf, saveWatched } from '@/db/notifications';
 import { organizationIds } from '@/db/organizations';
 import { todayOf } from '@/db/quotes';
 import { withOrganization } from '@/db/tenant';
@@ -14,7 +14,8 @@ const watchFor = (db: Database, person: Parameters<typeof watchedBy>[0]) =>
   withOrganization(db, person.organizationId, async (tx) => {
     const today = await todayOf(tx, person.organizationId);
     const { items } = await needsAttention(tx, watchedBy(person), null);
-    await saveWatched(tx, person, items.flatMap((item) => noticeOf(item, today) ?? []));
+    const { types } = await preferencesOf(tx, person.userId);
+    await saveWatched(tx, person, items.flatMap((item) => noticeOf(item, today) ?? []).filter(({ type }) => types.includes(type)));
   });
 
 /**
