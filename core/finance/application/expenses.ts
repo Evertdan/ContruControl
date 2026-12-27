@@ -93,12 +93,24 @@ export async function createExpense(person: AuthContext, input: unknown, db: Dat
   });
 }
 
+const isVisible = (person: AuthContext, one: Expense) => one.type === 'expense' && reaches(person, 'expense.read', { projectId: one.project_id, createdBy: one.created_by });
+
+/** Which expenses this person can see. */
+export function visibleExpenses(person: AuthContext) {
+  const scope = authorize(person, 'expense.read');
+  return { projectIds: scope === 'organization' ? undefined : person.projectIds, userId: scope === 'own' ? person.userId : undefined };
+}
+
+/** The ones that this person can see among these, for the phone. */
+export const readExpenses = async (tx: Transaction, person: AuthContext, ids: string[]): Promise<Expense[]> =>
+  ((await findRecords(tx, expenses, ids)) as unknown as Expense[]).filter((one) => isVisible(person, one));
+
 /** An expense that this person cannot see answers the same as one that does not exist. */
 export async function getExpense(person: AuthContext, id: string, db: Database = database()): Promise<Expense> {
   authorize(person, 'expense.read');
   return withOrganization(db, person.organizationId, async (tx) => {
     const record = (await findRecord(tx, expenses, id)) as unknown as Expense;
-    if (record.type !== 'expense' || !reaches(person, 'expense.read', { projectId: record.project_id, createdBy: record.created_by })) throw new AppError('NOT_FOUND', expenses.messages.missing);
+    if (!isVisible(person, record)) throw new AppError('NOT_FOUND', expenses.messages.missing);
     return record;
   });
 }
@@ -106,9 +118,8 @@ export async function getExpense(person: AuthContext, id: string, db: Database =
 const filters = z.object({ project_id: uuid.optional(), status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional() });
 
 export async function getExpenses(person: AuthContext, query: URLSearchParams, db: Database = database()) {
-  const scope = authorize(person, 'expense.read');
+  const visible = visibleExpenses(person);
   const page = readPage(query);
   const asked = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
-  const filter = { ...asked, projectIds: scope === 'organization' ? undefined : person.projectIds, userId: scope === 'own' ? person.userId : undefined };
-  return withOrganization(db, person.organizationId, async (tx) => toPage(await listExpenses(tx, page, filter), page, ({ occurred_on }) => occurred_on));
+  return withOrganization(db, person.organizationId, async (tx) => toPage(await listExpenses(tx, page, { ...asked, ...visible }), page, ({ occurred_on }) => occurred_on));
 }

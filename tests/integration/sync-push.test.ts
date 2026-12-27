@@ -117,6 +117,16 @@ test('the queue of another person, an ended access or an old app send nothing', 
   expect(await count('quotes')).toBe(1);
 });
 
+test('an expense captured without a signal is saved once, with the rules of the server', async () => {
+  const expense = (changes = {}) => capture({ id: randomUUID(), type: 'expense', total_cents: 1_160_00, has_invoice: true, category: 'materials', payment_method: 'cash', description: 'Cemento', occurred_on: '2026-01-18', project_id: company.project, ...changes }, { type: 'transaction.create' });
+  const [good, future] = [expense(), expense({ occurred_on: '2999-01-01' })];
+  const { results } = (await push([good, future])).body;
+  expect(results).toMatchObject([{ status: 'applied', record: { version: 1, folio: expect.stringMatching(/^TRX-/) } }, { status: 'rejected', error: { fields: { occurred_on: 'La fecha no puede ser futura.' } } }]);
+  expect((await push([good])).body.results).toEqual([results[0]]);
+  expect(await run(sql`select total_cents::int as total, tax_cents::int as tax from transactions`)).toEqual([{ total: 1_160_00, tax: 160_00 }]);
+  expect(await count('cost_entries')).toBe(1);
+});
+
 test('what the server cannot read or the role cannot do is refused by itself', async () => {
   expect(await statuses([capture(draft(), { type: 'constructor' }), { id: randomUUID() }, capture()])).toEqual(['rejected', 'rejected', 'applied']);
   expect(await count('sync_operations')).toBe(1); // a newer server may understand the others

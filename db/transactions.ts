@@ -48,15 +48,23 @@ export async function chargeProject(tx: Transaction, { organizationId, userId }:
 /** `projectIds` limits the list to those projects; `userId`, to what that person captured. */
 export type ExpenseFilter = { projectIds?: string[]; userId?: string; project_id?: string; status?: Status };
 
+const within = ({ projectIds, userId, project_id }: ExpenseFilter) => sql`type = 'expense'
+  ${projectIds ? sql`and (project_id = any(${sql.param(projectIds)}::uuid[]) ${userId ? sql`or project_id is null` : sql``})` : sql``}
+  ${userId ? sql`and created_by = ${userId}` : sql``} ${project_id ? sql`and project_id = ${project_id}` : sql``}`;
+
+/** The next ids of the ones that changed lately, for the phone. */
+export async function expensesAfter(tx: Transaction, after: string, limit: number, days: number, filter: ExpenseFilter): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select id from transactions where ${within(filter)} and id > ${after}::uuid and updated_at > now() - ${days}::int * interval '1 day' order by id limit ${limit}`);
+  return rows.map(({ id }) => id);
+}
+
 /** The latest date first. */
 export async function listExpenses(tx: Transaction, { after, limit }: Page, filter: ExpenseFilter): Promise<Expense[]> {
   if (after && !isDay(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
   const { rows } = await tx.execute<Expense>(sql`
     select ${expenses.columns} from transactions
-    where type = 'expense'
-      ${filter.projectIds ? sql`and (project_id = any(${sql.param(filter.projectIds)}::uuid[]) ${filter.userId ? sql`or project_id is null` : sql``})` : sql``}
-      ${filter.userId ? sql`and created_by = ${filter.userId}` : sql``}
-      ${filter.project_id ? sql`and project_id = ${filter.project_id}` : sql``}
+    where ${within(filter)}
       ${filter.status ? sql`and status = ${filter.status}` : sql``}
       ${after ? sql`and (transactions.occurred_on, id) < (${after[0]}::date, ${after[1]}::uuid)` : sql``}
     order by transactions.occurred_on desc, id desc limit ${limit + 1}`);
