@@ -5,7 +5,10 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 version=$(node -p "require('@playwright/test/package.json').version")
-port=$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
+free_port() { node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"; }
+port=$(free_port)
+E2E_PORT=$(free_port)
+export E2E_PORT
 id=$(docker run -d --init --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/node_modules:/work/node_modules:ro" -w /work "mcr.microsoft.com/playwright:v$version-noble" \
   node node_modules/playwright/cli.js run-server --host 127.0.0.1 --port "$port")
