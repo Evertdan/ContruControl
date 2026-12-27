@@ -15,6 +15,6 @@ export const GET = observed('/api/clients', async (request) => {
 
 export const POST = observed('/api/clients', async (request) => {
   const person = await getAuthContext(await currentIdentity());
-  const { client, created } = await createClient(person, await readJson(request));
-  return Response.json(client, { status: created ? 201 : 200, headers });
+  const { record, created } = await createClient(person, await readJson(request));
+  return Response.json(record, { status: created ? 201 : 200, headers });
 });
