@@ -53,9 +53,25 @@ export async function countPresent(tx: Transaction, projectId: string, date: str
   return rows[0]!.count;
 }
 
-export async function namesOf(tx: Transaction, ids: string[]): Promise<Map<string, string>> {
+export async function namesOf(tx: Transaction, table: 'employees' | 'materials', ids: string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
-  const list = sql`any(${sql.param(ids)}::uuid[])`;
-  const { rows } = await tx.execute<{ id: string; name: string }>(sql`select id, name from employees where id = ${list} union all select id, name from materials where id = ${list}`);
+  const { rows } = await tx.execute<{ id: string; name: string }>(sql`select id, name from ${sql.identifier(table)} where id = any(${sql.param(ids)}::uuid[])`);
   return new Map(rows.map(({ id, name }) => [id, name]));
+}
+
+/** The logs of the last days, for the phone. */
+export async function logsAfter(tx: Transaction, after: string, limit: number, days: number, projectIds?: string[]): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select id from daily_logs where id > ${after}::uuid and (log_date > current_date - ${days}::int or updated_at > now() - ${days}::int * interval '1 day')
+      ${projectIds ? sql`and project_id = any(${sql.param(projectIds)}::uuid[])` : sql``} order by id limit ${limit}`);
+  return rows.map(({ id }) => id);
+}
+
+/** Whether the last change of each of these data came from the queue of this phone. The rows of one transaction have the same time. */
+export async function changedByPhone(tx: Transaction, logId: string, names: string[], { userId, deviceId }: { userId: string; deviceId: string }): Promise<boolean> {
+  const { rows } = await tx.execute<{ count: number }>(sql`
+    select count(*)::int as count from unnest(${sql.param(names)}::text[]) name
+      cross join lateral (select created_by, created_at from audit_log where entity_type = 'daily_log' and entity_id = ${logId} and jsonb_exists(changes, name) order by created_at desc limit 1) a
+    where a.created_by = ${userId} and exists (select 1 from sync_operations o where o.user_id = ${userId} and o.device_id = ${deviceId} and o.created_at = a.created_at)`);
+  return rows[0]!.count === names.length;
 }

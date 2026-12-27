@@ -153,3 +153,27 @@ test('a list captured without a signal is saved, and only what another person ch
   expect(await statuses([list('0.5')])).toEqual(['applied']); // both saw the same
   expect(await saved()).toEqual({ day: 0.5, version: 2 });
 });
+
+test('the log of a day captured by two phones keeps the entries of both, and each phone can go on', async () => {
+  const activity = (description: string, id: string = randomUUID()) => ({ id, version: null as number | null, kind: 'activity', description, payload: { progress: null, location: null, result: 'advanced' } });
+  const log = (fields: object) => capture({ id: randomUUID(), project_id: company.project, type: 'daily', log_date: '2026-01-26', version: null, weather: null, workers_present: null, entries: [], removed: [], ...fields }, { type: 'daily_log.upsert' });
+  const saved = async () => (await run(sql`select description from daily_log_entries order by description`)).map(({ description }) => description);
+  const mine = activity('Colado');
+  // The second one was captured without knowing the versions of the first.
+  const answers = (await push([log({ weather: 'sunny', entries: [mine] }), log({ weather: 'rainy', entries: [activity('Colado listo', mine.id)] })])).body.results;
+  expect(answers.map(({ status }: { status: string }) => status)).toEqual(['applied', 'applied']);
+  const { id } = answers[0].record;
+  expect(answers[1].record.id).toBe(id);
+
+  await as('admin');
+  const [joined] = (await push([log({ entries: [activity('Varilla')] })], { device_id: 'tablet' })).body.results;
+  expect([joined.status, joined.record.id]).toEqual(['applied', id]);
+  expect(await saved()).toEqual(['Colado listo', 'Varilla']);
+  const [stale] = (await push([log({ entries: [activity('Colado mal', mine.id)] })], { device_id: 'tablet' })).body.results;
+  expect(stale).toMatchObject({ status: 'conflict', current: { entries: [{ description: 'Colado listo', version: 2 }, {}] } });
+  const [clash] = (await push([log({ weather: 'cloudy', entries: [activity('Otra')] })], { device_id: 'tablet' })).body.results;
+  expect(clash).toMatchObject({ status: 'conflict', current: { id, version: 2, weather: 'rainy' } });
+  expect(await saved()).toHaveLength(2);
+  await run(sql`update daily_logs set status = 'closed', closed_at = now(), closed_by = 'user'`);
+  expect((await push([log({ entries: [activity('Tarde')] })])).body.results[0]).toMatchObject({ status: 'rejected', error: { code: 'DAILY_LOG_CLOSED' } });
+});

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { saveLog } from '@/core/daily-logs/application/daily-logs';
 import { createExpense } from '@/core/finance/application/expenses';
 import { saveDay } from '@/core/people/application/attendance';
 import { createQuote, editQuote } from '@/core/quotes/application/quotes';
@@ -28,6 +29,8 @@ const operations: Record<string, (person: AuthContext, payload: Payload, db: Dat
   },
   // The list has no record of its own, so its id only names the capture.
   'attendance.upsert': async (person, { id, ...list }, db, deviceId) => { await saveDay(person, list, db, deviceId); return { id }; },
+  // The answer has the id of the log that was already there, when this one joined it.
+  'daily_log.upsert': async (person, payload, db, deviceId) => (await saveLog(person, payload, db, deviceId)).record,
   'transaction.create': async (person, payload, db) => (await createExpense(person, payload, db)).record,
 };
 

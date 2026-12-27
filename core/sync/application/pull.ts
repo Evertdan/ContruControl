@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { readLogs } from '@/core/daily-logs/application/daily-logs';
 import { readExpenses, visibleExpenses } from '@/core/finance/application/expenses';
 import { budgetOf } from '@/core/projects/application/budget';
 import { shownProject } from '@/core/projects/application/projects';
@@ -11,6 +12,7 @@ import { database, type Database } from '@/db/client';
 import { daysAfter, projectsOfEmployees, readCrews, readDays } from '@/db/attendance';
 import { clients } from '@/db/clients';
 import { concepts } from '@/db/concepts';
+import { logsAfter } from '@/db/daily-logs';
 import { findOrganization, organizationIds } from '@/db/organizations';
 import { projects, type SavedProject } from '@/db/projects';
 import { quotes, type Quote } from '@/db/quotes';
@@ -62,12 +64,13 @@ const sources = {
   // Who is in the list of each project. It also goes whole, with the id of its project.
   crew: { action: 'attendance.read', table: 'projects', batch: 50, read: (tx, _, ids) => readCrews(tx, ids) },
   attendance: { action: 'attendance.read', table: 'attendance', next: (tx, person, after, limit) => daysAfter(tx, after, limit, operationalDays, projectsOf(person)), read: (tx, person, ids) => readDays(tx, ids, projectsOf(person)) },
+  daily_log: { action: 'daily_log.read', table: 'daily_logs', batch: 50, next: (tx, person, after, limit) => logsAfter(tx, after, limit, operationalDays, projectsOf(person)), read: readLogs },
   expense: { action: 'expense.read', table: 'transactions', next: (tx, person, after, limit) => expensesAfter(tx, after, limit, operationalDays, visibleExpenses(person)), read: readExpenses },
 } as const satisfies Record<string, Source>;
 type Type = keyof typeof sources;
 const types = Object.keys(sources) as Type[];
 /** Which records change with each kind of the log. */
-const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], attendance: ['attendance'], employee: ['crew'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], budget_category: ['budget'], budget_item: ['budget'] };
+const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], attendance: ['attendance'], daily_log: ['daily_log'], employee: ['crew'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], budget_category: ['budget'], budget_item: ['budget'] };
 
 /** One after another: a transaction attends one query at a time. */
 async function inOrder<One, Other>(list: One[], work: (one: One) => Promise<Other>): Promise<Other[]> {
@@ -121,7 +124,8 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
       authorizeProject(person, 'project.read', project_id);
       if (!project_ids.includes(project_id)) throw new AppError('NOT_FOUND', projects.messages.missing);
       const spent = !allowed('expense') ? [] : await expensesAfter(tx, none, projectRecords, operationalDays, { ...visibleExpenses(person), project_id });
-      const parts: [Type, string[]][] = [['project', [project_id]], ['budget', [project_id]], ['crew', [project_id]], ['attendance', allowed('attendance') ? await daysAfter(tx, none, projectRecords, operationalDays, [project_id]) : []], ['expense', spent]];
+      const parts: [Type, string[]][] = [['project', [project_id]], ['budget', [project_id]], ['crew', [project_id]], ['attendance', allowed('attendance') ? await daysAfter(tx, none, projectRecords, operationalDays, [project_id]) : []],
+        ['daily_log', allowed('daily_log') ? await logsAfter(tx, none, projectRecords, operationalDays, [project_id]) : []], ['expense', spent]];
       return answer((await inOrder(parts.filter(([type]) => allowed(type)), ([type, ids]) => changesOf(tx, person, type, ids))).flat(), null, false);
     }
 
