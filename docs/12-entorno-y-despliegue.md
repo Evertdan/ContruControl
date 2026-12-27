@@ -18,18 +18,20 @@ El ambiente de pruebas vive en un contenedor propio del laboratorio Proxmox: `co
 
 | Elemento | Valor |
 | --- | --- |
-| Dirección | `https://192.168.100.197`, asignada por DHCP; conviene reservarla en el router |
+| Dirección | Interna y asignada por DHCP; conviene reservarla en el router. No se publica aquí |
 | Programas | Node 24, PostgreSQL 16 y Caddy |
 | Bases | `contrucontrol` para la app y `contrucontrol_integration` para pruebas automáticas |
 | Usuarios de base | `cc_admin` migra; `cc_app` atiende la app y no puede saltarse RLS |
 | Secretos | Solo en `/etc/contrucontrol/env` del contenedor |
 
 ```bash
+export LAB_HOST=direccion-del-laboratorio
+
 # Preparar un contenedor nuevo; se puede repetir
-ssh -i ~/.ssh/contrucontrol_lab root@192.168.100.197 bash -s < infra/lab/provision.sh
+ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision.sh
 
 # Enviar el código, compilar, migrar y publicar
-LAB_HOST=192.168.100.197 infra/lab/deploy.sh
+infra/lab/deploy.sh
 ```
 
 El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Si la versión nueva no responde, regresa la anterior; la base no se revierte. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Faltan Clerk, el almacenamiento de archivos y los respaldos, que se agregan en CC-002.
@@ -109,7 +111,8 @@ Si falla, se regresa a la versión anterior del código. La base no se revierte:
 
 ## Convenciones de código
 
-- Ramas cortas `cc-303-calculo-cotizacion` y mensajes `CC-303: calcula utilidad sobre costo`.
+- Ramas `feat/cc-303-1-formulas` y mensajes Conventional Commits, como indica [AGENTS.md](../AGENTS.md).
+- Solo se sube contenido que pasó `scripts/verify.sh`.
 - Código e identificadores en inglés; interfaz y documentos en español.
 - TypeScript estricto, sin `any` en dominio.
 - Una historia cambia código, pruebas y documentación en la misma propuesta.
