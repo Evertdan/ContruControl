@@ -1,5 +1,6 @@
 import { batchSize, schemaVersion, type Download, type Result } from '@/core/sync/domain/protocol';
 import { listQueue, saveResults, sendable, type Queued } from './queue.ts';
+import { findPhoto, forgetPhoto, markPhoto, photoIds, type Photo } from './photos.ts';
 import { forgetCursor, readCursor, saveDownload, saveProject } from './records.ts';
 import { keepStorage } from './space.ts';
 import { eraseAccount, request, type LocalStore } from './store.ts';
@@ -19,6 +20,9 @@ class Stopped extends Error {
   }
 }
 
+/** This file will never be accepted as it is. */
+class Refused extends Error {}
+
 async function call<T>(path: string, init?: RequestInit): Promise<{ status: number; body: T }> {
   const answer = await fetch(path, { ...init, cache: 'no-store', signal: AbortSignal.timeout(30_000) });
   const body = await answer.json();
@@ -27,7 +31,10 @@ async function call<T>(path: string, init?: RequestInit): Promise<{ status: numb
   if (code === 'MEMBERSHIP_REVOKED') throw new Stopped('revoked');
   if (answer.status === 401) throw new Stopped('signed_out');
   if (answer.status === 426) throw new Stopped('outdated');
+  // Only this receipt: the account was already checked when downloading.
+  if (code === 'FORBIDDEN' && path === '/api/files') throw new Refused(body.error.message);
   if (code === 'FORBIDDEN' || code === 'NO_ACTIVE_ORGANIZATION') throw new Stopped('other_account');
+  if (code === 'VALIDATION_FAILED' || code === 'NOT_FOUND' || code === 'IDEMPOTENCY_CONFLICT') throw new Refused(body.error.message);
   throw new Error(`HTTP ${answer.status}`);
 }
 
@@ -73,6 +80,42 @@ async function pull(store: LocalStore) {
   }
 }
 
+async function upload(photo: Photo) {
+  const { id, transaction_id, name, type, bytes, captured_at } = photo;
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const asked = await call<{ upload?: { url: string; headers: Record<string, string> } }>('/api/files', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, transaction_id, name, type, size: bytes.byteLength, sha256, captured_at }),
+  });
+  const target = asked.body.upload;
+  if (!target) return; // it had arrived, and only the answer was lost
+  const answer = await fetch(target.url, { method: 'PUT', headers: target.headers, body: bytes, signal: AbortSignal.timeout(120_000) });
+  if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
+  await call(`/api/files/${id}/complete`, { method: 'POST' });
+}
+
+/** Sends the receipts whose movement already arrived. One that fails does not stop the rest, and stays in the phone. A new capture goes before the next one. */
+async function sendPhotos(store: LocalStore, isInterrupted: () => boolean): Promise<boolean> {
+  let complete = true;
+  // Before the queue: a photo captured in between waits for the next time.
+  const ids = await photoIds(store);
+  const waiting = new Set((await listQueue(store)).map(({ payload }) => payload.id));
+  for (const id of ids) {
+    if (isInterrupted()) break;
+    const photo = await findPhoto(store, id);
+    if (!photo || photo.error || waiting.has(photo.transaction_id)) continue;
+    try {
+      await upload(photo);
+      await forgetPhoto(store, id);
+    } catch (error) {
+      if (error instanceof Stopped) throw error;
+      if (error instanceof Refused) await markPhoto(store, id, error.message);
+      else complete = false;
+    }
+  }
+  return complete;
+}
+
 const waits = [5, 15, 60, 300];
 
 /** Sends and downloads while the app is open. `onState` tells the screen what is happening. */
@@ -96,7 +139,8 @@ export function startSync(store: LocalStore, onState: (state: SyncState) => void
         say('syncing');
         const complete = await push(store);
         await pull(store);
-        if (!complete) throw new Error('The server could not save everything');
+        // The receipts go last: they are heavy, and nothing waits for them.
+        if (!(await sendPhotos(store, () => again)) || !complete) throw new Error('The server could not save everything');
         failures = 0;
         say('synced');
       });
