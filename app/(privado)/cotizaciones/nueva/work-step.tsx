@@ -7,7 +7,7 @@ import { type Draft, step } from '@/core/quotes/domain/draft';
 type Props = { draft: Draft; errors: Record<string, string>; isApplying: boolean; onChange: (change: Partial<Draft>) => void; onTemplate: (id: string) => void };
 
 export function WorkStep({ draft, errors, isApplying, onChange, onTemplate }: Props) {
-  const { status, rows } = useList<{ id: string; name: string }>('/api/quote-templates', { limit: '100' });
+  const { status, rows } = useList<{ id: string; name: string }>('/api/quote-templates', { limit: '100' }, { type: 'quote_template', text: ({ name }) => name });
   const options = rows ?? (draft.template ? [draft.template] : []);
   return (
     <>

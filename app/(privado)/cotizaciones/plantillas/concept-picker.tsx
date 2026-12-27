@@ -12,7 +12,7 @@ export type Picked = Concept;
 /** One concept of the catalog, without the ones that are already there. */
 export function ConceptPicker({ taken, onPick, onClose }: { taken: string[]; onPick: (concept: Picked) => void; onClose: () => void }) {
   const [search, setSearch] = useState('');
-  const { status, rows, reload, next } = useList<Picked>('/api/concepts', { q: useSettled(search.trim()) });
+  const { status, rows, reload, next } = useList<Picked>('/api/concepts', { q: useSettled(search.trim()) }, { type: 'concept', text: ({ name, category }) => `${name} ${category}` });
   const free = rows?.filter(({ id }) => !taken.includes(id));
   return (
     <Sheet open side title="Agregar concepto" onClose={onClose}>

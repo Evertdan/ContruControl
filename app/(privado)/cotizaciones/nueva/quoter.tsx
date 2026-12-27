@@ -5,6 +5,7 @@ import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { useRecords } from '@/components/offline/sync';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { asCopy, bodyOf, type Draft, draftOf, newDraft, type SavedQuote, type Template, withLine, withoutLine, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
@@ -38,11 +39,14 @@ function NewQuote({ clientId, templateId }: Start) {
   const client = useLoad<Named>(clientId ? `/api/clients/${encodeURIComponent(clientId)}` : '/api/me');
   const template = useLoad<Template>(templateId ? `/api/quote-templates/${encodeURIComponent(templateId)}` : '/api/me');
   const company = useLoad<Company>('/api/settings/organization');
+  // Without a signal, the VAT that this phone downloaded; the days are the ones of the company when it is saved.
+  const [kept] = useRecords<{ tax_rate: string }>(company.status === 0 ? 'company' : undefined) ?? [];
+  const known: Partial<Company> | undefined = company.data ?? kept;
   const isReady = client.status !== undefined && template.status !== undefined;
   const named = (id: string | undefined, data: Named | undefined) => (id && data ? { id: data.id, name: data.name } : undefined);
-  if (isReady && company.data) {
-    const empty = { ...newDraft(crypto.randomUUID()), client: named(clientId, client.data), validity_days: String(company.data.quote_validity_days) };
-    return <Wizard from={withTemplate(empty, templateId ? template.data : undefined, () => crypto.randomUUID())} taxRate={company.data.tax_rate} place="quote:new" />;
+  if (isReady && known?.tax_rate) {
+    const empty = { ...newDraft(crypto.randomUUID()), client: named(clientId, client.data), validity_days: String(known.quote_validity_days ?? '') };
+    return <Wizard from={withTemplate(empty, templateId ? template.data : undefined, () => crypto.randomUUID())} taxRate={known.tax_rate} place="quote:new" />;
   }
   return (
     <Screen title="Nueva cotización" back="/cotizaciones" needs="quote.create">{company.status === undefined || company.data ? <LoadingList label="Preparando la cotización" /> : <LoadProblem status={company.status} title="No pudimos preparar la cotización" onRetry={company.reload} />}</Screen>
@@ -91,8 +95,10 @@ function Wizard({ from, taxRate, place, back = '/cotizaciones' }: WizardProps) {
     setSaved(undefined);
     setDraft(to);
   }
+  const templates = useRecords<Template>('quote_template');
   async function choose(id: string) {
-    const template = id ? await reading.send<Template>('GET', `/api/quote-templates/${id}`) : undefined;
+    const template = id ? ((await reading.send<Template>('GET', `/api/quote-templates/${id}`)) ?? templates?.find((one) => one.id === id)) : undefined;
+    if (template) reading.forget();
     if (template || !id) change((one) => withTemplate(one, template, () => crypto.randomUUID()));
   }
   /** A phone shows one step at a time; its address does not change, so the way back is in the screen. */

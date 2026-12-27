@@ -1,5 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { plain } from '@/core/shared/text';
+import { useRecords } from './offline/sync';
 import { useLoad } from './use-load';
 
 type Page<Row, Totals> = { data: Row[]; next_cursor: string | null; totals: Totals };
@@ -14,10 +16,14 @@ export function useSettled(text: string): string {
   return settled;
 }
 
+/** What this phone downloaded, for when there is no signal: its type, and the text where `q` is searched. */
+type Offline<Row> = { type: string; text: (row: Row) => string };
+
 /** A list of the API that arrives in pages. Another address, or reading again, starts from the first one. */
-export function useList<Row, Totals = undefined>(path: string, query: Record<string, string>) {
+export function useList<Row, Totals = undefined>(path: string, query: Record<string, string>, offline?: Offline<Row>) {
   const asked = new URLSearchParams(Object.entries(query).filter(([, value]) => value)).toString();
   const { status, data: first, reload } = useLoad<Page<Row, Totals>>(`${path}?${asked}`);
+  const kept = useRecords<Row & { name: string; archived_at?: string | null }>(status === 0 ? offline?.type : undefined);
   const [rest, setRest] = useState<{ of: object; pages: Page<Row, Totals>[] }>();
   // Like the pages, both belong to one list: another search does not wait for them nor shows their failure.
   const [asking, setAsking] = useState<{ of: object; hasFailed: boolean }>();
@@ -36,6 +42,10 @@ export function useList<Row, Totals = undefined>(path: string, query: Record<str
     } catch {
       setAsking((one) => (one?.of === first ? { of: first, hasFailed: true } : one));
     }
+  }
+  if (status === 0 && offline && kept) {
+    const found = kept.filter((row) => !row.archived_at && plain(offline.text(row)).includes(plain(query.q ?? ''))).sort((a, b) => a.name.localeCompare(b.name, 'es-MX'));
+    return { status, rows: found as Row[], totals: undefined, reload, next: { isLeft: false, isBusy: false, hasFailed: false, more } };
   }
   return { status, rows: first && pages.flatMap(({ data }) => data), totals: first?.totals, reload, next: { isLeft: Boolean(cursor), isBusy, hasFailed, more } };
 }
