@@ -36,6 +36,15 @@ const invalidItem = 'Revisa los datos del concepto.';
 const seesMoney = ({ role }: AuthContext) => permissions['project.read_costs'][role] !== undefined;
 const shownItem = (person: AuthContext, { project_id: _, ...item }: Item) => (seesMoney(person) ? item : { id: item.id, version: item.version, budget_category_id: item.budget_category_id, name: item.name, unit: item.unit, quantity: item.quantity });
 
+const shownCategory = (person: AuthContext, { adjustment_cents, budget_cents, ...line }: BudgetLine): Partial<BudgetLine> => (seesMoney(person) ? { ...line, adjustment_cents, budget_cents } : line);
+
+/** The whole budget of a project, for the phone. The caller already checked the access. */
+export const budgetOf = async (tx: Transaction, person: AuthContext, projectId: string) => ({
+  id: projectId,
+  categories: (await listCategories(tx, projectId)).map((line) => shownCategory(person, line)),
+  items: (await listItems(tx, projectId, undefined, { limit: 100_000 })).map(({ place: _, ...item }) => shownItem(person, item)),
+});
+
 /** Runs a change with the project locked, so two people never add the same category at once. */
 export async function changing<T>(person: AuthContext, asked: string, db: Database, work: (tx: Transaction, projectId: string, author: { organizationId: string; userId: string; projectId: string }) => Promise<T>): Promise<T> {
   const projectId = asked.toLowerCase();
@@ -69,7 +78,7 @@ export async function getCategories(person: AuthContext, asked: string, db: Data
   return withOrganization(db, person.organizationId, async (tx) => {
     await findProject(tx, projectId);
     const data = await listCategories(tx, projectId);
-    if (!seesMoney(person)) return { data: data.map(({ adjustment_cents: _, budget_cents: __, ...line }): Partial<BudgetLine> => line) };
+    if (!seesMoney(person)) return { data: data.map((line) => shownCategory(person, line)) };
     return { data, budget_cents: data.reduce((sum, line) => sum + line.budget_cents, 0) };
   });
 }

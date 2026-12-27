@@ -99,6 +99,9 @@ LIMIT 500;
 
 - El registro se arma en el momento, con los campos que permite el rol.
 - Si un proyecto ya no está en `project_ids`, el teléfono borra sus datos. Si aparece uno nuevo, lo descarga completo.
+- Una obra nueva se pide con `?project_id=<id>`, sin cursor.
+- El presupuesto baja completo por obra, como un solo registro.
+- Si cambia el rol de la persona, su cursor recibe `410`: así no conserva lo que ya no puede ver.
 - `change_log` se conserva 90 días. Un cursor anterior recibe `410 CURSOR_EXPIRED` y vuelve a descargar todo, sin tocar la cola.
 
 ## Cuándo sincroniza

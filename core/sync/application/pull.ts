@@ -1,0 +1,137 @@
+import { z } from 'zod';
+import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { budgetOf } from '@/core/projects/application/budget';
+import { shownProject } from '@/core/projects/application/projects';
+import { complete } from '@/core/quotes/application/quotes';
+import { AppError } from '@/core/shared/errors';
+import { authorize, authorizeProject, permissions, type Action, type EntityType } from '@/core/shared/permissions';
+import { withItems } from '@/core/templates/application/templates';
+import { database, type Database } from '@/db/client';
+import { clients } from '@/db/clients';
+import { concepts } from '@/db/concepts';
+import { organizationIds } from '@/db/organizations';
+import { projects, type SavedProject } from '@/db/projects';
+import { quotes, type Quote } from '@/db/quotes';
+import { findRecords } from '@/db/records';
+import { forgetChanges, idsAfter, listChanges, logEnd } from '@/db/sync';
+import { templates } from '@/db/templates';
+import { withOrganization, type Transaction } from '@/db/tenant';
+import { withContext } from '@/lib/server/log';
+import { reportError } from '@/lib/server/monitor';
+
+/** The log keeps this many days. The cursors end one day before, for the changes that were being saved. */
+const logDays = 90;
+const day = 86_400_000;
+const none = '00000000-0000-0000-0000-000000000000';
+
+type Row = { id: string };
+/** `batch` limits the records of a page that need more queries or are big. */
+type Source = { action: Action; table: string; days?: number; batch?: number; read: (tx: Transaction, person: AuthContext, ids: string[]) => Promise<Row[]> };
+/**
+ * What the phone keeps, in the order in which it is first downloaded. Each record is made with the
+ * fields that the role can see. A budget goes whole, with the id of its project.
+ */
+const sources = {
+  client: { action: 'client.read', table: 'clients', read: (tx, _, ids) => findRecords(tx, clients, ids) },
+  concept: { action: 'concept.read', table: 'concepts', read: (tx, _, ids) => findRecords(tx, concepts, ids) },
+  quote_template: { action: 'concept.read', table: 'quote_templates', batch: 50, read: async (tx, _, ids) => inOrder(await findRecords(tx, templates, ids), (one) => withItems(tx, one)) },
+  quote: { action: 'quote.read', table: 'quotes', days: 60, batch: 50, read: async (tx, _, ids) => inOrder(await findRecords(tx, quotes, ids), (one) => complete(tx, one as Quote)) },
+  project: { action: 'project.read', table: 'projects', read: async (tx, person, ids) => (await findRecords(tx, projects, ids)).map((one) => shownProject(person, one as unknown as SavedProject)) },
+  budget: { action: 'budget.read', table: 'projects', batch: 20, read: (tx, person, ids) => inOrder(ids, (id) => budgetOf(tx, person, id)) },
+} as const satisfies Record<string, Source>;
+type Type = keyof typeof sources;
+const types = Object.keys(sources) as Type[];
+/** Which records change with each kind of the log. */
+const changedBy: Partial<Record<EntityType, Type[]>> = { client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], budget_category: ['budget'], budget_item: ['budget'] };
+
+/** One after another: a transaction attends one query at a time. */
+async function inOrder<One, Other>(list: One[], work: (one: One) => Promise<Other>): Promise<Other[]> {
+  const done: Other[] = [];
+  for (const one of list) done.push(await work(one));
+  return done;
+}
+
+export type SyncChange = { type: Type; id: string; operation: 'upsert'; record: object } | { type: Type; id: string; operation: 'delete' };
+async function changesOf(tx: Transaction, person: AuthContext, type: Type, ids: string[]): Promise<SyncChange[]> {
+  const records = new Map((await sources[type].read(tx, person, ids)).map((record) => [record.id, record]));
+  return ids.map((id) => (records.has(id) ? { type, id, operation: 'upsert', record: records.get(id)! } : { type, id, operation: 'delete' }));
+}
+
+/** `full` is the last record of a first download that has not ended. After it come the changes made since it started. */
+const cursors = z.object({
+  organization: z.string(), role: z.string(), at: z.number(), log: z.tuple([z.string().regex(/^\d{1,19}$/), z.string().regex(/^\d{1,18}$/)]),
+  full: z.object({ type: z.enum(types), after: z.uuid() }).optional(),
+});
+type Cursor = z.infer<typeof cursors>;
+const write = (cursor: Cursor) => Buffer.from(JSON.stringify(cursor)).toString('base64url');
+
+/** With another role the phone could keep what it can no longer see, so it starts again. The queue is not touched. */
+function read(text: string, { role, organizationId }: AuthContext): Cursor {
+  try {
+    const cursor = cursors.parse(JSON.parse(Buffer.from(text, 'base64url').toString()));
+    if (cursor.role === role && cursor.organization === organizationId && cursor.at > Date.now() - (logDays - 1) * day) return cursor;
+  } catch {
+    // Starting again also repairs a cursor that cannot be read.
+  }
+  throw new AppError('CURSOR_EXPIRED', 'Hay que volver a descargar tus datos.');
+}
+
+const queries = z.object({ limit: z.coerce.number().int().min(1).max(500).default(500), project_id: z.uuid().toLowerCase().optional(), cursor: z.string().optional() });
+
+/** What changed since the cursor or, without one, everything that this person keeps in the phone. */
+export async function pull(person: AuthContext, query: URLSearchParams, db: Database = database()) {
+  const asked = queries.safeParse(Object.fromEntries(query));
+  if (!asked.success) throw new AppError('VALIDATION_FAILED', 'No pudimos leer la solicitud.');
+  const { limit, project_id, cursor: text } = asked.data;
+  const everyProject = authorize(person, 'project.read') === 'organization';
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const project_ids = await idsAfter(tx, 'projects', none, 100_000, everyProject ? {} : { among: person.projectIds });
+    const answer = (changes: SyncChange[], cursor: Cursor | null, has_more: boolean) => ({ changes, next_cursor: cursor && write(cursor), has_more, project_ids });
+    const allowed = (type: Type) => permissions[sources[type].action][person.role] !== undefined;
+    if (project_id) {
+      // A project that is new for this phone. Its later changes come with the cursor that it already has.
+      authorizeProject(person, 'project.read', project_id);
+      if (!project_ids.includes(project_id)) throw new AppError('NOT_FOUND', projects.messages.missing);
+      return answer((await inOrder((['project', 'budget'] as const).filter(allowed), (type) => changesOf(tx, person, type, [project_id]))).flat(), null, false);
+    }
+
+    const cursor: Cursor = text ? read(text, person) : { organization: person.organizationId, role: person.role, at: Date.now(), log: await logEnd(tx), full: { type: types[0]!, after: none } };
+    if (cursor.full) {
+      const changes: SyncChange[] = [];
+      let { type, after } = cursor.full;
+      for (;;) {
+        const source: Source = sources[type];
+        const wanted = Math.min(limit - changes.length, source.batch ?? limit);
+        const ids = allowed(type) ? await idsAfter(tx, source.table, after, wanted, { days: source.days, among: source.table === 'projects' ? project_ids : undefined }) : [];
+        changes.push(...(await changesOf(tx, person, type, ids)));
+        if (ids.length === wanted) return answer(changes, { ...cursor, full: { type, after: ids.at(-1)! } }, true);
+        const next = types[types.indexOf(type) + 1];
+        if (!next) return answer(changes, { ...cursor, full: undefined }, true);
+        [type, after] = [next, none];
+      }
+    }
+
+    const now = Date.now();
+    const rows = await listChanges(tx, cursor.log, limit + 1);
+    const page = rows.slice(0, limit);
+    const found = Object.fromEntries(types.map((type) => [type, new Set<string>()])) as Record<Type, Set<string>>;
+    for (const { entity_type, entity_id, project_id: project } of page) {
+      for (const type of changedBy[entity_type as EntityType] ?? []) {
+        const id = type === 'budget' ? project : entity_id;
+        if (id && allowed(type) && (sources[type].table !== 'projects' || project_ids.includes(id))) found[type].add(id);
+      }
+    }
+    const changes = (await inOrder(types, (type) => changesOf(tx, person, type, [...found[type]]))).flat();
+    const last = page.at(-1);
+    const has_more = rows.length > limit;
+    return answer(changes, { ...cursor, at: has_more ? cursor.at : now, log: last ? [last.xid, last.seq] : cursor.log }, has_more);
+  });
+}
+
+/** Deletes the old changes of every company. A phone that comes later downloads everything again. */
+export async function forgetOldChanges(db: Database): Promise<void> {
+  for (const organizationId of await organizationIds(db)) {
+    await withContext({ request_id: crypto.randomUUID(), route: 'sync.forget', organization_id: organizationId }, () =>
+      withOrganization(db, organizationId, (tx) => forgetChanges(tx, logDays)).catch(reportError)); // one company must not stop the others
+  }
+}
