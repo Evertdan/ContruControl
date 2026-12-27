@@ -30,3 +30,11 @@ test('a line cannot ask for more than what is left, nor for a concept of another
   expect(problemOf(budget, [{ budget_item_id: 'a', quantity: '2.5001' }])).toEqual({ index: 0, pending: '2.5' });
   expect(problemOf(budget, [{ budget_item_id: 'z', quantity: '1' }])).toEqual({ index: 0 });
 });
+
+test('the last estimate returns the cents of the advance that rounding left, and nothing more', () => {
+  const budget = (quantity: string, total: string) => [item('a', { quantity: '3', unit_price_cents: 100_01, total_price_cents: 300_03, taken: quantity === '0' ? [] : [{ quantity, total }] })];
+  const amortized = (left: bigint, before: string, total: string) => measure(budget(before, total), [{ budget_item_id: 'a', quantity: '1' }], { ...terms, amortization_rate: '0.3', pending_advance: left })!.amounts.amortization_cents;
+  expect(amortized(90_01n, '0', '0')).toBe(30_00);
+  expect(amortized(30_01n, '2', '20002')).toBe(30_01);
+  expect(amortized(40_00n, '2', '20002')).toBe(30_00);
+});
