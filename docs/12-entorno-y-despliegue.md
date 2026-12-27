@@ -94,7 +94,7 @@ La app valida las variables al arrancar y se detiene si falta una que ya usa. Ho
 | `npm run test:e2e` | Compila y prueba de extremo a extremo |
 | `npx drizzle-kit generate --custom --name=nombre` | Crea una migración vacía |
 | `npm run db:migrate` | Aplica migraciones |
-| `npm run db:seed` | Carga datos ficticios |
+| `npm run db:seed` | Carga datos ficticios. Exige `DEMO_DATA=yes`, que solo existe en entornos de prueba |
 
 ## Integración continua
 

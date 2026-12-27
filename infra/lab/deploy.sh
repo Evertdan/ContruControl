@@ -45,6 +45,7 @@ runuser -u contrucontrol -- bash -c '
   set -a; . /etc/contrucontrol/env; set +a
   APP_VERSION=$2 npm run build
   npm run db:migrate --if-present
+  if [[ ${DEMO_DATA:-} == yes ]]; then npm run db:seed; fi
 ' _ "$dir" "$version"
 
 healthy() {

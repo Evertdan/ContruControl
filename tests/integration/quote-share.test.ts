@@ -72,7 +72,9 @@ test('editing or revoking stops every link and keeps the folio', async () => {
   const edited = await PATCH(request('PATCH', { version: quote.version, ...data({ validity_days: 10 }) }), on(id));
   expect(await edited.json()).toMatchObject({ folio: quote.folio });
   expect((await links(id)).map(({ revoked }) => revoked)).toEqual([true, true]);
-  await act(share, id);
+  const shorter = (await act(share, id)).body.quote.expires_on;
+  expect(Date.parse(quote.expires_on) - Date.parse(shorter)).toBe(20 * 86_400_000);
+  expect((await links(id)).at(-1)!.until).toBe(`${new Date(Date.parse(shorter) + 86_400_000).toISOString().slice(0, 10)} 00:00:00`);
   expect((await act(revoke, id)).status).toBe(200);
   expect((await act(revoke, id)).status).toBe(200);
   expect((await links(id)).every(({ revoked }) => revoked)).toBe(true);
@@ -83,6 +85,9 @@ test('only a complete and open quote can be shared', async () => {
   expect((await act(share, await create({ client_id: null, items: [] }))).body.error).toMatchObject({ code: 'VALIDATION_FAILED', fields: { client_id: 'Elige un cliente.', items: 'Agrega al menos un concepto.' } });
   const id = await create();
   await act(share, id);
+  await run(sql`update quotes set status = 'sent', expires_on = expires_on - 5 where id = ${id}`);
+  const kept = (await run(sql`select expires_on::text as day from quotes where id = ${id}`)).rows[0]!.day;
+  expect((await act(share, id)).body.quote.expires_on).toBe(kept);
   const today = sql`(now() at time zone 'America/Mexico_City')::date`;
   for (const [status, day, expected] of [['sent', sql`${today}`, 200], ['sent', sql`${today} - 1`, 409], ['accepted', sql`${today}`, 409], ['cancelled', sql`${today}`, 409]] as const) {
     await run(sql`update quotes set status = ${status}, expires_on = ${day} where id = ${id}`);
