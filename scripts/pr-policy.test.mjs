@@ -37,6 +37,8 @@ const rejects = (over, pattern) => {
 };
 
 test('accepts a tested pull request', () => assert.deepEqual(check(pr()), []));
+test('accepts a body saved from the GitHub web editor', () =>
+  assert.deepEqual(check(pr({ body: (evidence + body).replaceAll('\n', '\r\n') })), []));
 test('rejects missing test evidence', () => rejects({ body }, /falta "Árbol probado"/));
 test('rejects evidence hidden in a comment', () => rejects({ body: `<!--\n${evidence}-->\n${body}` }, /falta "Árbol probado"/));
 test('rejects evidence from different content', () => rejects({ headTree: 'b'.repeat(40) }, /Vuelve a probar/));

@@ -9,7 +9,7 @@ const BRANCH = new RegExp(`^(${TYPES})/[a-z0-9._-]+$`);
 // Generated files and imported mockups: they are reviewed by their source, not line by line.
 const NOT_AUTHORED = [/(^|\/)package-lock\.json$/, /^docs\/maquetado\//, /\.snap$/, /^db\/migrations\/meta\//];
 
-const visible = (body) => (body ?? '').replace(/<!--[\s\S]*?-->/g, '');
+const visible = (body) => (body ?? '').replaceAll('\r\n', '\n').replace(/<!--[\s\S]*?-->/g, '');
 
 export const linkedIssues = (body) =>
   [...visible(body).matchAll(/^\s*(?:Closes|Part of)\s+#(\d+)\s*$/gim)].map((m) => Number(m[1]));
