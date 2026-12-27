@@ -57,7 +57,7 @@ test('José is paid $5,300 and Miguel $4,025, with the wage of each day', async 
   const { status, body } = await open();
   expect(status).toBe(201);
   expect(body).toMatchObject({ status: 'draft', project_name: 'Casa de prueba', starts_on: '2026-01-13', ends_on: '2026-01-27', net_cents: 530_000 });
-  expect(body.employees).toEqual([
+  expect(body.employees).toMatchObject([
     { employee_id: jose, name: 'José', category: 'Albañil', missing_days: [], pay: { full_days: 12, half_days: 1, overtime_hours: '6', gross_cents: 530_000, deductions_cents: 0, net_cents: 530_000, pending_advances_cents: 0 } },
     { employee_id: miguel, name: 'Miguel', category: 'Albañil', missing_days: [], pay: { full_days: 10, half_days: 3, overtime_hours: '0', gross_cents: 402_500, deductions_cents: 402_500, net_cents: 0, pending_advances_cents: 97_500 } },
   ]);

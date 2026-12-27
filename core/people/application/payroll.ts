@@ -1,14 +1,16 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
-import { daysBetween } from '@/core/shared/dates';
+import { daysBetween, formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
 import { missingDays } from '@/db/attendance';
 import { database, type Database } from '@/db/client';
-import { findPeriod, listPeriods, openAdvances, periods, unpaidDays, type Period, type PeriodFields } from '@/db/payroll';
+import { addSlip, findPeriod, listPeriods, lockPayroll, openAdvances, periods, publishDays, readSlips, releasePeriod, setPeriodStatus, unpaidDays, type Period, type PeriodFields, type Slip } from '@/db/payroll';
 import { findProject } from '@/db/projects';
 import { createRecord, editRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
+import { companyDays } from '@/db/transactions';
 import { optional, readFields } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { payOf, type Pay } from '../domain/payroll';
@@ -19,10 +21,13 @@ const day = (message: string) => z.iso.date(message).refine((one) => one >= '200
 const fields = { project_id: optional(z.uuid('Elige una obra o todas.').toLowerCase()).default(null), starts_on: day('Elige la fecha de inicio.'), ends_on: day('Elige la fecha final.') };
 const newPeriod = z.strictObject({ id: uuid, ...fields });
 const changedPeriod = z.strictObject({ version: z.int().positive(), ...fields });
+const cents = z.int().min(0).max(100_000_000_00);
+const closing = z.strictObject({ version: z.int().positive(), net_cents: cents, deductions: z.array(z.strictObject({ employee_id: uuid, amount_cents: cents })).max(500).default([]) });
+const cancellation = z.strictObject({ version: z.int().positive() });
 const filters = z.object({ project_id: uuid.optional(), status: z.enum(['draft', 'closed', 'paid', 'cancelled']).optional() });
 
-/** `pay` is missing for whoever has no day in a list. With `missing_days`, the period cannot be closed. */
-export type Payslip = { employee_id: string; name: string; category: string; missing_days: string[]; pay: Pay | null };
+/** `pay` is missing for whoever has no day in a list. With `missing_days`, the period cannot be closed. Only a closed one has receipts, with an id. */
+export type Payslip = { id: string | null; employee_id: string; name: string; category: string; missing_days: string[]; pay: Pay | Slip | null; signed_at: string | null; paid_at: string | null };
 export type Payroll = Period & { employees: Payslip[]; net_cents: number };
 
 /** A manager sees only the periods of their projects: one of the whole company also has the others. */
@@ -49,7 +54,9 @@ export async function calculate(tx: Transaction, { project_id, starts_on: from, 
 }
 
 export async function read(tx: Transaction, period: Period): Promise<Payroll> {
-  const employees = (await calculate(tx, period)).map(({ employee_id, name, category, missing_days, pay }) => ({ employee_id, name, category, missing_days, pay }));
+  const employees: Payslip[] = period.status === 'draft'
+    ? (await calculate(tx, period)).map(({ employee_id, name, category, missing_days, pay }) => ({ id: null, employee_id, name, category, missing_days, pay, signed_at: null, paid_at: null }))
+    : (await readSlips(tx, period.id)).map((slip) => ({ ...slip, missing_days: [] }));
   return { ...period, employees, net_cents: employees.reduce((total, { pay }) => total + (pay?.net_cents ?? 0), 0) };
 }
 
@@ -95,4 +102,65 @@ export async function getPeriods(person: AuthContext, query: URLSearchParams, db
   const page = readPage(query);
   const filter = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
   return withOrganization(db, person.organizationId, async (tx) => toPage(await listPeriods(tx, page, { ...filter, projectIds }), page, ({ ends_on }) => ends_on));
+}
+
+/**
+ * Closes a period: from here its days, advances and costs do not change. `net_cents` is the total that the person
+ * saw; if a list or an advance changed it, they look at it again. Repeating it changes nothing.
+ */
+export async function closePeriod(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Payroll> {
+  authorize(person, 'payroll.close');
+  const asked = readFields(closing, input, 'Revisa el cierre.');
+  const { organizationId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    const period = await findVisiblePeriod(tx, person, id, true);
+    const agreed = new Map(asked.deductions.map((one) => [one.employee_id, one.amount_cents]));
+    if (period.status === 'closed' && period.version === asked.version + 1) {
+      const closed = await read(tx, period);
+      // Nobody returns more than what they owe, so more could be asked. With the same total, asking at least what was taken from each one is the same closing.
+      const isSame = closed.net_cents === asked.net_cents && closed.employees.every(({ employee_id, pay }) => (agreed.get(employee_id) ?? Infinity) >= pay!.deductions_cents);
+      if (isSame) return closed;
+      throw new AppError('VERSION_CONFLICT', 'Otra persona ya cerró este periodo con otros importes. Revísalo.', undefined, closed);
+    }
+    if (period.status !== 'draft') throw new AppError('INVALID_TRANSITION', 'Este periodo ya no es un borrador. No se puede cerrar.', undefined, await read(tx, period));
+    if (period.version !== asked.version) throw new AppError('VERSION_CONFLICT', periods.messages.changed, undefined, await read(tx, period));
+    const { today } = await companyDays(tx, organizationId, null);
+    if (period.ends_on > today) throw new AppError('INVALID_TRANSITION', 'Este periodo todavía no termina.');
+    await lockPayroll(tx);
+    const slips = await calculate(tx, period, agreed);
+    const incomplete = slips.filter(({ missing_days }) => missing_days.length > 0);
+    if (incomplete.length > 0) {
+      const people = incomplete.length === 1 ? '1 persona tiene' : `${incomplete.length} personas tienen`;
+      throw new AppError('ATTENDANCE_INCOMPLETE', `No se puede cerrar todavía. ${people} días sin lista.`, Object.fromEntries(incomplete.map((one) => [one.employee_id, `${one.name}: falta la lista del ${one.missing_days.map(formatDay).join(', ')}.`])));
+    }
+    if (slips.length === 0) throw new AppError('INVALID_TRANSITION', 'No hay días por pagar en este periodo.');
+    const net = slips.reduce((total, { pay }) => total + pay!.net_cents, 0);
+    if (net !== asked.net_cents) throw new AppError('VERSION_CONFLICT', 'El total cambió. Revísalo antes de cerrar.', undefined, await read(tx, period));
+    for (const { employee_id: employeeId, pay, days, charges, deductions } of slips) await addSlip(tx, person, { periodId: period.id, endsOn: period.ends_on, employeeId, pay: pay!, days, charges, deductions });
+    await publishDays(tx, period.id);
+    await setPeriodStatus(tx, period.id, 'closed');
+    await recordChange(tx, { ...authorOf(person, period.project_id), action: 'payroll.close', entityType: 'payroll_period', entityId: period.id, summary: 'Cerró una prenómina.', before: { status: 'draft' }, after: { status: 'closed', net_cents: net } });
+    return read(tx, await findVisiblePeriod(tx, person, period.id));
+  });
+}
+
+/** Cancels a period that nobody signed or was paid for, and its days can be paid in another one. */
+export async function cancelPeriod(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Payroll> {
+  authorize(person, 'payroll.close');
+  const { version } = readFields(cancellation, input, 'Revisa la cancelación.');
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const period = await findVisiblePeriod(tx, person, id, true);
+    if (period.status === 'cancelled') return read(tx, period);
+    if (period.version !== version) throw new AppError('VERSION_CONFLICT', periods.messages.changed, undefined, await read(tx, period));
+    if (period.status !== 'draft') {
+      const started = (await readSlips(tx, period.id)).some(({ signed_at, paid_at }) => signed_at || paid_at);
+      if (started || period.status === 'paid') throw new AppError('INVALID_TRANSITION', 'Ya hay recibos firmados o pagados. Haz el ajuste en el siguiente periodo.', undefined, await read(tx, period));
+      await lockPayroll(tx);
+      await publishDays(tx, period.id);
+      await releasePeriod(tx, person, period.id);
+    }
+    await setPeriodStatus(tx, period.id, 'cancelled');
+    await recordChange(tx, { ...authorOf(person, period.project_id), action: 'payroll.close', entityType: 'payroll_period', entityId: period.id, summary: 'Canceló una prenómina.', before: { status: period.status }, after: { status: 'cancelled' } });
+    return read(tx, await findVisiblePeriod(tx, person, period.id));
+  });
 }
