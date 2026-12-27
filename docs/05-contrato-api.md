@@ -111,7 +111,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/projects` | Proyectos visibles para el usuario. Filtros `q`, `status`, `client_id` y `order=recent` o `value`; la lista incluye `counts` por estado. El residente no recibe importes |
 | `POST /api/projects/:id/status` | Cambiar estado: `status` y `reason`. Repetir el estado actual no cambia nada |
 | `GET, PUT /api/projects/:id/members` | Personas asignadas. `PUT` recibe `version` y la lista completa en `members`; quien puede cambiarla recibe también `available` |
-| `GET /api/projects/:id/summary` | Indicadores según rol |
+| `GET /api/projects/:id/summary` | Contrato, presupuesto, ejercido por categoría, comprometido, disponible, utilidad estimada, flujo y gastos por autorizar. El residente recibe solo estado y fechas |
 | `CRUD /api/projects/:id/budget-categories` | Partidas y su ajuste, con motivo. La lista llega completa, sin páginas. `PATCH` recibe `name`, o `budget_cents` con `reason` y `previous_budget_cents`, el importe que la persona vio: si ya cambió, responde `409`. `DELETE` lleva `?version=` y solo quita una partida vacía |
 | `CRUD /api/projects/:id/budget-items` | Conceptos de cada partida; `?category_id=` filtra y `DELETE` lleva `?version=` |
 | `POST /api/projects/:id/budget-items/import` | Excel o CSV, con los mismos límites que el catálogo. Crea las partidas que falten y responde `rows`, `valid`, `imported`, `new_categories`, `cost_cents` y `problems`; `?dry_run=true` solo valida |
