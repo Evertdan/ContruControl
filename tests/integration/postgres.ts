@@ -18,6 +18,10 @@ export default async function setup() {
     await admin.query("create role cc_app login password 'local' nosuperuser nobypassrls");
     await admin.query('create database integration owner cc_admin');
     await admin.end();
+    const owner = await connect(url('cc_admin', 'integration'));
+    await owner.query('alter default privileges in schema public grant select, insert, update, delete on tables to cc_app');
+    await owner.query('alter default privileges in schema public grant usage, select on sequences to cc_app');
+    await owner.end();
     process.env.INTEGRATION_DATABASE_ADMIN_URL = url('cc_admin', 'integration');
     process.env.INTEGRATION_DATABASE_URL = url('cc_app', 'integration');
     return stop;
