@@ -82,7 +82,7 @@ export async function linkToMovement(tx: Transaction, file: Pick<NewFile, 'id' |
 }
 
 /** Whether the file already is of another record. The copy that corrects a movement shares its receipts. */
-export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, id }: { type: 'transaction' | 'daily_log' | 'project' | 'estimate' | 'material' | 'estimate_document' | 'estimate_signature' | 'payroll_item'; id: string }): Promise<boolean> {
+export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, id }: { type: 'transaction' | 'daily_log' | 'project' | 'estimate' | 'material' | 'reception' | 'estimate_document' | 'estimate_signature' | 'payroll_item'; id: string }): Promise<boolean> {
   const { rows } = await tx.execute<{ used: boolean }>(sql`
     select exists (select 1 from file_links where file_id = ${fileId} and entity_type <> ${type})
       or (exists (select 1 from file_links where file_id = ${fileId}) and not exists (select 1 from file_links where file_id = ${fileId} and entity_id = ${id}))
@@ -96,7 +96,7 @@ export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, i
 /** What a photo shows, as the person tells it. */
 export type PhotoDetails = { description?: string | null | undefined; place?: string | null | undefined; budget_category_id?: string | null | undefined };
 /** Links a photo to a log or straight to a project. Answers whether it is new; if it was there with other details, that is a different request. */
-export async function linkPhoto(tx: Transaction, file: Pick<NewFile, 'id' | 'organizationId' | 'createdBy'>, to: { type: 'daily_log' | 'project' | 'estimate' | 'material'; id: string }, { description, place, budget_category_id }: PhotoDetails): Promise<boolean> {
+export async function linkPhoto(tx: Transaction, file: Pick<NewFile, 'id' | 'organizationId' | 'createdBy'>, to: { type: 'daily_log' | 'project' | 'estimate' | 'material' | 'reception'; id: string }, { description, place, budget_category_id }: PhotoDetails): Promise<boolean> {
   const { rows } = await tx.execute<{ same: boolean }>(sql`
     select description is not distinct from ${description ?? null}::text and place is not distinct from ${place ?? null}::text and budget_category_id is not distinct from ${budget_category_id ?? null}::uuid as same
     from file_links where file_id = ${file.id} and entity_type = ${to.type} and entity_id = ${to.id}`);
@@ -125,6 +125,9 @@ export async function findFileRecords(tx: Transaction, id: string): Promise<{ li
       select 'estimate', id, project_id, created_by, 'estimate.read' from estimates
       union all
       select 'material', id, null, created_by, 'material.read' from materials
+      union all
+      -- What goes to a warehouse is of the whole company, like its stock.
+      select 'reception', r.id, o.project_id, r.created_by, case when o.project_id is null then 'material.read' else 'order.read' end from receptions r join purchase_orders o on o.id = r.order_id
     ) r on r.entity_type = l.entity_type and r.id = l.entity_id
     where l.file_id = ${id}
     union all select 'payroll.read', p.project_id, i.created_by from payroll_items i join payroll_periods p on p.id = i.period_id where i.signature_file_id = ${id}

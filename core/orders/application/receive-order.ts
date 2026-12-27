@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
-import { dec, decimalText } from '@/core/shared/money';
+import { dec, decimalText, mul, partialLine } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
+import { linkPhoto } from '@/db/files';
 import { orderItems, type Order } from '@/db/orders';
 import { findProject } from '@/db/projects';
-import { findReception, insertReception, isOfTeam, receptionsOf, saveOrderStatus, stockReception, unstocked, type ReceivedItem, type Reception } from '@/db/receptions';
+import { chargedOf, chargeReception, findReception, insertReception, isOfTeam, receptionsOf, saveOrderStatus, stockReception, taxOwed, unstocked, type ReceivedItem, type Reception } from '@/db/receptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
 import { changed, log } from './approve-order';
@@ -62,15 +64,19 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
     if (!(await isOfTeam(tx, received_by))) throw wrong('received_by', 'Elige a alguien del equipo.');
 
     const lines = new Map((await orderItems(tx, id)).map((line) => [line.id, line]));
+    const charged = await chargedOf(tx, id);
     const over: Record<string, string> = {};
-    const items = asked.items.map((one, index): ReceivedItem => {
+    const items = asked.items.map((one, index): ReceivedItem & { total_cents: number } => {
       const line = lines.get(one.order_item_id);
       if (!line) throw wrong(`items.${index}.order_item_id`, 'Este material no es del pedido.');
-      const pending = dec(line.quantity) - dec(line.received_quantity);
+      const left = dec(line.quantity) - dec(line.received_quantity);
+      const pending = left > 0n ? left : 0n;
       // What came damaged came too: somebody has to know that there was more than what was missing.
-      if (dec(one.ok_quantity) + dec(one.damaged_quantity) > (pending > 0n ? pending : 0n)) over[`items.${index}.ok_quantity`] = pending > 0n ? `Solo faltan ${decimalText(pending)} ${line.unit}.` : 'Este material ya se recibió completo.';
       const missing = pending - dec(one.ok_quantity) - dec(one.damaged_quantity);
-      return { ...one, id: crypto.randomUUID(), missing_quantity: decimalText(missing > 0n ? missing : 0n) };
+      if (missing < 0n) over[`items.${index}.ok_quantity`] = pending > 0n ? `Solo faltan ${decimalText(pending)} ${line.unit}.` : 'Este material ya se recibió completo.';
+      // Nobody asked for the excess: it is not owed until somebody reviews it.
+      const due = partialLine(dec(one.ok_quantity) > pending ? decimalText(pending) : one.ok_quantity, BigInt(line.unit_price_cents), { quantity: line.quantity, total: BigInt(line.total_cents) }, [{ quantity: decimalText(dec(line.quantity) - pending), total: charged.get(line.id) ?? 0n }]);
+      return { ...one, id: crypto.randomUUID(), missing_quantity: decimalText(missing > 0n ? missing : 0n), total_cents: Number(due) };
     });
     const isOver = Object.keys(over).length > 0;
     if (!asked.accepts_excess) {
@@ -81,6 +87,9 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
     const { received_at, notes } = asked;
     if (!(await insertReception(tx, person, { id: asked.id, order_id: id, received_at, received_by, notes, needs_review, items }))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esa entrega ya se guardó con otros datos.');
     await stockReception(tx, person, asked.id);
+    const subtotal = items.reduce((sum, one) => sum + BigInt(one.total_cents), 0n);
+    const soFar = [...charged.values()].reduce((sum, one) => sum + one, subtotal);
+    await chargeReception(tx, person, asked.id, { subtotal, tax: mul(soFar, order.tax_rate) - (await taxOwed(tx, id)) });
     const isComplete = (await orderItems(tx, id)).every((line) => dec(line.received_quantity) >= dec(line.quantity));
     const status = order.status === 'closed' ? 'closed' : isComplete ? 'received' : 'partial';
     const status_reason = status === order.status ? order.status_reason : null;
@@ -111,4 +120,16 @@ export async function closeOrder(person: AuthContext, id: string, input: unknown
 export async function getOrderWithReceptions(person: AuthContext, id: string, db: Database = database()) {
   const order = await getOrder(person, id, db);
   return { ...order, receptions: await withOrganization(db, person.organizationId, (tx) => receptionsOf(tx, order.id)) };
+}
+
+/** A photo or the delivery note, from anybody who can receive the order. */
+export async function addReceptionFile(tx: Transaction, person: AuthContext, fileId: string, receptionId: string): Promise<void> {
+  authorize(person, 'order.receive');
+  const { organizationId, userId } = person;
+  const reception = await findReception(tx, receptionId);
+  if (!reception) throw new AppError('NOT_FOUND', 'No encontramos esta entrega.');
+  const order = await findOrder(tx, person, reception.order_id);
+  if (await linkPhoto(tx, { id: fileId, organizationId, createdBy: userId }, { type: 'reception', id: receptionId }, {})) {
+    await recordChange(tx, { organizationId, userId, ...(order.project_id && { projectId: order.project_id }), action: 'order.receive', entityType: 'purchase_order', entityId: order.id, summary: `Agregó una foto o remisión a una entrega del pedido ${order.folio}.` });
+  }
 }

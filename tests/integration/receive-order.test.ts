@@ -5,9 +5,13 @@ import { POST as CLOSE } from '@/app/api/purchase-orders/[id]/close/route';
 import { POST as RECEIVE } from '@/app/api/purchase-orders/[id]/receptions/route';
 import { GET as READ } from '@/app/api/purchase-orders/[id]/route';
 import type { Role } from '@/core/shared/permissions';
+import { getAuthContext } from '@/core/access/application/get-auth-context';
+import { requestUpload } from '@/core/files/application/files';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { findFileRecords } from '@/db/files';
 import { currentIdentity } from '@/lib/server/session';
+import type { Storage } from '@/lib/server/storage';
 import { createCompany, signIn } from './fixtures';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
@@ -35,6 +39,7 @@ async function as(role: Role, projects = [company.project]) {
   const session = await signIn(company, role, projects);
   me = session.userId;
   vi.mocked(currentIdentity).mockResolvedValue(session);
+  return getAuthContext(session);
 }
 const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
 async function add(table: string, fields: Record<string, unknown>) {
@@ -149,4 +154,56 @@ test('two orders with the same materials are received at the same time', async (
   const both = [ask(RECEIVE, order, delivery([some(cementLine, '1'), some(gravelLine, '1')])), ask(RECEIVE, other.order, delivery([some(other.gravelLine, '1'), some(other.cementLine, '1')]))];
   expect((await Promise.all(both)).map(({ status }) => status)).toEqual([201, 201]);
   expect(await stock()).toEqual([['Cemento', '2'], ['Grava', '2']]);
+});
+
+const debts = () => run(sql`select subtotal_cents::int as subtotal, tax_cents::int as tax, due_date::text as due, status from payables order by created_at`);
+const costs = async () => (await run(sql`select amount_cents::int as amount from cost_entries where project_id = ${company.project} and category = 'materials' and source_type = 'reception_item' and budget_category_id is not null and occurred_on = '2026-01-30' order by created_at, amount_cents`)).map(({ amount }) => amount);
+
+test('each delivery is owed once, and together they add up to the order', async () => {
+  await run(sql`update suppliers set credit_days = 15`);
+  // $333.33 for 0.7 m³: no part is exact.
+  await run(sql`update purchase_order_items set quantity = 0.7, unit_price_cents = 33333, total_cents = 23333 where id = ${gravelLine}`);
+  const asked = delivery([some(gravelLine, '0.3333')]);
+  await ask(RECEIVE, order, asked);
+  await ask(RECEIVE, order, asked);
+  expect(await debts()).toEqual([{ subtotal: 11_110, tax: 1_778, due: '2026-02-14', status: 'open' }]);
+  await receive([some(gravelLine, '0.3667')]);
+  const all = await debts();
+  expect(all).toHaveLength(2);
+  expect([all.reduce((sum, one) => sum + (one.subtotal as number), 0), all.reduce((sum, one) => sum + (one.tax as number), 0)]).toEqual([23_333, 3_733]);
+  expect((await costs()).reduce((sum: number, amount) => sum + (amount as number), 0)).toBe(23_333);
+});
+
+test('what is damaged or was not asked for is not owed', async () => {
+  await receive([some(cementLine, '0', { damaged_quantity: '50' })]);
+  expect([await debts(), await costs()]).toEqual([[], []]);
+  await receive([some(cementLine, '60')], { accepts_excess: true });
+  expect([(await debts()).map(({ subtotal }) => subtotal), await costs()]).toEqual([[9_250_00], [9_250_00]]);
+  await receive([some(cementLine, '5')], { accepts_excess: true });
+  expect(await debts()).toHaveLength(1);
+});
+
+test('what goes to a warehouse is owed, and it is not yet a cost of any project', async () => {
+  const warehouse = await add('inventory_locations', { name: 'Bodega Norte', kind: 'warehouse' });
+  await run(sql`update purchase_order_items set budget_category_id = null where order_id = ${order}`);
+  await run(sql`update purchase_orders set project_id = null, location_id = ${warehouse} where id = ${order}`);
+  await as('admin');
+  const { status, body } = await receive([some(gravelLine, '5')]);
+  expect(status).toBe(201);
+  const storage = { uploadLink: async () => 'https://storage.test/upload' } as unknown as Storage;
+  const photo = { id: randomUUID(), name: 'grava.jpg', type: 'image/jpeg', size: 10, sha256: 'a'.repeat(64), reception_id: body.reception.id };
+  await requestUpload({ db, storage }, await as('admin'), photo);
+  expect((await company.run((tx) => findFileRecords(tx, photo.id))).records).toMatchObject([{ action: 'material.read', projectId: null }]);
+  expect([(await debts()).map(({ subtotal }) => subtotal), await run(sql`select 1 from cost_entries`)]).toEqual([[2_250_00], []]);
+});
+
+test('a delivery has photos and its note, from who can receive', async () => {
+  const storage = { uploadLink: async () => 'https://storage.test/upload' } as unknown as Storage;
+  const { body: { reception } } = await receive([some(cementLine, '1')]);
+  const note = { id: randomUUID(), name: 'remision.pdf', type: 'application/pdf', size: 10, sha256: 'a'.repeat(64), reception_id: reception.id };
+  await requestUpload({ db, storage }, await as('resident'), note);
+  expect((await ask(READ, order)).body.receptions[0].files).toEqual([{ id: note.id, name: 'remision.pdf', type: 'application/pdf', status: 'pending' }]);
+  expect((await company.run((tx) => findFileRecords(tx, note.id))).records).toMatchObject([{ action: 'order.read', projectId: company.project }]);
+  await expect(requestUpload({ db, storage }, await as('accountant'), { ...note, id: randomUUID() })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  await expect(requestUpload({ db, storage }, await as('resident', []), { ...note, id: randomUUID() })).rejects.toMatchObject({ code: 'NOT_FOUND' });
 });

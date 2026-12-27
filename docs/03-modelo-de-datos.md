@@ -803,6 +803,8 @@ CREATE TABLE reception_items (LIKE _base INCLUDING ALL,
   ok_quantity numeric(14,4) NOT NULL DEFAULT 0 CHECK (ok_quantity >= 0),
   missing_quantity numeric(14,4) NOT NULL DEFAULT 0 CHECK (missing_quantity >= 0),
   damaged_quantity numeric(14,4) NOT NULL DEFAULT 0 CHECK (damaged_quantity >= 0),
+  -- Lo que se debe por este renglón, sin IVA.
+  total_cents bigint NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
   reason text,
   UNIQUE (reception_id, order_item_id),
   FOREIGN KEY (organization_id, reception_id) REFERENCES receptions(organization_id, id),
