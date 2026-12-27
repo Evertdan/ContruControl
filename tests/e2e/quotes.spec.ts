@@ -192,3 +192,53 @@ test('without the PDF the link leaves, and what is missing is said', async ({ pa
   await expect(page.getByText(/Agrega al menos un concepto/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Completar' })).toHaveAttribute('href', `/cotizaciones/${quote.id}/editar`);
 });
+
+test('an accepted quote becomes a project, with its place and manager', async ({ page }) => {
+  await openQuote(page, 'sent');
+  let state = 'sent';
+  const sentBodies: object[] = [];
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, status: state, client_id: garcia.id, folio: 'COT-2026-0025' } }));
+  await page.route(`**/api/quotes/${quote.id}/decide`, (route) => { sentBodies.push(route.request().postDataJSON()); state = 'accepted'; return route.fulfill({ json: quote }); });
+  await page.route('**/api/settings/team', (route) => route.fulfill({ json: { items: [{ id: 'm2', name: 'María Pérez', email: 'm@ejemplo.test', role: 'manager', status: 'active', is_me: false }, { id: 'm3', name: 'Residente', email: 'r@ejemplo.test', role: 'resident', status: 'active', is_me: false }] } }));
+  await page.route(`**/api/quotes/${quote.id}/convert`, (route) => {
+    const body = route.request().postDataJSON();
+    sentBodies.push(body);
+    return body.location ? route.fulfill({ status: 201, json: { id: 'obra', name: body.name } }) : route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos de la obra.', fields: { location: 'Escribe dónde está la obra.' } } } });
+  });
+  await page.getByRole('button', { name: 'Aceptada' }).click();
+  await page.getByRole('button', { name: 'Sí, la aceptó' }).click();
+  await expect(page.getByText('Marcamos la cotización como aceptada')).toBeVisible();
+  await page.getByRole('button', { name: 'Crear la obra' }).click();
+  await expect(page.getByLabel('Nombre de la obra')).toHaveValue('Casa residencial');
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('Inicio').fill('2026-02-09');
+  await page.getByLabel('Días').fill('60');
+  await page.getByLabel('Gerente').selectOption('María Pérez');
+  await page.getByRole('button', { name: 'Crear obra' }).click();
+  await expect(page.getByText('Escribe dónde está la obra.')).toBeVisible();
+  await page.getByLabel('Ubicación').fill('Pachuca, Hidalgo');
+  await page.getByRole('button', { name: 'Crear obra' }).click();
+  await expect(page.getByText('Creamos la obra Casa residencial')).toBeVisible();
+  expect(sentBodies[0]).toEqual({ decision: 'accepted' });
+  expect(sentBodies.at(-1)).toEqual({ name: 'Casa residencial', location: 'Pachuca, Hidalgo', start_date: '2026-02-09', execution_days: 60, members: ['m2'] });
+});
+
+test('a rejection asks why, and who only reads cannot answer for the client', async ({ page }) => {
+  await openQuote(page, 'sent');
+  const bodies: object[] = [];
+  await page.route(`**/api/quotes/${quote.id}/decide`, (route) => { bodies.push(route.request().postDataJSON()); return route.fulfill({ json: quote }); });
+  await page.getByRole('button', { name: 'Marcar como rechazada' }).click();
+  await page.getByRole('button', { name: 'Marcar rechazada' }).click();
+  await expect(page.getByText('Elige un motivo.')).toBeVisible();
+  expect(bodies).toEqual([]);
+  await page.getByLabel('Precio').check();
+  await page.getByLabel('Nota (opcional)').fill('pidió 10 % menos');
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Marcar rechazada' }).click();
+  await expect(page.getByText('Marcamos la cotización como rechazada')).toBeVisible();
+  expect(bodies).toEqual([{ decision: 'rejected', reason: 'price', note: 'pidió 10 % menos' }]);
+  await page.unrouteAll();
+  await openQuote(page, 'sent', 'accountant');
+  await expect(page.getByRole('link', { name: 'Ver como cliente' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aceptada' })).toHaveCount(0);
+});
