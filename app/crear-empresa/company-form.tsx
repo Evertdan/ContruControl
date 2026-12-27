@@ -1,5 +1,6 @@
 'use client';
 import { type FormEvent, useEffect, useState } from 'react';
+import { openCompany } from '@/components/navigation/company-change';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
@@ -7,8 +8,6 @@ import { LogoField } from './logo-field';
 
 type Problem = { message: string; fields: Record<string, string> };
 const failed = 'Algo falló de nuestro lado. Inténtalo de nuevo.';
-// A full load: what this tab showed of another company does not stay in memory.
-const start = () => window.location.replace('/inicio');
 
 export function CompanyForm() {
   // The same id in every attempt: if the answer is lost, trying again does not create two companies.
@@ -48,12 +47,12 @@ export function CompanyForm() {
       !saved && 'Tu empresa quedó creada, pero el logo no se subió. Usa una imagen PNG, JPG o SVG de hasta 2 MB desde Ajustes.',
     ].filter(Boolean);
     if (notes.length) setNotice(notes.join(' '));
-    else start();
+    else openCompany(id);
   }
   if (notice) return (
     <>
       <Alert tone="warning">{notice}</Alert>
-      <Button onClick={start}>Continuar</Button>
+      <Button onClick={() => openCompany(id)}>Continuar</Button>
     </>
   );
   const fields = problem?.fields ?? {};

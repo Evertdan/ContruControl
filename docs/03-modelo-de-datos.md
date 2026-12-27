@@ -1294,6 +1294,10 @@ BEGIN
     EXECUTE format($p$CREATE POLICY tenant ON %I USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)$p$, t);
   END LOOP;
 END $$;
+
+-- Elegir empresa: la persona encuentra sus propias membresías, solo para leerlas.
+CREATE POLICY own_membership ON team_members FOR SELECT USING (user_id = nullif(current_setting('app.user_id', true), ''));
+CREATE INDEX team_members_user_idx ON team_members (user_id);
 ```
 
 ## Uso desde la aplicación

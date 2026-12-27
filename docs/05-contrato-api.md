@@ -61,6 +61,8 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites |
 | `PUT, DELETE /api/settings/organization/logo?version=N` | Logo. El cuerpo es la imagen: PNG, JPG o SVG de hasta 2 MB. Se guarda siempre como PNG. Con `organization_id`, solo si es la empresa abierta |
 | `POST /api/organizations` | Crear empresa con un `id` del cliente; quien la crea queda como Admin y entra en ella |
+| `GET /api/organizations` | Empresas donde trabaja la persona, con su rol y obras activas, y cuál está abierta |
+| `POST /api/organizations/:id/enter` | Entrar a una empresa. Si no pertenece a ella, `404` |
 | `GET, POST /api/settings/team` | Listar e invitar |
 | `PATCH /api/settings/team/members/:id` | Cambiar rol o proyectos |
 | `POST /api/settings/team/members/:id/revoke` | Revocar; cuerpo `{ "transfer_to": "<member_id>" }` |

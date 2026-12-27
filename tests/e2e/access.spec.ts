@@ -101,7 +101,7 @@ test('from the first screen a person can enter, and nobody arrives at the start 
   await page.route('**/api/me', (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
   await page.goto('/inicio');
   await expect(page.locator('.cc-alert[role=alert]')).toHaveText(/No pudimos cargar tu cuenta/);
-  await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Persona de Prueba' }, organization: null } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Persona de Prueba' }, organization: { name: 'Constructora de Prueba' } } }));
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByRole('heading', { name: 'Hola, Persona de Prueba' })).toBeVisible();
   await answer(page, 'sign-out', 200, { next: 'sign-in' });

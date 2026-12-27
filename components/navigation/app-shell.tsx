@@ -5,6 +5,7 @@ import { type ReactNode, useState } from 'react';
 import type { Role } from '@/core/shared/permissions';
 import { Icon, type IconName } from '../ui/icon';
 import { Sheet } from '../ui/sheet';
+import { useCompanyChange } from './company-change';
 import { LinkList } from './link-list';
 import { currentPlace, currentTab, quickActions, roleNames, sideBar, tabs, type Destination } from './modules';
 
@@ -30,6 +31,7 @@ function Tool({ href, label, icon }: { href: string; label: string; icon: IconNa
  */
 export function AppShell({ member: { name, company, companies, role }, title, subtitle, children }: Props) {
   const pathname = usePathname();
+  useCompanyChange();
   const [open, setOpen] = useState<'actions' | 'account'>();
   const close = () => setOpen(undefined);
   const places = tabs(role);

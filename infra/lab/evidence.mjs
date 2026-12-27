@@ -105,10 +105,11 @@ async function codeFor(email, use) {
 }
 
 // A new person registers, verifies the email with that code, arrives, leaves, changes the password and enters with it.
-async function register(page, device, photograph) {
+async function register(page, device, take) {
   const email = `prueba-${device}-${Date.now()}@ejemplo.test`;
   // Writing opens the keyboard of the phone, which covers what is below: a person closes it before touching there.
   const closeKeyboard = async () => { await page.evaluate(() => document.activeElement?.blur()); await setTimeout(1000); };
+  const photograph = async (step) => { await closeKeyboard(); await take(step); }; // a blinking cursor never leaves the screen still
   const press = async (name) => { await closeKeyboard(); await page.getByRole('button', { name }).click(); };
   try {
     await page.getByLabel('Nombre completo').fill('Persona de Prueba');
@@ -121,8 +122,8 @@ async function register(page, device, photograph) {
     await page.getByLabel('Código de 6 dígitos').fill(await codeFor(email, 'verificar'));
     await photograph('/verificar');
     await press('Verificar');
-    await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
-    await photograph('/llegada');
+    await page.getByText('Tu cuenta todavía no tiene una empresa.').waitFor();
+    await photograph('/empresas');
     await page.getByRole('link', { name: 'Crear mi empresa' }).click();
     await page.getByLabel('Nombre de la empresa').fill('Constructora de Prueba');
     await page.locator('input[type=file]').setInputFiles('app/icon.svg');
@@ -131,6 +132,11 @@ async function register(page, device, photograph) {
     await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
     await page.getByText('Constructora de Prueba').waitFor();
     await photograph('/inicio con empresa');
+    await page.getByRole('link', { name: 'Cambiar de empresa' }).click();
+    await page.getByText('Admin · 0 obras activas · Abierta').waitFor();
+    await photograph('/empresas con una');
+    await page.getByRole('button', { name: /Abierta/ }).click();
+    await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
     await press('Cerrar sesión');
     await page.getByRole('heading', { name: 'Entra a tu cuenta' }).waitFor();
     await setTimeout(60_000); // one code each minute
