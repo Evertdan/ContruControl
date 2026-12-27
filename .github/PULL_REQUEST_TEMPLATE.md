@@ -17,6 +17,8 @@ Part of #
 
 <!-- Pega aquí la línea "Árbol probado" que imprime scripts/verify.sh. -->
 
+<!-- Si cambia la app: pega aquí la línea "Laboratorio" y las capturas que imprime infra/lab/check.sh --publish. -->
+
 | Criterio del issue | Prueba que lo demuestra | Resultado |
 | --- | --- | --- |
 | | | |

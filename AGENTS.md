@@ -6,8 +6,10 @@ ContruControl se construye por historias, con varios agentes a la vez. El backlo
 
 1. Haz commit de todo.
 2. Ejecuta `scripts/verify.sh`. Si algo falla, corrígelo; no lo subas para que lo revise la CI.
-3. Sube la rama. El gancho `pre-push` bloquea contenido que no pasó la verificación.
-4. Pega la línea `Árbol probado` en el PR y completa la tabla de evidencia.
+3. Si cambia la app, ejecuta `infra/lab/check.sh --publish /ruta ...` con cada pantalla del PR. La despliega en el laboratorio, la abre en un Android y en escritorio, y guarda las capturas.
+4. Mira las capturas y compáralas con el maquetado. Si algo no coincide, corrígelo y repite desde el paso 1.
+5. Sube la rama. El gancho `pre-push` bloquea contenido que no pasó la verificación o el laboratorio.
+6. Pega en el PR las líneas `Árbol probado` y `Laboratorio`, las capturas y la tabla de evidencia.
 
 Cualquier commit nuevo o rebase que cambie el contenido obliga a probar de nuevo. Está prohibido usar `--no-verify`, desactivar pruebas para que pasen, inventar evidencia o abrir borradores sin probar.
 

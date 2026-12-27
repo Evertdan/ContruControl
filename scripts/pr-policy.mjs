@@ -9,6 +9,9 @@ const BRANCH = new RegExp(`^(${TYPES})/[a-z0-9._-]+$`);
 // Generated files and imported mockups: they are reviewed by their source, not line by line.
 const NOT_AUTHORED = [/(^|\/)package-lock\.json$/, /^docs\/maquetado\//, /\.snap$/, /^db\/migrations\/meta\//];
 
+// Code that users run: it must work in the lab, on a phone and on a desktop. Same list as .githooks/pre-push.
+const APP = /^((app|components|core|db|lib|public)\/|(package\.json|next\.config\.ts|instrumentation\.ts)$)/;
+
 const visible = (body) => (body ?? '').replaceAll('\r\n', '\n').replace(/<!--[\s\S]*?-->/g, '');
 
 export const linkedIssues = (body) =>
@@ -39,6 +42,14 @@ export function check({ title, branch, body, labels, issues, files, headTree }) 
   const tested = /^Árbol probado: `([0-9a-f]{40})`\s*$/m.exec(text)?.[1];
   if (!tested) errors.push('Evidencia: falta "Árbol probado". Ejecuta scripts/verify.sh y pega su resultado.');
   else if (tested !== headTree) errors.push(`Evidencia: se probó ${tested.slice(0, 8)}, pero el PR contiene ${headTree.slice(0, 8)}. Vuelve a probar.`);
+
+  if (files.some((f) => APP.test(f.filename))) {
+    if (/^Laboratorio: `([0-9a-f]{40})`\s*$/m.exec(text)?.[1] !== headTree) {
+      errors.push('Evidencia: este contenido no se probó en el laboratorio. Ejecuta infra/lab/check.sh --publish y pega su resultado.');
+    }
+    const shots = [...text.matchAll(/!\[(android|escritorio)-[^\]]*\]\((\S+)\)/g)].filter((m) => m[2].includes(headTree)).map((m) => m[1]);
+    if (new Set(shots).size < 2) errors.push('Evidencia: falta una captura de Android y otra de escritorio de este contenido.');
+  }
 
   const manual = /^### Comprobación manual\s*\n([\s\S]*?)(?=^#{2,3} |(?![\s\S]))/m.exec(text)?.[1].trim();
   if (!manual) errors.push('Evidencia: describe la comprobación manual, o escribe "No aplica" y el motivo.');
