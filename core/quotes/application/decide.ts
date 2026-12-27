@@ -5,6 +5,7 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { findSharedQuote, quotes, saveDecision, todayOf, type Decision, type Quote } from '@/db/quotes';
+import { notify } from '@/db/notifications';
 import { findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { optional, readFields, text } from '@/lib/server/fields';
@@ -32,6 +33,12 @@ async function save(tx: Transaction, organizationId: string, userId: string, quo
     summary: decision.source === 'manual' ? `Registró que el cliente ${did} la cotización ${quote.folio}.` : `El cliente ${did} la cotización ${quote.folio} desde el enlace.`,
     before: { status: quote.status, decision_reason: null }, after: { status: decision.status, decision_reason: decision.reason },
   });
+  if (decision.source === 'client_link') {
+    await notify(tx, {
+      organizationId, userId: quote.created_by, type: 'approvals', severity: 'info', entityType: 'quote', entityId: quote.id, period: decision.status,
+      title: decision.status === 'accepted' ? 'Cotización aceptada' : 'Cotización rechazada', body: `${quote.folio} · ${quote.project_name}`,
+    });
+  }
 }
 
 /** Its last day passed, even if the server has not marked it yet. */

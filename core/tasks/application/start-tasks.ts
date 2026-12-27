@@ -2,6 +2,7 @@ import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeEstimatePdf } from '@/core/estimates/application/estimate-pdf';
 import { makeCollectionPdf } from '@/core/finance/application/collection-pdf';
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
+import { watchAll } from '@/core/notifications/application/watch';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
 import { makeReceiptPdf } from '@/core/people/application/receipt-pdf';
 import { makeQuotePdf } from '@/core/quotes/application/quote-pdf';
@@ -20,11 +21,16 @@ const handlers: TaskHandlers = {
   'collection.pdf': (data) => makeCollectionPdf(data),
 };
 
-const HOUR = 3_600_000;
+const [HOUR, QUARTER] = [3_600_000, 900_000];
 /** Every hour and not once a day, because midnight arrives at a different time in each company. */
 export async function expireEveryHour() {
   setInterval(() => void expire(), HOUR).unref();
   await expire();
+}
+/** Often, because the list of the day is asked for from ten in the morning of each company. */
+export async function watchEveryQuarter() {
+  await watchAll(database()).catch(reportError);
+  setTimeout(() => void watchEveryQuarter(), QUARTER).unref(); // after the previous one ends, so two never overlap
 }
 async function expire() {
   await expireAllQuotes(database()).catch(reportError);
@@ -37,6 +43,7 @@ async function expire() {
  */
 export async function startTasks() {
   void expireEveryHour();
+  void watchEveryQuarter();
   try {
     await runTasks(database(), process.env.DATABASE_URL!, handlers);
   } catch (error) {

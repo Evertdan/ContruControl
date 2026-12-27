@@ -4,10 +4,11 @@ import { summarize } from '@/core/finance/application/finance-summary';
 import { readProjectSummary } from '@/core/finance/application/project-summary';
 import { authorize, authorizeProject, permissions, type Action } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
-import { activeProjects, collected, countEquipment, countWorkers, needsAttention, ownExpenses, payrollToPay, siteDays, type Reach } from '@/db/dashboard';
+import { activeProjects, collected, countEquipment, countWorkers, needsAttention, ownExpenses, payrollToPay, siteDays } from '@/db/dashboard';
 import { withOrganization } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
+import { reachIn, watchedBy } from './watched';
 
 const asked = z.object({ period: z.enum(['month', 'quarter', 'year']).default('month'), project_id: z.uuid().toLowerCase().optional() });
 
@@ -17,11 +18,7 @@ export async function getDashboard(person: AuthContext, query: URLSearchParams, 
   const { period, project_id: projectId } = readFields(asked, Object.fromEntries(query), 'Revisa el periodo.');
   if (projectId) authorizeProject(person, 'dashboard.read', projectId);
   const { role, userId, organizationId } = person;
-  /** What an action reaches, or nothing if the role cannot do it. */
-  const reachOf = (action: Action): Reach | undefined => {
-    const scope = permissions[action][role];
-    return scope && { ...(scope !== 'organization' && { projectIds: person.projectIds }), ...(projectId && { projectId }) };
-  };
+  const reachOf = (action: Action) => reachIn(person, action, projectId);
   const [money, payroll, workers] = [reachOf('dashboard.read_money'), reachOf('payroll.read'), reachOf('worker.read')];
   return withOrganization(db, organizationId, async (tx) => {
     const { today } = await companyDays(tx, organizationId, null);
@@ -43,10 +40,7 @@ export async function getDashboard(person: AuthContext, query: URLSearchParams, 
       equipment: permissions['equipment.read'][role] === 'organization' && !projectId ? await countEquipment(tx) : null,
       // The start of a resident is the day of the work, with no money but what they spent.
       day: role === 'resident' ? { projects: await siteDays(tx, today, reachOf('attendance.read')!), expenses: await ownExpenses(tx, userId, reachOf('expense.read')!) } : null,
-      attention: await needsAttention(tx, {
-        organizationId, userId, isAdmin: role === 'admin', receivable: role === 'manager' ? undefined : reachOf('income.read'), budget: role === 'accountant' ? undefined : reachOf('project.read_costs'),
-        attendance: reachOf('attendance.write'), approval: reachOf('expense.approve'), correction: reachOf('expense.resubmit'),
-      }),
+      attention: await needsAttention(tx, watchedBy(person, projectId)),
     };
   });
 }

@@ -231,6 +231,7 @@ test('the client answers a shared draft once, and it is saved as sent and decide
   expect(await reply(token, { decision: 'accepted' })).toEqual(accepted);
   expect((await reply(token, { decision: 'rejected' })).body.error.code).toBe('INVALID_TRANSITION');
   expect(await decided(id)).toEqual({ status: 'accepted', source: 'client_link', reason: null, sent: true, decided: true, notes: [`El cliente aceptó la cotización ${quote.folio} desde el enlace.`] });
+  expect((await run(sql`select n.title, n.type, n.user_id = q.created_by as mine from notifications n join quotes q on q.id = n.entity_id where q.id = ${id}`)).rows).toEqual([{ title: 'Cotización aceptada', type: 'approvals', mine: true }]);
   expect((await act(send, id)).body.status).toBe('accepted');
 });
 
