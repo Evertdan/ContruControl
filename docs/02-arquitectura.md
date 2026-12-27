@@ -69,7 +69,12 @@ Un módulo usa otro solo por sus casos de uso públicos. Por ejemplo, Suministro
 
 PDF, miniaturas, correos y avisos se ejecutan fuera de la petición. La tarea se guarda en la misma transacción que la originó, para que no se pierda si algo falla. Se reintenta 5 veces con espera creciente y toda tarea puede repetirse sin duplicar efectos.
 
-La herramienta de cola depende del hospedaje y se elige en CC-002. Si hay PostgreSQL y un proceso permanente, `pg-boss` evita agregar otro servicio.
+La cola es `pg-boss`: vive en el mismo PostgreSQL, en el esquema `pgboss`, y la atiende el proceso de la app.
+
+- `addTask(tx, nombre, datos)` guarda la tarea en la transacción del dato. Solo lleva identificadores.
+- Cada tarea nueva se declara en `db/tasks.ts` y su trabajo se registra en `core/tasks/application/start-tasks.ts`.
+- El trabajo hace primero lo lento y después llama a `save` con sus cambios. Se guardan junto con el fin de la tarea; por eso repetirla no duplica nada. Lo que ocurra fuera de la base, como enviar un correo, debe poder repetirse.
+- Las esperas entre intentos son de unos 30 segundos, 1, 2, 4 y 8 minutos. Un intento de más de 4 minutos se abandona. Si la app se cierra a la mitad, por ejemplo al publicar, la tarea se repite unos 5 minutos después.
 
 ## Decisiones
 
