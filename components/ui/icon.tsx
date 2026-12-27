@@ -1,5 +1,6 @@
 // Line icons of docs/maquetado/assets/icons, 24 × 24.
 const paths = {
+  back: 'm14.5 6-6 6 6 6',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
   close: 'm6 6 12 12M18 6 6 18',
