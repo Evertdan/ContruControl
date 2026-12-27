@@ -10,7 +10,7 @@ export type ExpenseFields = {
   type: 'expense'; folio: string; project_id: string | null; budget_category_id: string | null; category: string; description: string; occurred_on: string;
   subtotal_cents: number; tax_cents: number; total_cents: number; payment_method: string; has_invoice: boolean; status: Status; required_approver: 'manager' | 'admin' | null; decision_reason: string | null; decided_by: string | null;
 };
-export type Expense = Omit<Saved<ExpenseFields>, 'archived_at'> & { created_by: string };
+export type Expense = Omit<Saved<ExpenseFields>, 'archived_at'> & { created_by: string; source_type: string; replaces_id: string | null };
 
 export const expenses: Kind<ExpenseFields> = {
   table: 'transactions',
@@ -18,7 +18,7 @@ export const expenses: Kind<ExpenseFields> = {
   action: 'expense.create',
   fields: ['type', 'folio', 'project_id', 'budget_category_id', 'category', 'description', 'occurred_on', 'subtotal_cents', 'tax_cents', 'total_cents', 'payment_method', 'has_invoice', 'status', 'required_approver', 'decision_reason', 'decided_by'],
   columns: sql`id, version, created_by, type, folio, project_id, budget_category_id, category, description, occurred_on::text as occurred_on, subtotal_cents::float8 as subtotal_cents,
-    tax_cents::float8 as tax_cents, total_cents::float8 as total_cents, payment_method, has_invoice, status, required_approver, decision_reason, decided_by`,
+    tax_cents::float8 as tax_cents, total_cents::float8 as total_cents, payment_method, has_invoice, status, required_approver, decision_reason, decided_by, source_type, replaces_id`,
   messages: { missing: 'No encontramos este gasto.', duplicate: 'Ese gasto ya existe con otros datos.', changed: 'Alguien cambió este gasto. Revisa los datos actuales.' },
 };
 
@@ -47,6 +47,35 @@ export async function chargeProject(tx: Transaction, { organizationId, userId }:
 
 export async function saveExpenseDecision(tx: Transaction, id: string, { status, reason, userId }: { status: 'approved' | 'rejected'; reason: string | null; userId: string }): Promise<void> {
   await tx.execute(sql`update transactions set status = ${status}, decision_reason = ${reason}, decided_by = ${userId}, decided_at = now() where id = ${id}`);
+}
+
+/** Cancels an approved expense and returns its cost to the project. The entries stay: a reversal compensates each one. */
+export async function cancelExpense(tx: Transaction, { organizationId, userId }: Owner, id: string, reason: string): Promise<void> {
+  await tx.execute(sql`update transactions set status = 'cancelled', decision_reason = ${reason}, decided_by = ${userId}, decided_at = now() where id = ${id}`);
+  await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    select gen_random_uuid(), ${organizationId}, ${userId}, project_id, budget_category_id, category, occurred_on, -amount_cents, 'reversal', id
+    from cost_entries where source_type = 'transaction' and source_id = ${id}`);
+}
+
+/** The copy that replaced an expense, if someone already asked for its correction. */
+export async function replacementOf(tx: Transaction, id: string): Promise<string | undefined> {
+  const { rows } = await tx.execute<{ id: string }>(sql`select id from transactions where replaces_id = ${id}`);
+  return rows[0]?.id;
+}
+
+/** A rejected copy, of the same author and with the same receipts. Answers its id. */
+export async function copyToCorrect(tx: Transaction, { organizationId, userId }: Owner, id: string, folio: string, reason: string): Promise<string> {
+  const copy = crypto.randomUUID();
+  await tx.execute(sql`
+    insert into transactions (id, organization_id, created_by, folio, project_id, budget_category_id, supplier_id, replaces_id, type, category, description, occurred_on,
+      subtotal_cents, tax_cents, total_cents, payment_method, has_invoice, status, decided_by, decided_at, decision_reason)
+    select ${copy}, organization_id, created_by, ${folio}, project_id, budget_category_id, supplier_id, id, type, category, description, occurred_on,
+      subtotal_cents, tax_cents, total_cents, payment_method, has_invoice, 'rejected', ${userId}, now(), ${reason} from transactions where id = ${id}`);
+  await tx.execute(sql`
+    insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id, position)
+    select gen_random_uuid(), ${organizationId}, created_by, file_id, entity_type, ${copy}, position from file_links where entity_type = 'transaction' and entity_id = ${id}`);
+  return copy;
 }
 
 /** `projectIds` limits the list to those projects; `userId`, to what that person captured. */
