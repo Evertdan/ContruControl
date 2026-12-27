@@ -7,12 +7,13 @@ import { clients } from '@/db/clients';
 import { database, type Database } from '@/db/client';
 import { findOrganization } from '@/db/organizations';
 import { findProject } from '@/db/projects';
-import { findReceivable, listReceivables, paymentsOf, receivableDetails, receivables, receivableViews, totalReceivables, type AccountFields, type Receivable } from '@/db/receivables';
+import { contactOf, findReceivable, listReceivables, paymentsOf, receivableDetails, receivables, receivableViews, totalReceivables, type AccountFields, type Receivable } from '@/db/receivables';
 import { createRecord, editRecord, findRecord, findRecords, type Saved } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
+import { reminderOf } from '../domain/reminder';
 import { reachReceivable } from './collect';
 
 const invalid = 'Revisa los datos de la cuenta.';
@@ -87,9 +88,12 @@ export async function getReceivables(person: AuthContext, query: URLSearchParams
   });
 }
 
+/** With its payments and, while something is owed, the message to remind it. */
 export async function getReceivable(person: AuthContext, id: string, db: Database = database()) {
   return withOrganization(db, person.organizationId, async (tx) => {
     const account = await reachReceivable(tx, person, id);
-    return { ...account, payments: await paymentsOf(tx, account.id) };
+    const { today } = await companyDays(tx, person.organizationId, null);
+    const reminder = account.pending_cents > 0 ? reminderOf({ ...account, ...(await contactOf(tx, account.id)) }, today) : null;
+    return { ...account, payments: await paymentsOf(tx, account.id), reminder };
   });
 }

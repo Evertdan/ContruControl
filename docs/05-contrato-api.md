@@ -140,9 +140,10 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/transactions/:id/cancel` | Cancelar un gasto autorizado o un ingreso. Cuerpo: `version` y `reason`. Lo hace Admin o contador, y el costo regresa a la obra |
 | `GET /api/finance/summary` | Entradas, salidas y flujo de un periodo (`from` y `to`; sin fechas, el mes actual) junto al anterior, y saldos por cobrar y por pagar. `project_id` lo limita a una obra |
 | `GET /api/dashboard` | Resumen según rol: dinero, obras activas, personal, equipos y lo que requiere atención. Acepta `project_id` y `period` (`month`, `quarter` o `year`). Lo que el rol no ve llega en `null`, y `generated_at` dice de cuándo es el dato |
-| `CRUD /api/receivables` | Cuentas por cobrar. La lista ordena por vencimiento, admite `view` (`pending`, `overdue`, `upcoming`, `paid`, `cancelled` o `all`), `project_id` y `q`, y trae los totales de hoy. `upcoming` son todas las que no han vencido; el total `soon`, las que vencen en siete días. Se crean a mano anticipos y otras cuentas; después solo cambian `description` y `due_date` |
+| `CRUD /api/receivables` | Cuentas por cobrar. La lista ordena por vencimiento, admite `view` (`pending`, `overdue`, `upcoming`, `paid`, `cancelled` o `all`), `project_id` y `q`, y trae los totales de hoy. `upcoming` son todas las que no han vencido; el total `soon`, las que vencen en siete días. `GET /:id` trae los cobros y, si hay saldo, `reminder`: el mensaje y su enlace de WhatsApp. Se crean a mano anticipos y otras cuentas; después solo cambian `description` y `due_date` |
 | `POST /api/receivables/:id/cancel` | Cancelar con `version` y `reason`, sin cobros vigentes. La de una estimación se cancela desde la estimación |
 | `POST /api/receivables/:id/payments` | Registrar cobro |
+| `GET /api/receivables/:id/payments/:payment_id/pdf` | Recibo de un cobro, no fiscal; `202` mientras se prepara |
 | `POST /api/receivables/:id/payments/:payment_id/cancel` | Cancelar cobro con `version` y `reason`. Su ingreso se cancela con él y el saldo vuelve a la cuenta |
 | `GET /api/payables` | Cuentas por pagar |
 | `POST /api/payables/:id/payments` | Registrar pago |
