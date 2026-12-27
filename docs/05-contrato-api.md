@@ -148,8 +148,8 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/receivables/:id/payments/:payment_id/pdf` | Recibo de un cobro, no fiscal; `202` mientras se prepara |
 | `POST /api/receivables/:id/payments/:payment_id/cancel` | Cancelar cobro con `version` y `reason`. Su ingreso se cancela con él y el saldo vuelve a la cuenta |
 | `GET /api/payables` | Cuentas por pagar, que nacen al recibir un pedido. Ordena por vencimiento, admite `view`, `project_id`, `supplier_id` y `q`, y trae los totales de hoy, como las cuentas por cobrar. `GET /:id` trae los pagos |
-| `POST /api/payables/:id/payments` | Registrar pago |
-| `POST /api/payables/:id/payments/:payment_id/cancel` | Cancelar pago con motivo |
+| `POST /api/payables/:id/payments` | Registrar un pago con `id`, `amount_cents`, `paid_on` y `payment_method`, hasta el saldo. Crea la salida de dinero, sin sumar costo a la obra: el costo se cargó al recibir |
+| `POST /api/payables/:id/payments/:payment_id/cancel` | Cancelar pago con `version` y `reason`. Su salida se cancela con él y el saldo vuelve a la cuenta |
 | `GET /api/reports/flow` | Flujo de un periodo por categoría, con IVA, y resultado estimado de cada obra activa, sin IVA. Filtros `from`, `to` y `project_id`; sin fechas, este mes |
 | `GET /api/reports/clients` | Contratado, cobrado y saldo por cliente, con IVA |
 | `POST /api/reports` | PDF por `kind`: `flow` (`from`, `to`, `project_id`), `project` (`project_id`, `note`, `with_collected`, `with_costs`) o `client` (`client_id`, `note`; nunca lleva costos). Responde 202 mientras se genera |
