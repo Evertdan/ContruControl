@@ -1,6 +1,5 @@
 // Checks that a pull request follows AGENTS.md. Pure rules first, GitHub access at the end.
 import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const MAX_LINES = 400;
@@ -10,7 +9,7 @@ const BRANCH = new RegExp(`^(${TYPES})/[a-z0-9._-]+$`);
 // Generated files and imported mockups: they are reviewed by their source, not line by line.
 const NOT_AUTHORED = [/(^|\/)package-lock\.json$/, /^docs\/maquetado\//, /\.snap$/, /^db\/migrations\/meta\//];
 
-const visible = (body) => (body ?? '').replace(/<!--[\s\S]*?-->/g, '');
+const visible = (body) => (body ?? '').replaceAll('\r\n', '\n').replace(/<!--[\s\S]*?-->/g, '');
 
 export const linkedIssues = (body) =>
   [...visible(body).matchAll(/^\s*(?:Closes|Part of)\s+#(\d+)\s*$/gim)].map((m) => Number(m[1]));
@@ -43,10 +42,11 @@ export function check({ title, branch, body, labels, issues, files, headTree }) 
 
   const manual = /^### Comprobación manual\s*\n([\s\S]*?)(?=^#{2,3} |(?![\s\S]))/m.exec(text)?.[1].trim();
   if (!manual) errors.push('Evidencia: describe la comprobación manual, o escribe "No aplica" y el motivo.');
-  const rows = text.match(/^\|.*\|\s*$/gm) ?? [];
-  const complete = rows
-    .slice(2) // header and separator
-    .some((row) => row.trim().slice(1, -1).split('|').every((cell) => cell.trim()));
+  const table = /^\| Criterio del issue \|.*\n\|[ :|-]+\|\s*\n((?:\|.*\|\s*(?:\n|$))*)/m.exec(text)?.[1] ?? '';
+  const complete = table.split('\n').some((row) => {
+    const cells = row.trim().slice(1, -1).split('|');
+    return cells.length === 3 && cells.every((cell) => cell.trim());
+  });
   if (!complete) errors.push('Evidencia: completa la tabla con al menos un criterio, su prueba y su resultado.');
 
   if (/^\s*- \[ \]/m.test(text)) errors.push('Lista: quedan casillas sin marcar.');
@@ -63,8 +63,7 @@ async function github(path) {
   const res = await fetch(`${process.env.GITHUB_API_URL}/repos/${process.env.GITHUB_REPOSITORY}/${path}`, {
     headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: 'application/vnd.github+json' },
   });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`GitHub ${res.status}: ${path}`);
+  if (!res.ok) throw Object.assign(new Error(`GitHub ${res.status}: ${path}`), { status: res.status });
   return res.json();
 }
 
@@ -80,10 +79,16 @@ async function main() {
   }
   const issues = await Promise.all(
     linkedIssues(pr.body ?? '').map(async (n) => {
-      const issue = await github(`issues/${n}`);
-      return { number: n, labels: issue?.labels.map((l) => l.name) ?? null };
+      try {
+        const issue = await github(`issues/${n}`);
+        return { number: n, labels: issue.labels.map((l) => l.name) };
+      } catch (error) {
+        if (error.status === 404) return { number: n, labels: null };
+        throw error;
+      }
     }),
   );
+  const commit = await github(`git/commits/${pr.head.sha}`);
   const errors = check({
     title: pr.title,
     branch: pr.head.ref,
@@ -91,7 +96,7 @@ async function main() {
     labels: pr.labels.map((l) => l.name),
     issues,
     files,
-    headTree: execFileSync('git', ['rev-parse', `${event.head.sha}^{tree}`], { encoding: 'utf8' }).trim(),
+    headTree: commit.tree.sha,
   });
   for (const e of errors) console.log(`::error::${e}`);
   if (errors.length) process.exit(1);

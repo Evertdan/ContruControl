@@ -12,7 +12,7 @@ function repo(t, files = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'contrucontrol-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = join(dir, '.git-test-bin');
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CI: '' };
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CI: '', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' };
   delete env.NODE_TEST_CONTEXT;
   const git = (...args) =>
     execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir, env, encoding: 'utf8' }).trim();
@@ -70,14 +70,19 @@ test('verify rejects a commit made while the checks run', (t) => {
     'scripts/ok.test.mjs': `import { execSync } from 'node:child_process';
 execSync('git -c user.name=t -c user.email=t@example.com rm -q README.md && git -c user.name=t -c user.email=t@example.com commit -qm "docs: sneak"');`,
   });
-  assert.equal(r.run('scripts/verify.sh').status, 1);
+  const result = r.run('scripts/verify.sh');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cambió durante las pruebas/);
   assert.equal(r.verified(), '');
 });
 
 test('verify does not offer CI output as evidence', (t) => {
-  const result = repo(t).run('scripts/verify.sh', [], '', { CI: 'true' });
+  const r = repo(t);
+  const result = r.run('scripts/verify.sh', [], '', { CI: 'true' });
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /Árbol probado/);
+  assert.match(result.stdout, /CI=true/);
+  assert.equal(r.verified(), '');
 });
 
 test('verify rejects a broken link', (t) => {
