@@ -1,5 +1,5 @@
-import type { Entry } from '@/core/people/domain/attendance';
-import { type Queued } from './queue.ts';
+import type { Entry, OtherList } from '@/core/people/domain/attendance';
+import { correct, type Queued } from './queue.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
 type Worker = { employee_id: string; name: string; category: string; pays_overtime: boolean };
@@ -58,4 +58,31 @@ export async function captureList(store: LocalStore, list: ListOf, choices: Choi
     await request(stores('outbox').add({ id, type, created_at: now.toISOString(), depends_on: [], payload, state: 'pending' } satisfies Omit<Captured, 'place'>));
   });
   return id;
+}
+
+export type Difference = { employee_id: string; name: string; mine: Entry; theirs: Entry; author?: OtherList['authors'][string] };
+const isSame = (one: Entry, other: Entry) => JSON.stringify({ ...entryOf(one), version: 0 }) === JSON.stringify({ ...entryOf(other), version: 0 });
+const isConflict = (one: Queued): one is Captured & { current: OtherList } => one.type === type && one.state === 'conflict' && one.current !== undefined;
+
+/** What this person and somebody else saved differently for the same day, and in how many people they agree. Whoever is only in one list is neither. */
+export function compareLists(queue: Queued[], id: string): { mine_at: string; differences: Difference[]; equal: number } {
+  const clash = queue.find((one) => one.id === id);
+  if (!clash || !isConflict(clash)) throw new Error('This list has no conflict');
+  const theirs = new Map(clash.current.employees.map((one) => [one.employee_id, one]));
+  const differences = clash.payload.entries.flatMap((mine): Difference[] => {
+    const { name, saved } = theirs.get(mine.employee_id) ?? {};
+    if (!name || !saved || isSame(mine, { ...saved, employee_id: mine.employee_id })) return [];
+    return [{ employee_id: mine.employee_id, name, mine, theirs: entryOf({ ...saved, employee_id: mine.employee_id }), author: clash.current.authors[mine.employee_id] }];
+  });
+  return { mine_at: clash.created_at, differences, equal: clash.payload.entries.filter((mine) => { const saved = theirs.get(mine.employee_id)?.saved; return saved && isSame(mine, { ...saved, employee_id: mine.employee_id }); }).length };
+}
+
+/** Sends the list again with the choice for each difference. If somebody changes it once more, it asks again. */
+export async function decideList(store: LocalStore, id: string, choices: Record<string, 'mine' | 'theirs'>): Promise<string> {
+  const queue = await store.read(['outbox'], (stores): Promise<Queued[]> => request(stores('outbox').getAll()));
+  const { differences } = compareLists(queue, id);
+  if (differences.some(({ employee_id }) => !choices[employee_id])) throw new Error('Each difference needs a choice');
+  const { payload } = queue.find((one) => one.id === id) as Captured;
+  const chosen = new Map(differences.map(({ employee_id, mine, theirs }) => [employee_id, choices[employee_id] === 'mine' ? { ...mine, version: theirs.version } : theirs]));
+  return correct(store, id, { ...payload, reason: 'Comparó las dos listas.', entries: payload.entries.map((one) => chosen.get(one.employee_id) ?? one) });
 }

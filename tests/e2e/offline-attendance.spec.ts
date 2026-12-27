@@ -67,3 +67,30 @@ test('a new list of the same day takes the place of the one that was waiting', a
   await save(page, [{ employee_id: 'jose', day_fraction: '1' }], { ...list, date: today });
   expect((await read(page)).queue.map(({ payload }) => [payload.date, payload.reason])).toEqual([['2026-01-26', null], [today, 'Cambio del mismo día.']]);
 });
+
+test('two lists of the same day are compared, and each difference is decided', async ({ page }) => {
+  await save(page, [{ employee_id: 'jose', day_fraction: '1' }, { employee_id: 'raul', day_fraction: '0' }, { employee_id: 'tomas', day_fraction: '1' }]);
+  const theirs = (employee_id: string, name: string, day_fraction: string, version: number) => ({ employee_id, name, saved: { id: name, version, is_paid: false, day_fraction, overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null } });
+  const current = { project_id: 'casa', date: list.date, authors: { raul: { name: 'María', at: '2026-01-26T18:40:00Z' } }, employees: [theirs('jose', 'José', '1', 1), theirs('raul', 'Raúl', '0.5', 4), { employee_id: 'tomas', name: 'Tomás', saved: null }] };
+  const answer = await page.evaluate(async ([account, other]) => {
+    const store = await offline.LocalStore.open(account);
+    const id = (await offline.listQueue(store))[0]!.id;
+    await offline.saveResults(store, [{ id, status: 'conflict', current: other, message: 'x' }]);
+    const seen = offline.compareLists(await offline.listQueue(store), id);
+    const incomplete = await offline.decideList(store, id, {}).then(() => 'saved', () => 'refused');
+    await offline.decideList(store, id, { raul: 'mine' });
+    const mine = await offline.listQueue(store);
+    const again = mine[0]!.id;
+    await offline.saveResults(store, [{ id: again, status: 'conflict', current: other, message: 'x' }]);
+    await offline.decideList(store, again, { raul: 'theirs' });
+    const last = await offline.listQueue(store);
+    store.close();
+    return { seen, incomplete, mine, last };
+  }, [who, current] as const);
+  expect(answer.seen).toMatchObject({ equal: 1, differences: [{ employee_id: 'raul', name: 'Raúl', mine: { day_fraction: '0' }, theirs: { day_fraction: '0.5', version: 4 }, author: { name: 'María' } }] });
+  expect(answer.incomplete).toBe('refused');
+  const raul = ({ payload }: Queue.Queued) => (payload.entries as { employee_id: string }[]).find(({ employee_id }) => employee_id === 'raul');
+  expect([answer.mine.length, answer.mine[0]!.state, answer.mine[0]!.payload.reason]).toEqual([1, 'pending', 'Comparó las dos listas.']);
+  expect(raul(answer.mine[0]!)).toMatchObject({ day_fraction: '0', version: 4 });
+  expect(raul(answer.last[0]!)).toMatchObject({ day_fraction: '0.5', version: 4 });
+});

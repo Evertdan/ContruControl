@@ -12,7 +12,7 @@ import { findRecords } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
-import { attendances, dayProblem, type DayFraction } from '../domain/attendance';
+import { attendances, dayProblem, type DayFraction, type OtherList } from '../domain/attendance';
 
 const invalid = 'Revisa el pase de lista.';
 const uuid = z.uuid().toLowerCase();
@@ -74,9 +74,10 @@ export async function saveDay(person: AuthContext, input: unknown, db: Database 
     if (paid) throw new AppError('ATTENDANCE_ALREADY_PAID', `Ese día de ${paid.worker.name} ya está en una prenómina cerrada. Ajústalo en la siguiente.`, undefined, before);
     // The queue of a phone goes in order, so it may send two lists in a row without knowing the version of the first. From anywhere else, even the same person compares.
     const stale = changed.filter(({ asked, saved }) => (saved?.version ?? null) !== asked.version);
-    const authors = await lastAuthors(tx, stale.flatMap(({ saved }) => saved?.id ?? []));
+    const authors = await lastAuthors(tx, stale.length > 0 ? changed.flatMap(({ saved }) => saved?.id ?? []) : []);
     const isMine = (id: string) => deviceId !== undefined && authors.get(id)?.user_id === userId && authors.get(id)?.device_id === deviceId;
-    if (stale.some(({ saved }) => !saved || !isMine(saved.id))) throw new AppError('VERSION_CONFLICT', 'Alguien más pasó lista ese día. Compara las dos listas.', undefined, before);
+    const others = { ...before, authors: Object.fromEntries(changed.flatMap(({ worker, saved }) => { const author = saved && authors.get(saved.id); return author ? [[worker.employee_id, { name: author.name, at: author.at }]] : []; })) } satisfies OtherList;
+    if (stale.some(({ saved }) => !saved || !isMine(saved.id))) throw new AppError('VERSION_CONFLICT', 'Alguien más pasó lista ese día. Compara las dos listas.', undefined, others);
     const wrong = changed.flatMap(({ asked, worker, saved }) => { const problem = dayProblem(worker.name, asked, worker.elsewhere, worker.pays_overtime || Number(saved?.overtime_hours ?? 0) > 0); return problem ? [{ asked, worker, problem }] : []; });
     if (wrong.length > 0) {
       const exceeds = wrong.some(({ asked, worker }) => Number(asked.day_fraction) + Number(worker.elsewhere) > 1);
