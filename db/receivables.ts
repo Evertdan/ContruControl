@@ -34,11 +34,14 @@ export async function activePayments(tx: Transaction, receivableId: string): Pro
   return rows.map(({ amount, subtotal }) => ({ amount: BigInt(amount), subtotal: BigInt(subtotal) }));
 }
 
-/** The status is always what the valid payments add up to; nobody sets it by hand. */
+/** The status is always what the valid payments add up to, also in the estimate that it charges; nobody sets it by hand. */
 export async function updateBalance(tx: Transaction, id: string): Promise<void> {
   await tx.execute(sql`
     update receivables r set paid_cents = p.paid, status = case when p.paid = 0 then 'open' when p.paid < r.total_cents then 'partial' else 'paid' end
     from (select coalesce(sum(amount_cents), 0) as paid from receivable_payments where receivable_id = ${id} and cancelled_at is null) p where r.id = ${id}`);
+  await tx.execute(sql`
+    update estimates e set status = case when r.status = 'paid' then 'paid' else 'approved' end
+    from receivables r where r.id = ${id} and r.source_type = 'estimate' and e.id = r.source_id and e.status in ('approved', 'paid') and (r.status = 'paid') <> (e.status = 'paid')`);
 }
 
 /** What was collected of a project without VAT, or only of its advances. */
@@ -57,4 +60,9 @@ export async function addEstimateAccount(tx: Transaction, { organizationId, user
     select gen_random_uuid(), ${organizationId}, ${userId}, c.id, c.name, p.id, 'estimate', e.id, 'Estimación ' || e.folio || ' de ' || p.name, e.due_date, e.subtotal_cents - e.amortization_cents, e.tax_cents, e.total_cents
     from estimates e join projects p on p.id = e.project_id join clients c on c.id = p.client_id where e.id = ${estimateId} returning id`);
   return rows[0]!.id;
+}
+
+/** Answers whether it could: an account with payments stays. */
+export async function cancelEstimateAccount(tx: Transaction, estimateId: string): Promise<boolean> {
+  return (await tx.execute(sql`update receivables set status = 'cancelled' where source_type = 'estimate' and source_id = ${estimateId} and paid_cents = 0`)).rowCount === 1;
 }

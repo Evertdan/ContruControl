@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as CANCEL } from '@/app/api/estimates/[id]/cancel/route';
 import { POST as DECIDE } from '@/app/api/estimates/[id]/decide/route';
 import { POST as REOPEN } from '@/app/api/estimates/[id]/reopen/route';
 import { PATCH } from '@/app/api/estimates/[id]/route';
 import { POST as SEND } from '@/app/api/estimates/[id]/send/route';
 import { POST as SIGN } from '@/app/api/estimates/[id]/signatures/route';
-import { POST } from '@/app/api/estimates/route';
+import { GET as LIST, POST } from '@/app/api/estimates/route';
+import { POST as PAY } from '@/app/api/receivables/[id]/payments/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -73,6 +75,9 @@ test('approving needs both signatures and opens a single account', async () => {
 
 test('the document signed on paper is enough, and an estimate of $0 has nothing to collect', async () => {
   const { id, version } = await create();
+  const advance = randomUUID();
+  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${advance}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', 1000000, 160000, 1160000)`);
+  expect((await ask(PAY, advance, payment(11_600_00))).status).toBe(201);
   await run(sql`update estimates set amortization_rate = 1, amortization_cents = subtotal_cents, tax_cents = 0, total_cents = 0 where id = ${id}`);
   const { body } = await ask(SEND, id, { version: version + 1 });
   await run(sql`insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, sha256) values (${item}, ${company.id}, 'user', ${item}, 'firmada.pdf', 'application/pdf', 10, ${'a'.repeat(64)})`);
@@ -124,4 +129,80 @@ test('going back to draft also drops the document signed on paper', async () => 
   expect(body).toMatchObject({ status: 'draft', signed_pdf_file_id: null });
   const again = await ask(SEND, id, { version: body.version });
   expect((await ask(DECIDE, id, { version: again.body.version, decision: 'approved' })).body.error.message).toContain('Faltan firmas');
+});
+
+const approved = async () => { const { id, version } = await signed(); return (await ask(DECIDE, id, { version, decision: 'approved' })).body as { id: string; version: number }; };
+const accountOf = async (id: string) => (await run(sql`select id from receivables where source_id = ${id}`))[0]!.id as string;
+const payment = (amount_cents: number) => ({ id: randomUUID(), amount_cents, paid_on: '2026-01-30', payment_method: 'transfer' });
+const statusOf = async (id: string) => (await run(sql`select status from estimates where id = ${id}`))[0]!.status;
+
+test('cancelling says why, closes the account and gives back the progress', async () => {
+  const { id, version } = await approved();
+  expect((await ask(CANCEL, id, { version, reason: '' })).body.error.fields).toHaveProperty('reason');
+  const both = await Promise.all([1, 2].map(() => ask(CANCEL, id, { version, reason: 'Se midió mal' })));
+  expect(both.map(({ body }) => [body.status, body.status_reason])).toEqual([['cancelled', 'Se midió mal'], ['cancelled', 'Se midió mal']]);
+  expect(await accounts()).toMatchObject([{ status: 'cancelled' }]);
+  expect(await create('100')).toMatchObject({ status: 'draft' });
+});
+
+test('collecting everything pays the estimate, and one with payments is not cancelled', async () => {
+  const { id, version } = await approved();
+  const account = await accountOf(id);
+  await ask(PAY, account, payment(4_000_00));
+  expect(await statusOf(id)).toBe('approved');
+  expect((await ask(CANCEL, id, { version, reason: 'Se midió mal' })).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: expect.stringContaining('cobros') });
+  await ask(PAY, account, payment(640_00));
+  expect(await statusOf(id)).toBe('paid');
+});
+
+test('collecting and cancelling at the same time never leaves money in a cancelled estimate', async () => {
+  // The whole balance also changes the estimate, so both write in the same two rows.
+  for (const cents of [1_00, 4_640_00]) {
+    await run(sql`update estimates set status = 'cancelled' where status <> 'cancelled'`);
+    const { id, version } = await approved();
+    const [paid, cancelled] = await Promise.all([ask(PAY, await accountOf(id), payment(cents)), ask(CANCEL, id, { version, reason: 'Se midió mal' })]);
+    expect([[201, 409], [409, 200]]).toContainEqual([paid.status, cancelled.status]);
+  }
+});
+
+test('the list is filtered by state, project and text, and a resident sees it without totals', async () => {
+  const list = async (query = '') => (await LIST(new Request(`https://app.test/${query}`))).json();
+  await create('10');
+  const { id } = await approved();
+  const all = await list();
+  expect(all.data.map(({ status, is_overdue, total_cents }: Record<string, unknown>) => [status, is_overdue, total_cents])).toEqual([['approved', true, 4_640_00], ['draft', false, 1_160_00]]);
+  expect(all.counts).toEqual({ draft: 1, sent: 0, approved: 1, rejected: 0, paid: 0, cancelled: 0 });
+  for (const query of ['?status=approved', '?q=est-', `?project_id=${company.project}&status=approved`]) expect((await list(query)).data.map((one: { id: string }) => one.id)).toEqual([id]);
+  const first = await list('?limit=1');
+  expect((await list(`?limit=1&cursor=${first.next_cursor}`)).data).toMatchObject([{ status: 'draft' }]);
+  expect((await list(`?project_id=${randomUUID()}`)).data).toEqual([]);
+  await as('resident');
+  expect(JSON.stringify(await list())).not.toContain('cents');
+  await as('resident', []);
+  expect(await list()).toMatchObject({ data: [], counts: { draft: 0, approved: 0 } });
+});
+
+test('one of $0 and one that was never approved are also cancelled', async () => {
+  for (const status of ['draft', 'sent', 'rejected', 'paid']) {
+    const { id } = await create('100');
+    await run(sql`update estimates set amortization_rate = 1, amortization_cents = subtotal_cents, tax_cents = 0, total_cents = 0 where id = ${id}`);
+    await run(sql`update estimates set status = ${status} where id = ${id}`);
+    const [{ version }] = (await run(sql`select version from estimates where id = ${id}`)) as [{ version: number }];
+    expect((await ask(CANCEL, id, { version, reason: 'Se midió mal' })).body.status).toBe('cancelled');
+  }
+});
+
+test('a draft does not return an advance that is no longer collected', async () => {
+  await run(sql`update projects set advance_rate = 0.3 where id = ${company.project}`);
+  const advance = randomUUID();
+  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${advance}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', 3000000, 480000, 3480000)`);
+  expect((await ask(PAY, advance, payment(34_800_00))).status).toBe(201);
+  const { id, version } = await create();
+  expect((await run(sql`select amortization_cents > 0 as yes from estimates where id = ${id}`))[0]!.yes).toBe(true);
+  await run(sql`update receivable_payments set cancelled_at = now(), cancel_reason = 'Cheque devuelto' where receivable_id = ${advance}`);
+  const refused = await ask(SEND, id, { version });
+  expect([refused.body.error.code, await statusOf(id)]).toEqual(['INVALID_TRANSITION', 'draft']);
+  const saved = await ask(PATCH, id, { version, issue_date: '2026-01-22', due_date: '2026-01-29', items: [{ budget_item_id: item, quantity: '40' }] }, 'PATCH');
+  expect(saved.body.amortization_cents).toBe(0);
+  expect((await ask(SEND, id, { version: saved.body.version })).status).toBe(200);
 });

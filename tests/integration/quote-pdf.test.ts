@@ -123,7 +123,8 @@ test('never shows the cost, the profit or the margin', async () => {
   for (const secret of ['735', '251.89', '34.', '25.5', 'osto', 'tilidad', 'argen']) expect([secret, text.includes(secret)]).toEqual([secret, false]);
   const { info } = await getMeta(bytes);
   expect(info).toMatchObject({ Title: 'Borrador · Casa del lago', Author: 'Constructora ficticia' });
-  expect(JSON.stringify(info)).not.toMatch(/735|251/);
+  // Without the dates: their digits may have any number.
+  expect(JSON.stringify({ ...info, CreationDate: '', ModDate: '' })).not.toMatch(/735|251/);
 });
 
 test('the client downloads the same PDF while the link works', async () => {

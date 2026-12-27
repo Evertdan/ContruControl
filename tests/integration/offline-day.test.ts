@@ -70,8 +70,14 @@ async function as(role: Role) {
   vi.mocked(currentIdentity).mockResolvedValue(session);
   return session.userId;
 }
+/** A phone downloads a change when no older transaction is open in the base. The ones of other tests are: it waits for them. */
+async function settled() {
+  const [{ last }] = await run<{ last: string }>(sql`select pg_snapshot_xmax(pg_current_snapshot())::text as last`) as [{ last: string }];
+  await expect.poll(async () => (await run<{ done: boolean }>(sql`select pg_snapshot_xmin(pg_current_snapshot()) >= ${last}::xid8 as done`))[0]!.done, { timeout: 15_000 }).toBe(true);
+}
 /** Opens the app until it has nothing else to send or to download. */
 async function synchronize() {
+  await settled();
   await new Promise<void>((resolve, reject) => {
     const limit = setTimeout(() => reject(new Error('It never finished')), 25_000);
     const said = (state: SyncState) => {

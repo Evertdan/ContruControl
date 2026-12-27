@@ -4,12 +4,13 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions, reaches } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { budgetedItems, estimatedMoney, estimateItems, estimates, replaceItems, signaturesOf, type EstimateItem, type EstimateSignature, type SavedEstimate } from '@/db/estimates';
+import { budgetedItems, estimatedMoney, estimateItems, estimates, replaceItems, signaturesOf, countEstimates, estimateStatuses, listEstimates, type EstimateItem, type EstimateSignature, type SavedEstimate } from '@/db/estimates';
 import { filesOf, linkPhoto, type LinkedFile } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { collectedAdvance, collectedOf } from '@/db/receivables';
 import { createRecord, editRecord, findRecord, findRecords, type Lines } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
+import { readPage, toPage } from '@/lib/server/page';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
 import { measure, pendingOf, problemOf, type MeasuredItem, type Progress } from '../domain/progress';
 
@@ -165,5 +166,17 @@ export async function getEstimable(person: AuthContext, asked: string, query: UR
       items: open, contract: { total_cents: contract_cents, collected_cents: collected, pending_cents: contract_cents - collected }, tax_rate,
       advance: { rate: advance_rate, collected_cents: advance, amortized_cents: Number(amortized), pending_cents: Math.max(0, advance - Number(amortized)) },
     };
+  });
+}
+
+const filters = z.object({ status: z.enum(['all', ...estimateStatuses]).default('all'), project_id: uuid.optional(), q: z.string().trim().max(100).default('') });
+/** Each page also says how many there are in each state. A resident gets the list without the totals. */
+export async function getEstimates(person: AuthContext, query: URLSearchParams, db: Database = database()) {
+  const projectIds = authorize(person, 'estimate.read') === 'organization' ? undefined : person.projectIds;
+  const page = readPage(query);
+  const filter = { ...readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.'), projectIds };
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const { data, next_cursor } = toPage(await listEstimates(tx, page, filter), page, ({ place }) => place);
+    return { data: data.map(({ place: _, total_cents, ...one }) => (seesMoney(person) ? { ...one, total_cents } : one)), next_cursor, counts: await countEstimates(tx, filter) };
   });
 }

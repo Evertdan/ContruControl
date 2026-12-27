@@ -4,9 +4,9 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, type Action } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { estimates, reopenEstimate, setEstimateStatus, signaturesOf, type EstimateStatus, type SavedEstimate } from '@/db/estimates';
+import { estimatedMoney, estimates, reopenEstimate, setEstimateStatus, signaturesOf, type EstimateStatus, type SavedEstimate } from '@/db/estimates';
 import { nextFolio } from '@/db/folios';
-import { addEstimateAccount } from '@/db/receivables';
+import { addEstimateAccount, cancelEstimateAccount, collectedAdvance } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields, text } from '@/lib/server/fields';
@@ -44,6 +44,9 @@ export async function sendEstimate(person: AuthContext, id: string, input: unkno
     action: 'estimate.send', ...readFields(seen, input, 'Vuelve a abrir la estimación.'), from: ['draft'], isDone: ({ status }) => status === 'sent',
     run: async ({ tx, estimate, project }) => {
       if (project.status !== 'active') throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. No se puede estimar.');
+      // Cancelling a payment after the draft was saved leaves less advance to return.
+      const { amortized } = await estimatedMoney(tx, project.id, estimate.id);
+      if (BigInt(estimate.amortization_cents) > 0n && amortized + BigInt(estimate.amortization_cents) > (await collectedAdvance(tx, project.id))) throw new AppError('INVALID_TRANSITION', 'El anticipo cobrado cambió y ya no alcanza para lo que amortiza esta estimación. Edítala y guárdala de nuevo.');
       const folio = estimate.folio ?? (await nextFolio(tx, person.organizationId, 'estimate', (await companyDays(tx, person.organizationId, null)).today));
       await setEstimateStatus(tx, estimate.id, { status: 'sent', reason: null, folio });
       return { status: 'sent', summary: `Envió la estimación ${folio}.` };
@@ -84,6 +87,22 @@ export async function reopen(person: AuthContext, id: string, input: unknown, db
     run: async ({ tx, estimate }) => {
       await reopenEstimate(tx, estimate.id);
       return { status: 'draft', summary: `Regresó a borrador la estimación ${estimate.folio}.` };
+    },
+  }, db);
+}
+
+const cancellation = z.strictObject({ version, reason });
+/** It gives back the progress and the advance that it took. What was already collected has to be cancelled first. */
+export async function cancelEstimate(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Estimate> {
+  authorize(person, 'estimate.review');
+  const asked = readFields(cancellation, input, 'Revisa el motivo.');
+  return move(person, id, {
+    action: 'estimate.review', version: asked.version, from: ['draft', 'sent', 'rejected', 'approved', 'paid'], isDone: ({ status, status_reason }) => status === 'cancelled' && status_reason === asked.reason,
+    run: async ({ tx, estimate, project }) => {
+      const hasAccount = ['approved', 'paid'].includes(estimate.status) && estimate.total_cents > 0;
+      if (hasAccount && !(await cancelEstimateAccount(tx, estimate.id))) throw new AppError('INVALID_TRANSITION', 'Esta estimación ya tiene cobros. Cancela primero el cobro.');
+      await setEstimateStatus(tx, estimate.id, { status: 'cancelled', reason: asked.reason });
+      return { status: 'cancelled', summary: estimate.folio ? `Canceló la estimación ${estimate.folio}.` : `Canceló un borrador de estimación de ${project.name}.`, reason: asked.reason };
     },
   }, db);
 }

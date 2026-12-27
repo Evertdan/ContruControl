@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
+import type { Page } from '@/lib/server/page';
 import type { Letterhead } from '@/lib/server/pdf';
+import { plain } from './clients';
 import { letterhead } from './quotes';
 import type { Kind } from './records';
 import type { Transaction } from './tenant';
@@ -124,4 +126,28 @@ export async function setEstimateStatus(tx: Transaction, id: string, { status, r
 export async function reopenEstimate(tx: Transaction, id: string): Promise<void> {
   await tx.execute(sql`update estimate_signatures set voided_at = now() where estimate_id = ${id} and voided_at is null`);
   await tx.execute(sql`update estimates set status = 'draft', status_reason = null, signed_content = null, content_hash = null, signed_pdf_file_id = null where id = ${id}`);
+}
+
+export const estimateStatuses = ['draft', 'sent', 'approved', 'rejected', 'paid', 'cancelled'] as const satisfies EstimateStatus[];
+export type ListedEstimate = Pick<SavedEstimate, 'id' | 'version' | 'folio' | 'status' | 'project_id' | 'issue_date' | 'due_date' | 'total_cents'> & { project_name: string; client_name: string; /** Approved, not paid and late, today at the company. */ is_overdue: boolean };
+export type EstimateFilter = { projectIds?: string[] | undefined; project_id?: string | undefined; status: 'all' | EstimateStatus; q: string };
+const reached = ({ projectIds, project_id }: Pick<EstimateFilter, 'projectIds' | 'project_id'>) => sql`${projectIds ? sql`e.project_id = any(${sql.param(projectIds)}::uuid[])` : sql`true`} ${project_id ? sql`and e.project_id = ${project_id}` : sql``}`;
+
+/** The newest first. */
+export async function listEstimates(tx: Transaction, { after, limit }: Page, filter: EstimateFilter): Promise<(ListedEstimate & { place: string })[]> {
+  const found = [sql`e.folio`, sql`p.name`, sql`c.name`].map((column) => sql`position(${plain(sql`${filter.q}::text`)} in ${plain(sql`coalesce(${column}, '')`)}) > 0`);
+  const { rows } = await tx.execute<ListedEstimate & { place: string }>(sql`
+    select e.id, e.version, e.folio, e.status, e.project_id, p.name as project_name, c.name as client_name, e.issue_date::text as issue_date, e.due_date::text as due_date, e.total_cents::float8 as total_cents,
+      e.status = 'approved' and e.due_date < (now() at time zone o.timezone)::date as is_overdue, e.issue_date::text || to_char(e.created_at at time zone 'utc', ' YYYY-MM-DD HH24:MI:SS.US') as place
+    from estimates e join projects p on p.id = e.project_id join clients c on c.id = p.client_id join organizations o on o.id = e.organization_id
+    where ${reached(filter)} ${filter.status === 'all' ? sql`` : sql`and e.status = ${filter.status}`} ${filter.q ? sql`and (${sql.join(found, sql` or `)})` : sql``}
+      ${after ? sql`and (e.issue_date::text || to_char(e.created_at at time zone 'utc', ' YYYY-MM-DD HH24:MI:SS.US'), e.id) < (${after[0]}, ${after[1]}::uuid)` : sql``}
+    order by place desc, e.id desc limit ${limit + 1}`);
+  return rows;
+}
+
+/** How many there are in each state, whatever the list is filtered by. */
+export async function countEstimates(tx: Transaction, reach: Pick<EstimateFilter, 'projectIds' | 'project_id'>): Promise<Record<EstimateStatus, number>> {
+  const { rows } = await tx.execute<{ status: EstimateStatus; count: number }>(sql`select e.status, count(*)::int as count from estimates e where ${reached(reach)} group by e.status`);
+  return { draft: 0, sent: 0, approved: 0, rejected: 0, paid: 0, cancelled: 0, ...Object.fromEntries(rows.map(({ status, count }) => [status, count])) };
 }
