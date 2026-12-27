@@ -701,7 +701,7 @@ CREATE TABLE products (LIKE _base INCLUDING ALL,
 
 CREATE TABLE product_prices (LIKE _base INCLUDING ALL,
   product_id uuid NOT NULL,
-  price_cents bigint NOT NULL,
+  price_cents bigint NOT NULL CHECK (price_cents >= 0),
   FOREIGN KEY (organization_id, product_id) REFERENCES products(organization_id, id)
 );
 
