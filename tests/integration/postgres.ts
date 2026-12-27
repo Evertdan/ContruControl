@@ -8,7 +8,9 @@ const docker = (...args: string[]) => execFileSync('docker', args, { encoding: '
 // roles as infra/lab/provision.sh.
 export default async function setup() {
   const { INTEGRATION_DATABASE_ADMIN_URL, INTEGRATION_DATABASE_URL, INTEGRATION_DATABASE_PREVIOUS_URL } = process.env;
-  if (INTEGRATION_DATABASE_ADMIN_URL && INTEGRATION_DATABASE_URL && INTEGRATION_DATABASE_PREVIOUS_URL) return;
+  const given = [INTEGRATION_DATABASE_ADMIN_URL, INTEGRATION_DATABASE_URL, INTEGRATION_DATABASE_PREVIOUS_URL].filter(Boolean).length;
+  if (given === 3) return;
+  if (given > 0) throw new Error('Set the three INTEGRATION_DATABASE_* URLs, or none.');
   const id = docker('run', '-d', '--rm', '-e', 'POSTGRES_PASSWORD=local', '-p', '127.0.0.1::5432', 'postgres:16-alpine');
   const stop = () => void docker('stop', '-t', '1', id);
   try {
