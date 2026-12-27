@@ -107,3 +107,11 @@ export function authorizeProject(person: Person, action: Action, projectId: stri
   if (scope !== 'organization' && !person.projectIds.includes(projectId)) throw new AppError('NOT_FOUND', 'No encontramos esta obra.');
   return scope;
 }
+
+/** Whether an action of this person reaches one record that was already found in their company. */
+export function reaches(person: Person & { userId: string }, action: Action, record: { projectId: string | null; createdBy: string }): boolean {
+  const scope = permissions[action][person.role];
+  if (!scope || scope === 'organization') return scope === 'organization';
+  if (record.projectId ? !person.projectIds.includes(record.projectId) : scope === 'assigned') return false;
+  return scope === 'assigned' || record.createdBy === person.userId;
+}

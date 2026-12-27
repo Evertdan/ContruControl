@@ -1,0 +1,60 @@
+import { AwsClient } from 'aws4fetch';
+
+/** Addresses last 5 minutes: guide 07. */
+export const linkSeconds = 300;
+export type Storage = ReturnType<typeof createStorage>;
+type Options = { endpoint: string; bucket: string; accessKeyId: string; secretAccessKey: string };
+
+/** A private bucket of any service compatible with S3. */
+export function createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }: Options) {
+  const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region: 'us-east-1', retries: 2 });
+  const address = (key: string) => {
+    if (!/^[\w-]+(\/[\w-]+)*$/.test(key)) throw new Error('Not a storage key');
+    return new URL(`${endpoint.replace(/\/$/, '')}/${bucket}/${key}`);
+  };
+  const link = async (method: string, url: URL, headers?: Record<string, string>) => {
+    url.searchParams.set('X-Amz-Expires', String(linkSeconds));
+    return (await client.sign(url, { method, headers, aws: { signQuery: true, allHeaders: true } })).url;
+  };
+  const request = async (method: string, key: string, init: { body?: Uint8Array<ArrayBuffer>; headers?: Record<string, string> } = {}) => {
+    const response = await client.fetch(address(key), { method, ...init, signal: AbortSignal.timeout(30_000) });
+    if (response.ok) return response;
+    // Only a missing file is an answer; a missing bucket is a mistake in the setup.
+    if (response.status === 404 && !(await response.text()).includes('NoSuchBucket')) return undefined;
+    throw new Error(`Storage answered ${response.status} to ${method}`);
+  };
+  return {
+    /** The size and the type are part of the signature: the bucket refuses any other. */
+    uploadLink: (key: string, type: string, size: number) => link('PUT', address(key), { 'content-type': type, 'content-length': String(size) }),
+    downloadLink: (key: string, type: string, name: string) => {
+      const url = address(key);
+      url.searchParams.set('response-content-type', type);
+      // Only an image opens in the browser; the rest is downloaded.
+      const place = type.startsWith('image/') ? 'inline' : 'attachment';
+      url.searchParams.set('response-content-disposition', `${place}; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`);
+      url.searchParams.set('response-cache-control', 'private, max-age=300');
+      return link('GET', url);
+    },
+    /** The content, or nothing if it is not there or passes the limit. */
+    async read(key: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer> | undefined> {
+      const response = await request('GET', key);
+      const content = new Uint8Array(maxBytes);
+      let length = 0;
+      for await (const part of response?.body ?? []) {
+        if (length + part.length > maxBytes) return undefined;
+        content.set(part, length);
+        length += part.length;
+      }
+      return response && content.slice(0, length);
+    },
+    write: async (key: string, body: Uint8Array<ArrayBuffer>, type: string) => void (await request('PUT', key, { body, headers: { 'content-type': type } })),
+    remove: async (key: string) => void (await request('DELETE', key)),
+  };
+}
+
+let shared: Storage | undefined;
+export function storage(): Storage {
+  const { STORAGE_ENDPOINT: endpoint, STORAGE_BUCKET: bucket, STORAGE_ACCESS_KEY: accessKeyId, STORAGE_SECRET_KEY: secretAccessKey } = process.env;
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) throw new Error('The STORAGE_* variables are missing');
+  return (shared ??= createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }));
+}
