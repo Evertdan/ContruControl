@@ -1,3 +1,20 @@
+import { mul, type TemplateRule, templateQuantity } from '@/core/shared/money';
+
+export type Line = {
+  id: string;
+  concept_id: string | null;
+  name: string;
+  category: string;
+  unit: string;
+  unit_cost_cents: number;
+  /** As it is written. */
+  quantity: string;
+  /** Somebody wrote it: a new surface does not change it. */
+  isManual: boolean;
+  /** Only in the lines of a template. */
+  rule?: TemplateRule;
+};
+export type Template = { id: string; name: string; items: (TemplateRule & { concept_id: string; name: string; category: string; unit: string; cost_cents: number })[] };
 /** What a person writes while they quote, as text. The server reads it again and calculates every amount. */
 export type Draft = {
   id: string;
@@ -8,9 +25,10 @@ export type Draft = {
   project_name: string;
   surface_m2: string;
   levels: string;
+  lines: Line[];
 };
 
-export const newDraft = (id: string): Draft => ({ id, project_name: '', surface_m2: '', levels: '1' });
+export const newDraft = (id: string): Draft => ({ id, project_name: '', surface_m2: '', levels: '1', lines: [] });
 
 /** `1,200.50` as the server reads it, or nothing when it is empty. */
 const amount = (text: string) => text.replace(/[,\s]/g, '') || null;
@@ -22,7 +40,37 @@ export function step(text: string, by: number, min: number): string {
   return Number.isFinite(value) ? String(Math.max(min, Math.round((value + by) * 10_000) / 10_000)) : String(min);
 }
 
+/** Without a quantity while the surface or the levels cannot be read. */
+function quantityOf(rule: TemplateRule, { surface_m2, levels }: Pick<Draft, 'surface_m2' | 'levels'>): string | undefined {
+  const [surface, floors] = [amount(surface_m2) ?? '0', amount(levels) ?? '0'];
+  return /^\d{1,12}(\.\d{1,4})?$/.test(surface) && /^\d{1,3}$/.test(floors) ? templateQuantity(rule, surface, Number(floors)) : undefined;
+}
+
+/** Changes the work. Only the quantities that nobody wrote are calculated again. */
+export function withWork(draft: Draft, change: Partial<Draft>): Draft {
+  const next = { ...draft, ...change };
+  return { ...next, lines: next.lines.map((line) => (line.rule && !line.isManual ? { ...line, quantity: quantityOf(line.rule, next) ?? line.quantity } : line)) };
+}
+
+/** Changes the template, or leaves the quote without one. What was written or added by hand stays. */
+export function withTemplate(draft: Draft, template: Template | undefined, newId: () => string): Draft {
+  const kept = draft.lines.filter((line) => line.isManual || !line.rule);
+  const added = (template?.items ?? []).filter(({ concept_id }) => !kept.some((line) => line.concept_id === concept_id)).map(({ concept_id, name, category, unit, cost_cents, fixed_quantity, per_m2, per_level }): Line =>
+    ({ id: newId(), concept_id, name, category, unit, unit_cost_cents: cost_cents, quantity: '0', isManual: false, rule: { fixed_quantity, per_m2, per_level } }));
+  return withWork(draft, { template: template && { id: template.id, name: template.name }, lines: [...kept, ...added] });
+}
+
+export const withQuantity = (draft: Draft, id: string, quantity: string): Draft =>
+  ({ ...draft, lines: draft.lines.map((line) => (line.id === id ? { ...line, quantity, isManual: true } : line)) });
+
+/** A preview: without one while the quantity cannot be read. */
+export function costOf({ quantity, unit_cost_cents }: Line): bigint | undefined {
+  try { return mul(BigInt(unit_cost_cents), String(amount(quantity) ?? '0')); } catch { return undefined; }
+}
+export const totalCost = ({ lines }: Draft): bigint => lines.reduce((sum, line) => sum + (costOf(line) ?? 0n), 0n);
+
 export const bodyOf = (draft: Draft) => ({
   client_id: draft.client?.id ?? null, project_name: draft.project_name, surface_m2: amount(draft.surface_m2), levels: whole(draft.levels),
-  advance_rate: '0', markup_rate: '0', items: [],
+  advance_rate: '0', markup_rate: '0',
+  items: draft.lines.map(({ rule: _, isManual, quantity, ...line }) => ({ ...line, quantity: amount(quantity) ?? '0', quantity_is_manual: isManual })),
 });

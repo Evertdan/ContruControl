@@ -4,6 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 const garcia = { id: '10000000-0000-4000-8000-000000000001', name: 'Familia García', contact_name: 'Juan García', phone: '7715550101', version: 1 };
 const lopez = { ...garcia, id: '10000000-0000-4000-8000-000000000002', name: 'Familia López', contact_name: 'Eva López' };
 const house = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa residencial' };
+const wall = { concept_id: '20000000-0000-4000-8000-000000000001', name: 'Muro de block', category: 'Albañilería', unit: 'm²', cost_cents: 420_00, fixed_quantity: '0', per_m2: '2', per_level: '3' };
 
 async function open(page: Page, path = '/cotizaciones/nueva') {
   const clients = [garcia];
@@ -14,7 +15,7 @@ async function open(page: Page, path = '/cotizaciones/nueva') {
   });
   await page.route(`**/api/clients/${garcia.id}`, (route) => route.fulfill({ json: garcia }));
   await page.route(/\/api\/quote-templates\?/, (route) => route.fulfill({ json: { data: [house], next_cursor: null } }));
-  await page.route(`**/api/quote-templates/${house.id}`, (route) => route.fulfill({ json: { ...house, items: [] } }));
+  await page.route(`**/api/quote-templates/${house.id}`, (route) => route.fulfill({ json: { ...house, items: [wall] } }));
   await page.goto(path);
 }
 const press = (page: Page, name: string) => page.getByRole('button', { name }).filter({ visible: true }).click();
@@ -49,14 +50,19 @@ test('a new client is added without leaving the quote, and the draft is saved on
   await press(page, 'Sumar superficie');
   await press(page, 'Sumar niveles');
   expect(await violations(page)).toEqual([]);
+  if (isMobile) await press(page, 'Continuar');
+  await expect(page.getByRole('textbox', { name: 'Cantidad de Muro de block' })).toHaveValue('2427');
+  expect(await violations(page)).toEqual([]);
   await press(page, 'Guardar borrador');
+  if (isMobile) await press(page, 'Ver qué corregir');
   await expect(page.getByLabel('Nombre de la obra')).toHaveAccessibleDescription(/Escribe este dato/);
   await page.getByLabel('Nombre de la obra').fill('Casa López');
+  if (isMobile) await press(page, 'Continuar');
   await press(page, 'Guardar borrador');
   await expect(page.getByText('Guardamos el borrador.')).toBeVisible();
   await press(page, 'Guardar borrador');
   await expect.poll(() => sent.map(({ method }) => method)).toEqual(['POST', 'POST', 'PATCH']);
-  expect(sent[1]!.body).toMatchObject({ id: sent[0]!.body.id, client_id: lopez.id, project_name: 'Casa López', surface_m2: '1210.5', levels: 2 });
+  expect(sent[1]!.body).toMatchObject({ id: sent[0]!.body.id, client_id: lopez.id, project_name: 'Casa López', surface_m2: '1210.5', levels: 2, items: [{ concept_id: wall.concept_id, quantity: '2427', quantity_is_manual: false, unit_cost_cents: 420_00 }] });
   expect(sent[2]!.body).toMatchObject({ version: 2 });
 });
 
@@ -67,4 +73,27 @@ test('from a client or a template, it arrives already chosen', async ({ page, is
   await expect(page.getByText('Familia García').filter({ visible: true }).first()).toBeVisible();
   if (isMobile) await press(page, 'Anterior');
   await expect(page.getByRole('button', { name: /Familia García/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a quantity written by hand stays when the surface changes', async ({ page, isMobile }) => {
+  await open(page, `/cotizaciones/nueva?cliente=${garcia.id}&plantilla=${house.id}`);
+  await page.getByRole('textbox', { name: 'Superficie' }).fill('100');
+  if (isMobile) await press(page, 'Continuar');
+  const quantity = page.getByRole('textbox', { name: 'Cantidad de Muro de block' });
+  await expect(quantity).toHaveValue('203');
+  await expect(page.getByText('$85,260.00').filter({ visible: true }).first()).toBeVisible();
+  await quantity.fill('210');
+  if (isMobile) await press(page, 'Anterior');
+  await page.getByRole('textbox', { name: 'Superficie' }).fill('150');
+  if (isMobile) await press(page, 'Continuar');
+  await expect(quantity).toHaveValue('210');
+  await expect(page.getByText('Cantidad escrita a mano')).toBeVisible();
+});
+
+test('it can be quoted without a template', async ({ page, isMobile }) => {
+  await open(page, `/cotizaciones/nueva?cliente=${garcia.id}`);
+  await expect(page.getByLabel('Tipo de obra')).toHaveValue('');
+  if (isMobile) await press(page, 'Continuar');
+  await expect(page.getByText('Aún no hay conceptos')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guardar borrador' }).filter({ visible: true })).toBeEnabled();
 });

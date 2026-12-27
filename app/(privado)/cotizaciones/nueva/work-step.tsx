@@ -4,15 +4,15 @@ import { Stepper } from '@/components/ui/stepper';
 import { useList } from '@/components/use-list';
 import { type Draft, step } from '@/core/quotes/domain/draft';
 
-type Props = { draft: Draft; errors: Record<string, string>; onChange: (change: Partial<Draft>) => void };
+type Props = { draft: Draft; errors: Record<string, string>; isApplying: boolean; onChange: (change: Partial<Draft>) => void; onTemplate: (id: string) => void };
 
-export function WorkStep({ draft, errors, onChange }: Props) {
+export function WorkStep({ draft, errors, isApplying, onChange, onTemplate }: Props) {
   const { status, rows } = useList<{ id: string; name: string }>('/api/quote-templates', { limit: '100' });
   const options = rows ?? (draft.template ? [draft.template] : []);
   return (
     <>
       <TextField label="Nombre de la obra" maxLength={200} value={draft.project_name} error={errors.project_name} onChange={(event) => onChange({ project_name: event.target.value })} />
-      <SelectField label="Tipo de obra" value={draft.template?.id ?? ''} hint={status !== undefined && !rows ? 'No pudimos cargar tus plantillas. Puedes seguir sin una.' : 'Cada tipo es una de tus plantillas.'} onChange={(event) => onChange({ template: options.find(({ id }) => id === event.target.value) })}>
+      <SelectField label="Tipo de obra" value={draft.template?.id ?? ''} hint={status !== undefined && !rows ? 'No pudimos cargar tus plantillas. Puedes seguir sin una.' : 'Cada tipo es una de tus plantillas.'} disabled={isApplying} onChange={(event) => onTemplate(event.target.value)}>
         <option value="">Sin plantilla</option>
         {options.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
       </SelectField>
