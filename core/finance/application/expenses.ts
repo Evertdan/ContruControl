@@ -2,17 +2,18 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { splitTaxIncluded } from '@/core/shared/money';
-import { authorize, authorizeProject } from '@/core/shared/permissions';
+import { authorize, authorizeProject, reaches } from '@/core/shared/permissions';
 import { categories } from '@/db/budget';
 import { database, type Database } from '@/db/client';
 import { nextFolio } from '@/db/folios';
 import { findOrganization } from '@/db/organizations';
 import { findProject } from '@/db/projects';
-import { createRecord, findRecords } from '@/db/records';
+import { createRecord, findRecord, findRecords } from '@/db/records';
 import { lockOperation } from '@/db/sync';
 import { withOrganization, type Transaction } from '@/db/tenant';
-import { chargeProject, companyDays, expenses, spentOn, type Expense, type ExpenseFields } from '@/db/transactions';
+import { chargeProject, companyDays, expenses, listExpenses, spentOn, type Expense, type ExpenseFields } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
+import { readPage, toPage } from '@/lib/server/page';
 import { approverOf, expenseCategories, paymentMethods, type ExpenseCategory, type PaymentMethod } from '../domain/expense';
 
 const invalid = 'Revisa los datos del gasto.';
@@ -90,4 +91,24 @@ export async function createExpense(person: AuthContext, input: unknown, db: Dat
     if (record.status === 'approved' && record.project_id) await chargeProject(tx, { organizationId, userId }, record);
     return { record: record as unknown as Expense, created };
   });
+}
+
+/** An expense that this person cannot see answers the same as one that does not exist. */
+export async function getExpense(person: AuthContext, id: string, db: Database = database()): Promise<Expense> {
+  authorize(person, 'expense.read');
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const record = (await findRecord(tx, expenses, id)) as unknown as Expense;
+    if (record.type !== 'expense' || !reaches(person, 'expense.read', { projectId: record.project_id, createdBy: record.created_by })) throw new AppError('NOT_FOUND', expenses.messages.missing);
+    return record;
+  });
+}
+
+const filters = z.object({ project_id: uuid.optional(), status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional() });
+
+export async function getExpenses(person: AuthContext, query: URLSearchParams, db: Database = database()) {
+  const scope = authorize(person, 'expense.read');
+  const page = readPage(query);
+  const asked = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
+  const filter = { ...asked, projectIds: scope === 'organization' ? undefined : person.projectIds, userId: scope === 'own' ? person.userId : undefined };
+  return withOrganization(db, person.organizationId, async (tx) => toPage(await listExpenses(tx, page, filter), page, ({ occurred_on }) => occurred_on));
 }

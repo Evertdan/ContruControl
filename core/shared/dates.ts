@@ -7,6 +7,14 @@ function parse(day: string): number {
   return time;
 }
 
+export function isDay(text: string): boolean {
+  try {
+    return parse(text) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
 /** Day of the calendar in a time zone at a given moment. */
 export function todayIn(timezone: string, now: Date): string {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);

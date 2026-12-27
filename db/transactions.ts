@@ -1,4 +1,7 @@
 import { sql } from 'drizzle-orm';
+import { isDay } from '@/core/shared/dates';
+import { AppError } from '@/core/shared/errors';
+import type { Page } from '@/lib/server/page';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
@@ -40,4 +43,22 @@ export async function chargeProject(tx: Transaction, { organizationId, userId }:
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
     values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${expense.project_id}, ${expense.budget_category_id}, ${expense.category}, ${expense.occurred_on}, ${expense.subtotal_cents}, 'transaction', ${expense.id})`);
+}
+
+/** `projectIds` limits the list to those projects; `userId`, to what that person captured. */
+export type ExpenseFilter = { projectIds?: string[]; userId?: string; project_id?: string; status?: Status };
+
+/** The latest date first. */
+export async function listExpenses(tx: Transaction, { after, limit }: Page, filter: ExpenseFilter): Promise<Expense[]> {
+  if (after && !isDay(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
+  const { rows } = await tx.execute<Expense>(sql`
+    select ${expenses.columns} from transactions
+    where type = 'expense'
+      ${filter.projectIds ? sql`and (project_id = any(${sql.param(filter.projectIds)}::uuid[]) ${filter.userId ? sql`or project_id is null` : sql``})` : sql``}
+      ${filter.userId ? sql`and created_by = ${filter.userId}` : sql``}
+      ${filter.project_id ? sql`and project_id = ${filter.project_id}` : sql``}
+      ${filter.status ? sql`and status = ${filter.status}` : sql``}
+      ${after ? sql`and (transactions.occurred_on, id) < (${after[0]}::date, ${after[1]}::uuid)` : sql``}
+    order by transactions.occurred_on desc, id desc limit ${limit + 1}`);
+  return rows;
 }
