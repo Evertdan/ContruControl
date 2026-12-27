@@ -43,16 +43,20 @@ export async function countEquipment(tx: Transaction): Promise<Equipment> {
 }
 
 export type Attention = {
-  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock'; severity: 'critical' | 'warning';
+  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock' | 'low'; severity: 'critical' | 'warning';
   /** Of the receivable, budget line, project, expense, purchase order or material. */
   id: string; project_id: string | null; project_name: string | null; title: string; amount_cents: number | null; date: string | null;
 };
 /** Each kind has the projects that this person reaches in it; one that is missing is not for the role. */
 export type Watched = Partial<Record<Attention['kind'], Reach>> & { organizationId: string; userId: string; isAdmin: boolean };
 
+const placeOfStock = (id: SQL) => sql`join inventory_locations l on l.id = ${id} left join projects p on p.id = l.project_id`;
+/** The warehouses belong to nobody in particular, unless only one project is asked. */
+const inPlaces = ({ projectIds, projectId }: Reach) => sql`${projectIds ? sql`and (l.project_id is null or l.project_id = any(${sql.param(projectIds)}::uuid[]))` : sql``} ${projectId ? sql`and l.project_id = ${projectId}` : sql``}`;
+
 /** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
 export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched, limit: number | null = 10): Promise<{ count: number; items: Attention[] }> {
-  const { receivable, budget, attendance, approval, order, correction, stock } = watched;
+  const { receivable, budget, attendance, approval, order, correction, stock, low } = watched;
   const parts = [
     receivable && sql`select 'receivable', case when r.due_date < today + 3 then 'critical' else 'warning' end, r.id, r.project_id, r.debtor_name, r.total_cents - r.paid_cents, r.due_date
       from receivables r, company where r.status in ('open', 'partial') and r.due_date < today + 7 ${within(sql`r.project_id`, receivable)}`,
@@ -77,8 +81,11 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
         ${correction.projectIds ? sql`and (t.project_id is null or t.project_id = any(${sql.param(correction.projectIds)}::uuid[]))` : sql``} ${correction.projectId ? sql`and t.project_id = ${correction.projectId}` : sql``}`,
     // Something was used or moved without saying where it came from.
     stock && sql`select 'stock', 'warning', m.id, null::uuid, m.name || ' · ' || string_agg(trim_scale(s.quantity) || ' ' || m.unit || ' en ' || coalesce(p.name, l.name), ', ' order by l.kind, l.name, l.id), null::bigint, null::date
-      from material_stock s join materials m on m.id = s.material_id join inventory_locations l on l.id = s.location_id left join projects p on p.id = l.project_id where s.quantity < 0
-        ${stock.projectIds ? sql`and (l.project_id is null or l.project_id = any(${sql.param(stock.projectIds)}::uuid[]))` : sql``} ${stock.projectId ? sql`and l.project_id = ${stock.projectId}` : sql``} group by m.id`,
+      from material_stock s join materials m on m.id = s.material_id ${placeOfStock(sql`s.location_id`)} where s.quantity < 0 ${inPlaces(stock)} group by m.id`,
+    // Nobody orders for a stopped project, nor a material that is not used any more.
+    low && sql`select 'low', 'warning', m.id, null::uuid, m.name || ' · ' || string_agg('quedan ' || trim_scale(coalesce(s.quantity, 0)) || ' ' || m.unit || ' en ' || coalesce(p.name, l.name) || ' (mínimo ' || trim_scale(n.minimum_quantity) || ')', ', ' order by l.kind, l.name, l.id), null::bigint, null::date
+      from material_minimums n join materials m on m.id = n.material_id and m.archived_at is null left join material_stock s on s.material_id = n.material_id and s.location_id = n.location_id ${placeOfStock(sql`n.location_id`)}
+      where coalesce(s.quantity, 0) <= n.minimum_quantity and l.archived_at is null and (p.id is null or p.status = 'active') ${inPlaces(low)} group by m.id`,
   ].filter((part) => part !== undefined);
   if (parts.length === 0) return { count: 0, items: [] };
   const { rows } = await tx.execute<Attention & { count: number }>(sql`
