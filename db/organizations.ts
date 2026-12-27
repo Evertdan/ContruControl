@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { Database } from './client';
 import type { Transaction } from './tenant';
 
 export type OrganizationFields = {
@@ -33,4 +34,10 @@ export async function findOrganization(tx: Transaction, id: string, lock = false
 export async function updateOrganization(tx: Transaction, id: string, fields: OrganizationFields): Promise<void> {
   const columns = sql.join(Object.entries(fields).map(([name, value]) => sql`${sql.identifier(name)} = ${value}`), sql`, `);
   await tx.execute(sql`update organizations set ${columns} where id = ${id}`);
+}
+
+/** Every company, for the work that the system does by itself. The table has no row security. */
+export async function organizationIds(db: Database): Promise<string[]> {
+  const { rows } = await db.execute<{ id: string }>(sql`select id from organizations order by id`);
+  return rows.map(({ id }) => id);
 }

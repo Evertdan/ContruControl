@@ -1,4 +1,5 @@
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
+import { expireAllQuotes } from '@/core/quotes/application/expire';
 import { database } from '@/db/client';
 import { reportError } from '@/lib/server/monitor';
 import { runTasks, type TaskHandlers } from './run-tasks';
@@ -8,11 +9,26 @@ const handlers: TaskHandlers = {
   'file.thumbnail': (data, save) => makeThumbnail(data, save),
 };
 
+const HOUR = 3_600_000;
+/** Every hour and not once a day, because midnight arrives at a different time in each company. */
+export async function expireEveryHour() {
+  setInterval(() => void expire(), HOUR).unref();
+  await expire();
+}
+async function expire() {
+  try {
+    await expireAllQuotes(database());
+  } catch (error) {
+    reportError(error);
+  }
+}
+
 /**
  * Runs with the server; a failure here does not stop the app. Closing the app does not wait for
  * the running tasks: the queue gives them up after 5 minutes and tries them again.
  */
 export async function startTasks() {
+  void expireEveryHour();
   try {
     await runTasks(database(), process.env.DATABASE_URL!, handlers);
   } catch (error) {
