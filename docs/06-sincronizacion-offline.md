@@ -39,6 +39,8 @@ Se descarga lo de los proyectos asignados: últimos 60 días de registros operat
 {
   "device_id": "b1f0...",
   "schema_version": 1,
+  "user_id": "user_2a...",
+  "organization_id": "9c1d...",
   "operations": [
     {
       "id": "5f7e...",
@@ -70,7 +72,7 @@ Se descarga lo de los proyectos asignados: últimos 60 días de registros operat
 En el servidor, cada operación corre en su propia transacción:
 
 1. Si su `id` ya está en `sync_operations` con el mismo hash, devuelve el resultado guardado. Con otro hash, `rejected`.
-2. Verifica que el operador sea quien creó la operación y que conserve acceso.
+2. Verifica que el operador sea quien creó la operación y que conserve acceso. `user_id` y `organization_id` son los de la base local; si no son los de la sesión, responde `403` y no guarda nada.
 3. Ejecuta el mismo caso de uso que la ruta normal.
 4. Guarda el resultado en la misma transacción. Solo se guardan `applied` y `rejected`.
 

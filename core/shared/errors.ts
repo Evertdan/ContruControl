@@ -11,6 +11,7 @@ const statuses = {
   INVALID_TRANSITION: 409,
   CLIENT_HAS_ACTIVE_PROJECTS: 409,
   VALIDATION_FAILED: 422,
+  APP_OUTDATED: 426,
   RATE_LIMITED: 429,
 } as const;
 export type ErrorCode = keyof typeof statuses;
