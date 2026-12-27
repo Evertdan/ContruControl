@@ -16,12 +16,13 @@ const files = [
   'core/finance/application/pay.ts',
   'db/client.ts',
   'lib/offline/queue.ts',
+  'lib/server/env.ts',
 ];
 let dir: string;
 let eslint: ESLint;
 const cwd = process.cwd();
 
-beforeAll(() => {
+beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'layers-'));
   for (const file of [...files, 'tsconfig.json']) {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
@@ -31,7 +32,8 @@ beforeAll(() => {
   process.env.ESLINT_PLUGIN_BOUNDARIES_ROOT_PATH = dir;
   process.chdir(dir); // the resolver reads tsconfig.json from here
   eslint = new ESLint({ cwd: dir, overrideConfigFile: join(root, 'eslint.config.mjs') });
-});
+  await eslint.lintText('', { filePath: join(dir, files[0]!) }); // loads the rules once
+}, 60_000);
 afterAll(() => {
   process.chdir(cwd);
   rmSync(dir, { recursive: true, force: true });
@@ -52,6 +54,9 @@ test.each([
   ['core/quotes/application/create.ts', '@/db/client'],
   ['core/quotes/application/create.ts', '@/core/finance/application/pay'],
   ['core/quotes/domain/total.ts', '@/core/shared/money'],
+  ['app/api/quotes/route.ts', '@/lib/server/env'],
+  ['core/quotes/application/create.ts', '@/lib/server/env'],
+  ['db/client.ts', '@/lib/server/env'],
 ])('%s can import %s', async (file, target) => expect(await errors(file, importing(target))).toEqual([]));
 
 test.each([
@@ -66,6 +71,7 @@ test.each([
   ['core/quotes/domain/total.ts', '@/db/client'],
   ['core/quotes/domain/total.ts', '../../../db/client'],
   ['db/client.ts', '@/core/quotes/application/create'],
+  ...['app/quotes/page.tsx', 'components/ui/button.tsx', 'lib/offline/queue.ts', 'core/quotes/domain/total.ts'].map((file) => [file, '@/lib/server/env']),
 ])('%s cannot import %s', async (file, target) =>
   expect(await errors(file, importing(target))).toContain('boundaries/dependencies'));
 
@@ -73,6 +79,9 @@ test.each([
   ["import { z } from 'zod';\nexport const y = z;\n", 'no-restricted-imports'],
   ['export const y = Date.now();\n', 'no-restricted-syntax'],
   ['export const y = new Date();\n', 'no-restricted-syntax'],
+  ['export const y = Date();\n', 'no-restricted-syntax'],
+  ['export const y = performance.now();\n', 'no-restricted-globals'],
+  ['export const y = globalThis.fetch;\n', 'no-restricted-globals'],
   ["export const y = fetch('/x');\n", 'no-restricted-globals'],
   ['export const y = process.env.X;\n', 'no-restricted-globals'],
   ['export const y = (v: any) => v;\n', '@typescript-eslint/no-explicit-any'],
@@ -82,5 +91,5 @@ test('domain accepts a date it receives', async () =>
   expect(await errors('core/quotes/domain/total.ts', 'export const y = (at: string) => new Date(at);\n')).toEqual([]));
 test('application does not know HTTP', async () =>
   expect(await errors('core/quotes/application/create.ts', importing('next/server'))).toContain('no-restricted-imports'));
-test('a file outside the layers is rejected', async () =>
-  expect(await errors('core/quotes/helpers.ts', 'export const x = 1;\n')).toContain('boundaries/no-unknown-files'));
+test.each(['core/quotes/helpers.ts', 'services/mail.ts', 'mail.ts'])('%s is outside the layers and rejected', async (file) =>
+  expect(await errors(file, 'export const x = 1;\n')).toContain('boundaries/no-unknown-files'));
