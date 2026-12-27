@@ -6,6 +6,11 @@ const vapidKey = (bytes: number) => z.string().refine((key) => key === '' || Buf
 const schema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   APP_URL: z.url({ protocol: /^https?$/ }),
+  // It signs the sessions: a short one could be guessed.
+  BETTER_AUTH_SECRET: z.string().min(32),
+  // Without it, nobody receives the codes to register or to recover the access.
+  SMTP_URL: z.union([z.literal(''), z.url({ protocol: /^smtps?$/ })]).optional(),
+  MAIL_FROM: z.string().optional(),
   // Without the storage, only the files stop working; a wrong address stops the start.
   STORAGE_ENDPOINT: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]).optional(),
   // Without them, only the notices in the phone stop working. One without the other stops the start.
@@ -15,7 +20,9 @@ const schema = z.object({
   ERASE_CLOSED_ACCOUNTS: z.enum(['', 'on', 'off']).optional(),
   // Without it, errors only stay in the server records.
   ERROR_MONITOR_DSN: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]).optional(),
-}).refine((env) => !env.NEXT_PUBLIC_VAPID_PUBLIC_KEY === !env.VAPID_PRIVATE_KEY, { path: ['VAPID_PRIVATE_KEY'] }).refine((env) => !env.VAPID_PRIVATE_KEY || env.APP_URL.startsWith('https:'), { path: ['APP_URL'] });
+}).refine((env) => !env.NEXT_PUBLIC_VAPID_PUBLIC_KEY === !env.VAPID_PRIVATE_KEY, { path: ['VAPID_PRIVATE_KEY'] }).refine((env) => !env.VAPID_PRIVATE_KEY || env.APP_URL.startsWith('https:'), { path: ['APP_URL'] })
+  // Without a sender the services reject the emails.
+  .refine((env) => !env.SMTP_URL || env.MAIL_FROM, { path: ['MAIL_FROM'] });
 
 export type Env = z.infer<typeof schema>;
 

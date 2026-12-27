@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
     "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run --project unit",
@@ -20,9 +20,11 @@
   },
   "dependencies": {
     "aws4fetch": "1.0.20",
+    "better-auth": "1.7.32",
     "drizzle-orm": "0.45.4",
     "fflate": "0.8.4",
     "next": "16.5.3",
+    "nodemailer": "11.4.1",
     "papaparse": "5.7.2",
     "pdfkit": "0.21.0",
     "pg": "8.23.1",
@@ -38,6 +40,7 @@
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "@types/node": "24.19.5",
+    "@types/nodemailer": "8.0.2",
     "@types/papaparse": "5.5.3",
     "@types/pdfkit": "0.17.7",
     "@types/pg": "8.23.1",

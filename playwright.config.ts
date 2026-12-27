@@ -16,6 +16,6 @@ export default defineConfig({
   webServer: {
     command: `npm run start -- -H 127.0.0.1 -p ${port}`,
     url: baseURL,
-    env: { DATABASE_URL: 'postgresql://cc_app@127.0.0.1:1/none', APP_URL: baseURL },
+    env: { DATABASE_URL: 'postgresql://cc_app@127.0.0.1:1/none', APP_URL: baseURL, BETTER_AUTH_SECRET: 'only-for-the-browser-tests-0123456789' },
   },
 });

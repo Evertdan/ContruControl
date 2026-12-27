@@ -2,12 +2,13 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { parseEnv } from './env.ts';
 
-const valid = { DATABASE_URL: 'postgresql://cc_app:x@localhost:5432/app', APP_URL: 'https://localhost' };
+const valid = { DATABASE_URL: 'postgresql://cc_app:x@localhost:5432/app', APP_URL: 'https://localhost', BETTER_AUTH_SECRET: 'x'.repeat(32) };
 
 test('accepts the required variables', () => expect(parseEnv(valid)).toEqual(valid));
 test('names every missing variable', () => {
   expect(() => parseEnv({})).toThrow(/DATABASE_URL[^]*APP_URL/);
   expect(() => parseEnv({ ...valid, APP_URL: '' })).toThrow(/APP_URL/);
+  expect(() => parseEnv({ ...valid, BETTER_AUTH_SECRET: 'corta' })).toThrow(/BETTER_AUTH_SECRET/);
 });
 test('a storage address without its protocol stops the start', () => {
   expect(() => parseEnv({ ...valid, STORAGE_ENDPOINT: 'files.example.test' })).toThrow(/STORAGE_ENDPOINT/);
@@ -18,6 +19,11 @@ test('the keys of the phone notices go together, whole and with https', () => {
   expect(parseEnv({ ...valid, ...keys })).toMatchObject(keys);
   for (const wrong of [{ NEXT_PUBLIC_VAPID_PUBLIC_KEY: '' }, { VAPID_PRIVATE_KEY: 'YQ' }]) expect(() => parseEnv({ ...valid, ...keys, ...wrong })).toThrow(/VAPID/);
   expect(() => parseEnv({ ...valid, ...keys, APP_URL: 'http://app.test' })).toThrow(/APP_URL/);
+});
+test('the emails need a sender', () => {
+  const mail = { SMTP_URL: 'smtp://127.0.0.1:1025', MAIL_FROM: 'ContruControl <avisos@ejemplo.test>' };
+  expect(parseEnv({ ...valid, ...mail })).toMatchObject(mail);
+  expect(() => parseEnv({ ...valid, ...mail, MAIL_FROM: '' })).toThrow(/MAIL_FROM/);
 });
 test('never prints a value', () => {
   const secret = 'clave-secreta';
