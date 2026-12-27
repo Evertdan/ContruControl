@@ -15,3 +15,6 @@ export const parsed = (parse: (text: string) => string | undefined, message: str
 export const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? null : value), schema.nullable());
 export const text = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres.`);
 export const requiredText = (max: number) => z.string('Escribe este dato.').trim().min(2, 'Escribe al menos 2 letras.').max(max, `Máximo ${max} caracteres.`);
+/** A decimal text such as "12.5", without the zeros that add nothing. */
+export const decimal = (decimals: number, message: string) =>
+  parsed((value) => (new RegExp(`^\\d{1,8}(\\.\\d{1,${decimals}})?$`).test(value) ? value.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '') : undefined), message);

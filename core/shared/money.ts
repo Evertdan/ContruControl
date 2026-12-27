@@ -28,6 +28,15 @@ export function formatMxn(cents: bigint): string {
 }
 
 // ---------- Quote
+export type TemplateRule = { fixed_quantity: string; per_m2: string; per_level: string };
+
+/** Quantity of a template's concept for a surface and levels, with the 4 decimals that a quote keeps. */
+export function templateQuantity(rule: TemplateRule, surface: string, levels: number): string {
+  const millionths = dec(rule.fixed_quantity) + divRound(dec(rule.per_m2) * dec(surface), SCALE) + dec(rule.per_level) * BigInt(levels);
+  const units = divRound(millionths, 100n);
+  return `${units / 10_000n}.${(units % 10_000n).toString().padStart(4, '0')}`.replace(/\.?0+$/, '');
+}
+
 export function quote(
   items: { quantity: string; unitCost: bigint }[],
   markup: string,
