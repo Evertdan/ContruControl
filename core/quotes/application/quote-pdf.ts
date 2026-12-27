@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import sharp from 'sharp';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { fileServices } from '@/core/files/application/files';
@@ -8,7 +7,7 @@ import { authorize } from '@/core/shared/permissions';
 import { findPrintedQuote, findSharedQuote, type PrintedQuote } from '@/db/quotes';
 import { addTaskOnce, type Tasks } from '@/db/tasks';
 import { withOrganization } from '@/db/tenant';
-import { reportError } from '@/lib/server/monitor';
+import { readLogo } from '@/lib/server/pdf';
 import { readShareToken } from '@/lib/server/share-token';
 import { drawQuote, layout } from './draw-quote';
 import { gone } from './public-quote';
@@ -49,10 +48,5 @@ async function open(organizationId: string, quoteId: string, quote: PrintedQuote
 export async function makeQuotePdf({ organizationId, quoteId }: Tasks['quote.pdf'], { db, storage } = fileServices()): Promise<void> {
   const quote = await withOrganization(db, organizationId, (tx) => findPrintedQuote(tx, quoteId));
   if (!quote) return;
-  const { logo_key: logoKey } = quote.company;
-  const bytes = logoKey ? await storage.read(logoKey, 10 * 1024 * 1024) : undefined;
-  if (logoKey && !bytes) throw new Error('The file of the logo is not there');
-  // A damaged logo does not leave the company without its quotes.
-  const logo = bytes && (await sharp(bytes).resize(600, 240, { fit: 'inside', withoutEnlargement: true }).png().toBuffer().catch((error) => void reportError(error)));
-  await storage.write(keyOf(organizationId, quoteId, quote), await drawQuote(quote, logo ?? undefined), 'application/pdf');
+  await storage.write(keyOf(organizationId, quoteId, quote), await drawQuote(quote, await readLogo(quote.company, storage)), 'application/pdf');
 }

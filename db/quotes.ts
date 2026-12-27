@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
+import type { Letterhead } from '@/lib/server/pdf';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
 import type { Kind, Saved } from './records';
@@ -195,10 +196,14 @@ export async function expireQuotes(tx: Transaction, organizationId: string): Pro
   return rows;
 }
 
+/** Of the organization `o`, for a document. */
+export const letterhead = sql`json_build_object('name', o.name, 'rfc', o.rfc, 'phone', o.phone, 'address', o.address, 'header', o.document_header_text, 'footer', o.document_footer_text, 'color', o.document_primary_color,
+  'logo_key', (select storage_key from files where id = o.logo_file_id and status = 'ready'))`;
+
 /** What the PDF shows. It has no cost, profit nor margin, so they cannot get there by mistake. */
 export type PrintedQuote = {
   folio: string | null; issued_on: string; expires_on: string | null; validity_days: number; project_name: string; client_name: string | null;
-  company: { name: string; rfc: string | null; phone: string | null; address: string | null; header: string | null; footer: string | null; color: string; logo_key: string | null };
+  company: Letterhead;
   items: { name: string; unit: string; quantity: string; unit_price_cents: number; total_cents: number }[];
   rounding_cents: number; subtotal_cents: number; tax_rate: string; tax_cents: number; total_cents: number; payment_terms: string | null; notes: string | null;
 };
@@ -207,8 +212,7 @@ export async function findPrintedQuote(tx: Transaction, quoteId: string): Promis
   const { rows } = await tx.execute<PrintedQuote>(sql`
     select q.folio, q.expires_on::text as expires_on, q.validity_days, q.project_name, c.name as client_name,
       (coalesce(q.sent_at, (select max(created_at) from quote_share_links where quote_id = q.id), q.updated_at) at time zone o.timezone)::date::text as issued_on,
-      json_build_object('name', o.name, 'rfc', o.rfc, 'phone', o.phone, 'address', o.address, 'header', o.document_header_text, 'footer', o.document_footer_text, 'color', o.document_primary_color,
-        'logo_key', (select storage_key from files where id = o.logo_file_id and status = 'ready')) as company,
+      ${letterhead} as company,
       (select coalesce(json_agg(json_build_object('name', i.name, 'unit', i.unit, 'quantity', trim_scale(i.quantity)::text, 'unit_price_cents', i.unit_price_cents, 'total_cents', i.total_cents) order by i.position), '[]')
         from quote_items i where i.quote_id = q.id) as items,
       q.rounding_cents::float8 as rounding_cents, q.subtotal_cents::float8 as subtotal_cents, trim_scale(q.tax_rate)::text as tax_rate, q.tax_cents::float8 as tax_cents, q.total_cents::float8 as total_cents, q.payment_terms, q.notes

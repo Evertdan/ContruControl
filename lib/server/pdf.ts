@@ -1,0 +1,86 @@
+import { join } from 'node:path';
+import PDFDocument from 'pdfkit';
+import sharp from 'sharp';
+import { formatPhone } from '@/core/shared/contact';
+import { reportError } from './monitor';
+import type { Storage } from './storage';
+
+// A change in how these pieces look has to raise the `layout` of each document that uses them, or the saved PDFs keep the old one.
+
+/** What every document says about the company. */
+export type Letterhead = { name: string; rfc: string | null; phone: string | null; address: string | null; header: string | null; footer: string | null; color: string; logo_key: string | null };
+export const margin = 48;
+export const [width, bottom] = [612 - margin * 2, 792 - 72]; // letter size, in points
+export const [ink, soft, border] = ['#212B32', '#4A5667', '#DDE1E6'];
+// The whole font, with the signs of a plan (≥, φ, →) and the letters of other languages.
+const font = (weight: string) => join(process.cwd(), `app/fonts/Inter-${weight}.ttf`);
+
+export function startPdf(title: string, author: string) {
+  const doc = new PDFDocument({ size: 'LETTER', margins: { top: margin, left: margin, right: margin, bottom: 72 }, bufferPages: true, lang: 'es-MX', info: { Title: title, Author: author } });
+  const parts: Buffer[] = [];
+  const done = new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
+    doc.on('data', (part: Buffer) => parts.push(part));
+    doc.on('end', () => resolve(new Uint8Array(Buffer.concat(parts))));
+    doc.on('error', reject);
+  });
+  doc.registerFont('text', font('Regular')).registerFont('bold', font('Bold'));
+  return {
+    doc, done,
+    style: (size: number, color: string = ink, weight: 'text' | 'bold' = 'text') => doc.font(weight).fontSize(size).fillColor(color),
+    line: (y: number, color: string = border, thickness = 0.75) => doc.moveTo(margin, y).lineTo(margin + width, y).lineWidth(thickness).strokeColor(color).stroke(),
+    /** Leaves this much room, in another page if it does not fit in this one. */
+    room: (height: number) => { if (doc.y + height <= bottom) return false; doc.addPage(); return true; },
+  };
+}
+
+/** The logo, ready to draw. A damaged one does not leave the company without its documents. */
+export async function readLogo({ logo_key: key }: Letterhead, storage: Storage): Promise<Buffer | undefined> {
+  if (!key) return undefined;
+  const bytes = await storage.read(key, 10 * 1024 * 1024);
+  if (!bytes) throw new Error('The file of the logo is not there');
+  return (await sharp(bytes).resize(600, 240, { fit: 'inside', withoutEnlargement: true }).png().toBuffer().catch((error) => void reportError(error))) ?? undefined;
+}
+
+export function drawCompany(doc: PDFKit.PDFDocument, company: Letterhead, logo?: Buffer): { top: number; end: number } {
+  beams(doc, company.color);
+  const top = 72;
+  if (logo) doc.image(logo, margin, top, { fit: [150, 60] });
+  doc.font('bold').fontSize(13).fillColor(ink).text(company.name, margin, logo ? top + 70 : top, { width: 280 });
+  doc.font('text').fontSize(9).fillColor(soft);
+  for (const detail of [company.rfc && `RFC: ${company.rfc}`, company.phone && `Tel. ${formatPhone(company.phone)}`, company.address, company.header]) if (detail) doc.text(detail, { width: 280 });
+  return { top, end: doc.y };
+}
+
+export function drawFooters(doc: PDFKit.PDFDocument, company: Letterhead) {
+  const { start, count } = doc.bufferedPageRange();
+  for (let page = start; page < start + count; page += 1) {
+    doc.switchToPage(page);
+    doc.page.margins.bottom = 0; // or writing below the margin would add a page
+    doc.font('text').fontSize(8).fillColor(soft).text([company.phone && formatPhone(company.phone), company.footer ?? 'Gracias por su confianza'].filter(Boolean).join(' · '), margin, 740, { width, align: 'center', height: 20, ellipsis: true });
+    doc.text(`Generado por ContruControl · Página ${page + 1} de ${count}`, margin, 762, { width, align: 'center', lineBreak: false });
+  }
+}
+
+/** The same data with the characters that the font can draw. What it cannot draw would leave a hole that nobody notices. */
+export function readable<Data>(doc: PDFKit.PDFDocument, data: Data): Data {
+  const { font: drawn } = (doc.font('text') as unknown as { _font: { font: { hasGlyphForCodePoint: (code: number) => boolean } } })._font;
+  const has = (text: string) => [...text].every((char) => char === '\n' || drawn.hasGlyphForCodePoint(char.codePointAt(0)!));
+  const draw = (char: string) => [char, char.normalize('NFKC'), char === '⌀' ? 'Ø' : '?'].find(has)!;
+  const clean = (text: string) => {
+    const known = text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Cf}\ufe0f]/gu, (char) => (has(char) && !/\p{Cf}/u.test(char) ? char : ''));
+    return [...known].map(draw).join('').trim() || (text && '?');
+  };
+  return JSON.parse(JSON.stringify(data), (_, value) => (typeof value === 'string' ? clean(value) : value));
+}
+
+/** The band of beams of the brand, as the mockup shows it. */
+function beams(doc: PDFKit.PDFDocument, color: string) {
+  const [y, step, height] = [16, 36, 16];
+  doc.lineWidth(0.5).strokeColor('#C3C9D1');
+  for (const edge of [y, y + height]) doc.moveTo(0, edge).lineTo(612, edge);
+  for (let x = 0; x < 612; x += step) doc.moveTo(x, y).lineTo(x + step / 2, y + height).lineTo(x + step, y);
+  doc.stroke();
+  doc.lineWidth(1.5).strokeColor(color);
+  for (let x = 0; x < 612; x += step) doc.moveTo(x - 6, y).lineTo(x + 6, y).moveTo(x + 12, y + height).lineTo(x + 24, y + height);
+  doc.stroke();
+}
