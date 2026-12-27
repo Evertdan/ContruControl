@@ -92,6 +92,13 @@
       "when": 1798369223102,
       "tag": "0012_photo_details",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798369823102,
+      "tag": "0013_fixed_receipts",
+      "breakpoints": true
     }
   ]
 }

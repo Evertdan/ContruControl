@@ -784,6 +784,7 @@ ruta	POST /api/salary-advances/:id/cancel	CC-801	1	planeado	Cancelar adelanto si
 ruta	CRUD /api/payroll-periods	CC-802	1	planeado	Periodos y cálculo.
 ruta	POST /api/payroll-periods/:id/close	CC-802	2	planeado	Cerrar.
 ruta	POST /api/payroll-periods/:id/cancel	CC-802	2	planeado	Cancelar y liberar asistencias.
+ruta	GET /api/payroll-items/:id	CC-803	1	planeado	Recibo con sus días.
 ruta	POST /api/payroll-items/:id/sign	CC-803	1	planeado	Firma.
 ruta	POST /api/payroll-items/:id/pay	CC-803	2	planeado	Pago.
 ruta	CRUD /api/suppliers	CC-1101	1	planeado	Proveedores.

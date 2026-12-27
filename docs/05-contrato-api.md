@@ -163,7 +163,8 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/payroll-periods` | Periodos y cálculo, de una obra o de todas, hasta 31 días. Filtros `project_id` y `status`. `GET /:id` calcula cada recibo y sus días sin lista (`missing_days`). `PATCH` solo cambia un borrador |
 | `POST /api/payroll-periods/:id/close` | Congelar. Recibe `version`, el `net_cents` que vio la persona y, si se acordó descontar menos, `deductions`. Responde `ATTENDANCE_INCOMPLETE` con los días faltantes |
 | `POST /api/payroll-periods/:id/cancel` | Liberar las asistencias, si nadie firmó ni cobró |
-| `POST /api/payroll-items/:id/sign` | Firma del recibo |
+| `GET /api/payroll-items/:id` | Recibo: sus días, los renglones del cálculo y su firma |
+| `POST /api/payroll-items/:id/sign` | Firma del recibo, una sola vez. Recibe `signature_file_id`: un PNG que acaba de subir quien paga |
 | `POST /api/payroll-items/:id/pay` | Marcar pagado |
 
 ### Suministro

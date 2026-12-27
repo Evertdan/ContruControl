@@ -121,3 +121,25 @@ export async function releasePeriod(tx: Transaction, { organizationId, userId }:
     from cost_entries where source_type = 'payroll_item' and source_id in ${inPeriod(id)}`);
   await tx.execute(sql`update attendance set payroll_item_id = null where payroll_item_id in ${inPeriod(id)}`);
 }
+
+/** A receipt with the days that it pays. `signature_file_id` is what the worker drew. */
+export type SavedReceipt = Omit<SavedSlip, 'pay'> & Slip & { period_id: string; version: number; signature_file_id: string | null };
+export async function findReceipt(tx: Transaction, id: string): Promise<SavedReceipt | undefined> {
+  const { rows } = await tx.execute<{ period_id: string; version: number; signature_file_id: string | null }>(sql`select period_id, version, signature_file_id from payroll_items where id = ${id}`);
+  const slip = rows[0] && (await readSlips(tx, rows[0].period_id)).find((one) => one.id === id);
+  if (!slip) return undefined;
+  const { pay, ...rest } = slip;
+  return { ...rest, ...pay, ...rows[0]! };
+}
+
+export type ReceiptDay = { date: string; project_name: string; day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number };
+export async function receiptDays(tx: Transaction, id: string): Promise<ReceiptDay[]> {
+  const { rows } = await tx.execute<ReceiptDay>(sql`
+    select a.work_date::text as date, p.name as project_name, trim_scale(a.day_fraction)::text as day_fraction, trim_scale(a.overtime_hours)::text as overtime_hours, a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents
+    from attendance a join projects p on p.id = a.project_id where a.payroll_item_id = ${id} order by a.work_date, p.name, a.id`);
+  return rows;
+}
+
+export async function signReceipt(tx: Transaction, id: string, fileId: string): Promise<void> {
+  await tx.execute(sql`update payroll_items set signature_file_id = ${fileId}, signed_at = now() where id = ${id}`);
+}
