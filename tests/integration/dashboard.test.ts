@@ -73,11 +73,11 @@ test('it shows the three active projects with the latest activity, and what each
   for (const name of names) ids.push(await project(name));
   await project('Terminada', 'completed');
   for (const [i, id] of ids.entries()) await run(sql`insert into audit_log (id, organization_id, created_by, action, entity_type, entity_id, project_id, summary, changes, created_at) values (${randomUUID()}, ${company.id}, 'user', 'project.update', 'project', ${id}, ${id}, 'Cambió una obra.', '{}', now() + ${i}::int * interval '1 minute')`);
-  await movement('income', 5_800_00, { project_id: ids[2], subtotal_cents: 5_000_00, tax_cents: 800_00 });
+  await movement('income', 5_800_00, { project_id: ids[2], category: 'advance', subtotal_cents: 5_000_00, tax_cents: 800_00 });
   const { projects } = (await ask()).body;
   expect(projects.count).toBe(4);
   expect(projects.latest.map(({ name }: { name: string }) => name)).toEqual(['Oficinas', 'Remodelación', 'Bodega Norte']);
-  expect(projects.latest[0].money).toEqual({ contract_cents: 10_000_00, collected_cents: 5_000_00, budget_cents: 0, spent_cents: 0, committed_cents: 0, estimated_profit_cents: 10_000_00 });
+  expect(projects.latest[0].money).toEqual({ contract_cents: 10_000_00, collected_cents: 5_000_00, budget_cents: 0, spent_cents: 0, committed_cents: 0, estimated_profit_cents: 10_000_00, physical_progress: null, financial_progress: '0.5' });
   const one = (await ask(`project_id=${ids[0]}`)).body;
   expect([one.projects.count, one.money.current.cash_in_cents]).toEqual([1, 0]);
 });

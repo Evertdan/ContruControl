@@ -51,6 +51,9 @@ export async function collectedOf(tx: Transaction, projectId: string, source?: R
     where r.project_id = ${projectId} and p.cancelled_at is null and ${source ? sql`r.source_type = ${source}` : sql`r.source_type in ('advance', 'estimate')`}`);
   return BigInt(rows[0]!.total);
 }
+/** Whether the project still has something to collect of this kind. */
+export const hasOpenAccount = async (tx: Transaction, projectId: string, source: Receivable['source_type']): Promise<boolean> =>
+  (await tx.execute(sql`select 1 from receivables where project_id = ${projectId} and source_type = ${source} and status in ('open', 'partial') limit 1`)).rowCount === 1;
 export const collectedAdvance = (tx: Transaction, projectId: string) => collectedOf(tx, projectId, 'advance');
 
 /** What the client owes for an estimate that was approved. Its unique source prevents charging it twice. */

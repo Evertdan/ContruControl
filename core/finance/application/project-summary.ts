@@ -2,14 +2,15 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { authorizeProject, permissions } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { projectMoney } from '@/db/finance';
+import { progressOf } from '@/db/progress';
 import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { estimatedProfit } from '../domain/profit';
 
-/** The money of a project, with the profit that it would leave. */
+/** The money of a project, with the profit that it would leave and how much of it was done and collected. */
 export async function readProjectSummary(tx: Transaction, id: string) {
   const money = await projectMoney(tx, id);
-  return { ...money, estimated_profit_cents: estimatedProfit(money) };
+  return { ...money, estimated_profit_cents: estimatedProfit(money), ...(await progressOf(tx, [id])).get(id)! };
 }
 
 /** Flow, cost and estimated profit are three different things, so each one goes with its name. */

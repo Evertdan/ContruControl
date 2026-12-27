@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { listDay } from './attendance';
+import { collectedOfContract } from './progress';
 import type { Transaction } from './tenant';
 
 /** `projectIds` limits it to those projects, and `projectId`, to one of them. */
@@ -15,9 +16,9 @@ export async function activeProjects(tx: Transaction, reach: Reach): Promise<{ c
   return { count: rows[0]?.count ?? 0, latest: rows.map(({ id, name, client_name }) => ({ id, name, client_name })) };
 }
 
-/** What was collected without VAT, to compare it with the contract. */
+/** What was collected of the contract, to compare them. */
 export async function collected(tx: Transaction, projectId: string): Promise<number> {
-  const { rows } = await tx.execute<{ total: number }>(sql`select coalesce(sum(subtotal_cents), 0)::float8 as total from transactions where project_id = ${projectId} and type = 'income' and status = 'approved'`);
+  const { rows } = await tx.execute<{ total: number }>(sql`select ${collectedOfContract(sql`${projectId}::uuid`)}::float8 as total`);
   return rows[0]!.total;
 }
 
