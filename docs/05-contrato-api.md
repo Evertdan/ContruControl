@@ -73,7 +73,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/push-subscriptions`, `DELETE /api/push-subscriptions/:id` | Activar o quitar avisos en este dispositivo |
 | `GET /api/search?q=` | Obras, clientes, cotizaciones y proveedores que el rol puede ver, por texto, folio o teléfono. Hasta 5 de cada tipo; `has_more` dice si hay más |
 | `POST /api/exports` | Lista completa o filtrada: `{ "type", "format", "filters" }`; mismos permisos y filtros que la lista. `type`: `clients`, `receivables`, `flow`, `client_balances` o `payroll` (`filters.period_id`). `format`: `xlsx` y `csv` responden el archivo; `pdf` responde 202 mientras se genera |
-| `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash. Con `transaction_id` o `daily_log_id`, el archivo queda como comprobante de ese movimiento, que lo muestra en `files` aunque siga pendiente. Con `estimate_id`, la foto muestra el avance de esa estimación en borrador. Con `project_id`, la foto va directo a la galería de la obra. Una foto admite `description`, `place` y `budget_category_id` |
+| `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash. Con `transaction_id` o `daily_log_id`, el archivo queda como comprobante de ese movimiento, que lo muestra en `files` aunque siga pendiente. Con `estimate_id`, la foto muestra el avance de esa estimación en borrador. Con `material_id`, es la foto de ese material. Con `project_id`, la foto va directo a la galería de la obra. Una foto admite `description`, `place` y `budget_category_id` |
 | `POST /api/files/:id/complete` | Confirmar subida; el servidor verifica |
 | `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado. Con `?size=thumbnail`, a la miniatura |
 | `POST /api/account/export` | Exportar datos de la empresa |
@@ -189,7 +189,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/purchase-orders/:id/cancel` | Cancelar sin recepciones |
 | `POST /api/purchase-orders/:id/receptions` | Recibir |
 | `CRUD /api/inventory/locations` | Bodegas y obras |
-| `CRUD /api/materials` | Materiales y mínimos |
+| `CRUD /api/materials` | Materiales; busca con `?q=`. Al crear, `start` lleva `location_id`, `quantity`, `unit_cost_cents` y `minimum_quantity`; la existencia inicial queda como ajuste |
 | `GET /api/inventory/stock` | Existencias |
 | `POST /api/inventory/movements` | Traslado, consumo o ajuste |
 | `CRUD /api/assets` | Herramienta |
