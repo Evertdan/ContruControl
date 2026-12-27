@@ -4,9 +4,11 @@ import { request } from './store.ts';
 
 /** A file ready to upload: small, and without what the phone hides in it. */
 export type Prepared = { name: string; type: FileType; bytes: ArrayBuffer; captured_at?: string; latitude?: number; longitude?: number };
-/** What has the file: an expense or income, or a daily log. */
-export type Owner = { transaction_id: string } | { daily_log_id: string };
-export type Photo = Prepared & { id: string; transaction_id?: string; daily_log_id?: string; error?: string | undefined };
+/** What has the file: an expense or income, a daily log, or the gallery of a project. */
+export type Owner = { transaction_id: string } | { daily_log_id: string } | { project_id: string };
+/** What a photo shows. All of it is optional. */
+export type Details = { description?: string; place?: string; budget_category_id?: string };
+export type Photo = Prepared & Details & { id: string; transaction_id?: string; daily_log_id?: string; project_id?: string; error?: string | undefined };
 
 /** What the person can do something about. */
 export class FileProblem extends Error {}
@@ -46,7 +48,7 @@ export async function prepareFile(file: File): Promise<Prepared> {
   return { name: `${name.replace(/\.[^.]*$/, '')}.jpg`, type: 'image/jpeg', bytes: await compress(file), captured_at: new Date(file.lastModified).toISOString() };
 }
 
-export const ownerOf = ({ transaction_id, daily_log_id }: Photo) => transaction_id ?? daily_log_id!;
+export const ownerOf = ({ transaction_id, daily_log_id, project_id }: Photo) => transaction_id ?? daily_log_id ?? project_id!;
 
 /** Where the phone is, only if the person asked to save it and allowed it. For the camera: a photo of the gallery was taken elsewhere. */
 export const currentPlace = (): Promise<Pick<Prepared, 'latitude' | 'longitude'>> =>
@@ -62,6 +64,14 @@ export async function addPhotos(stores: Stores, owner: Owner, files: Prepared[])
 }
 /** Adds receipts to a movement that was already saved. */
 export const attach = (store: LocalStore, transactionId: string, files: Prepared[]) => store.write(['blobs'], (stores) => addPhotos(stores, { transaction_id: transactionId }, files));
+
+/** Adds photos to the gallery of a project. They wait in the phone until there is a signal. */
+export async function addToGallery(store: LocalStore, projectId: string, files: Prepared[], { description, place, budget_category_id }: Details = {}): Promise<void> {
+  if (files.some(({ type }) => !type.startsWith('image/'))) throw new FileProblem('Aquí solo se admiten fotos.');
+  const details = Object.fromEntries(Object.entries({ description: description?.trim(), place: place?.trim(), budget_category_id }).filter(([, value]) => value)) as Details;
+  if ([details.description, details.place].some((one) => one && one.length > 200)) throw new FileProblem('Escribe hasta 200 letras.');
+  await store.write(['blobs'], (stores) => addPhotos(stores, { project_id: projectId }, files.map((file) => ({ ...file, ...details }))));
+}
 
 /** The log that this phone started joined the one that another person already had. */
 export async function movePhotos(stores: Stores, from: string, to: string) {

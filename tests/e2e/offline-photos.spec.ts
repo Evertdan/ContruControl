@@ -176,3 +176,26 @@ test('a new capture goes before the next photo', async ({ page }) => {
   await expect.poll(() => server.log.filter((one) => one === 'complete').length, { timeout: 10_000 }).toBe(2);
   expect(server.log.map((one) => one.split(' ')[0] + (one.startsWith('record') ? one.slice(6) : ''))).toEqual(['record one', 'ask', 'put', 'complete', 'record two', 'ask', 'put', 'complete']);
 });
+
+test('photos of the gallery wait without a signal and arrive with what they show', async ({ page }) => {
+  await openPhone(page);
+  const server = await serve(page);
+  const add = (type: 'image/jpeg' | 'application/pdf', details: Photos.Details) => page.evaluate(async ([who, kind, shown]) => {
+    const store = await offline.LocalStore.open(who);
+    const problem = await offline.addToGallery(store, 'casa', [{ name: 'obra', type: kind, bytes: new ArrayBuffer(8), captured_at: '2026-01-25T16:10:00Z' }], shown).then(() => null, (error) => (error instanceof offline.FileProblem ? error.message : String(error)));
+    store.close();
+    return problem;
+  }, [ana, type, details] as const);
+  expect(await add('application/pdf', {})).toBe('Aquí solo se admiten fotos.');
+  expect(await add('image/jpeg', { place: 'a'.repeat(201) })).toBe('Escribe hasta 200 letras.');
+  expect(await add('image/jpeg', { description: ' Cimbra de losa ', place: ' ', budget_category_id: 'muros' })).toBeNull();
+  server.put = (route) => route.abort();
+  await start(page);
+  await state(page).toBe('offline');
+  expect(await photos(page)).toHaveLength(1);
+  server.put = undefined;
+  await again(page);
+  await state(page).toBe('synced');
+  expect([...server.files.values()]).toEqual([{ id: expect.any(String), project_id: 'casa', name: 'obra', type: 'image/jpeg', size: 8, sha256: expect.any(String), captured_at: '2026-01-25T16:10:00Z', description: 'Cimbra de losa', budget_category_id: 'muros' }]);
+  expect(await photos(page)).toEqual([]);
+});

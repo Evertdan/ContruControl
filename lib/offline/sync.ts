@@ -96,11 +96,11 @@ async function pull(store: LocalStore) {
 }
 
 async function upload(photo: Photo) {
-  const { id, transaction_id, daily_log_id, name, type, bytes, captured_at, latitude, longitude } = photo;
+  const { id, name, type, bytes, error: _, ...details } = photo;
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
   const asked = await call<{ upload?: { url: string; headers: Record<string, string> } }>('/api/files', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, transaction_id, daily_log_id, name, type, size: bytes.byteLength, sha256, captured_at, latitude, longitude }),
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, name, type, size: bytes.byteLength, sha256, ...details }),
   });
   const target = asked.body.upload;
   if (!target) return; // it had arrived, and only the answer was lost

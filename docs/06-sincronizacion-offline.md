@@ -123,6 +123,7 @@ La espera entre reintentos es de 5, 15, 60 y 300 segundos, con variación aleato
 2. Primero se sincroniza el registro; después la foto.
 3. Se pide la URL, se sube y se confirma. El registro muestra "foto pendiente" mientras tanto.
 4. La foto local se borra solo después de la confirmación.
+5. Una foto agregada desde la galería de la obra no espera a ningún registro. Si el servidor la rechaza, por ejemplo porque su partida ya no existe, queda en el teléfono con el motivo.
 
 Con archivos de máximo 1 MB, reanudar significa reintentar el archivo completo, no la captura.
 
