@@ -194,6 +194,8 @@ svg { flex: none; }
 
 @keyframes cc-spin { to { transform: rotate(360deg); } }
 @keyframes cc-pulse { 50% { opacity: 0.5; } }
+.cc-start { display: grid; gap: var(--cc-space-4); justify-items: start; width: min(100%, 40rem); margin: 0 auto; padding: var(--cc-space-6) var(--cc-space-4); }
+
 .cc-access { min-height: 100dvh; display: grid; }
 .cc-access aside { display: none; }
 .cc-access__main { display: flex; flex-direction: column; min-width: 0; }

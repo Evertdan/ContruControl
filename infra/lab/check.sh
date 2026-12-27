@@ -21,6 +21,7 @@ mkdir -p "$out"
 cleanup() {
   [[ -z ${browser:-} ]] || docker stop -t 1 "$browser" >/dev/null
   [[ ! -S $work/ssh ]] || ssh -S "$work/ssh" -O exit phone 2>/dev/null
+  [[ ! -S $work/mail ]] || ssh -S "$work/mail" -O exit mail 2>/dev/null
   git worktree remove --force "$work/evidence" 2>/dev/null || true
   rm -rf "$work"
 }
@@ -40,8 +41,10 @@ deployed=$(infra/lab/deploy.sh "$work/source" | tee /dev/stderr | tail -n 1)
 free_port() { node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"; }
 ADB_PORT=$(free_port)
 port=$(free_port)
+MAIL_PORT=$(free_port)
 ssh -fN -M -S "$work/ssh" -i "${LAB_SSH_KEY:-$HOME/.ssh/contrucontrol_lab}" -o IdentitiesOnly=yes -o IdentityAgent=none \
   -o ExitOnForwardFailure=yes -L "127.0.0.1:$ADB_PORT:127.0.0.1:5037" "root@$ANDROID_HOST"
+"${lab[@]}" -fN -M -S "$work/mail" -o ExitOnForwardFailure=yes -L "127.0.0.1:$MAIL_PORT:127.0.0.1:8025"
 
 version=$(node -p "require('@playwright/test/package.json').version")
 browser=$(docker run -d --rm --init --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
@@ -49,7 +52,7 @@ browser=$(docker run -d --rm --init --network host --ipc host --user "$(id -u):$
   node node_modules/playwright/cli.js run-server --host 127.0.0.1 --port "$port")
 timeout 30 bash -c "until docker logs $browser 2>&1 | grep -q 'Listening on'; do sleep 0.5; done"
 
-ADB_PORT=$ADB_PORT DESKTOP_WS=ws://127.0.0.1:$port/ LAB_HOST=$LAB_HOST OUT=$out node infra/lab/evidence.mjs "${paths[@]}"
+ADB_PORT=$ADB_PORT MAIL_PORT=$MAIL_PORT DESKTOP_WS=ws://127.0.0.1:$port/ LAB_HOST=$LAB_HOST OUT=$out node infra/lab/evidence.mjs "${paths[@]}"
 # shellcheck disable=SC2016 # expanded on the lab host
 live=$("${lab[@]}" 'basename "$(readlink -f /srv/contrucontrol/current)"')
 if [[ $deployed != "deployed $live" ]] || ! kill -0 "$turn_pid" 2>/dev/null; then

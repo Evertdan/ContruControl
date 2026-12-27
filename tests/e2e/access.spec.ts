@@ -84,3 +84,21 @@ test('entering says what failed: the password, the server or the signal', async 
   await enter.click();
   await expect(problem).toHaveText('Sin conexión. Conéctate a internet e intenta de nuevo.');
 });
+
+test('from the first screen a person can enter, and nobody arrives at the start without a session', async ({ page }) => {
+  await page.route('**/api/me', (route) => route.fulfill({ status: 401, json: {} }), { times: 1 });
+  await page.goto('/inicio');
+  await expect(page).toHaveURL('/entrar');
+  await page.route('**/api/me', (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.goto('/inicio');
+  await expect(page.locator('.cc-alert[role=alert]')).toHaveText(/No pudimos cargar tu cuenta/);
+  await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Persona de Prueba' }, organization: null } }));
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('heading', { name: 'Hola, Persona de Prueba' })).toBeVisible();
+  await answer(page, 'sign-out', 200, { next: 'sign-in' });
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page).toHaveURL('/entrar');
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Entrar' }).click();
+  await expect(page.getByRole('heading', { name: 'Entra a tu cuenta' })).toBeVisible();
+});

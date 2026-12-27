@@ -20,7 +20,7 @@ export function VerifyForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     resend.forget();
-    if (!verify.busy && (await verify.send({ email, code: new FormData(event.currentTarget).get('code') }))) router.push('/');
+    if (!verify.busy && (await verify.send({ email, code: new FormData(event.currentTarget).get('code') }))) router.replace('/inicio');
   }
   async function again() {
     verify.forget();

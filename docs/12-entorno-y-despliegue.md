@@ -35,6 +35,7 @@ ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision-b
 
 # Agregar el almacén privado de archivos
 ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision-storage.sh
+ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision-mail.sh
 
 # Enviar el código, compilar, migrar y publicar
 infra/lab/deploy.sh
@@ -131,6 +132,8 @@ Metas: perder como máximo 1 hora de datos y restaurar en 4 horas. En el laborat
 | Fecha | Ambiente | Tablas | Tiempo |
 | --- | --- | --- | --- |
 | 27 de diciembre de 2026 | Laboratorio, sin datos de clientes | 61 y una vista | 75 s |
+
+Los correos del laboratorio no salen a internet: los guarda un buzón que solo responde dentro del servidor. `infra/lab/check.sh /crear-cuenta` toma de ahí el código y prueba el registro completo en el teléfono y en el escritorio.
 
 Pendiente: guardar las copias fuera del servidor. Mientras vivan en la misma máquina, no protegen si esa máquina se pierde. Lo mismo vale para los archivos: `infra/lab/provision-storage.sh` instala un almacén compatible con S3 que conserva las versiones reemplazadas o borradas, pero en la misma máquina.
 

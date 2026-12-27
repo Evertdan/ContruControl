@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { Limits } from '@/core/shared/approval';
 import type { Role } from '@/core/shared/permissions';
 import type { Database } from './client';
 import { findSubscription, type Subscription } from './subscriptions';
@@ -40,4 +41,16 @@ export async function forgetUnverified(db: Database, email: string): Promise<voi
 /** The preferences of a new person, with the name and phone of their registration. */
 export async function saveProfile(db: Database, userId: string): Promise<void> {
   await db.execute(sql`insert into user_settings (user_id, name, phone) select id, name, phone from auth_users where id = ${userId} on conflict (user_id) do nothing`);
+}
+
+export async function findProfile(db: Database, userId: string): Promise<{ name: string; email: string | null; phone: string | null } | null> {
+  const { rows } = await db.execute<{ name: string; email: string | null; phone: string | null }>(sql`
+    select s.name, u.email, s.phone from user_settings s left join auth_users u on u.id = s.user_id where s.user_id = ${userId}`);
+  return rows[0] ?? null;
+}
+
+export async function findCompany(db: Database, organizationId: string): Promise<{ name: string } & Limits> {
+  const { rows } = await db.execute<{ name: string } & Limits>(sql`
+    select name, auto_approve_limit_cents::float8 as auto_approve_limit_cents, manager_approve_limit_cents::float8 as manager_approve_limit_cents from organizations where id = ${organizationId}`);
+  return rows[0]!;
 }

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { _android, chromium } from '@playwright/test';
 
-const { ADB_PORT, DESKTOP_WS, LAB_HOST, OUT } = process.env;
+const { ADB_PORT, DESKTOP_WS, LAB_HOST, MAIL_PORT, OUT } = process.env;
 const paths = process.argv.slice(2);
 const name = (path) => path.replaceAll(/\W+/g, '-').replaceAll(/^-|-$/g, '') || 'inicio';
 const failures = [];
@@ -93,6 +93,45 @@ async function openInAirplaneMode(device, page) {
   }
 }
 
+// The code that really arrived at the mailbox of the lab.
+async function codeFor(email) {
+  for (let i = 0; i < 20; i += 1) {
+    const { messages } = await (await fetch(`http://127.0.0.1:${MAIL_PORT}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`)).json();
+    const code = messages[0]?.Subject.match(/\b\d{6}\b/)?.[0];
+    if (code) return code;
+    await setTimeout(1000);
+  }
+  throw new Error('el código no llegó al buzón');
+}
+
+// A new person registers, verifies the email with that code, arrives, leaves and enters again.
+async function register(page, device, photograph) {
+  const email = `prueba-${device}-${Date.now()}@ejemplo.test`;
+  const press = (name) => page.getByRole('button', { name }).click();
+  try {
+    await page.getByLabel('Nombre completo').fill('Persona de Prueba');
+    await page.getByLabel('Correo').fill(email);
+    await page.getByLabel('Teléfono').fill('771 555 0100');
+    await page.getByLabel('Contraseña').fill('Obra segura 1');
+    await page.getByRole('checkbox').check();
+    await press('Crear cuenta');
+    await page.getByLabel('Código de 6 dígitos').fill(await codeFor(email));
+    await photograph('/verificar');
+    await press('Verificar');
+    await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
+    await photograph('/llegada');
+    await press('Cerrar sesión');
+    await page.getByRole('heading', { name: 'Entra a tu cuenta' }).waitFor();
+    await page.getByLabel('Correo').fill(email);
+    await page.getByLabel('Contraseña').fill('Obra segura 1');
+    await press('Entrar');
+    await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
+    console.log(`ok  ${device} registro completo`);
+  } catch (error) {
+    failures.push(`${device} registro completo: ${error.message}`);
+  }
+}
+
 // Loaded is not painted: wait for the fonts, two frames and the screen of the phone.
 async function painted(page) {
   await page.evaluate(async () => {
@@ -111,6 +150,7 @@ for (const path of paths) {
   if (!(await chromeInFront(device))) failures.push(`android ${path}: otra ventana tapa la app`);
   await photographPhone(device, page, path);
   if (path === '/') await openInAirplaneMode(device, page);
+  if (path === '/crear-cuenta') await register(page, 'android', (step) => photographPhone(device, page, step));
   await page.close();
 }
 await phone.close();
@@ -124,8 +164,12 @@ const desktop = await browser.newContext({
 for (const path of paths) {
   const page = await desktop.newPage();
   await visit(page, `https://${LAB_HOST}${path}`, `escritorio ${path}`);
-  await painted(page);
-  await page.screenshot({ path: join(OUT, `escritorio-${name(path)}.png`), fullPage: true });
+  const photograph = async (step) => {
+    await painted(page);
+    await page.screenshot({ path: join(OUT, `escritorio-${name(step)}.png`), fullPage: true });
+  };
+  await photograph(path);
+  if (path === '/crear-cuenta') await register(page, 'escritorio', photograph);
 }
 await browser.close();
 
