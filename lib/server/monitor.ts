@@ -28,7 +28,17 @@ export function reportError(error: unknown): void {
   }).finally(() => (sending -= 1));
 }
 
-async function send(dsn: string, content: Record<string, unknown>): Promise<void> {
+/** Sends one alert that started or ended. False when the monitor did not receive it. */
+export async function reportAlert(name: string, active: boolean): Promise<boolean> {
+  log(active ? 'error' : 'info', active ? 'alert_started' : 'alert_ended', { alerts: [name] });
+  const dsn = process.env.ERROR_MONITOR_DSN;
+  if (!dsn) return true;
+  const message = `${active ? 'Alerta' : 'Alerta resuelta'}: ${name}`;
+  const level = active ? 'error' : 'info';
+  return send(dsn, { timestamp: Date.now() / 1000, platform: 'node', level, release: version, message, fingerprint: [name], tags: { alert: name } });
+}
+
+async function send(dsn: string, content: Record<string, unknown>): Promise<boolean> {
   try {
     const { protocol, host, username, pathname } = new URL(dsn);
     const event_id = crypto.randomUUID().replaceAll('-', '');
@@ -39,8 +49,10 @@ async function send(dsn: string, content: Record<string, unknown>): Promise<void
       signal: AbortSignal.timeout(2000),
     });
     if (!response.ok) log('error', 'monitor_rejected', { status: response.status });
+    return response.ok;
   } catch (error) {
     const { type, code } = describeError(error);
     log('error', 'monitor_unreachable', { error_type: type, code });
+    return false;
   }
 }

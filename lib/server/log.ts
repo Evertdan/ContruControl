@@ -14,6 +14,12 @@ export type LogFields = {
   code?: string;
   constraint?: string;
   at?: string;
+  /** How a sync operation or a background task ended, and how long the task waited. */
+  outcome?: 'applied' | 'rejected' | 'done' | 'retry' | 'failed';
+  wait_ms?: number;
+  /** Names of the alerts of guide 12, and the monthly availability. */
+  alerts?: string[];
+  availability?: number;
 };
 type Context = Pick<LogFields, 'request_id' | 'user_id' | 'organization_id' | 'route'>;
 

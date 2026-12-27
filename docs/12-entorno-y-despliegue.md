@@ -145,6 +145,15 @@ Los registros son una línea JSON por petición en la salida del servidor; en el
 
 Un error inesperado también se envía al servicio de `ERROR_MONITOR_DSN`, que debe aceptar el protocolo de Sentry. Solo salen el tipo de error, el código, el lugar del programa y los ids internos: el mensaje se descarta, porque puede citar lo que alguien escribió. Sin esa variable, el error queda solo en los registros.
 
+Cada minuto, `scripts/watch.mjs` revisa las cinco alertas y pregunta a `/api/system/status` si la app responde. También avisa si la app no responde dos minutos seguidos. El mismo servicio recibe un aviso cuando una alerta empieza y otro cuando termina; si no lo recibió, se repite al minuto siguiente. `infra/lab/provision-watch.sh` lo instala, después de publicar la app. El registro `watch` muestra las alertas activas y la disponibilidad del mes; la meta es 99.5 %. Un minuto sin revisar cuenta como caída.
+
+Las historias de sincronización y de tareas en segundo plano deben dejar estos registros para que sus alertas funcionen:
+
+| Registro | Campos |
+| --- | --- |
+| `sync_operation` | `outcome`: `applied` o `rejected` |
+| `task` | `outcome`: `done`, `retry` o `failed`; `wait_ms`, el tiempo que esperó |
+
 ## Publicar y revertir
 
 - [ ] Integración continua en verde y aceptación del Product Owner.
