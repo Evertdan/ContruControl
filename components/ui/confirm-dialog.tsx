@@ -2,10 +2,10 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { Button } from './button';
 
-type Props = { open: boolean; title: string; children: ReactNode; confirm: string; busy?: boolean; onConfirm: () => void; onClose: () => void };
+type Props = { open: boolean; title: string; children: ReactNode; confirm: string; busy?: boolean; danger?: boolean; onConfirm: () => void; onClose: () => void };
 
 /** Short decisions only. The browser keeps the focus inside and returns it on close. */
-export function ConfirmDialog({ open, title, children, confirm, busy = false, onConfirm, onClose }: Props) {
+export function ConfirmDialog({ open, title, children, confirm, busy = false, danger = true, onConfirm, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => {
@@ -19,7 +19,7 @@ export function ConfirmDialog({ open, title, children, confirm, busy = false, on
       {children}
       <div className="cc-row">
         <Button variant="secondary" disabled={busy} onClick={onClose}>Regresar</Button>
-        <Button variant="danger" busy={busy} onClick={onConfirm}>{confirm}</Button>
+        <Button variant={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>{confirm}</Button>
       </div>
     </dialog>
   );

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LoadingList, StatePanel } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import type { PublicQuote } from '@/core/quotes/domain/public-quote';
@@ -54,7 +55,7 @@ export function QuoteView({ token }: { token: string }) {
       </>
     );
   }
-  return <QuoteDocument quote={result} />;
+  return <><QuoteDocument quote={result} />{result.status === 'sent' && <Answer token={token} quote={result} onChange={show} />}<MadeWith /></>;
 }
 
 function QuoteDocument({ quote }: { quote: PublicQuote }) {
@@ -88,8 +89,50 @@ function QuoteDocument({ quote }: { quote: PublicQuote }) {
           {quote.notes && <p className="cc-quote__notes"><strong>Notas:</strong> {quote.notes}</p>}
         </footer>
       </article>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a fixed vector needs no optimization */}
-      <p className="cc-quote__made">Hecho con <img src="/brand/logo-horizontal.svg" alt="ContruControl" width={109} height={28} /></p>
+    </>
+  );
+}
+
+const MadeWith = () => (
+  // eslint-disable-next-line @next/next/no-img-element -- a fixed vector needs no optimization
+  <p className="cc-quote__made">Hecho con <img src="/brand/logo-horizontal.svg" alt="ContruControl" width={109} height={28} /></p>
+);
+
+type Decision = 'accepted' | 'rejected';
+const noAnswer = 'No pudimos enviar tu respuesta. Revisa tu conexión e intenta de nuevo.';
+/** An answer cannot be undone from here, so it asks before sending it. */
+function Answer({ token, quote, onChange }: { token: string; quote: PublicQuote; onChange: (next: Result) => void }) {
+  const [asked, setAsked] = useState<Decision>('accepted');
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const ask = (decision: Decision) => { setAsked(decision); setFailed(undefined); setOpen(true); };
+  const send = async () => {
+    setBusy(true);
+    try {
+      const answer = await fetch(`/api/public/quotes/${encodeURIComponent(token)}/decide`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ decision: asked }), signal: AbortSignal.timeout(15_000),
+      });
+      // Somebody answered or changed it before: show how it is now.
+      if (answer.ok || answer.status === 404 || answer.status === 409) return onChange(answer.ok ? await answer.json() : await load(token));
+      setFailed(answer.status === 429 ? 'Hubo muchos intentos desde tu conexión. Espera unos minutos y vuelve a responder.' : noAnswer);
+    } catch {
+      setFailed(noAnswer);
+    }
+    setBusy(false);
+    setOpen(false);
+  };
+  const accepts = asked === 'accepted';
+  return (
+    <>
+      {failed && <Alert tone="error">{failed}</Alert>}
+      <div className="cc-quote__answer">
+        <Button variant="secondary" onClick={() => ask('rejected')}>No me interesa</Button>
+        <Button onClick={() => ask('accepted')}>Aceptar cotización</Button>
+      </div>
+      <ConfirmDialog open={open} title={accepts ? '¿Aceptar la cotización?' : '¿Rechazar la cotización?'} confirm={accepts ? 'Sí, aceptar' : 'Sí, rechazar'} danger={!accepts} busy={busy} onConfirm={() => void send()} onClose={() => setOpen(false)}>
+        <p>{accepts ? `Avisaremos a ${quote.company.name} que aceptas ${money(quote.total_cents)} con IVA.` : `Avisaremos a ${quote.company.name} que no te interesa.`}</p>
+      </ConfirmDialog>
     </>
   );
 }

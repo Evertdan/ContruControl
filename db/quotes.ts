@@ -146,7 +146,7 @@ export async function conceptCosts(tx: Transaction, ids: string[]): Promise<Map<
   return new Map(rows.map((row) => [row.id, row.cost_cents]));
 }
 
-type SharedQuote = {
+export type SharedQuote = {
   id: string; link_id: string; folio: string; status: 'draft' | 'sent' | 'accepted' | 'rejected'; company_name: string; company_phone: string | null; client_name: string; project_name: string;
   issued_on: string; expires_on: string; rounding_cents: number; subtotal_cents: number; tax_rate: string; tax_cents: number; total_cents: number; payment_terms: string | null; notes: string | null;
 };
@@ -174,4 +174,11 @@ export async function hasLiveLink(tx: Transaction, quoteId: string): Promise<boo
 
 export async function markSent(tx: Transaction, quoteId: string): Promise<void> {
   await tx.execute(sql`update quotes set status = 'sent', sent_at = now() where id = ${quoteId}`);
+}
+
+export type Decision = { status: 'accepted' | 'rejected'; source: 'client_link' | 'manual'; reason: string | null };
+/** A draft that the client answered is saved as sent and decided at once. */
+export async function saveDecision(tx: Transaction, quoteId: string, { status, source, reason }: Decision): Promise<void> {
+  await tx.execute(sql`
+    update quotes set status = ${status}, sent_at = coalesce(sent_at, now()), decided_at = now(), decision_source = ${source}, decision_reason = ${reason} where id = ${quoteId}`);
 }
