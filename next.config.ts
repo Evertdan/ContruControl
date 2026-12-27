@@ -9,6 +9,8 @@ const headers = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // Written into the build, so every record says which version left it.
+  env: { APP_VERSION: process.env.APP_VERSION || 'local' },
   turbopack: { root: import.meta.dirname },
   headers: async () => [{ source: '/:path*', headers }],
 };
