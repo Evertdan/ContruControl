@@ -6,8 +6,9 @@ import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
 export type Status = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type MovementType = 'expense' | 'income';
 export type ExpenseFields = {
-  type: 'expense'; folio: string; project_id: string | null; budget_category_id: string | null; category: string; description: string; occurred_on: string;
+  type: MovementType; folio: string; project_id: string | null; budget_category_id: string | null; category: string; description: string; occurred_on: string;
   subtotal_cents: number; tax_cents: number; total_cents: number; payment_method: string; has_invoice: boolean; status: Status; required_approver: 'manager' | 'admin' | null; decision_reason: string | null; decided_by: string | null;
 };
 export type Expense = Omit<Saved<ExpenseFields>, 'archived_at'> & { created_by: string; source_type: string; replaces_id: string | null };
@@ -20,6 +21,13 @@ export const expenses: Kind<ExpenseFields> = {
   columns: sql`id, version, created_by, type, folio, project_id, budget_category_id, category, description, occurred_on::text as occurred_on, subtotal_cents::float8 as subtotal_cents,
     tax_cents::float8 as tax_cents, total_cents::float8 as total_cents, payment_method, has_invoice, status, required_approver, decision_reason, decided_by, source_type, replaces_id`,
   messages: { missing: 'No encontramos este gasto.', duplicate: 'Ese gasto ya existe con otros datos.', changed: 'Alguien cambió este gasto. Revisa los datos actuales.' },
+};
+
+export const incomes: Kind<ExpenseFields> = {
+  ...expenses,
+  entityType: 'income',
+  action: 'income.create',
+  messages: { missing: 'No encontramos este ingreso.', duplicate: 'Ese ingreso ya existe con otros datos.', changed: 'Alguien cambió este ingreso. Revisa los datos actuales.' },
 };
 
 /** What this person already spent on that date in the same project, without what was refused nor the one `except`. */
@@ -79,9 +87,10 @@ export async function copyToCorrect(tx: Transaction, { organizationId, userId }:
 }
 
 /** `projectIds` limits the list to those projects; `userId`, to what that person captured. */
-export type ExpenseFilter = { projectIds?: string[]; userId?: string; project_id?: string; status?: Status };
+export type ExpenseFilter = { projectIds?: string[]; userId?: string; project_id?: string };
+export type MovementFilter = ExpenseFilter & { types: MovementType[]; status?: Status; category?: string; budget_category_id?: string; from?: string; to?: string; min_cents?: number; max_cents?: number };
 
-const within = ({ projectIds, userId, project_id }: ExpenseFilter) => sql`type = 'expense'
+const within = ({ projectIds, userId, project_id }: ExpenseFilter, types: MovementType[] = ['expense']) => sql`type = any(${sql.param(types)}::text[])
   ${projectIds ? sql`and (project_id = any(${sql.param(projectIds)}::uuid[]) ${userId ? sql`or project_id is null` : sql``})` : sql``}
   ${userId ? sql`and created_by = ${userId}` : sql``} ${project_id ? sql`and project_id = ${project_id}` : sql``}`;
 
@@ -99,12 +108,15 @@ export async function expensesAfter(tx: Transaction, after: string, limit: numbe
 }
 
 /** The latest date first. */
-export async function listExpenses(tx: Transaction, { after, limit }: Page, filter: ExpenseFilter): Promise<Expense[]> {
+export async function listMovements(tx: Transaction, { after, limit }: Page, filter: MovementFilter): Promise<Expense[]> {
   if (after && !isDay(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
   const { rows } = await tx.execute<Expense>(sql`
     select ${expenses.columns} from transactions
-    where ${within(filter)}
-      ${filter.status ? sql`and status = ${filter.status}` : sql``}
+    where ${within(filter, filter.types)}
+      ${filter.status ? sql`and status = ${filter.status}` : sql``} ${filter.category ? sql`and category = ${filter.category}` : sql``}
+      ${filter.budget_category_id ? sql`and budget_category_id = ${filter.budget_category_id}` : sql``}
+      ${filter.from ? sql`and transactions.occurred_on >= ${filter.from}` : sql``} ${filter.to ? sql`and transactions.occurred_on <= ${filter.to}` : sql``}
+      ${filter.min_cents === undefined ? sql`` : sql`and transactions.total_cents >= ${filter.min_cents}`} ${filter.max_cents === undefined ? sql`` : sql`and transactions.total_cents <= ${filter.max_cents}`}
       ${after ? sql`and (transactions.occurred_on, id) < (${after[0]}::date, ${after[1]}::uuid)` : sql``}
     order by transactions.occurred_on desc, id desc limit ${limit + 1}`);
   return rows;
