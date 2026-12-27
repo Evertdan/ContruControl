@@ -33,7 +33,7 @@ test('the most specific place is the current one', () => {
   const resident = [...tabs('resident'), ...menu('resident')];
   expect(currentPlace(resident, '/personal/lista')).toBe('/personal/lista');
   expect(currentPlace(resident, '/pedidos/123')).toBe('/pedidos');
-  expect(currentPlace(resident, '/')).toBe('/');
+  expect(currentPlace(resident, '/inicio')).toBe('/inicio');
   expect(currentPlace(resident, '/pedidosx')).toBeUndefined();
 });
 

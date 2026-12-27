@@ -160,6 +160,10 @@ svg { flex: none; }
 .cc-tabbar a[aria-current] { border-color: var(--cc-primary); color: var(--cc-text); font-weight: 700; }
 .cc-tabbar a:focus-visible { outline-offset: -3px; }
 .cc-tabbar button { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: var(--cc-radius-panel); background: var(--cc-primary); color: var(--cc-on-primary); cursor: pointer; }
+/* The main action of a screen inside another. A desktop has it next to its content. */
+.cc-footer { position: fixed; z-index: 1; inset: auto 0 0; display: grid; padding: var(--cc-space-3) var(--cc-space-4) calc(var(--cc-space-3) + env(safe-area-inset-bottom)); background: var(--cc-surface); border-top: 1px solid var(--cc-border); }
+.cc-appbar > .cc-appbar__back { flex: none; margin-left: calc(var(--cc-space-3) * -1); }
+@media (max-width: 1023px) { .cc-shell--inner :is(.cc-tabbar, .cc-appbar > a, .cc-account) { display: none; } }
 .cc-side, .cc-shell__title, .cc-appbar .cc-appbar__desktop { display: none; }
 
 @media (min-width: 1024px) {
@@ -172,6 +176,7 @@ svg { flex: none; }
   .cc-side a[aria-current] svg { color: var(--cc-primary); }
   .cc-side a:focus-visible { outline-color: var(--cc-primary); outline-offset: -3px; }
   .cc-shell__body { padding-bottom: 0; }
+  .cc-footer { display: none; }
   .cc-appbar { padding: var(--cc-space-2) var(--cc-space-8); }
   .cc-appbar .cc-appbar__phone, .cc-tabbar { display: none; }
   .cc-shell__title, .cc-appbar .cc-appbar__desktop { display: block; }

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const person = { profile: { name: 'Persona de Prueba' }, organization: { name: 'Constructora de Prueba' } };
+const person = { profile: { name: 'Persona de Prueba' }, organization: { name: 'Constructora de Prueba', role: 'admin' } };
 async function open(page: Page) {
   await page.route('**/api/me', (route) => route.fulfill({ json: person }));
   await page.goto('/crear-empresa');
@@ -64,7 +64,7 @@ const company = (id: string, name: string, more = {}) => ({ id, name, role: 'adm
 /** The server has these companies, and says which one is entered. */
 async function companies(page: Page, items: object[]) {
   const entered: string[] = [];
-  await page.route('**/api/me', (route) => route.fulfill({ json: { ...person, organization: entered.length ? { name: `Empresa ${entered.at(-1)}` } : null } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { ...person, organization: entered.length ? { name: `Empresa ${entered.at(-1)}`, role: 'admin' } : null } }));
   await page.route('**/api/organizations', (route) => route.fulfill({ json: { name: 'Persona de Prueba', items } }));
   await page.route('**/api/organizations/*/enter', (route) => { entered.push(route.request().url().split('/').at(-2)!); return route.fulfill({ json: {} }); });
   return entered;

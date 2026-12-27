@@ -1,29 +1,11 @@
 'use client';
-import { useState, useSyncExternalStore } from 'react';
-
-type Problem = { message: string; fields: Record<string, string> };
-const offline = 'Sin conexión. Conéctate a internet e intenta de nuevo.';
-const failed = 'Algo falló de nuestro lado. Inténtalo de nuevo.';
+import { useSyncExternalStore } from 'react';
+import { useSend } from '@/components/use-send';
 
 /** Sends one step of the access. Gives the next screen, or nothing when there is something to correct. */
 export function useAccess(action: string) {
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem>();
-  async function send(body: object): Promise<string | undefined> {
-    setBusy(true);
-    setProblem(undefined);
-    try {
-      const answer = await fetch(`/api/auth/${action}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
-      const { next, error } = await answer.json();
-      if (answer.ok) return next;
-      setProblem({ message: error?.message ?? failed, fields: error?.fields ?? {} });
-    } catch {
-      setProblem({ message: navigator.onLine ? failed : offline, fields: {} });
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, problem, send, forget: () => setProblem(undefined) };
+  const { send, ...state } = useSend();
+  return { ...state, send: async (body: object) => (await send<{ next: string }>('POST', `/api/auth/${action}`, body))?.next };
 }
 
 const KEY = 'cc-access-email';

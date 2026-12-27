@@ -44,9 +44,30 @@ test('the account menu leads to every place of the account', async ({ page }) =>
   await open(page, 'contador');
   await page.getByRole('button', { name: 'Mi cuenta: Roberto López, Contador' }).click();
   const sheet = page.getByRole('dialog', { name: 'Mi cuenta' });
-  await expect(sheet.getByRole('link').locator('strong')).toHaveText(['Mi perfil', 'Cambiar de empresa', 'Seguridad', 'Ayuda', 'Cerrar sesión']);
+  await expect(sheet.getByRole('link').locator('strong')).toHaveText(['Mi perfil', 'Cambiar de empresa', 'Seguridad', 'Ayuda']);
+  await expect(sheet.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
   await expect(sheet).toContainText('Constructora López · Contador');
   await accessible(page);
-  await sheet.getByRole('button', { name: 'Cerrar' }).click();
+  await sheet.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(sheet).toBeHidden();
+});
+
+const member = (role: string) => ({ profile: { name: 'Persona de Prueba' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [] } });
+test('a private screen waits for the account, and says when it cannot load it', async ({ page }) => {
+  let answers = 0;
+  await page.route('**/api/me', (route) => (answers++ ? route.fulfill({ json: member('manager') }) : route.abort()));
+  await page.goto('/inicio');
+  await expect(page.locator('.cc-alert[role=alert]')).toHaveText(/No pudimos cargar tu cuenta/);
+  await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('heading', { name: 'Hola, Persona de Prueba' })).toBeVisible();
+  await expect(main(page).getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page');
+  await accessible(page);
+});
+
+test('who lost the access to the company goes to choose another', async ({ page }) => {
+  await page.route('**/api/me', (route) => route.fulfill({ status: 403, json: { error: { code: 'MEMBERSHIP_REVOKED' } } }));
+  await page.route('**/api/organizations', (route) => route.fulfill({ json: { name: 'Persona de Prueba', items: [] } }));
+  await page.goto('/inicio');
+  await expect(page).toHaveURL('/empresas');
 });
