@@ -1,0 +1,19 @@
+import { expect, test } from 'vitest';
+import type { Attention } from '@/db/dashboard';
+import { noticeOf } from './notice';
+
+const one: Attention = { kind: 'receivable', severity: 'warning', id: 'a', project_id: 'p', project_name: 'Casa García', title: 'Familia García', amount_cents: 30_044_00, date: '2026-01-29' };
+const read = (change: Partial<Attention>, today = '2026-01-23') => { const { title, body, type, period } = noticeOf({ ...one, ...change }, today)!; return [type, title, body, period]; };
+
+test('a collection says how close it is, and each step is another notice', () => {
+  expect(read({})).toEqual(['receivables', 'Cobro próximo', 'Familia García · $30,044.00 · vence el 29 ene 2026', 'warning:2026-01-29']);
+  expect(read({ severity: 'critical' }, '2026-01-29')).toEqual(['receivables', 'Cobro por vencer', 'Familia García · $30,044.00 · vence el 29 ene 2026', 'critical:2026-01-29']);
+  expect(read({ severity: 'critical' }, '2026-01-30')).toEqual(['receivables', 'Cobro vencido', 'Familia García · $30,044.00 · venció el 29 ene 2026', 'critical:2026-01-29']);
+});
+
+test('the rest say what happened and where', () => {
+  expect(read({ kind: 'budget', title: 'Cimentación', amount_cents: 3_500_00, date: null })).toEqual(['projects', 'Cimentación excede su presupuesto', 'Casa García · $3,500.00 arriba', 'over']);
+  expect(read({ kind: 'attendance', title: 'Casa García', amount_cents: null, date: '2026-01-23' })).toEqual(['attendance', 'Falta pasar lista', 'Casa García', '2026-01-23']);
+  expect(read({ kind: 'approval', title: 'Renta de retroexcavadora', project_name: null })).toEqual(['approvals', 'Gasto por autorizar', 'Renta de retroexcavadora · $30,044.00', 'pending']);
+  expect(noticeOf({ ...one, kind: 'correction' }, '2026-01-23')).toBeUndefined();
+});

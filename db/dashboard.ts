@@ -51,7 +51,7 @@ export type Attention = {
 export type Watched = Partial<Record<Attention['kind'], Reach>> & { organizationId: string; userId: string; isAdmin: boolean };
 
 /** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
-export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched): Promise<{ count: number; items: Attention[] }> {
+export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched, limit: number | null = 10): Promise<{ count: number; items: Attention[] }> {
   const { receivable, budget, attendance, approval, correction } = watched;
   const parts = [
     receivable && sql`select 'receivable', case when r.due_date < today + 3 then 'critical' else 'warning' end, r.id, r.project_id, r.debtor_name, r.total_cents - r.paid_cents, r.due_date
@@ -79,7 +79,7 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
     with company as (select now() at time zone timezone as local, (now() at time zone timezone)::date as today from organizations where id = ${organizationId})
     select a.kind, a.severity, a.id, a.project_id, p.name as project_name, a.title, a.amount_cents::float8 as amount_cents, a.date::text as date, (count(*) over ())::int as count
     from (${sql.join(parts, sql` union all `)}) as a (kind, severity, id, project_id, title, amount_cents, date) left join projects p on p.id = a.project_id
-    order by a.severity, a.date nulls first, a.kind, a.id limit 10`);
+    order by a.severity, a.date nulls first, a.kind, a.id limit ${limit}`);
   return { count: rows[0]?.count ?? 0, items: rows.map(({ count: _, ...one }) => one) };
 }
 

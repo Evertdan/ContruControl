@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Role } from '@/core/shared/permissions';
 import type { Database } from './client';
-import { withOrganization } from './tenant';
+import { withOrganization, type Transaction } from './tenant';
 
 /** `organizations` has no row security, because this lookup happens before the company is known. */
 export async function findOrganizationId(db: Database, clerkOrganizationId: string): Promise<string | undefined> {
@@ -21,3 +21,12 @@ export const findMembership = (db: Database, organizationId: string, userId: str
       group by m.id, m.role, m.status`);
     return rows[0];
   });
+
+/** Who works in this company now, and in which projects. */
+export async function activeMembers(tx: Transaction): Promise<{ userId: string; role: Role; projectIds: string[] }[]> {
+  const { rows } = await tx.execute<{ userId: string; role: Role; projectIds: string[] }>(sql`
+    select m.user_id as "userId", m.role, coalesce(array_agg(p.project_id::text) filter (where p.id is not null), '{}') as "projectIds"
+    from team_members m left join project_members p on p.team_member_id = m.id and p.removed_at is null
+    where m.status = 'active' and m.user_id is not null group by m.id, m.user_id, m.role order by m.id`);
+  return rows;
+}
