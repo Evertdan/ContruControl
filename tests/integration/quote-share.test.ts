@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET as view } from '@/app/api/public/quotes/[token]/route';
 import { POST as revoke } from '@/app/api/quotes/[id]/revoke-link/route';
 import { PATCH } from '@/app/api/quotes/[id]/route';
+import { POST as send } from '@/app/api/quotes/[id]/send/route';
 import { POST as share } from '@/app/api/quotes/[id]/share/route';
 import { POST } from '@/app/api/quotes/route';
 import { newShareToken, readShareToken } from '@/lib/server/share-token';
@@ -154,4 +155,56 @@ test('an address that tries too many links has to wait', async () => {
   for (let i = 0; i < 61; i += 1) statuses.push((await open('x', address)).status);
   expect(statuses.filter((status) => status === 404)).toHaveLength(60);
   expect(statuses.at(-1)).toBe(429);
+});
+
+test('confirming freezes a shared quote once', async () => {
+  const id = await create();
+  expect((await act(send, id)).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Comparte la cotización antes de marcarla como enviada.' });
+  const { token, quote } = (await act(share, id)).body;
+  await act(revoke, id);
+  expect((await act(send, id)).status).toBe(409);
+  const { token: live } = (await act(share, id)).body;
+  await run(sql`update quote_share_links set expires_at = now() where quote_id = ${id}`);
+  expect((await act(send, id)).status).toBe(409);
+  await run(sql`update quote_share_links set expires_at = now() + interval '1 day' where quote_id = ${id}`);
+  const sent = await act(send, id);
+  expect(sent).toMatchObject({ status: 200, body: { id, status: 'sent', folio: quote.folio, expires_on: quote.expires_on, total_cents: 145 } });
+  expect(await act(send, id)).toEqual(sent);
+  const { rows } = await run(sql`select q.sent_at is not null as dated, (select count(*)::int from audit_log a where a.entity_id = q.id and summary like 'Envió%') as notes from quotes q where id = ${id}`);
+  expect(rows).toEqual([{ dated: true, notes: 1 }]);
+  const edit = await PATCH(request('PATCH', { version: sent.body.version, ...data() }), on(id));
+  expect([edit.status, (await edit.json()).error.code]).toEqual([409, 'INVALID_TRANSITION']);
+  expect([(await open(live)).status, (await open(token)).status]).toEqual([200, 404]);
+});
+
+test('only an open quote of this person can be confirmed', async () => {
+  const id = await create();
+  await act(share, id);
+  for (const role of ['manager', 'accountant', 'resident'] as const) {
+    await as(role);
+    expect([role, (await act(send, id)).status]).toEqual([role, 403]);
+  }
+  await as('admin', await createCompany(db));
+  expect((await act(send, id)).status).toBe(404);
+  await as('admin');
+  for (const [status, expected] of [['accepted', 200], ['rejected', 200], ['expired', 409], ['cancelled', 409]] as const) {
+    await run(sql`update quotes set status = ${status} where id = ${id}`);
+    const answer = await act(send, id);
+    expect([status, answer.status, answer.body.status]).toEqual([status, expected, expected === 200 ? status : undefined]);
+  }
+});
+
+test('sharing a draft days later gives the older link the same last day, but does not bring back one that ended', async () => {
+  const id = await create();
+  await act(share, id);
+  const old = (await act(share, id)).body.token;
+  await run(sql`update quotes set expires_on = expires_on - 10 where id = ${id}`);
+  await run(sql`update quote_share_links set expires_at = expires_at - interval '10 days' where quote_id = ${id}`);
+  await run(sql`update quote_share_links set expires_at = now() - interval '1 day' where token_hash <> ${readShareToken(old)!.hash} and quote_id = ${id}`);
+  const { token, quote } = (await act(share, id)).body;
+  const [ended, older, latest] = await links(id);
+  expect(older!.until).toBe(older!.expected);
+  expect(latest!.until).toBe(older!.until);
+  expect(ended!.until).not.toBe(older!.until);
+  expect([(await open(old)).body.expires_on, (await open(token)).body.expires_on]).toEqual([quote.expires_on, quote.expires_on]);
 });

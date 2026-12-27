@@ -87,8 +87,12 @@ export async function todayOf(tx: Transaction, organizationId: string): Promise<
   return rows[0]!.today;
 }
 
+/** The links that still work take the new date too: all of them show the same quote. */
 export async function prepareShare(tx: Transaction, quoteId: string, folio: string, expiresOn: string): Promise<void> {
   await tx.execute(sql`update quotes set folio = ${folio}, expires_on = ${expiresOn} where id = ${quoteId}`);
+  await tx.execute(sql`
+    update quote_share_links l set expires_at = (${expiresOn}::date + 1)::timestamp at time zone o.timezone
+    from organizations o where o.id = l.organization_id and l.quote_id = ${quoteId} and l.revoked_at is null and l.expires_at > now()`);
 }
 
 /** The link works until the last day ends for the company. */
@@ -161,4 +165,13 @@ export async function findSharedQuote(tx: Transaction, hash: string): Promise<Sh
 /** Only the first time counts. It is a hint, because a forwarded link counts too. */
 export async function markViewed(tx: Transaction, linkId: string): Promise<void> {
   await tx.execute(sql`update quote_share_links set first_viewed_at = now() where id = ${linkId} and first_viewed_at is null`);
+}
+
+export async function hasLiveLink(tx: Transaction, quoteId: string): Promise<boolean> {
+  const { rows } = await tx.execute(sql`select 1 from quote_share_links where quote_id = ${quoteId} and revoked_at is null and expires_at > now() limit 1`);
+  return rows.length > 0;
+}
+
+export async function markSent(tx: Transaction, quoteId: string): Promise<void> {
+  await tx.execute(sql`update quotes set status = 'sent', sent_at = now() where id = ${quoteId}`);
 }
