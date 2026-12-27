@@ -71,7 +71,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/push-subscriptions`, `DELETE /api/push-subscriptions/:id` | Activar o quitar avisos en este dispositivo |
 | `GET /api/search?q=` | Clientes, obras, cotizaciones y proveedores que el rol puede ver |
 | `POST /api/exports` | Lista a Excel, CSV o PDF: `{ "type", "format", "filters" }`; mismos permisos que la lista |
-| `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash. Con `transaction_id` o `daily_log_id`, el archivo queda como comprobante de ese movimiento, que lo muestra en `files` aunque siga pendiente |
+| `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash. Con `transaction_id` o `daily_log_id`, el archivo queda como comprobante de ese movimiento, que lo muestra en `files` aunque siga pendiente. Con `project_id`, la foto va directo a la galería de la obra. Una foto admite `description`, `place` y `budget_category_id` |
 | `POST /api/files/:id/complete` | Confirmar subida; el servidor verifica |
 | `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado. Con `?size=thumbnail`, a la miniatura |
 | `POST /api/account/export` | Exportar datos de la empresa |
@@ -153,6 +153,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
+| `GET /api/projects/:id/photos` | Galería de la obra y de sus bitácoras; filtra por `budget_category_id`, `from` y `to`. Incluye el nombre de sus partidas en `categories` |
 | `GET, PUT /api/projects/:id/employees` | Personal de una obra, con sus días trabajados ahí. `PUT` recibe `version` y la lista completa en `employees`; quien puede cambiarla recibe también `available` |
 | `CRUD /api/employees` | Trabajadores; el alta acepta `project_ids`. Filtros `q`, `kind`, `project_id` y `state=active` o `inactive`; la lista incluye `counts` y las categorías en uso. El residente no recibe sueldos |
 | `POST /api/employees/:id/status` | Cambiar estado. Con `terminated` pide `last_day`; el trabajador nunca se borra |

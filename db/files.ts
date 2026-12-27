@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { AppError } from '@/core/shared/errors';
 import type { Action } from '@/core/shared/permissions';
 import type { Transaction } from './tenant';
 
@@ -80,12 +81,27 @@ export async function linkToMovement(tx: Transaction, file: Pick<NewFile, 'id' |
   return rowCount! > 0;
 }
 
-/** Links a file to a log. Answers whether it is new. */
-export async function linkToLog(tx: Transaction, file: Pick<NewFile, 'id' | 'organizationId' | 'createdBy'>, id: string): Promise<boolean> {
-  const { rowCount } = await tx.execute(sql`
-    insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id) values (gen_random_uuid(), ${file.organizationId}, ${file.createdBy}, ${file.id}, 'daily_log', ${id})
-    on conflict (file_id, entity_type, entity_id) do nothing`);
-  return rowCount === 1;
+/** Whether the file already is of another record. The copy that corrects a movement shares its receipts. */
+export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, id }: { type: 'transaction' | 'daily_log' | 'project'; id: string }): Promise<boolean> {
+  const { rows } = await tx.execute<{ used: boolean }>(sql`
+    select exists (select 1 from file_links where file_id = ${fileId} and entity_type <> ${type})
+      or (exists (select 1 from file_links where file_id = ${fileId}) and not exists (select 1 from file_links where file_id = ${fileId} and entity_id = ${id})) as used`);
+  return rows[0]!.used;
+}
+
+/** What a photo shows, as the person tells it. */
+export type PhotoDetails = { description?: string | null | undefined; place?: string | null | undefined; budget_category_id?: string | null | undefined };
+/** Links a photo to a log or straight to a project. Answers whether it is new; if it was there with other details, that is a different request. */
+export async function linkPhoto(tx: Transaction, file: Pick<NewFile, 'id' | 'organizationId' | 'createdBy'>, to: { type: 'daily_log' | 'project'; id: string }, { description, place, budget_category_id }: PhotoDetails): Promise<boolean> {
+  const { rows } = await tx.execute<{ same: boolean }>(sql`
+    select description is not distinct from ${description ?? null}::text and place is not distinct from ${place ?? null}::text and budget_category_id is not distinct from ${budget_category_id ?? null}::uuid as same
+    from file_links where file_id = ${file.id} and entity_type = ${to.type} and entity_id = ${to.id}`);
+  if (rows[0] && !rows[0].same) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esa foto ya se guardó con otra descripción, lugar o partida.');
+  if (rows[0]) return false;
+  await tx.execute(sql`
+    insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id, description, place, budget_category_id)
+    values (gen_random_uuid(), ${file.organizationId}, ${file.createdBy}, ${file.id}, ${to.type}, ${to.id}, ${description ?? null}, ${place ?? null}, ${budget_category_id ?? null})`);
+  return true;
 }
 
 export type FileRecord = { action: Action; projectId: string | null; createdBy: string };
@@ -98,6 +114,8 @@ export async function findFileRecords(tx: Transaction, id: string): Promise<{ li
       select 'transaction' as entity_type, id, project_id, created_by, case type when 'income' then 'income.read' else 'expense.read' end as action from transactions
       union all
       select 'daily_log', id, project_id, created_by, 'daily_log.read' from daily_logs
+      union all
+      select 'project', id, id, created_by, 'daily_log.read' from projects
     ) r on r.entity_type = l.entity_type and r.id = l.entity_id
     where l.file_id = ${id}
     union all select 'organization.read', null, created_by from files where id = ${id} and id in (select logo_file_id from organizations where id = files.organization_id)`);
