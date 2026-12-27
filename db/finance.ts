@@ -24,3 +24,27 @@ export async function projectMoney(tx: Transaction, projectId: string): Promise<
     from projects p, money where p.id = ${projectId}`);
   return rows[0]!;
 }
+
+/** `projectIds` limits it to those projects. */
+type Reach = { projectIds?: string[]; project_id?: string };
+const within = ({ projectIds, project_id }: Reach) => sql`${projectIds ? sql`and project_id = any(${sql.param(projectIds)}::uuid[])` : sql``} ${project_id ? sql`and project_id = ${project_id}` : sql``}`;
+
+export type Flow = { cash_in_cents: number; cash_in_count: number; cash_out_cents: number; cash_out_count: number };
+/** What came in and out between two days, both included. */
+export async function flowBetween(tx: Transaction, from: string, to: string, reach: Reach): Promise<Flow> {
+  const { rows } = await tx.execute<Flow>(sql`
+    select coalesce(sum(total_cents) filter (where type = 'income'), 0)::float8 as cash_in_cents, (count(*) filter (where type = 'income'))::int as cash_in_count,
+      coalesce(sum(total_cents) filter (where type = 'expense'), 0)::float8 as cash_out_cents, (count(*) filter (where type = 'expense'))::int as cash_out_count
+    from transactions where status = 'approved' and occurred_on between ${from} and ${to} ${within(reach)}`);
+  return rows[0]!;
+}
+
+export type Owed = { total_cents: number; overdue_cents: number; next_due_date: string | null };
+/** What is still to be collected or paid today, whatever the period. */
+export async function owed(tx: Transaction, table: 'receivables' | 'payables', today: string, reach: Reach): Promise<Owed> {
+  const { rows } = await tx.execute<Owed>(sql`
+    select coalesce(sum(total_cents - paid_cents), 0)::float8 as total_cents, coalesce(sum(total_cents - paid_cents) filter (where due_date < ${today}), 0)::float8 as overdue_cents,
+      (min(due_date) filter (where due_date >= ${today}))::text as next_due_date
+    from ${sql.identifier(table)} where status in ('open', 'partial') ${within(reach)}`);
+  return rows[0]!;
+}

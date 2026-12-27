@@ -138,6 +138,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/transactions/:id/resubmit` | De rechazado a por autorizar. Recibe el gasto corregido completo, con `version`; `PATCH /api/transactions/:id` recibe lo mismo, de Admin o contador |
 | `POST /api/transactions/:id/request-correction` | Cancela un gasto aprobado y crea su copia por corregir, que es la respuesta. Cuerpo: `version`, `wrong` (`amount`, `project`, `budget_category` o `receipt`) y `note` opcional |
 | `POST /api/transactions/:id/cancel` | Cancelar un gasto autorizado o un ingreso. Cuerpo: `version` y `reason`. Lo hace Admin o contador, y el costo regresa a la obra |
+| `GET /api/finance/summary` | Entradas, salidas y flujo de un periodo (`from` y `to`; sin fechas, el mes actual) junto al anterior, y saldos por cobrar y por pagar. `project_id` lo limita a una obra |
 | `GET /api/dashboard` | Resumen según rol |
 | `CRUD /api/receivables` | Cuentas por cobrar |
 | `POST /api/receivables/:id/cancel` | Cancelar sin cobros. La de una estimación se cancela desde la estimación |
