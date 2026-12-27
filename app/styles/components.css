@@ -70,6 +70,8 @@ svg { flex: none; }
 .cc-list ul { margin: 0; padding: 0; list-style: none; }
 .cc-list li { display: flex; align-items: center; gap: var(--cc-space-3); min-height: 70px; padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
 .cc-list strong { font-weight: 600; }
+.cc-list li > svg:first-child + span { flex: 1; min-width: 0; display: grid; }
+.cc-list small { color: var(--cc-text-secondary); font-size: 0.875rem; }
 .cc-list__icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--cc-radius-control); }
 
 .cc-badge {
@@ -125,6 +127,7 @@ svg { flex: none; }
 .cc-links :is(a, button):focus-visible { outline-offset: -3px; }
 .cc-links :is(a, button) > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
 .cc-links :is(a, button) > svg { color: var(--cc-text-muted); }
+:is(.cc-links :is(a, button), .cc-list li) > svg:first-child { box-sizing: content-box; flex: none; padding: 10px; border-radius: var(--cc-radius-control); background: var(--cc-neutral-bg); color: var(--cc-text-secondary); }
 /* A row that acts instead of opening an address. */
 .cc-links button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .cc-tone--dark { background: var(--cc-nav-bg); color: var(--cc-nav-text); }

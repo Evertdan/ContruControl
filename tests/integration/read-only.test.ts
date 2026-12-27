@@ -37,7 +37,7 @@ type Handler = (request: Request, context: { params: Promise<Record<string, stri
 
 test('no route changes anything without a plan, and a new one is refused until it is reviewed here', async () => {
   // They change nothing of the company, or take what was captured before. The last ones have no person of the company.
-  const open = ['invitations/[token]/accept', 'account/close', 'account/close/cancel', 'account/export', 'exports', 'notifications', 'notifications/[id]/read', 'notifications/read', 'push-subscriptions', 'push-subscriptions/[id]', 'reports', 'settings/notifications', 'sync/push', 'files', 'files/[id]/complete', 'health', 'auth/[action]', 'organizations', 'organizations/[id]/enter'];
+  const open = ['invitations/[token]/accept', 'account/close', 'account/close/cancel', 'account/export', 'exports', 'notifications', 'notifications/[id]/read', 'notifications/read', 'push-subscriptions', 'push-subscriptions/[id]', 'reports', 'settings/notifications', 'settings/security/password', 'settings/security/sessions/[id]', 'sync/push', 'files', 'files/[id]/complete', 'health', 'auth/[action]', 'organizations', 'organizations/[id]/enter'];
   const answers: Record<string, number> = {};
   for (const file of globSync('app/api/**/route.ts')) {
     const name = file.slice('app/api/'.length, -'/route.ts'.length);

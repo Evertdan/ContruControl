@@ -17,3 +17,6 @@ export const signInFields = z.strictObject({ email, password: z.string('Escribe 
 export const emailFields = z.strictObject({ email });
 export const verifyFields = z.strictObject({ email, code });
 export const resetFields = z.strictObject({ email, code, password });
+export const changePasswordFields = z
+  .strictObject({ current_password: z.string('Escribe tu contraseña actual.').min(1, 'Escribe tu contraseña actual.').max(128, 'Máximo 128 caracteres.'), password })
+  .refine((one) => one.password !== one.current_password, { path: ['password'], message: 'Elige una contraseña distinta de la actual.' });
