@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import sharp from 'sharp';
+import { extractImages, extractText } from 'unpdf';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET as OPEN } from '@/app/api/files/[id]/route';
 import { POST as UPLOAD } from '@/app/api/files/route';
+import { GET as PDF } from '@/app/api/payroll-items/[id]/pdf/route';
 import { GET as READ } from '@/app/api/payroll-items/[id]/route';
 import { POST as SIGN } from '@/app/api/payroll-items/[id]/sign/route';
 import { POST as CANCEL } from '@/app/api/payroll-periods/[id]/cancel/route';
 import { POST as CLOSE } from '@/app/api/payroll-periods/[id]/close/route';
 import { POST } from '@/app/api/payroll-periods/route';
+import { makeReceiptPdf } from '@/core/people/application/receipt-pdf';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -139,4 +143,29 @@ test('the receipt of a cancelled period is not signed', async () => {
   expect((await sign(id, await draw())).body.error.code).toBe('INVALID_TRANSITION');
   // Its days are free for another period, so it only keeps the amounts.
   expect((await read(id)).body).toMatchObject({ period_status: 'cancelled', gross_cents: 67_500, days: [], lines: [] });
+});
+
+test('the PDF is drawn again when the receipt is signed, with the signature, and only who reads the payroll gets it', async () => {
+  const [{ id }] = (await closed()).employees;
+  const ask = async () => { const answer = await PDF(new Request('https://app.test/'), at(id)); return { status: answer.status, place: answer.status === 200 ? ((await answer.json()).url as string) : '' }; };
+  const make = () => makeReceiptPdf({ organizationId: company.id, receiptId: id });
+  expect((await ask()).status).toBe(202);
+  expect((await db.execute(sql`select data from pgboss.job where name = 'receipt.pdf' and data->>'receiptId' = ${id}`)).rows).toEqual([{ data: { organizationId: company.id, receiptId: id } }]);
+  await make();
+  expect((await ask()).status).toBe(200);
+
+  const file = await draw();
+  await files.storage.write(file, new Uint8Array(await sharp({ create: { width: 300, height: 100, channels: 4, background: 'black' } }).png().toBuffer()), 'image/png');
+  await sign(id, file);
+  expect((await ask()).status).toBe(202);
+  await make();
+  const { place } = await ask();
+  const bytes = new Uint8Array(await (await fetch(place)).arrayBuffer());
+  const { text } = await extractText(bytes.slice(), { mergePages: true });
+  for (const part of ['José', 'Casa de prueba', '$675.00', 'Firmó el', 'No sustituye']) expect(text).toContain(part);
+  expect(await extractImages(bytes.slice(), 1)).toHaveLength(1);
+  await as('resident', [company.project]);
+  expect((await ask()).status).toBe(403);
+  await as('manager', []);
+  expect((await ask()).status).toBe(404);
 });

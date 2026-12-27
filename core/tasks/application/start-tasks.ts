@@ -1,6 +1,7 @@
 import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
+import { makeReceiptPdf } from '@/core/people/application/receipt-pdf';
 import { makeQuotePdf } from '@/core/quotes/application/quote-pdf';
 import { forgetOldChanges } from '@/core/sync/application/pull';
 import { database } from '@/db/client';
@@ -12,6 +13,7 @@ const handlers: TaskHandlers = {
   'file.thumbnail': (data, save) => makeThumbnail(data, save),
   'quote.pdf': (data) => makeQuotePdf(data),
   'daily_log.pdf': (data) => makeLogPdf(data),
+  'receipt.pdf': (data) => makeReceiptPdf(data),
 };
 
 const HOUR = 3_600_000;

@@ -164,6 +164,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/payroll-periods/:id/close` | Congelar. Recibe `version`, el `net_cents` que vio la persona y, si se acordó descontar menos, `deductions`. Responde `ATTENDANCE_INCOMPLETE` con los días faltantes |
 | `POST /api/payroll-periods/:id/cancel` | Liberar las asistencias, si nadie firmó ni cobró |
 | `GET /api/payroll-items/:id` | Recibo: sus días, los renglones del cálculo y su firma |
+| `GET /api/payroll-items/:id/pdf` | PDF del recibo, con su firma. Responde 202 mientras se prepara |
 | `POST /api/payroll-items/:id/sign` | Firma del recibo, una sola vez. Recibe `signature_file_id`: un PNG que acaba de subir quien paga |
 | `POST /api/payroll-items/:id/pay` | Marcar pagado |
 
