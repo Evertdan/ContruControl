@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { Role } from '@/core/shared/permissions';
 import type { Database } from './client';
 import type { Transaction } from './tenant';
 
@@ -44,4 +45,10 @@ export async function organizationIds(db: Database): Promise<string[]> {
 
 export async function setLogo(tx: Transaction, id: string, fileId: string | null): Promise<void> {
   await tx.execute(sql`update organizations set logo_file_id = ${fileId} where id = ${id}`);
+}
+
+/** The current role of a person of the company, or nothing if they left. */
+export async function roleOf(tx: Transaction, userId: string): Promise<Role | undefined> {
+  const { rows } = await tx.execute<{ role: Role }>(sql`select role from team_members where user_id = ${userId} and status = 'active'`);
+  return rows[0]?.role;
 }
