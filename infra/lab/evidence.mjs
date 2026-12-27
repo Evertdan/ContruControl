@@ -19,7 +19,7 @@ async function visit(page, url, label) {
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
   const response = await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
   if (!response?.ok()) problems.push(`HTTP ${response?.status()}`);
-  if (!(await page.locator('h1').first().isVisible())) problems.push('sin título visible');
+  if ((await page.locator('h1').filter({ visible: true }).count()) !== 1) problems.push('debe tener un título visible');
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (wide > 0) problems.push(`se desborda ${wide} px a lo ancho`);
   for (const problem of problems) failures.push(`${label}: ${problem}`);
