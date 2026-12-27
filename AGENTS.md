@@ -1,6 +1,6 @@
 # Reglas para agentes
 
-ContruControl se construye por historias, con varios agentes a la vez. El backlog vive en los issues y en el tablero **ContruControl · Scrum**.
+ContruControl se construye por historias, con varios agentes a la vez. El backlog vive en los issues y en el tablero [ContruControl · Scrum](https://github.com/users/Evertdan/projects/7). El tablero es privado: si no tienes acceso, asígnate el issue y comenta ahí cada cambio de estado.
 
 ## Regla principal: solo se sube lo probado
 
@@ -38,7 +38,7 @@ Después:
 4. **Verifica** con `scripts/verify.sh`.
 5. **Registra** en el documento qué se probó y qué falta.
 
-Si una guía contradice a otra o falta una regla de negocio, pregunta en el issue. No elijas por tu cuenta.
+Si una guía contradice a otra o falta una regla de negocio, pregunta en el issue con la etiqueta `needs:decision`. No elijas por tu cuenta: sigue con lo que no dependa de esa respuesta.
 
 ## Entregar completo
 
@@ -57,7 +57,16 @@ Cada issue trae el alcance de cada PR: pantallas, rutas, tablas, estados y regla
 - **Tamaño:** hasta 400 líneas, sumando altas y bajas. No cuentan `package-lock.json`, `docs/maquetado/`, los snapshots ni `db/migrations/meta/`. Solo el Product Owner concede `size:exception`. Las pruebas van con el código que comprueban.
 - **Issue:** `Part of #N`; el último PR de la historia usa `Closes #N`.
 - **Etiqueta:** exactamente una `type:*`.
-- **Fusión:** la decide una persona. Ningún agente fusiona ni aprueba.
+- **Fusión:** la decide el Product Owner. El 27 de diciembre de 2026 autorizó al agente del loop a aprobar historias y a unir sus PRs cuando pasaron la verificación, el laboratorio y los controles de GitHub. No incluye producción ni `size:exception`.
+
+### Cerrar una historia
+
+El último PR usa `Closes #N`. Después de unirlo:
+
+1. Marca las casillas del issue y enlaza en un comentario el PR que cumple cada criterio.
+2. Comprueba que el issue quedó cerrado. Si falta un PR o un criterio, sigue abierto.
+3. Pasa el issue y sus PRs a **Terminada** en el tablero.
+4. Borra las ramas ya unidas y confirma que `main` está en verde.
 
 ### Historias con varios PRs
 

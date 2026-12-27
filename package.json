@@ -14,10 +14,10 @@
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
-    "test:e2e": "scripts/test-e2e.sh",
+    "test:e2e": "npm run build && scripts/test-e2e.sh",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node db/migrate.ts",
-    "db:seed": "node db/seed.ts"
+    "db:migrate": "node --env-file-if-exists=.env.local db/migrate.ts",
+    "db:seed": "node --env-file-if-exists=.env.local db/seed.ts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.4",
@@ -36,6 +36,7 @@
     "drizzle-kit": "0.31.11",
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
+    "eslint-plugin-boundaries": "7.4.5",
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   }

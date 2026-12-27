@@ -1,6 +1,6 @@
 # 13. PRs por historia
 
-Qué debe entregar cada PR. Son 82 historias y 174 PRs previstos.
+Qué debe entregar cada PR. Son 82 historias y 176 PRs previstos.
 
 Un PR está completo cuando construye todos los elementos de su lista y prueba los criterios que le tocan. La historia, sus puntos y su sprint están en [10](10-plan-scrum-y-backlog.md); la asignación completa, en [cobertura.tsv](cobertura.tsv). El número antes de cada regla es la guía o el módulo de origen.
 
@@ -19,12 +19,20 @@ Depende de: ninguna.
 - La app valida sus variables al arrancar y existe `.env.example`.
 - Los componentes base tienen etiqueta visible y anuncian sus errores.
 
-**PR 1. Proyecto Next.js con capas y verificación local**
+**PR 1. Proyecto Next.js y verificación local**
 
 - **Reglas y pruebas**
   - 12 · Validación de variables al arrancar: .env.example y validación.
 
-**PR 2. Tokens de diseño y componentes base**
+**PR 2. Prueba en el laboratorio con Android y escritorio**
+
+- Lo que indica su título y los criterios de la historia.
+
+**PR 3. Capas de la guía 02 y límites en el lint**
+
+- Lo que indica su título y los criterios de la historia.
+
+**PR 4. Tokens de diseño y componentes base**
 
 - **Pantallas**
   - [Componentes base](maquetado/png/web/Componentes.png) `web/Componentes`: Tokens y componentes base
@@ -40,7 +48,7 @@ Depende de: ninguna.
   - Alertas, notificaciones y modales
   - 0001 · Color primario: Tokens.
 
-**PR 3. Pantalla de ejemplo que recorre todas las capas**
+**PR 5. Pantalla de ejemplo que recorre todas las capas**
 
 - Lo que indica su título y los criterios de la historia.
 

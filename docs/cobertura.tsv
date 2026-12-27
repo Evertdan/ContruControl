@@ -80,7 +80,7 @@ pantalla	web/WebError	CC-201	2	planeado	Estado compartido
 pantalla	web/WebCargando	CC-201	2	planeado	Estado compartido
 pantalla	app/EstadoSinPermiso	CC-201	2	planeado	Estado "Sin permiso" (guía 09)
 pantalla	web/WebSinPermiso	CC-201	2	planeado	Estado "Sin permiso" (guía 09)
-pantalla	web/Componentes	CC-001	2	planeado	Tokens y componentes base
+pantalla	web/Componentes	CC-001	4	planeado	Tokens y componentes base
 modulo	01:Registro con correo y contraseña	CC-101	1	planeado	
 modulo	01:Inicio de sesión con correo	CC-101	1	planeado	
 modulo	01:Inicio de sesión con Google	CC-101	1	planeado	
@@ -988,8 +988,8 @@ requisito	08:Regla recepción sobre pedido cancelado	CC-1201	3	planeado	Rechazo 
 requisito	08:Regla reparación con costo crea gasto	CC-1303	1	planeado	Crear gasto con límites.
 requisito	08:Regla solo lectura acepta capturas previas	CC-1004	3	planeado	Aceptar lo capturado antes.
 requisito	09:Accesibilidad contraste y foco	CC-1404	2	planeado	Foco visible.
-requisito	09:Accesibilidad etiquetas visibles	CC-001	2	planeado	A componentes base.
-requisito	09:Accesibilidad errores anunciados	CC-001	2	planeado	A componentes base.
+requisito	09:Accesibilidad etiquetas visibles	CC-001	4	planeado	A componentes base.
+requisito	09:Accesibilidad errores anunciados	CC-001	4	planeado	A componentes base.
 requisito	09:Accesibilidad teclado en escritorio	CC-1404	2	planeado	
 requisito	09:Accesibilidad texto al 200 %	CC-1404	2	planeado	
 requisito	09:Accesibilidad alternativa a firma con dedo	CC-902	2	planeado	Subir documento firmado.
@@ -1052,13 +1052,13 @@ requisito	12:Revertir código sin revertir base	CC-002	2	planeado	Despliegue con
 requisito	12:Service worker no borra la cola	CC-501	4	planeado	
 requisito	12:Pasos de integración continua	CC-002	1	planeado	Migración anterior, e2e, dependencias y secretos.
 requisito	12:Validación de variables al arrancar	CC-001	1	planeado	.env.example y validación.
-requisito	design:Tokens	CC-001	2	planeado	Tokens en código.
-requisito	design:Botones	CC-001	2	planeado	Componentes base.
-requisito	design:Formularios	CC-001	2	planeado	Componentes base.
-requisito	design:Tarjetas	CC-001	2	planeado	Componentes base.
-requisito	design:Tablas y listas	CC-001	2	planeado	
-requisito	design:Badges e indicadores	CC-001	2	planeado	
-requisito	design:Alertas, notificaciones y modales	CC-001	2	planeado	
+requisito	design:Tokens	CC-001	4	planeado	Tokens en código.
+requisito	design:Botones	CC-001	4	planeado	Componentes base.
+requisito	design:Formularios	CC-001	4	planeado	Componentes base.
+requisito	design:Tarjetas	CC-001	4	planeado	Componentes base.
+requisito	design:Tablas y listas	CC-001	4	planeado	
+requisito	design:Badges e indicadores	CC-001	4	planeado	
+requisito	design:Alertas, notificaciones y modales	CC-001	4	planeado	
 requisito	design:Gráficas y avance	CC-804	1	planeado	
 requisito	design:Logotipo y activos de marca	CC-201	3	planeado	Icono de app e isotipo pendientes.
 requisito	design:Barra lateral desde 1024 px	CC-201	1	planeado	Escritorio.
@@ -1078,7 +1078,7 @@ requisito	0001:Precio de simulador fijo	CC-1402	2	planeado	Quitar fijación al e
 requisito	0001:Pedir corrección con copia	CC-603	2	planeado	PR lo nombra.
 requisito	0001:Prenómina por obra o general	CC-802	1	planeado	Alcance.
 requisito	0001:Gerente cotiza, pasa lista y bitácora	CC-103	2	planeado	Matriz.
-requisito	0001:Color primario	CC-001	2	planeado	Tokens.
+requisito	0001:Color primario	CC-001	4	planeado	Tokens.
 requisito	0001:Nombres de planes	CC-1004	1	planeado	Nombrar planes.
 requisito	0001:Seis tipos de aviso	CC-1002	1	planeado	
 requisito	0001:Supuesto IVA acreditable	CC-601	1	planeado	Confirmar con contador antes del Sprint 6.

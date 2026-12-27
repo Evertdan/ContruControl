@@ -6,10 +6,10 @@ cd "$(git rev-parse --show-toplevel)"
 
 version=$(node -p "require('@playwright/test/package.json').version")
 port=$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
-id=$(docker run -d --rm --init --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+id=$(docker run -d --init --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/node_modules:/work/node_modules:ro" -w /work "mcr.microsoft.com/playwright:v$version-noble" \
   node node_modules/playwright/cli.js run-server --host 127.0.0.1 --port "$port")
-trap 'docker stop -t 1 "$id" >/dev/null' EXIT
+trap 'docker rm -f "$id" >/dev/null' EXIT
 
 for _ in $(seq 60); do
   if docker logs "$id" 2>&1 | grep -q 'Listening on'; then
@@ -18,6 +18,6 @@ for _ in $(seq 60); do
   fi
   sleep 0.5
 done
-docker logs "$id" >&2
+docker logs "$id" >&2 || true
 echo "El navegador de pruebas no inició." >&2
 exit 1

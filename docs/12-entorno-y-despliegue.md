@@ -83,7 +83,7 @@ La app valida las variables al arrancar y se detiene si falta una que ya usa. Ho
 | `npm run lint` | Revisa estilo y límites entre capas |
 | `npm run test` | Unitarias |
 | `npm run test:integration` | Integración con PostgreSQL |
-| `npm run test:e2e` | Extremo a extremo |
+| `npm run test:e2e` | Compila y prueba de extremo a extremo |
 | `npm run db:generate` | Crea una migración |
 | `npm run db:migrate` | Aplica migraciones |
 | `npm run db:seed` | Carga datos ficticios |

@@ -40,7 +40,6 @@ if [[ -f package.json ]]; then
     echo "Fallaron: ${failed[*]}" >&2
     exit 1
   fi
-  npm run build
   npm run test:e2e
 fi
 
