@@ -54,6 +54,8 @@ INTEGRATION_DATABASE_ADMIN_URL=postgresql://cc_admin:$admin_pw@127.0.0.1:5432/co
 ENV
   chgrp contrucontrol "$ENV_FILE"
 fi
+# This host is for tests: every deployment loads the fictional company.
+grep -q '^DEMO_DATA=' "$ENV_FILE" || echo 'DEMO_DATA=yes' >>"$ENV_FILE"
 
 cat >/etc/systemd/system/contrucontrol.service <<'UNIT'
 [Unit]
