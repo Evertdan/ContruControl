@@ -3,7 +3,8 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { mul } from '@/core/shared/money';
 import { authorizeProject, permissions } from '@/core/shared/permissions';
-import { budgetItems, categories, listCategories, listItems, type BudgetLine, type Category, type CategoryFields, type Item, type ItemFields } from '@/db/budget';
+import { recordChange } from '@/db/activity';
+import { adjustCategory, budgetItems, categories, deleteLine, listCategories, listItems, type BudgetLine, type Category, type CategoryFields, type Item, type ItemFields } from '@/db/budget';
 import { database, type Database } from '@/db/client';
 import { findProject } from '@/db/projects';
 import { createRecord, editRecord, findRecord, type Kind } from '@/db/records';
@@ -44,6 +45,8 @@ async function changing<T>(person: AuthContext, asked: string, db: Database, wor
   });
 }
 
+const lineChange = (author: { organizationId: string; userId: string; projectId: string }, entityType: 'budget_category' | 'budget_item', entityId: string) => ({ ...author, action: 'budget.update' as const, entityType, entityId });
+
 /** The line, only if it belongs to this project: the person may not be in the other one. */
 async function lineOf<Fields extends CategoryFields>(tx: Transaction, kind: Kind<Fields>, projectId: string, lineId: string) {
   const line = await findRecord(tx, kind, lineId);
@@ -77,13 +80,33 @@ export async function createCategory(person: AuthContext, asked: string, input: 
   });
 }
 
-export async function renameCategory(person: AuthContext, asked: string, lineId: string, input: unknown, db: Database = database()): Promise<Category> {
+const categoryChange = z.union([
+  z.strictObject({ version, ...category }),
+  z.strictObject({ version, budget_cents: amount('el presupuesto'), previous_budget_cents: z.int('Vuelve a abrir el presupuesto.'), reason: text(500).min(3, 'Escribe el motivo del cambio.') }),
+]);
+/** Changes the name, or what the category is expected to cost, which needs a reason. */
+export async function editCategory(person: AuthContext, asked: string, lineId: string, input: unknown, db: Database = database()): Promise<Category> {
   return changing(person, asked, db, async (tx, projectId, author) => {
-    const { version: seen, name } = readFields(z.strictObject({ version, ...category }), input, invalidCategory);
+    // Each form says what is wrong with its own fields.
+    const adjusts = typeof input === 'object' && input !== null && 'budget_cents' in input;
+    const change = readFields(categoryChange.options[adjusts ? 1 : 0], input, invalidCategory) as z.infer<typeof categoryChange>;
     const line = await lineOf(tx, categories, projectId, lineId);
+    if ('budget_cents' in change) return adjust(tx, author, line, change);
+    const { version: seen, name } = change;
     await checkName(tx, projectId, name, line.id);
     return editRecord(tx, categories, author, line.id, seen, { project_id: projectId, name }, `Cambió el nombre de la partida ${line.name} a ${name}.`);
   });
+}
+
+/** The difference with its concepts is the adjustment, so the total is the one that the person asked for. */
+async function adjust(tx: Transaction, author: Parameters<typeof lineChange>[0], line: Category, { version: seen, budget_cents, previous_budget_cents, reason }: { version: number; budget_cents: number; previous_budget_cents: number; reason: string }) {
+  const { budget_cents: before, adjustment_cents } = (await listCategories(tx, line.project_id)).find(({ id: other }) => other === line.id)!;
+  // Its concepts change the amount without changing the version of the category.
+  if (line.version !== seen || before !== previous_budget_cents) throw new AppError('VERSION_CONFLICT', categories.messages.changed, undefined, { ...line, budget_cents: before });
+  if (before === budget_cents) return line;
+  await adjustCategory(tx, line.id, adjustment_cents + budget_cents - before);
+  await recordChange(tx, { ...lineChange(author, 'budget_category', line.id), summary: `Ajustó el presupuesto de la partida ${line.name}.`, before: { budget_cents: before }, after: { budget_cents, reason } });
+  return findRecord(tx, categories, line.id);
 }
 
 export async function getItems(person: AuthContext, asked: string, query: URLSearchParams, db: Database = database()) {
@@ -106,6 +129,12 @@ export function priced(projectId: string, item: TypedItem): ItemFields {
   return { project_id: projectId, ...item, total_cost_cents: Number(cost), total_price_cents: Number(price) };
 }
 
+/** A category lowered by hand cannot lose so many concepts that it would cost less than nothing. */
+async function checkBudget(tx: Transaction, projectId: string) {
+  const below = (await listCategories(tx, projectId)).find((line) => line.budget_cents < 0);
+  if (below) throw new AppError('INVALID_TRANSITION', `El presupuesto de ${below.name} quedaría en negativo. Ajusta primero su importe.`);
+}
+
 const checkCategory = (tx: Transaction, projectId: string, categoryId: string) => lineOf(tx, categories, projectId, categoryId).catch((error) => {
   throw error instanceof AppError ? new AppError('VALIDATION_FAILED', invalidItem, { budget_category_id: 'Elige una partida de esta obra.' }) : error;
 });
@@ -123,6 +152,22 @@ export async function editItem(person: AuthContext, asked: string, lineId: strin
     const { version: seen, ...item } = readFields(z.strictObject({ version, ...itemFields }), input, invalidItem);
     const line = await lineOf(tx, budgetItems, projectId, lineId);
     await checkCategory(tx, projectId, item.budget_category_id);
-    return editRecord(tx, budgetItems, author, line.id, seen, priced(projectId, item), `Editó ${item.name} del presupuesto.`);
+    const edited = await editRecord(tx, budgetItems, author, line.id, seen, priced(projectId, item), `Editó ${item.name} del presupuesto.`);
+    await checkBudget(tx, projectId);
+    return edited;
+  });
+}
+
+/** Takes a line out of the budget. The activity keeps what it had. */
+export async function removeLine(person: AuthContext, asked: string, what: 'category' | 'item', lineId: string, seen: string | null, db: Database = database()): Promise<void> {
+  await changing(person, asked, db, async (tx, projectId, author) => {
+    const kind = (what === 'item' ? budgetItems : categories) as Kind<CategoryFields>;
+    const { version: read } = readFields(z.object({ version }), { version: seen }, 'Vuelve a abrir el presupuesto.');
+    const line = await lineOf(tx, kind, projectId, lineId);
+    if (line.version !== read) throw new AppError('VERSION_CONFLICT', kind.messages.changed, undefined, line);
+    await deleteLine(tx, what === 'item' ? 'budget_items' : 'budget_categories', line.id);
+    await checkBudget(tx, projectId);
+    const summary = what === 'item' ? `Quitó ${line.name} del presupuesto.` : `Quitó la partida ${line.name}.`;
+    await recordChange(tx, { ...lineChange(author, what === 'item' ? 'budget_item' : 'budget_category', line.id), summary, before: line, operation: 'delete' });
   });
 }

@@ -55,6 +55,31 @@ test('the budget adds up its concepts and keeps who changed it', async () => {
   expect(rows[2]).toMatchObject({ project_id: company.project, cost: { from: 500_003, to: 600_003 } });
 });
 
+test('adjusting a category needs a reason and keeps the amount it had', async () => {
+  const line = await addCategory('Cimentación');
+  await addItem(line);
+  const budget = async () => (await call(categories.GET)).body.data[0];
+  const change = (version: number, changes: object) => call(category.PATCH, { line, body: { version, budget_cents: 9_850_000, previous_budget_cents: 500_003, reason: 'Más excavación de la prevista', ...changes } });
+  expect(Object.keys((await change(1, { reason: ' ' })).body.error.fields)).toEqual(['reason']);
+  expect(Object.keys((await change(1, { budget_cents: -1 })).body.error.fields)).toEqual(['budget_cents']);
+  expect((await change(1, {})).body.version).toBe(2);
+  expect(await budget()).toMatchObject({ budget_cents: 9_850_000, adjustment_cents: 9_349_997 });
+  const late = await change(1, { budget_cents: 1 });
+  expect([late.status, late.body.error.current.budget_cents]).toEqual([409, 9_850_000]);
+  expect((await change(2, { budget_cents: 100, previous_budget_cents: 9_850_000 })).status).toBe(200); // less than its concepts
+  expect((await change(3, { budget_cents: 100, previous_budget_cents: 100 })).body.version).toBe(3); // the same amount changes nothing
+  // Someone added a concept after this person opened the budget.
+  const unseen = await change(3, { budget_cents: 50, previous_budget_cents: 99 });
+  expect([unseen.status, unseen.body.error.current.budget_cents]).toEqual([409, 100]);
+  expect(await budget()).toMatchObject({ budget_cents: 100, adjustment_cents: -499_903 });
+  const [{ id: only }] = (await call(items.GET)).body.data;
+  const refused = [await call(item.DELETE, { line: only, query: '?version=1' }), await call(item.PATCH, { line: only, body: { version: 1, ...concept(line, { quantity: '1' }) } })];
+  expect(refused.map(({ body }) => body.error.message)).toEqual(Array(2).fill('El presupuesto de Cimentación quedaría en negativo. Ajusta primero su importe.'));
+  const { rows } = await company.run((tx) => tx.execute(sql`select summary, changes from audit_log where summary like 'Ajustó%' order by created_at`));
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toEqual({ summary: 'Ajustó el presupuesto de la partida Cimentación.', changes: { budget_cents: { from: 500_003, to: 9_850_000 }, reason: { from: null, to: 'Más excavación de la prevista' } } });
+});
+
 test('concepts come in the order in which they were added, by pages', async () => {
   const [one, two] = [await addCategory('Muros'), await addCategory('Losas')];
   for (const [i, line] of [one, two, one].entries()) await addItem(line, { name: `Concepto ${i}` });
@@ -63,6 +88,17 @@ test('concepts come in the order in which they were added, by pages', async () =
   const names = ({ data }: { data: { name: string }[] }) => data.map(({ name }) => name);
   expect([names(first), names(second), second.next_cursor]).toEqual([['Concepto 0', 'Concepto 1'], ['Concepto 2'], null]);
   expect(names((await call(items.GET, { query: `?category_id=${one}` })).body)).toEqual(['Concepto 0', 'Concepto 2']);
+});
+
+test('a line leaves only when nothing uses it', async () => {
+  const line = await addCategory('Acabados');
+  const { id } = await addItem(line);
+  expect((await call(category.DELETE, { line, query: '?version=1' })).body.error.code).toBe('INVALID_TRANSITION');
+  expect([(await call(item.DELETE, { line: id })).status, (await call(item.DELETE, { line: id, query: '?version=9' })).status]).toEqual([422, 409]);
+  expect([(await call(item.DELETE, { line: id, query: '?version=1' })).status, (await call(category.DELETE, { line, query: '?version=1' })).status]).toEqual([204, 204]);
+  expect((await call(categories.GET)).body).toEqual({ budget_cents: 0, data: [] });
+  const { rows } = await company.run((tx) => tx.execute(sql`select operation from change_log where entity_id in (${line}, ${id}) and operation = 'delete'`));
+  expect(rows).toEqual([{ operation: 'delete' }, { operation: 'delete' }]);
 });
 
 test('says what is wrong with each field', async () => {
@@ -85,15 +121,16 @@ test('each role sees and changes what it should', async () => {
   const body = { id: randomUUID(), name: 'Otra' };
   for (const role of ['resident', 'accountant'] as const) {
     await as(role);
-    expect([role, (await call(categories.POST, { body })).status]).toEqual([role, 403]);
+    expect([role, (await call(categories.POST, { body })).status, (await call(item.DELETE, { line: id, query: '?version=1' })).status]).toEqual([role, 403, 403]);
   }
   await as('manager', []);
-  for (const handler of [categories.GET, items.GET]) expect((await call(handler)).status).toBe(404);
+  for (const handler of [categories.GET, items.GET, item.DELETE]) expect((await call(handler, { line: id, query: '' })).status).toBe(404);
   // In a project of this manager, the lines of another one do not exist.
   const other = randomUUID();
   await company.run((tx) => tx.execute(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${other}, organization_id, 'user', client_id, 'Otra', 'Puebla', 100, 0.16, '2026-01-05', 30 from projects where id = ${company.project}`));
   await as('manager', [other]);
-  expect([(await call(item.PATCH, { line: id, body: { version: 1, ...concept(line) }, project: other })).status, (await call(categories.POST, { body, project: other })).status]).toEqual([404, 201]);
+  expect((await call(item.PATCH, { line: id, body: { version: 1, ...concept(line) }, project: other })).status).toBe(404);
+  expect([(await call(item.DELETE, { line: id, query: '?version=1', project: other })).status, (await call(categories.POST, { body, project: other })).status]).toEqual([404, 201]);
   await as('admin', [], await createCompany(db));
   expect((await call(categories.GET)).status).toBe(404);
 });

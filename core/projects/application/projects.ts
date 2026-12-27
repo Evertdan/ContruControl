@@ -42,7 +42,8 @@ export async function createNewProject(person: AuthContext, input: unknown, db: 
       if ((await knownMembers(tx, members)) !== members.length) throw new AppError('VALIDATION_FAILED', invalid, { members: 'Una de las personas ya no está en tu equipo.' });
       await addMembers(tx, owner, members);
       await openAdvance(tx, owner, client, record);
-    } else if (!(await areInProject(tx, id, [...new Set(asked)]))) {
+    } else if (!(await areInProject(tx, id, [...new Set(authorize(person, 'project.read') === 'organization' ? asked : [...asked, memberId])]))) {
+      // Nor can it show the project to a manager who is not in it.
       // Answering that all went well would leave somebody out without anybody knowing.
       throw new AppError('IDEMPOTENCY_CONFLICT', projects.messages.duplicate);
     }
