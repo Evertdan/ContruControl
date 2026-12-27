@@ -74,18 +74,20 @@ export async function addAdvance(tx: Transaction, owner: Owner, advance: Advance
 
 type Details = { name: string; description: string | null; location: string; start_date: string; execution_days: number; payment_terms: string | null };
 type Agreed = Details & { client_id: string; contract_cents: number; tax_rate: string; advance_rate: string };
-export type SavedProject = Omit<Saved<Agreed>, 'archived_at'> & { quote_id: string | null; client_name: string; rounding_cents: number; status: 'active' | 'suspended' | 'completed' | 'cancelled'; status_reason: string | null };
+export type SavedProject = Omit<Saved<Agreed>, 'archived_at'> & { quote_id: string | null; client_name: string; rounding_cents: number; status: 'active' | 'suspended' | 'completed' | 'cancelled'; status_reason: string | null; status_changed_at: Date | null };
 
 const base = {
   table: 'projects',
   entityType: 'project' as const,
-  columns: sql`id, version, status, status_reason, client_id, (select c.name from clients c where c.id = projects.client_id) as client_name, quote_id, name, description, location,
+  columns: sql`id, version, status, status_reason, status_changed_at, client_id, (select c.name from clients c where c.id = projects.client_id) as client_name, quote_id, name, description, location,
     start_date::text as start_date, execution_days, contract_cents::float8 as contract_cents, rounding_cents::float8 as rounding_cents, trim_scale(tax_rate)::text as tax_rate, trim_scale(advance_rate)::text as advance_rate, payment_terms`,
   messages: { missing: 'No encontramos esta obra.', duplicate: 'Esa obra ya existe con otros datos.', changed: 'Alguien cambió esta obra. Revisa los datos actuales.' },
 };
 const details: (keyof Details)[] = ['name', 'description', 'location', 'start_date', 'execution_days', 'payment_terms'];
 /** What is agreed when the project is created. */
 export const projects: Kind<Agreed> = { ...base, action: 'project.create', fields: [...details, 'client_id', 'contract_cents', 'tax_rate', 'advance_rate'] };
+/** What can change later. */
+export const projectDetails: Kind<Details> = { ...base, action: 'project.update', fields: details };
 
 /** With `lock`, nobody else can change it until the transaction ends. */
 export const findProject = async (tx: Transaction, id: string, lock = false) => (await findRecord(tx, projects, id, lock)) as unknown as SavedProject;
@@ -119,4 +121,8 @@ export async function listProjects(tx: Transaction, { after, limit }: Page, filt
 export async function countProjects(tx: Transaction, projectIds?: string[]): Promise<Record<SavedProject['status'], number>> {
   const { rows } = await tx.execute<{ status: SavedProject['status']; count: number }>(sql`select status, count(*)::int as count from projects where ${among(projectIds)} group by status`);
   return { active: 0, suspended: 0, completed: 0, cancelled: 0, ...Object.fromEntries(rows.map(({ status, count }) => [status, count])) };
+}
+
+export async function setProjectStatus(tx: Transaction, id: string, status: SavedProject['status'], reason: string): Promise<void> {
+  await tx.execute(sql`update projects set status = ${status}, status_reason = ${reason}, status_changed_at = now() where id = ${id}`);
 }
