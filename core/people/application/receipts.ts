@@ -3,19 +3,25 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
+import { payments } from '@/db/advances';
 import { database, type Database } from '@/db/client';
 import { findFile, isUsedElsewhere } from '@/db/files';
-import { findReceipt, receiptDays, signReceipt, type SavedReceipt } from '@/db/payroll';
+import { nextFolio } from '@/db/folios';
+import { findReceipt, payReceipt, receiptDays, setPeriodStatus, signReceipt, type SavedReceipt } from '@/db/payroll';
+import { findProject } from '@/db/projects';
+import { createRecord } from '@/db/records';
 import { lockOperation } from '@/db/sync';
 import { withOrganization, type Transaction } from '@/db/tenant';
+import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
 import { receiptLines, type ReceiptDay, type ReceiptLine } from '../domain/receipt';
 import { findVisiblePeriod } from './payroll';
 
 const signature = z.strictObject({ signature_file_id: z.uuid('Falta la firma.').toLowerCase() });
+const paying = z.strictObject({ payment_method: z.enum(['cash', 'transfer'], 'Elige cómo le pagas.') });
 
 /** An internal receipt: it is no CFDI, and the screens and the paper say so. */
-export type Receipt = SavedReceipt & { starts_on: string; ends_on: string; project_name: string | null; period_status: string; days: ReceiptDay[]; lines: ReceiptLine[] };
+export type Receipt = SavedReceipt & { project_id: string | null; starts_on: string; ends_on: string; project_name: string | null; period_status: string; days: ReceiptDay[]; lines: ReceiptLine[] };
 
 /** With `lock`, nobody signs, pays or cancels meanwhile: all of them take the period first. */
 export async function readReceipt(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<Receipt> {
@@ -23,9 +29,9 @@ export async function readReceipt(tx: Transaction, person: AuthContext, id: stri
   const found = z.uuid().safeParse(id).success ? await findReceipt(tx, id.toLowerCase()) : undefined;
   if (!found) throw missing();
   const period = await findVisiblePeriod(tx, person, found.period_id, lock).catch((error) => { throw error instanceof AppError && error.code === 'NOT_FOUND' ? missing() : error; });
-  const { starts_on, ends_on, project_name, status } = period;
+  const { project_id, starts_on, ends_on, project_name, status } = period;
   const days = await receiptDays(tx, found.id);
-  return { ...(lock ? (await findReceipt(tx, found.id))! : found), starts_on, ends_on, project_name, period_status: status, days, lines: receiptLines(days) };
+  return { ...(lock ? (await findReceipt(tx, found.id))! : found), project_id, starts_on, ends_on, project_name, period_status: status, days, lines: receiptLines(days) };
 }
 
 export async function getReceipt(person: AuthContext, id: string, db: Database = database()): Promise<Receipt> {
@@ -50,6 +56,43 @@ export async function signPayrollItem(person: AuthContext, id: string, input: un
     if (!isGood) throw new AppError('VALIDATION_FAILED', 'Revisa la firma.', { signature_file_id: 'La firma no se terminó de guardar. Firma de nuevo.' });
     await signReceipt(tx, receipt.id, fileId);
     await recordChange(tx, { organizationId, userId, action: 'payroll.write', entityType: 'payroll_item', entityId: receipt.id, summary: `Guardó la firma de ${receipt.name} en su recibo.`, after: { signature_file_id: fileId } });
+    return readReceipt(tx, person, receipt.id);
+  });
+}
+
+/**
+ * Pays the net of a signed receipt: the money goes out once, today. It is no other cost of the project, because closing
+ * the period already charged the days. The period is paid with its last receipt; who only had absences has nothing to receive.
+ */
+export async function payPayrollItem(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Receipt> {
+  authorize(person, 'payroll.write');
+  const { payment_method } = readFields(paying, input, 'Revisa el pago.');
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    const receipt = await readReceipt(tx, person, id, true);
+    // The answer was lost and it is asked again. One of $0 has no payment to compare.
+    if (receipt.paid_at && (!receipt.payment || receipt.payment.payment_method === payment_method)) return receipt;
+    if (receipt.paid_at) throw new AppError('INVALID_TRANSITION', 'Este recibo ya está pagado.', undefined, receipt);
+    if (receipt.period_status === 'cancelled') throw new AppError('INVALID_TRANSITION', 'Este periodo está cancelado.', undefined, receipt);
+    if (!receipt.signed_at) throw new AppError('INVALID_TRANSITION', `Falta la firma de ${receipt.name}.`, undefined, receipt);
+    const { net_cents, name, project_id, period_id } = receipt;
+    if (net_cents > 0) {
+      // Before the folio, in the same order as when an expense is saved, or each one would wait for the other.
+      if (project_id) await findProject(tx, project_id, true);
+      const { today } = await companyDays(tx, organizationId, null);
+      const folio = await nextFolio(tx, organizationId, 'transaction', today);
+      await createRecord(tx, payments, { organizationId, userId, ...(project_id && { projectId: project_id }) }, crypto.randomUUID(), {
+        type: 'expense', folio, project_id, budget_category_id: null, category: 'labor', description: `Pago a ${name}`, occurred_on: today, subtotal_cents: net_cents, tax_cents: 0, total_cents: net_cents,
+        payment_method, has_invoice: false, status: 'approved', required_approver: null, decision_reason: null, decided_by: null, source_type: 'payroll', source_id: receipt.id,
+      }, `Registró la salida ${folio}: pago a ${name}.`);
+    }
+    const isLast = await payReceipt(tx, receipt);
+    const change = { organizationId, userId, action: 'payroll.write', ...(project_id && { projectId: project_id }) } as const;
+    await recordChange(tx, { ...change, entityType: 'payroll_item', entityId: receipt.id, summary: `Pagó el recibo de ${name}.`, after: { paid: true, payment_method } });
+    if (isLast && receipt.period_status !== 'paid') {
+      await setPeriodStatus(tx, period_id, 'paid');
+      await recordChange(tx, { ...change, entityType: 'payroll_period', entityId: period_id, summary: 'Terminó de pagar una prenómina.', before: { status: 'closed' }, after: { status: 'paid' } });
+    }
     return readReceipt(tx, person, receipt.id);
   });
 }
