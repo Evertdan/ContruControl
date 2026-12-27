@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { parsePhone, parseRfc } from '@/core/shared/contact';
-import type { ClientFields } from '@/db/clients';
 import { optional, parsed, requiredText, text } from '@/lib/server/fields';
 
 const main = { name: requiredText(200), contact_name: requiredText(200), phone: parsed(parsePhone, 'Escribe los 10 dígitos del teléfono.') };
@@ -18,4 +17,3 @@ export const newClient = z.preprocess(
 );
 /** Every field is required, so what is not sent is never erased. */
 export const clientChanges = z.strictObject({ version: z.int().positive(), ...main, ...extra.shape });
-export const clientFields = Object.keys({ ...main, ...extra.shape }) as (keyof ClientFields)[];
