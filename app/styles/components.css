@@ -376,3 +376,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-table tfoot td { border-top: 2px solid var(--cc-nav-bg); font-weight: 700; }
 .cc-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: var(--cc-space-2); }
 .cc-link { min-height: 48px; padding: 0; border: 0; background: none; color: var(--cc-link); font: inherit; font-weight: 600; text-align: start; text-decoration: underline; cursor: pointer; }
+.cc-drop { display: grid; justify-items: center; gap: var(--cc-space-2); padding: var(--cc-space-4); border: 2px dashed var(--cc-border); border-radius: var(--cc-radius-control); text-align: center; overflow-wrap: anywhere; }
+.cc-drop input { position: absolute; opacity: 0; pointer-events: none; }
+.cc-drop input:focus-visible + label { outline: 3px solid var(--cc-focus); outline-offset: 2px; }
+.cc-scroll { max-height: 40vh; overflow: auto; }
