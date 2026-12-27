@@ -12,20 +12,23 @@ afterAll(() => admin.end());
 
 const guide = readFileSync('docs/03-modelo-de-datos.md', 'utf8').match(/```sql\n(CREATE TABLE organizations[^]*?)```/)![1]!;
 
-// Everything that defines a table: columns, constraints, indexes, triggers and row security.
+// Everything that defines a table: columns, constraints, indexes, triggers, functions and row security.
 const describe = (schema: string) => `
   with t as (select c.oid, c.relname, c.relrowsecurity, c.relforcerowsecurity from pg_class c
              where c.relnamespace = '${schema}'::regnamespace and c.relkind in ('r', 'v'))
   select relname as table, line, needs from (
-    select relname, format('column %s %s %s default %s', attname, format_type(atttypid, atttypmod),
-      case when attnotnull then 'not null' end, pg_get_expr(adbin, adrelid)) as line, null as needs
+    select relname, format('column %s %s %s identity %s default %s', attname, format_type(atttypid, atttypmod),
+      case when attnotnull then 'not null' end, attidentity, pg_get_expr(adbin, adrelid)) as line, null as needs
       from t join pg_attribute a on attrelid = t.oid and attnum > 0 and not attisdropped
       left join pg_attrdef d on adrelid = t.oid and adnum = attnum
     union all select t.relname, 'constraint ' || pg_get_constraintdef(k.oid), f.relname from t join pg_constraint k on conrelid = t.oid
       left join pg_class f on f.oid = confrelid
     union all select relname, 'index ' || replace(pg_get_indexdef(indexrelid), '${schema}.', ''), null from t join pg_index on indrelid = t.oid
-    union all select relname, 'trigger ' || replace(pg_get_triggerdef(g.oid), '${schema}.', ''), null from t join pg_trigger g on tgrelid = t.oid and not tgisinternal
-    union all select relname, format('policy %s %s %s', polname, polcmd, pg_get_expr(polqual, polrelid)), null from t join pg_policy on polrelid = t.oid
+    union all select relname, 'trigger ' || replace(pg_get_triggerdef(g.oid), '${schema}.', '') || ' ' || tgenabled::text, null from t join pg_trigger g on tgrelid = t.oid and not tgisinternal
+    union all select relname, format('policy %s %s %s using %s check %s permissive %s', polname, polcmd, polroles::text,
+      pg_get_expr(polqual, polrelid), pg_get_expr(polwithcheck, polrelid), polpermissive), null from t join pg_policy on polrelid = t.oid
+    union all select proname, 'function ' || replace(pg_get_functiondef(p.oid), '${schema}.', ''), null from pg_proc p
+      where pronamespace = '${schema}'::regnamespace and prokind = 'f'
     union all select relname, format('row security %s forced %s', relrowsecurity, relforcerowsecurity), null from t
   ) x order by 1, 2`;
 
