@@ -82,11 +82,13 @@ export async function linkToMovement(tx: Transaction, file: Pick<NewFile, 'id' |
 }
 
 /** Whether the file already is of another record. The copy that corrects a movement shares its receipts. */
-export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, id }: { type: 'transaction' | 'daily_log' | 'project' | 'estimate' | 'payroll_item'; id: string }): Promise<boolean> {
+export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, id }: { type: 'transaction' | 'daily_log' | 'project' | 'estimate' | 'estimate_document' | 'estimate_signature' | 'payroll_item'; id: string }): Promise<boolean> {
   const { rows } = await tx.execute<{ used: boolean }>(sql`
     select exists (select 1 from file_links where file_id = ${fileId} and entity_type <> ${type})
       or (exists (select 1 from file_links where file_id = ${fileId}) and not exists (select 1 from file_links where file_id = ${fileId} and entity_id = ${id}))
       or exists (select 1 from payroll_items where signature_file_id = ${fileId} and id <> ${id})
+      or exists (select 1 from estimate_signatures where signature_file_id = ${fileId} and id <> ${id})
+      or exists (select 1 from estimates where signed_pdf_file_id = ${fileId} and (${type} <> 'estimate_document' or id <> ${id}))
       or exists (select 1 from organizations where logo_file_id = ${fileId}) as used`);
   return rows[0]!.used;
 }
@@ -109,7 +111,8 @@ export async function linkPhoto(tx: Transaction, file: Pick<NewFile, 'id' | 'org
 export type FileRecord = { action: Action; projectId: string | null; createdBy: string };
 /** The records that have this file, with the action that lets a person see each one. Each story adds its own. */
 export async function findFileRecords(tx: Transaction, id: string): Promise<{ linked: boolean; records: FileRecord[] }> {
-  const links = await tx.execute(sql`select 1 from file_links where file_id = ${id} union all select 1 from organizations where logo_file_id = ${id} union all select 1 from payroll_items where signature_file_id = ${id} limit 1`);
+  const links = await tx.execute(sql`select 1 from file_links where file_id = ${id} union all select 1 from organizations where logo_file_id = ${id} union all select 1 from payroll_items where signature_file_id = ${id}
+    union all select 1 from estimate_signatures where signature_file_id = ${id} union all select 1 from estimates where signed_pdf_file_id = ${id} limit 1`);
   const { rows } = await tx.execute<FileRecord>(sql`
     select r.action, r.project_id as "projectId", r.created_by as "createdBy" from file_links l
     join (
@@ -123,6 +126,8 @@ export async function findFileRecords(tx: Transaction, id: string): Promise<{ li
     ) r on r.entity_type = l.entity_type and r.id = l.entity_id
     where l.file_id = ${id}
     union all select 'payroll.read', p.project_id, i.created_by from payroll_items i join payroll_periods p on p.id = i.period_id where i.signature_file_id = ${id}
+    union all select 'project.read_costs', project_id, created_by from estimates where signed_pdf_file_id = ${id}
+    union all select 'project.read_costs', e.project_id, e.created_by from estimate_signatures s join estimates e on e.id = s.estimate_id where s.signature_file_id = ${id}
     union all select 'organization.read', null, created_by from files where id = ${id} and id in (select logo_file_id from organizations where id = files.organization_id)`);
   return { linked: links.rows.length > 0, records: rows };
 }

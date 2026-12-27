@@ -69,6 +69,7 @@ const reviewed = `
   estimate.create               A a a -
   estimate.update               A a o -
   estimate.send                 A a - -
+  estimate.sign_paper           A - - -
   estimate.review               A a - -
   estimate.collect              A a - A
   supplier.read                 A A A A

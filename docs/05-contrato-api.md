@@ -123,7 +123,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/estimates` | Estimaciones; solo se editan en borrador. Se captura la cantidad de cada concepto y el servidor calcula los importes, que el residente no recibe |
 | `GET /api/projects/:id/estimable` | Pendiente por concepto y anticipo disponible; `?except=` deja fuera el borrador que se edita |
 | `POST /api/estimates/:id/send` | Enviar |
-| `POST /api/estimates/:id/signatures` | Firmar |
+| `POST /api/estimates/:id/signatures` | Firmar una enviada: `version`, `party`, `signer_name` y `signature_file_id`. Un Admin puede mandar en su lugar `signed_document_file_id`, el documento firmado en papel |
 | `POST /api/estimates/:id/decide` | Aprobar o rechazar |
 | `POST /api/estimates/:id/reopen` | De enviada o rechazada a borrador; anula firmas |
 | `POST /api/estimates/:id/cancel` | Cancelar con motivo |
