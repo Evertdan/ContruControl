@@ -78,7 +78,7 @@ const linesOf = (tx: Transaction, person: AuthContext, orderId: string, items: O
 });
 
 /** Where it goes says of which project it is. Nobody orders for a project that is stopped. */
-async function destination(tx: Transaction, person: AuthContext, locationId: string, supplierId: string) {
+export async function destination(tx: Transaction, person: AuthContext, locationId: string, supplierId: string) {
   const { project_id: projectId, name } = await reachPlace(tx, person, 'order.create', locationId);
   if (projectId && (await findProject(tx, projectId, true)).status !== 'active') throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. No se puede pedir material.');
   const supplier = await findRecord(tx, suppliers, supplierId);

@@ -43,8 +43,8 @@ export async function countEquipment(tx: Transaction): Promise<Equipment> {
 }
 
 export type Attention = {
-  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'correction'; severity: 'critical' | 'warning';
-  /** Of the receivable, budget line, project or expense. */
+  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction'; severity: 'critical' | 'warning';
+  /** Of the receivable, budget line, project, expense or purchase order. */
   id: string; project_id: string | null; project_name: string | null; title: string; amount_cents: number | null; date: string | null;
 };
 /** Each kind has the projects that this person reaches in it; one that is missing is not for the role. */
@@ -52,7 +52,7 @@ export type Watched = Partial<Record<Attention['kind'], Reach>> & { organization
 
 /** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
 export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched, limit: number | null = 10): Promise<{ count: number; items: Attention[] }> {
-  const { receivable, budget, attendance, approval, correction } = watched;
+  const { receivable, budget, attendance, approval, order, correction } = watched;
   const parts = [
     receivable && sql`select 'receivable', case when r.due_date < today + 3 then 'critical' else 'warning' end, r.id, r.project_id, r.debtor_name, r.total_cents - r.paid_cents, r.due_date
       from receivables r, company where r.status in ('open', 'partial') and r.due_date < today + 7 ${within(sql`r.project_id`, receivable)}`,
@@ -69,6 +69,8 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
         and not exists (select 1 from attendance t where t.project_id = p.id and t.work_date = today) ${within(sql`p.id`, attendance)}`,
     approval && sql`select 'approval', 'warning', t.id, t.project_id, t.description, t.total_cents, t.occurred_on
       from transactions t where t.type = 'expense' and t.status = 'pending' ${isAdmin ? sql`` : sql`and t.required_approver = 'manager' and t.created_by <> ${userId}`} ${within(sql`t.project_id`, approval)}`,
+    order && sql`select 'order', 'warning', o.id, o.project_id, concat_ws(' · ', o.folio, s.name), o.total_cents, o.submitted_on
+      from purchase_orders o join suppliers s on s.id = o.supplier_id where o.status = 'pending_approval' ${isAdmin ? sql`` : sql`and o.required_approver = 'manager' and ${userId} not in (o.created_by, o.submitted_by)`} ${within(sql`o.project_id`, order)}`,
     // One that nobody corrected in a month is no longer news.
     correction && sql`select 'correction', 'warning', t.id, t.project_id, t.description, t.total_cents, t.occurred_on
       from transactions t where t.type = 'expense' and t.status = 'rejected' and t.created_by = ${userId} and t.updated_at > now() - interval '30 days'
