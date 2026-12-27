@@ -81,3 +81,10 @@ test('amounts are shown in pesos without losing cents', () => {
   expect([61_625_000n, 5n, -123_456n, 0n].map(m.formatMxn)).toEqual(['$616,250.00', '$0.05', '-$1,234.56', '$0.00']);
   expect(m.formatMxn(900_719_925_474_099_312n)).toBe('$9,007,199,254,740,993.12');
 });
+test('template: fixed part, surface and levels', () => {
+  const rule = { fixed_quantity: '2', per_m2: '0.35', per_level: '1.5' };
+  expect(m.templateQuantity(rule, '120', 2)).toBe('47');
+  expect(m.templateQuantity({ ...rule, per_m2: '0.333333' }, '10.5', 1)).toBe('7');
+  expect(m.templateQuantity({ ...rule, per_m2: '0.12345' }, '1', 0)).toBe('2.1235');
+  expect(m.templateQuantity({ fixed_quantity: '0', per_m2: '1', per_level: '0' }, '0', 3)).toBe('0');
+});

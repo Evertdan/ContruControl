@@ -17,6 +17,17 @@ export type Kind<Fields extends Values> = {
   columns: SQL;
   messages: { missing: string; duplicate: string; changed: string };
 };
+/** The lines of a record, such as the concepts of a template: they are saved with it and share its version. */
+export type Lines = {
+  /** The new lines, as a text that is equal only when they are. */
+  value: string;
+  /** The saved lines, in the same format. */
+  read: () => Promise<string>;
+  /** The record as people see it, with its lines, for whoever arrives late. */
+  attach: (record: { id: string }) => Promise<object>;
+  /** Replaces the saved lines. */
+  save: () => Promise<void>;
+};
 type Author = { organizationId: string; userId: string };
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -32,7 +43,7 @@ export async function findRecord<Fields extends Values>(tx: Transaction, kind: K
 }
 
 /** Asking again with the same id and data answers the record already saved. */
-export async function createRecord<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, author: Author, id: string, fields: Fields, summary: string) {
+export async function createRecord<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, author: Author, id: string, fields: Fields, summary: string, lines?: Lines) {
   const values = Object.entries({ id, organization_id: author.organizationId, created_by: author.userId, ...pick(kind, fields) });
   const { rowCount } = await tx.execute(sql`
     insert into ${sql.identifier(kind.table)} (${sql.join(values.map(([name]) => sql.identifier(name)), sql`, `)})
@@ -41,19 +52,24 @@ export async function createRecord<Fields extends Values>(tx: Transaction, kind:
   // A record of another company is not visible: the id is taken all the same.
   const duplicate = () => new AppError('IDEMPOTENCY_CONFLICT', kind.messages.duplicate);
   const record = await findRecord(tx, kind, id).catch((error) => { throw error instanceof AppError ? duplicate() : error; });
-  if (!isSame(kind, record, fields)) throw duplicate();
-  if (created) await recordChange(tx, { ...changeOf(kind, author, id), summary, after: pick(kind, record) });
+  if (!isSame(kind, record, fields) || (!created && lines && (await lines.read()) !== lines.value)) throw duplicate();
+  if (created) {
+    await lines?.save();
+    await recordChange(tx, { ...changeOf(kind, author, id), summary, after: { ...pick(kind, record), lines: lines?.value } });
+  }
   return { record, created };
 }
 
 /** The version proves that the person saw the current data. The table's trigger counts it. */
-export async function editRecord<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, author: Author, id: string, version: number, fields: Fields, summary: string) {
+export async function editRecord<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, author: Author, id: string, version: number, fields: Fields, summary: string, lines?: Lines) {
   const before = await findRecord(tx, kind, id, true);
-  if (before.version !== version) throw new AppError('VERSION_CONFLICT', kind.messages.changed, undefined, before);
-  if (isSame(kind, before, fields)) return before;
+  if (before.version !== version) throw new AppError('VERSION_CONFLICT', kind.messages.changed, undefined, lines ? await lines.attach(before) : before);
+  const saved = await lines?.read();
+  if (isSame(kind, before, fields) && saved === lines?.value) return before;
   const columns = sql.join(kind.fields.map((name) => sql`${sql.identifier(name)} = ${fields[name]}`), sql`, `);
   await tx.execute(sql`update ${sql.identifier(kind.table)} set ${columns} where id = ${id}`);
-  await recordChange(tx, { ...changeOf(kind, author, before.id), summary, before: pick(kind, before), after: pick(kind, fields) });
+  if (saved !== lines?.value) await lines?.save();
+  await recordChange(tx, { ...changeOf(kind, author, before.id), summary, before: { ...pick(kind, before), lines: saved }, after: { ...pick(kind, fields), lines: lines?.value } });
   return findRecord(tx, kind, id);
 }
 
