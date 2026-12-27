@@ -7,7 +7,7 @@ import { authorize, reaches } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { clients } from '@/db/clients';
 import { findOrganization } from '@/db/organizations';
-import { conceptCosts, listQuotes, quoteItems, quotes, quoteStatuses, quoteTotals, replaceQuoteItems, revokeQuoteLinks, type Quote, type QuoteFields, type QuoteItem } from '@/db/quotes';
+import { findTracking, conceptCosts, listQuotes, quoteItems, quotes, quoteStatuses, quoteTotals, replaceQuoteItems, revokeQuoteLinks, type Quote, type QuoteFields, type QuoteItem } from '@/db/quotes';
 import { createRecord, editRecord, findRecord, type Lines } from '@/db/records';
 import { knownConcepts } from '@/db/templates';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -120,7 +120,7 @@ export async function createQuote(person: AuthContext, input: unknown, db: Datab
 
 export async function getQuote(person: AuthContext, quoteId: string, db: Database = database()) {
   authorize(person, 'quote.read');
-  return withOrganization(db, person.organizationId, async (tx) => complete(tx, (await findRecord(tx, quotes, quoteId)) as Quote));
+  return withOrganization(db, person.organizationId, async (tx) => ({ ...(await complete(tx, (await findRecord(tx, quotes, quoteId)) as Quote)), tracking: await findTracking(tx, quoteId) }));
 }
 
 /** The quote, if this person may change it. Nobody else can until the transaction ends. */
