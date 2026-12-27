@@ -1,0 +1,84 @@
+'use client';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { type ReactNode, useState } from 'react';
+import type { Role } from '@/core/shared/permissions';
+import { Icon, type IconName } from '../ui/icon';
+import { Sheet } from '../ui/sheet';
+import { LinkList } from './link-list';
+import { currentPlace, currentTab, quickActions, roleNames, sideBar, tabs, type Destination } from './modules';
+
+export type Member = { name: string; company: string; companies: number; role: Role };
+type Props = { member: Member; title?: string; subtitle?: string; children: ReactNode };
+
+const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
+const account = (companies: number): (Destination & { tone?: 'error' })[] => [
+  { label: 'Mi perfil', detail: 'Datos y firma', href: '/ajustes/perfil', icon: 'user' },
+  { label: 'Cambiar de empresa', detail: companies === 1 ? 'Tienes 1 empresa' : `Tienes ${companies} empresas`, href: '/empresas', icon: 'building' },
+  { label: 'Seguridad', detail: 'Contraseña y sesiones', href: '/ajustes/seguridad', icon: 'shield' },
+  { label: 'Ayuda', detail: 'Preguntas frecuentes', href: '/ayuda', icon: 'help' },
+  { label: 'Cerrar sesión', href: '/salir', icon: 'close', tone: 'error' },
+];
+
+function Tool({ href, label, icon }: { href: string; label: string; icon: IconName }) {
+  return <Link href={href} prefetch={false} aria-label={label} className="cc-btn cc-btn--icon"><Icon name={icon} size={24} /></Link>;
+}
+
+/**
+ * The frame of every private screen: a bar at the bottom of a phone, on the left of a desktop.
+ * A phone shows the title in its header; a desktop, over the content.
+ */
+export function AppShell({ member: { name, company, companies, role }, title, subtitle, children }: Props) {
+  const pathname = usePathname();
+  const [open, setOpen] = useState<'actions' | 'account'>();
+  const close = () => setOpen(undefined);
+  const places = tabs(role);
+  const link = ({ label, href, icon }: Destination, current = currentTab(role, pathname)) => (
+    <Link key={href} href={href} prefetch={false} aria-current={href === current ? 'page' : undefined}><Icon name={icon} size={24} />{label}</Link>
+  );
+  return (
+    <div className="cc-shell">
+      <a href="#contenido" className="cc-skip">Ir al contenido</a>
+      <nav className="cc-side" aria-label="Principal">
+        {/* eslint-disable-next-line @next/next/no-img-element -- a brand SVG needs no optimization */}
+        <img src="/brand/logo-horizontal-inverse.svg" alt="ContruControl" width={176} height={45} />
+        {sideBar(role).map((each) => link(each, currentPlace(sideBar(role), pathname) ?? ''))}
+      </nav>
+      <div className="cc-shell__body">
+        <header className="cc-appbar">
+          <div className="cc-appbar__phone">
+            {title ? <h1>{title}</h1>
+              // eslint-disable-next-line @next/next/no-img-element -- a brand SVG needs no optimization
+              : <img src="/brand/logo-horizontal.svg" alt="ContruControl" width={140} height={36} />}
+            {subtitle && <p className="cc-note">{subtitle}</p>}
+          </div>
+          <p className="cc-appbar__desktop"><strong>{company}</strong></p>
+          <span className="cc-appbar__desktop"><Tool href="/buscar" label="Buscar en todo" icon="search" /></span>
+          <Tool href="/avisos" label="Avisos" icon="bell" />
+          <button type="button" className="cc-account" aria-haspopup="dialog" onClick={() => setOpen('account')}>
+            <span className="cc-hidden">Mi cuenta: {name}, {roleNames[role]}</span>
+            <span className="cc-avatar cc-appbar__phone" aria-hidden="true">{initials(name)}</span>
+            <span className="cc-appbar__desktop" aria-hidden="true"><strong>{name}</strong> · {roleNames[role]} <Icon name="down" size={18} /></span>
+          </button>
+        </header>
+        <main id="contenido" tabIndex={-1} className="cc-page cc-page--compact">
+          {title && <h1 className="cc-shell__title">{title}</h1>}
+          {children}
+        </main>
+      </div>
+      <nav className="cc-tabbar" aria-label="Principal">
+        {places.slice(0, 2).map((each) => link(each))}
+        <button type="button" aria-haspopup="dialog" aria-label="Registrar" onClick={() => setOpen('actions')}><Icon name="add" size={28} /></button>
+        {places.slice(2).map((each) => link(each))}
+      </nav>
+      <Sheet open={open === 'actions'} title="Registrar" onClose={close}><LinkList links={quickActions(role)} onFollow={close} /></Sheet>
+      <Sheet open={open === 'account'} title="Mi cuenta" onClose={close}>
+        <div className="cc-card cc-member">
+          <span className="cc-avatar" aria-hidden="true">{initials(name)}</span>
+          <div><strong>{name}</strong><p className="cc-note">{company} · {roleNames[role]}</p></div>
+        </div>
+        <LinkList links={account(companies)} onFollow={close} />
+      </Sheet>
+    </div>
+  );
+}
