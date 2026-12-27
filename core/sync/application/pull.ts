@@ -86,7 +86,7 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
   const everyProject = authorize(person, 'project.read') === 'organization';
   return withOrganization(db, person.organizationId, async (tx) => {
     const project_ids = await idsAfter(tx, 'projects', none, 100_000, everyProject ? {} : { among: person.projectIds });
-    const answer = (changes: SyncChange[], cursor: Cursor | null, has_more: boolean) => ({ changes, next_cursor: cursor && write(cursor), has_more, project_ids });
+    const answer = (changes: SyncChange[], cursor: Cursor | null, has_more: boolean) => ({ changes, next_cursor: cursor && write(cursor), has_more, project_ids, is_first: cursor?.full !== undefined });
     const allowed = (type: Type) => permissions[sources[type].action][person.role] !== undefined;
     if (project_id) {
       // A project that is new for this phone. Its later changes come with the cursor that it already has.
@@ -106,7 +106,7 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
         changes.push(...(await changesOf(tx, person, type, ids)));
         if (ids.length === wanted) return answer(changes, { ...cursor, full: { type, after: ids.at(-1)! } }, true);
         const next = types[types.indexOf(type) + 1];
-        if (!next) return answer(changes, { ...cursor, full: undefined }, true);
+        if (!next) return { ...answer(changes, { ...cursor, full: undefined }, true), is_first: true };
         [type, after] = [next, none];
       }
     }

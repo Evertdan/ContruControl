@@ -34,7 +34,7 @@ async function as(role: Role, projects: string[] = []) {
   vi.mocked(currentIdentity).mockResolvedValue(session);
 }
 async function pull(query: Record<string, string> = {}) {
-  const answer = await GET(new Request(`https://app.test/?${new URLSearchParams(query)}`));
+  const answer = await GET(new Request(`https://app.test/?${new URLSearchParams({ user_id: user, organization_id: company.id, ...query })}`));
   return { status: answer.status, body: await answer.json() };
 }
 /** Asks for pages until there are no more, as the phone does. */
@@ -150,6 +150,8 @@ test('another role, an old cursor or a broken one start again, and an ended acce
   expect([(await pull({ cursor: aged(88) })).status, (await pull({ cursor: aged(90) })).status, (await pull({ cursor: 'x' })).status, (await pull({ cursor: Buffer.from(JSON.stringify({ ...old, organization: randomUUID() })).toString('base64url') })).status, (await pull({ limit: '501' })).status]).toEqual([200, 410, 410, 410, 422]);
   await run(sql`update team_members set status = 'revoked' where user_id = ${user}`);
   expect((await pull({ cursor })).body.error.code).toBe('MEMBERSHIP_REVOKED');
+  // The phone of another account must not hear that it ended, nor receive anything.
+  for (const [name, value] of [['user_id', 'ana'], ['organization_id', randomUUID()]] as const) expect(await pull({ [name]: value })).toMatchObject({ status: 403, body: { error: { code: 'FORBIDDEN' } } });
 });
 
 test('the log of changes keeps 90 days', async () => {

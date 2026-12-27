@@ -84,8 +84,9 @@ Dos envíos simultáneos de la misma operación chocan en la llave primaria: el 
 
 ## Descargar
 
-`GET /api/sync/pull?cursor=<opaco>&limit=500` devuelve `changes`, `next_cursor`, `has_more` y `project_ids`.
+`GET /api/sync/pull?user_id=<id>&organization_id=<id>&cursor=<opaco>&limit=500` devuelve `changes`, `next_cursor`, `has_more`, `project_ids` e `is_first`.
 
+- `user_id` y `organization_id` son los de la base local. Si no son los de la sesión, responde `403` y no entrega nada, aunque el acceso de la sesión haya terminado.
 - El cursor contiene `(xid, seq)` de `change_log`.
 - Solo se leen transacciones ya terminadas; así no se omite una que confirma tarde:
 
