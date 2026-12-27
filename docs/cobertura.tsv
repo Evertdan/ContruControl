@@ -820,6 +820,7 @@ ruta	POST /api/assets/:id/return	CC-1301	2	planeado	Devolución.
 ruta	CRUD /api/equipment	CC-1302	1	planeado	Equipos.
 ruta	POST /api/equipment/:id/events	CC-1304	1,2	planeado	Uso y combustible; falla en CC-1303.
 ruta	POST /api/equipment/:id/failures/:event_id/resolve	CC-1303	1	planeado	Resolver falla.
+ruta	GET /api/equipment/:id/events	CC-1305	3	planeado	Historial del equipo con filtro.
 ruta	POST /api/equipment/:id/status	CC-1305	1	planeado	Cambiar estado del equipo con motivo.
 ruta	POST /api/sync/push	CC-501	2	planeado	Envío.
 ruta	GET /api/sync/pull	CC-501	3	planeado	Descarga.
