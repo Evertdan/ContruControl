@@ -1,0 +1,26 @@
+import { sql } from 'drizzle-orm';
+import type { Transaction } from './tenant';
+
+export type ProjectMoney = {
+  contract_cents: number; budget_cents: number; spent_cents: number; committed_cents: number;
+  cash_in_cents: number; cash_out_cents: number; pending_expenses: { count: number; total_cents: number };
+  spent_by_category: { category: string; amount_cents: number }[];
+};
+/** Costs go without VAT, and what comes in and out, with it. Only what is approved counts; the rest is apart. */
+export async function projectMoney(tx: Transaction, projectId: string): Promise<ProjectMoney> {
+  const { rows } = await tx.execute<ProjectMoney>(sql`
+    with money as (
+      select coalesce(sum(total_cents) filter (where type = 'income' and status = 'approved'), 0)::float8 as cash_in_cents,
+        coalesce(sum(total_cents) filter (where type = 'expense' and status = 'approved'), 0)::float8 as cash_out_cents,
+        json_build_object('count', count(*) filter (where type = 'expense' and status = 'pending'), 'total_cents', coalesce(sum(total_cents) filter (where type = 'expense' and status = 'pending'), 0)) as pending_expenses
+      from transactions where project_id = ${projectId}
+    ), spent as (select category, sum(amount_cents) as amount from cost_entries where project_id = ${projectId} group by category)
+    select p.contract_cents::float8 as contract_cents, money.*,
+      ((select coalesce(sum(total_cost_cents), 0) from budget_items where project_id = p.id) + (select coalesce(sum(adjustment_cents), 0) from budget_categories where project_id = p.id))::float8 as budget_cents,
+      (select coalesce(sum(amount), 0) from spent)::float8 as spent_cents,
+      (select coalesce(sum(round((i.quantity - i.received_quantity) * i.unit_price_cents)), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
+        where o.project_id = p.id and o.status in ('approved', 'partial') and i.quantity > i.received_quantity)::float8 as committed_cents,
+      (select coalesce(json_agg(json_build_object('category', category, 'amount_cents', amount) order by amount desc, category), '[]') from spent where amount <> 0) as spent_by_category
+    from projects p, money where p.id = ${projectId}`);
+  return rows[0]!;
+}
