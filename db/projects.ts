@@ -44,9 +44,11 @@ export async function areInProject(tx: Transaction, projectId: string, ids: stri
   return rows[0]!.found === ids.length;
 }
 
+/** Someone who was in the project before comes back. */
 export async function addMembers(tx: Transaction, owner: Owner, ids: string[]): Promise<void> {
   const rows = ids.map((id) => sql`(${baseOf(owner)}, ${owner.projectId}, ${id})`);
-  await tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) values ${sql.join(rows, sql`, `)}`);
+  await tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) values ${sql.join(rows, sql`, `)}
+    on conflict (project_id, team_member_id) do update set removed_at = null`);
 }
 
 /** Groups the items by category, in the order in which each one first appears. */
@@ -125,4 +127,23 @@ export async function countProjects(tx: Transaction, projectIds?: string[]): Pro
 
 export async function setProjectStatus(tx: Transaction, id: string, status: SavedProject['status'], reason: string): Promise<void> {
   await tx.execute(sql`update projects set status = ${status}, status_reason = ${reason}, status_changed_at = now() where id = ${id}`);
+}
+
+export type ProjectPerson = { id: string; name: string | null; role: string; status: 'pending' | 'active' | 'revoked'; assigned: boolean };
+/** The team, and whether each one is in the project. Someone whose access ended appears only if still assigned. */
+export async function listPeople(tx: Transaction, projectId: string): Promise<ProjectPerson[]> {
+  const { rows } = await tx.execute<ProjectPerson>(sql`
+    select m.id, m.name, m.role, m.status, p.id is not null as assigned
+    from team_members m left join project_members p on p.team_member_id = m.id and p.project_id = ${projectId} and p.removed_at is null
+    where m.status <> 'revoked' or p.id is not null order by m.name nulls last, m.id`);
+  return rows;
+}
+
+export async function removeMembers(tx: Transaction, projectId: string, ids: string[]): Promise<void> {
+  await tx.execute(sql`update project_members set removed_at = now() where project_id = ${projectId} and team_member_id = any(${sql.param(ids)}::uuid[]) and removed_at is null`);
+}
+
+/** Counts a new version of the project, for what is saved in other tables. */
+export async function touchProject(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`update projects set name = name where id = ${id}`);
 }
