@@ -5,6 +5,8 @@ const statuses = {
   MEMBERSHIP_REVOKED: 403,
   NOT_FOUND: 404,
   NO_ACTIVE_ORGANIZATION: 409,
+  IDEMPOTENCY_CONFLICT: 409,
+  VALIDATION_FAILED: 422,
 } as const;
 export type ErrorCode = keyof typeof statuses;
 
