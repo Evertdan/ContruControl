@@ -92,3 +92,34 @@ export async function readDays(tx: Transaction, ids: string[], projectIds?: stri
     from attendance a join employees e on e.id = a.employee_id where a.id = any(${sql.param(ids)}::uuid[]) ${within(projectIds)}`);
   return rows;
 }
+
+export type Span = { from: string; to: string };
+type Missing = Span & { projectId?: string };
+export type MissingDay = { employee_id: string; name: string; category: string; day: string };
+/**
+ * The working days, up to today, when somebody who had to be in a list is in none. An absence is in the
+ * list, so it does not count. A list of any project is enough. Monday to Saturday.
+ */
+export async function missingDays(tx: Transaction, { projectId, from, to }: Missing): Promise<MissingDay[]> {
+  const { rows } = await tx.execute<MissingDay>(sql`
+    select distinct e.id as employee_id, e.name, e.category, d::date::text as day
+    from employee_projects a join employees e on e.id = a.employee_id join projects p on p.id = a.project_id join organizations o on o.id = a.organization_id
+      cross join generate_series(${from}::date, ${to}::date, interval '1 day') d
+    where extract(isodow from d) < 7 and d::date <= (now() at time zone o.timezone)::date and d::date >= (a.created_at at time zone o.timezone)::date
+      and (a.removed_at is null or d::date <= (a.removed_at at time zone o.timezone)::date) and (e.terminated_on is null or d::date <= e.terminated_on)
+      and (p.status = 'active' or d::date <= (p.status_changed_at at time zone o.timezone)::date) ${projectId ? sql`and p.id = ${projectId}` : sql``}
+      and not exists (select 1 from attendance t where t.employee_id = e.id and t.work_date = d::date)
+    order by day, employee_id`);
+  return rows;
+}
+
+type Period = Span & { projectId?: string; employeeId?: string; projectIds?: string[] };
+export type PeriodDay = SyncedDay & { project_name: string };
+export async function listPeriod(tx: Transaction, { projectId, employeeId, projectIds, from, to }: Period): Promise<PeriodDay[]> {
+  const { rows } = await tx.execute<{ id: string; project_name: string }>(sql`
+    select a.id, p.name as project_name from attendance a join projects p on p.id = a.project_id
+    where a.work_date between ${from} and ${to} ${projectId ? sql`and a.project_id = ${projectId}` : sql``} ${employeeId ? sql`and a.employee_id = ${employeeId}` : sql``} ${within(projectIds)}
+    order by a.work_date desc, a.id`);
+  const days = new Map((await readDays(tx, rows.map(({ id }) => id))).map((one) => [one.id, one]));
+  return rows.map(({ id, project_name }) => ({ ...days.get(id)!, project_name }));
+}
