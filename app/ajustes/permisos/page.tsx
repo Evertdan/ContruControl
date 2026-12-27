@@ -41,7 +41,7 @@ export default async function PermissionsPage({ searchParams }: { searchParams: 
   return (
     <>
       <header className="cc-topbar">
-        <Link href="/" className="cc-btn cc-btn--icon" aria-label="Regresar">
+        <Link href="/ajustes/equipo" className="cc-btn cc-btn--icon" aria-label="Regresar">
           <Icon name="back" size={24} />
         </Link>
         <h1>Permisos por rol</h1>
