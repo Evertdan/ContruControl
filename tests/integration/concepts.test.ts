@@ -32,7 +32,7 @@ const data = { name: 'Firme de concreto 10 cm', category: 'Cimentación', unit: 
 
 test('a concept is added, edited and archived, and each change is recorded', async () => {
   const id = randomUUID();
-  const saved = { id, ...data, version: 1, archived_at: null, updated_at: expect.any(String) };
+  const saved = { id, ...data, version: 1, archived_at: null, updated_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/) };
   const first = await POST(request('POST', { id, ...data }));
   expect([first.status, await first.json()]).toEqual([201, saved]);
   expect((await POST(request('POST', { id, ...data }))).status).toBe(200);
@@ -73,6 +73,8 @@ test('a new company starts with the concepts of guide 06, in pages by name', asy
   const second = await list(`?limit=6&cursor=${first.next_cursor}`);
   expect([first.data.length, second.data.length, second.next_cursor]).toEqual([6, 4, null]);
   expect([...first.data, ...second.data].map(({ name }) => name)).toEqual(['Castillos', 'Columnas', 'Contratrabes', 'Excavación', 'Losa', 'Muro de block', 'Muro de tabique', 'Plantilla de concreto', 'Trabes', 'Zapatas']);
+  const found = async (q: string) => (await list(`?q=${encodeURIComponent(q)}`)).data.map(({ name }: { name: string }) => name);
+  expect([await found('EXCAVACION'), await found('muros'), await found('100%')]).toEqual([['Excavación'], ['Castillos', 'Muro de block', 'Muro de tabique'], []]);
   expect([...first.data, ...second.data].find(({ name }) => name === 'Zapatas')).toMatchObject({ category: 'Cimentación', unit: 'm³', cost_cents: 280000 });
 });
 

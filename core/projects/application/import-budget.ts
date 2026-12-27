@@ -1,11 +1,12 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
+import { centsOf } from '@/core/shared/money';
 import { authorizeProject } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { budgetNames, listCategories } from '@/db/budget';
 import { database, type Database } from '@/db/client';
 import { addBudget, type BudgetItem } from '@/db/projects';
-import { readCents, readRows, same } from '@/lib/server/import-rows';
+import { readRows, same } from '@/lib/server/import-rows';
 import { categoryName, changing, maxCategories, priced, typedItem } from './budget.ts';
 
 const columns = ['partida', 'concepto', 'unidad', 'cantidad', 'costo', 'precio'] as const;
@@ -14,7 +15,7 @@ type Problem = { row: number; name: string; problem: string };
 
 function readRow(cells: Cells): BudgetItem | string {
   for (const column of columns) if (!cells[column]) return `Sin ${column}`;
-  const [unit_cost_cents, unit_price_cents] = [readCents(cells.costo), readCents(cells.precio)];
+  const [unit_cost_cents, unit_price_cents] = [centsOf(cells.costo), centsOf(cells.precio)];
   if (unit_cost_cents === undefined) return 'Costo no válido';
   if (unit_price_cents === undefined) return 'Precio no válido';
   const category = categoryName.safeParse(cells.partida);

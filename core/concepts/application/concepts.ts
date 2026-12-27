@@ -32,9 +32,9 @@ export async function getConcept(person: AuthContext, id: string, db: Database =
   return withOrganization(db, person.organizationId, (tx) => findRecord(tx, concepts, id));
 }
 
-export async function getConcepts(person: AuthContext, page: Page, archived: boolean, db: Database = database()) {
+export async function getConcepts(person: AuthContext, page: Page, archived: boolean, q = '', db: Database = database()) {
   authorize(person, 'concept.read');
-  const rows: Concept[] = await withOrganization(db, person.organizationId, (tx) => listConcepts(tx, page, archived));
+  const rows: Concept[] = await withOrganization(db, person.organizationId, (tx) => listConcepts(tx, page, archived, q));
   return toPage(rows, page, ({ name }) => name);
 }
 
