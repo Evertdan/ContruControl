@@ -20,6 +20,7 @@ Supuesto: un PR se abre cuando existe código probado. Hasta entonces, los PRs p
 - [x] **T3** (S1, S4) Etiquetas, sprints, issues, dependencias y proyecto. Directo.
 - [x] **T4** (S3) Protección de `main` y detección de secretos. Directo.
 - [x] **T5** (S3) Corregir los huecos que encontró la revisión nativa. Directo.
+- [x] **T6** (S3) Ejecutar el control desde `main` y cerrar las observaciones de la segunda revisión. Directo.
 
 ## Log
 
@@ -33,3 +34,6 @@ Supuesto: un PR se abre cuando existe código probado. Hasta entonces, los PRs p
 - **L8** Prueba en GitHub: un PR sin evidencia quedó en rojo y volvió a verde al restaurarla.
 - **L9** Revisión nativa de T1 a T4: aprobada con observaciones no bloqueantes. T5 corrige nueve de ellas: un commit hecho durante las pruebas quedaba como probado, y se aceptaban una tabla de evidencia vacía o un issue citado dentro de un comentario. Seis pruebas fallaron antes del cambio.
 - **L10** Pendiente después de unir el stack: `pr-policy` ejecuta el script del propio PR, así que un PR podría debilitar su control. Hay que ejecutarlo desde `main`, y eso solo es posible cuando `main` ya lo contenga.
+- **L11** (2026-12-27) Pedido: "cuando termine la revision une los prs y da uba segunda revision para que los pr contemplen toda la documentacion y maquetado". #21, #24 y #76 se unieron a `main` con la CI en verde.
+- **L12** (2026-12-27) Pedido: "todo suvelo a github para que quien tome os pr los entrege completos y bien y que no falte nada del proyecto".
+- **L13** T6: `pr-rules` usa `pull_request_target`, toma el flujo y el script de `main` y nunca ejecuta código del PR. Al unirse, reemplaza a `pr-policy` como control obligatorio. Tres pruebas fallaron antes del cambio.

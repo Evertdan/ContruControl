@@ -42,6 +42,11 @@ test('rejects evidence hidden in a comment', () => rejects({ body: `<!--\n${evid
 test('rejects evidence from different content', () => rejects({ headTree: 'b'.repeat(40) }, /Vuelve a probar/));
 test('rejects an empty manual check', () => rejects({ body: evidence + body.replace('Probé la pantalla en Chrome.', '') }, /comprobación manual/));
 test('rejects an empty evidence table', () => rejects({ body: evidence + body.replace(/\| Utilidad.*/, '| | | |') }, /tabla/));
+test('rejects an empty evidence table next to another table', () => {
+  const empty = body.replace(/\| Utilidad.*/, '| | | |');
+  rejects({ body: `${evidence}${empty}\n## Notas\n\n| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n` }, /tabla/);
+});
+test('rejects an evidence row without a result', () => rejects({ body: evidence + body.replace('| Pasa |', '|') }, /tabla/));
 test('rejects a removed checklist', () => rejects({ body: evidence + body.replace('- [x] Todo', '') }, /lista/i));
 test('rejects a linked issue that does not exist', () => rejects({ issues: [{ number: 99, labels: null }] }, /#99.*no existe/));
 test('rejects unchecked boxes', () => rejects({ body: evidence + body.replace('[x]', '[ ]') }, /casillas/));

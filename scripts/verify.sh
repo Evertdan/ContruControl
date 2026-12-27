@@ -41,7 +41,7 @@ fi
 
 # CI may test a merge with main, so its tree is not evidence for the pull request.
 if [[ ${CI:-} == true ]]; then
-  echo "Todo pasó."
+  echo "Todo pasó. Con CI=true no se registra el árbol; para subir una rama, ejecuta: CI= scripts/verify.sh"
   exit 0
 fi
 
