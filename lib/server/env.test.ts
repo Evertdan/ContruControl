@@ -13,6 +13,12 @@ test('a storage address without its protocol stops the start', () => {
   expect(() => parseEnv({ ...valid, STORAGE_ENDPOINT: 'files.example.test' })).toThrow(/STORAGE_ENDPOINT/);
   expect(parseEnv({ ...valid, STORAGE_ENDPOINT: '' })).toMatchObject(valid);
 });
+test('the keys of the phone notices go together, whole and with https', () => {
+  const keys = { NEXT_PUBLIC_VAPID_PUBLIC_KEY: Buffer.alloc(65, 1).toString('base64url'), VAPID_PRIVATE_KEY: Buffer.alloc(32, 1).toString('base64url'), APP_URL: 'https://app.test' };
+  expect(parseEnv({ ...valid, ...keys })).toMatchObject(keys);
+  for (const wrong of [{ NEXT_PUBLIC_VAPID_PUBLIC_KEY: '' }, { VAPID_PRIVATE_KEY: 'YQ' }]) expect(() => parseEnv({ ...valid, ...keys, ...wrong })).toThrow(/VAPID/);
+  expect(() => parseEnv({ ...valid, ...keys, APP_URL: 'http://app.test' })).toThrow(/APP_URL/);
+});
 test('never prints a value', () => {
   const secret = 'clave-secreta';
   expect(() => parseEnv({ ...valid, DATABASE_URL: secret })).toThrow(/DATABASE_URL/);
