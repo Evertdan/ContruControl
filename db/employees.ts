@@ -22,6 +22,39 @@ export const employees: Kind<EmployeeFields> = {
   messages: { missing: 'No encontramos a este trabajador.', duplicate: 'Ese trabajador ya existe con otros datos.', changed: 'Alguien cambió a este trabajador. Revisa los datos actuales.' },
 };
 
+export async function setEmployeeStatus(tx: Transaction, id: string, status: WorkerStatus, lastDay: string | null): Promise<void> {
+  await tx.execute(sql`update employees set status = ${status}, terminated_on = ${lastDay} where id = ${id}`);
+}
+
+/** The latest day with a list for this worker, even an absence. */
+export async function lastAttendance(tx: Transaction, id: string): Promise<string | null> {
+  const { rows } = await tx.execute<{ day: string | null }>(sql`select max(work_date)::text as day from attendance where employee_id = ${id}`);
+  return rows[0]!.day;
+}
+
+type Owner = { organizationId: string; userId: string; projectId: string };
+/** Who works in a project now. Whoever comes back starts again today: nobody owes a list for the days in between. */
+export async function assignEmployees(tx: Transaction, { organizationId, userId, projectId }: Owner, ids: string[]): Promise<void> {
+  await tx.execute(sql`
+    insert into employee_projects (id, organization_id, created_by, employee_id, project_id)
+    select gen_random_uuid(), ${organizationId}, ${userId}, id, ${projectId} from unnest(${sql.param(ids)}::uuid[]) as id
+    on conflict (employee_id, project_id) do update set removed_at = null, created_at = now() where employee_projects.removed_at is not null`);
+}
+export async function removeEmployees(tx: Transaction, projectId: string, ids: string[]): Promise<void> {
+  await tx.execute(sql`update employee_projects set removed_at = now() where project_id = ${projectId} and employee_id = any(${sql.param(ids)}::uuid[]) and removed_at is null`);
+}
+
+export type Crew = Pick<Employee, 'id' | 'name' | 'kind' | 'category' | 'status' | 'daily_wage_cents'> & { assigned: boolean; days: number };
+/** The people of a project with the days that they worked there, and who else could be. */
+export async function listCrew(tx: Transaction, projectId: string): Promise<Crew[]> {
+  const { rows } = await tx.execute<Crew>(sql`
+    select e.id, e.name, e.kind, e.category, e.status, e.daily_wage_cents::float8 as daily_wage_cents, a.id is not null as assigned,
+      (select coalesce(sum(day_fraction), 0) from attendance where employee_id = e.id and project_id = ${projectId})::float8 as days
+    from employees e left join employee_projects a on a.employee_id = e.id and a.project_id = ${projectId} and a.removed_at is null
+    where e.status <> 'terminated' order by lower(e.name), e.id`);
+  return rows;
+}
+
 /** `projectIds` are the projects that this person can see; `assignedOnly` leaves out who is in none of them. */
 export type EmployeeReach = { projectIds?: string[]; assignedOnly: boolean };
 export type EmployeeFilter = { q: string; state: 'active' | 'inactive'; kind?: WorkerKind; project_id?: string };
