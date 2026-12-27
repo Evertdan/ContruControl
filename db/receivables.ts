@@ -109,10 +109,23 @@ export async function totalReceivables(tx: Transaction, reach: Pick<AccountFilte
   return rows[0]!;
 }
 
-export type Payment = PaymentFields & { id: string; version: number; cancelled_at: string | null; cancel_reason: string | null };
+/** `transaction_id` is its income, where its receipts are. */
+export type Payment = PaymentFields & { id: string; version: number; transaction_id: string; cancelled_at: string | null; cancel_reason: string | null };
 /** The newest first, also the cancelled ones. */
 export async function paymentsOf(tx: Transaction, receivableId: string): Promise<Payment[]> {
   const { rows } = await tx.execute<Payment>(sql`
-    select ${collections.columns}, to_char(cancelled_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as cancelled_at, cancel_reason from receivable_payments where receivable_id = ${receivableId} order by receivable_payments.paid_on desc, created_at desc`);
+    select ${collections.columns}, to_char(cancelled_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as cancelled_at, cancel_reason,
+      (select t.id from transactions t where t.source_type = 'receivable_payment' and t.source_id = receivable_payments.id) as transaction_id
+    from receivable_payments where receivable_id = ${receivableId} order by receivable_payments.paid_on desc, created_at desc`);
   return rows;
+}
+
+export async function cancelAccount(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`update receivables set status = 'cancelled' where id = ${id}`);
+}
+
+/** The payment and its income stay, each one with the reason. The balance is worked out apart. */
+export async function cancelPayment(tx: Transaction, userId: string, id: string, reason: string): Promise<void> {
+  await tx.execute(sql`update receivable_payments set cancelled_at = now(), cancel_reason = ${reason} where id = ${id}`);
+  await tx.execute(sql`update transactions set status = 'cancelled', decision_reason = ${reason}, decided_by = ${userId}, decided_at = now() where source_type = 'receivable_payment' and source_id = ${id}`);
 }
