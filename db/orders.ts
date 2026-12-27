@@ -76,3 +76,20 @@ export async function orderDetails(tx: Transaction, id: string): Promise<OrderDe
     from purchase_orders o join suppliers s on s.id = o.supplier_id join inventory_locations l on l.id = o.location_id left join projects p on p.id = o.project_id where o.id = ${id}`);
   return rows[0]!;
 }
+
+/** The orders that a phone keeps: what is still open, and what changed lately. */
+export async function ordersAfter(tx: Transaction, after: string, limit: number, days: number, projectIds?: string[], only = false): Promise<string[]> {
+  const mine = sql`o.project_id = any(${sql.param(projectIds ?? [])}::uuid[])`;
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select o.id from purchase_orders o where o.id > ${after}::uuid and (o.status in ('draft', 'rejected', 'pending_approval', 'approved', 'partial') or o.updated_at > now() - ${days}::int * interval '1 day')
+      ${!projectIds ? sql`` : only ? sql`and ${mine}` : sql`and (o.project_id is null or ${mine})`} order by o.id limit ${limit}`);
+  return rows.map(({ id }) => id);
+}
+
+/** The version of an order whose last content came from the queue of this phone. The rows of one transaction have the same time. */
+export async function versionLeftByPhone(tx: Transaction, id: string, { userId, deviceId }: { userId: string; deviceId: string }): Promise<number | undefined> {
+  const { rows } = await tx.execute<{ version: number }>(sql`
+    select o.version from purchase_orders o cross join lateral (select created_by, created_at from audit_log where entity_type = 'purchase_order' and entity_id = o.id and action = 'order.update' order by created_at desc limit 1) a
+    where o.id = ${id} and a.created_by = ${userId} and exists (select 1 from sync_operations s where s.user_id = ${userId} and s.device_id = ${deviceId} and s.created_at = a.created_at)`);
+  return rows[0]?.version;
+}

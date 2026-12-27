@@ -41,3 +41,17 @@ export async function isInUse(tx: Transaction, id: string): Promise<boolean> {
       or exists (select 1 from purchase_orders where location_id = ${id} and status in ('draft', 'pending_approval', 'approved', 'partial', 'rejected')) as used`);
   return rows[0]!.used;
 }
+
+const within = (projectIds?: string[]) => (projectIds ? sql`and (project_id is null or project_id = any(${sql.param(projectIds)}::uuid[]))` : sql``);
+export async function placesAfter(tx: Transaction, after: string, limit: number, projectIds?: string[]): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`select id from inventory_locations where id > ${after}::uuid ${within(projectIds)} order by id limit ${limit}`);
+  return rows.map(({ id }) => id);
+}
+export async function readPlaces(tx: Transaction, ids: string[], projectIds?: string[]): Promise<Place[]> {
+  const { rows } = await tx.execute<Place>(sql`select ${places.columns} from inventory_locations where id = any(${sql.param(ids)}::uuid[]) ${within(projectIds)}`);
+  return rows;
+}
+export async function placesOfProjects(tx: Transaction, projectIds: string[]): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`select id from inventory_locations where project_id = any(${sql.param(projectIds)}::uuid[])`);
+  return rows.map(({ id }) => id);
+}

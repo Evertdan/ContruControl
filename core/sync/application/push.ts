@@ -4,6 +4,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { closeCaptured, noteCaptured } from '@/core/daily-logs/application/close-log';
 import { saveLog } from '@/core/daily-logs/application/daily-logs';
 import { createExpense } from '@/core/finance/application/expenses';
+import { saveCapturedOrder } from '@/core/orders/application/orders';
 import { saveDay } from '@/core/people/application/attendance';
 import { createQuote, editQuote } from '@/core/quotes/application/quotes';
 import { AppError } from '@/core/shared/errors';
@@ -35,6 +36,7 @@ const operations: Record<string, (person: AuthContext, payload: Payload, db: Dat
   'daily_log.upsert': async (person, payload, db, deviceId) => (await saveLog(person, payload, db, deviceId)).record,
   'daily_log.close': closeCaptured,
   'daily_log.note': async (person, payload, db) => (await noteCaptured(person, payload, db)).record,
+  'purchase_order.upsert': saveCapturedOrder,
   'transaction.create': async (person, payload, db) => (await createExpense(person, payload, db)).record,
 };
 
