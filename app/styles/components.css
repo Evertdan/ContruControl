@@ -140,8 +140,28 @@ svg { flex: none; }
 
 .cc-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .cc-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--cc-space-4); align-items: end; }
+.cc-control[type='color'] { width: 6rem; padding: 0.375rem; }
+.cc-paper { display: grid; gap: var(--cc-space-3); padding: 0 var(--cc-space-4) var(--cc-space-4); overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); overflow-wrap: anywhere; }
+.cc-paper p { margin: 0; }
+.cc-paper__band { height: 0.5rem; margin: 0 calc(-1 * var(--cc-space-4)); }
+.cc-paper__lines { display: grid; gap: var(--cc-space-2); padding-top: var(--cc-space-3); border-top: 2px solid; }
+.cc-paper__lines span { height: 0.5rem; border-radius: 99px; background: var(--cc-border); }
 textarea.cc-control { height: auto; resize: vertical; }
 @media (max-width: 1023px) { .cc-tabs.cc-tabs--desktop { display: none; } }
+.cc-tabs.cc-tabs--desktop { flex-wrap: nowrap; gap: 0; overflow-x: auto; background: var(--cc-surface); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-control); }
+.cc-tabs--desktop a { flex: 1; justify-content: center; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; white-space: nowrap; }
+.cc-tabs--desktop a[aria-current] { border-color: var(--cc-primary); background: none; color: var(--cc-text); font-weight: 700; }
+.cc-tabs--desktop a:focus-visible { outline-offset: -3px; }
+.cc-pair.cc-pair--short { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* The logo goes first on a phone and beside the data on a desktop. */
+.cc-company { display: grid; gap: var(--cc-space-4); }
+.cc-company legend { position: absolute; clip-path: inset(50%); }
+@media (min-width: 1024px) {
+  .cc-company { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); align-items: start; }
+  .cc-company > form { grid-column: 1; grid-row: 1; padding: var(--cc-space-4); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); box-shadow: var(--cc-shadow-card); }
+  .cc-company .cc-form { max-width: none; }
+  .cc-company legend { position: static; clip-path: none; margin-bottom: var(--cc-space-4); font-size: 1.125rem; font-weight: 700; }
+}
 .cc-form { display: grid; gap: var(--cc-space-4); max-width: 40rem; }
 .cc-choices { display: grid; gap: var(--cc-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .cc-choices legend { margin-bottom: var(--cc-space-2); font-size: 0.9375rem; font-weight: 600; }
@@ -233,6 +253,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-start { display: grid; gap: var(--cc-space-4); justify-items: start; width: min(100%, 40rem); margin: 0 auto; padding: var(--cc-space-6) var(--cc-space-4); }
 
 .cc-start__form { width: 100%; }
+.cc-logo + .cc-note { margin-top: var(--cc-space-3); }
 .cc-logo { display: flex; align-items: center; gap: var(--cc-space-4); }
 .cc-logo__box { display: grid; place-items: center; width: 96px; height: 72px; flex: none; overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); color: var(--cc-text-secondary); }
 .cc-logo__box img { max-width: 100%; max-height: 100%; }
