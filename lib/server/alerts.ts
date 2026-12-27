@@ -6,7 +6,7 @@ const MINUTE = 60_000;
 const share = (part: number, total: number) => (total ? part / total : 0);
 
 /** The alerts of guide 12 that are true at this moment. scripts/watch.mjs adds service_down. */
-export function firing(records: LogRecord[], now: number, backupFailed: boolean): Alert[] {
+export function firing(records: LogRecord[], now: number, backupFailed: boolean, queueInTrouble = false): Alert[] {
   const last = (event: string, minutes: number) => records.filter((r) => r.event === event && Date.parse(r.time) > now - minutes * MINUTE);
 
   const requests = last('request', 5);
@@ -19,7 +19,7 @@ export function firing(records: LogRecord[], now: number, backupFailed: boolean)
     errors_500: share(requests.filter((r) => r.status === 500).length, requests.length) > 0.01,
     slow_api: p95 > 1000,
     sync_rejected: share(operations.filter((r) => r.outcome === 'rejected').length, operations.length) > 0.05,
-    background_tasks: tasks.some((r) => r.outcome === 'failed' || (r.wait_ms ?? 0) > 10 * MINUTE),
+    background_tasks: queueInTrouble || tasks.some((r) => r.outcome === 'failed' || (r.wait_ms ?? 0) > 10 * MINUTE),
     backup: backupFailed,
   };
   return (Object.keys(rules) as (keyof typeof rules)[]).filter((name) => rules[name]);

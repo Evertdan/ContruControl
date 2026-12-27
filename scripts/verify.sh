@@ -18,13 +18,14 @@ if command -v shellcheck >/dev/null; then
 else
   docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0 "${shell_files[@]}"
 fi
+# Some of the checks below use the dependencies of the application.
+if [[ -f package.json ]]; then npm ci --no-audit --no-fund; fi
 node --test scripts/*.test.mjs
 node scripts/check-links.mjs
 node scripts/check-coverage.mjs
 
 # The application adds these scripts in CC-001. None of them is optional.
 if [[ -f package.json ]]; then
-  npm ci --no-audit --no-fund
   # These do not depend on each other. Every one must pass.
   tasks=(lint typecheck test test:integration audit check-secrets)
   pids=()

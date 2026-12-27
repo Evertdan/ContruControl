@@ -33,11 +33,14 @@ ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision.s
 # Agregar los respaldos continuos; se puede repetir
 ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision-backup.sh
 
+# Agregar el almacén privado de archivos
+ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision-storage.sh
+
 # Enviar el código, compilar, migrar y publicar
 infra/lab/deploy.sh
 ```
 
-El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Antes de migrar se guarda una copia de la base; quedan las cinco más recientes. Si una migración falla, no cambia nada; si la versión nueva no responde, regresa la anterior y la base no se revierte. `infra/lab/rehearse-rollback.sh` ensaya ambos casos. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Faltan Clerk, que se agrega en CC-101, y el almacenamiento de archivos, en CC-108.
+El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Antes de migrar se guarda una copia de la base; quedan las cinco más recientes. Si una migración falla, no cambia nada; si la versión nueva no responde, regresa la anterior y la base no se revierte. `infra/lab/rehearse-rollback.sh` ensaya ambos casos. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Falta Clerk, que se agrega en CC-101.
 
 ### Teléfono Android
 
@@ -127,7 +130,7 @@ Metas: perder como máximo 1 hora de datos y restaurar en 4 horas. En el laborat
 | --- | --- | --- | --- |
 | 27 de diciembre de 2026 | Laboratorio, sin datos de clientes | 61 y una vista | 75 s |
 
-Pendiente: guardar las copias fuera del servidor. Mientras vivan en la misma máquina, no protegen si esa máquina se pierde. El versionado de archivos se agrega con el almacenamiento, en CC-108.
+Pendiente: guardar las copias fuera del servidor. Mientras vivan en la misma máquina, no protegen si esa máquina se pierde. Lo mismo vale para los archivos: `infra/lab/provision-storage.sh` instala un almacén compatible con S3 que conserva las versiones reemplazadas o borradas, pero en la misma máquina.
 
 ## Monitoreo
 
@@ -145,7 +148,7 @@ Los registros son una línea JSON por petición en la salida del servidor; en el
 
 Un error inesperado también se envía al servicio de `ERROR_MONITOR_DSN`, que debe aceptar el protocolo de Sentry. Solo salen el tipo de error, el código, el lugar del programa y los ids internos: el mensaje se descarta, porque puede citar lo que alguien escribió. Sin esa variable, el error queda solo en los registros.
 
-Cada minuto, `scripts/watch.mjs` revisa las cinco alertas y pregunta a `/api/system/status` si la app responde. También avisa si la app no responde dos minutos seguidos. El mismo servicio recibe un aviso cuando una alerta empieza y otro cuando termina; si no lo recibió, se repite al minuto siguiente. `infra/lab/provision-watch.sh` lo instala, después de publicar la app. El registro `watch` muestra las alertas activas y la disponibilidad del mes; la meta es 99.5 %. Un minuto sin revisar cuenta como caída.
+Cada minuto, `scripts/watch.mjs` revisa las cinco alertas, consulta la cola de tareas y pregunta a `/api/system/status` si la app responde. También avisa si la app no responde dos minutos seguidos. El mismo servicio recibe un aviso cuando una alerta empieza y otro cuando termina; si no lo recibió, se repite al minuto siguiente. `infra/lab/provision-watch.sh` lo instala, después de publicar la app. El registro `watch` muestra las alertas activas y la disponibilidad del mes; la meta es 99.5 %. Un minuto sin revisar cuenta como caída.
 
 Las historias de sincronización y de tareas en segundo plano deben dejar estos registros para que sus alertas funcionen:
 

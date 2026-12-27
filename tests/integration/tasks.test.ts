@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { runTasks, type TaskHandler } from '@/core/tasks/application/run-tasks';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { queueInTrouble } from '@/db/queue-health';
 import { addTask } from '@/db/tasks';
 import type { Transaction } from '@/db/tenant';
 import { createCompany } from './fixtures';
@@ -158,4 +159,22 @@ test('each retry waits longer', async () => {
   } finally {
     await boss.stop({ graceful: false });
   }
+});
+
+test.each([
+  ['waits its first minutes', `start_after = now() - interval '9 minutes'`, false],
+  ['waits more than 10 minutes', `start_after = now() - interval '11 minutes'`, true],
+  ['stopped without an end', `state = 'active', started_on = now() - interval '11 minutes'`, true],
+  ['failed for good now', `state = 'failed', completed_on = now()`, true],
+  ['failed for good before', `state = 'failed', completed_on = now() - interval '11 minutes'`, false],
+  ['ended', `state = 'completed', start_after = now() - interval '1 hour', completed_on = now()`, false],
+])('the watcher asks the queue about a task that %s', async (_name, change, trouble) => {
+  const company = await createCompany(app);
+  await company.run(add(company));
+  await admin.execute(sql`update pgboss.job set ${sql.raw(change)}`);
+  expect(await queueInTrouble(appUrl)).toBe(trouble);
+});
+
+test('without the database, the state of the queue is unknown', async () => {
+  expect(await queueInTrouble('postgresql://nobody@127.0.0.1:1/none')).toBeUndefined();
 });

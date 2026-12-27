@@ -9,6 +9,10 @@ test('names every missing variable', () => {
   expect(() => parseEnv({})).toThrow(/DATABASE_URL[^]*APP_URL/);
   expect(() => parseEnv({ ...valid, APP_URL: '' })).toThrow(/APP_URL/);
 });
+test('a storage address without its protocol stops the start', () => {
+  expect(() => parseEnv({ ...valid, STORAGE_ENDPOINT: 'files.example.test' })).toThrow(/STORAGE_ENDPOINT/);
+  expect(parseEnv({ ...valid, STORAGE_ENDPOINT: '' })).toMatchObject(valid);
+});
 test('never prints a value', () => {
   const secret = 'clave-secreta';
   expect(() => parseEnv({ ...valid, DATABASE_URL: secret })).toThrow(/DATABASE_URL/);

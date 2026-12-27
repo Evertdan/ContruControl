@@ -4,6 +4,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
+import { queueInTrouble } from '../db/queue-health.ts';
 import { availability, firing } from '../lib/server/alerts.ts';
 import { log } from '../lib/server/log.ts';
 import { reportAlert } from '../lib/server/monitor.ts';
@@ -41,7 +42,10 @@ const start = earlier ? Date.parse(`${month}-01T00:00:00Z`) : undefined;
 
 const stateFile = join(folder, 'alerts.json');
 const before = JSON.parse(read(stateFile) || '[]');
-const active = firing(records, now, process.env.BACKUP_FAILED === '1');
+const queue = process.env.DATABASE_URL ? await queueInTrouble(process.env.DATABASE_URL) : false;
+const active = firing(records, now, process.env.BACKUP_FAILED === '1', queue);
+// Without an answer from the queue, its alert stays as it was.
+if (queue === undefined && before.includes('background_tasks') && !active.includes('background_tasks')) active.push('background_tasks');
 if (!up) {
   // One failed check can be a deployment; two in a row are an outage. Without service there
   // are no records, so the other alerts stay as they were instead of looking solved.
