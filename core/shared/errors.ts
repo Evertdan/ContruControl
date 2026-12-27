@@ -6,6 +6,7 @@ const statuses = {
   MEMBERSHIP_REVOKED: 403,
   NOT_FOUND: 404,
   NO_ACTIVE_ORGANIZATION: 409,
+  VERSION_CONFLICT: 409,
   IDEMPOTENCY_CONFLICT: 409,
   VALIDATION_FAILED: 422,
   RATE_LIMITED: 429,
@@ -17,11 +18,14 @@ export class AppError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
   readonly fields?: Record<string, string>;
-  constructor(code: ErrorCode, message: string, fields?: Record<string, string>) {
+  /** In a version conflict, the record as it is now. */
+  readonly current?: object;
+  constructor(code: ErrorCode, message: string, fields?: Record<string, string>, current?: object) {
     super(message);
     this.name = 'AppError';
     this.code = code;
     this.fields = fields;
+    this.current = current;
     this.status = statuses[code];
   }
 }
