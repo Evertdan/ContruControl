@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { authoredLines, check, linkedIssues } from './pr-policy.mjs';
+
+const tree = 'a'.repeat(40);
+const body = `## Issue
+
+Part of #7
+
+### Comprobación manual
+
+Probé la pantalla en Chrome.
+
+## Lista
+
+- [x] Todo
+`;
+const evidence = `Árbol probado: \`${tree}\`\n\n`;
+const pr = (over = {}) => ({
+  title: 'feat(quotes): calcula la utilidad',
+  branch: 'feat/cc-303-1-formulas',
+  body: evidence + body,
+  labels: ['type:feature'],
+  issues: [{ number: 7, labels: ['status:approved'] }],
+  files: [{ filename: 'core/quotes/domain/quote.ts', additions: 100, deletions: 20 }],
+  headTree: tree,
+  ...over,
+});
+const rejects = (over, pattern) => {
+  const errors = check(pr(over));
+  assert.equal(errors.length, 1, errors.join('\n'));
+  assert.match(errors[0], pattern);
+};
+
+test('accepts a tested pull request', () => assert.deepEqual(check(pr()), []));
+test('rejects missing test evidence', () => rejects({ body }, /falta "Árbol probado"/));
+test('rejects evidence hidden in a comment', () => rejects({ body: `<!--\n${evidence}-->\n${body}` }, /falta "Árbol probado"/));
+test('rejects evidence from different content', () => rejects({ headTree: 'b'.repeat(40) }, /Vuelve a probar/));
+test('rejects an empty manual check', () => rejects({ body: evidence + body.replace('Probé la pantalla en Chrome.', '') }, /comprobación manual/));
+test('rejects unchecked boxes', () => rejects({ body: evidence + body.replace('[x]', '[ ]') }, /casillas/));
+test('rejects an issue without approval', () => rejects({ issues: [{ number: 7, labels: [] }] }, /status:approved/));
+test('rejects a missing issue', () => rejects({ issues: [] }, /una sola línea/));
+test('rejects two type labels', () => rejects({ labels: ['type:feature', 'type:bug'] }, /hay 2/));
+test('rejects a free-form title', () => rejects({ title: 'Cambios varios' }, /Título/));
+test('rejects a free-form branch', () => rejects({ branch: 'cc-303' }, /Rama/));
+test('rejects a null body without crashing', () => assert.ok(check(pr({ body: null })).length > 0));
+
+test('limits authored lines unless there is an exception', () => {
+  const files = [{ filename: 'a.ts', additions: 300, deletions: 101 }];
+  rejects({ files }, /401 líneas/);
+  assert.deepEqual(check(pr({ files, labels: ['type:feature', 'size:exception'] })), []);
+});
+test('ignores generated files when counting lines', () =>
+  assert.equal(authoredLines([{ filename: 'package-lock.json', additions: 9000, deletions: 0 }, { filename: 'a.ts', additions: 3, deletions: 1 }]), 4));
+test('reads both ways of linking an issue', () => {
+  assert.deepEqual(linkedIssues('Closes #12\r\n'), [12]);
+  assert.deepEqual(linkedIssues('Part of #3'), [3]);
+  assert.deepEqual(linkedIssues('See #9'), []);
+});
