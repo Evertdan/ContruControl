@@ -42,11 +42,16 @@ const orders = {
 /** Without accents or capitals, so "garcia" finds "García". */
 export const plain = (value: SQL) => sql`translate(lower(${value}), 'áéíóúüñ', 'aeiouun')`;
 
-function matches(search: string): SQL {
+/** A phone is typed with spaces or the country code. Letters mean that it is not a phone. */
+export const phoneIn = (search: string) => {
   const digits = search.replace(/\D/g, '');
+  return digits.length >= 3 && !/[^\d\s()+.-]/.test(search) ? digits.slice(-10) : undefined;
+};
+
+function matches(search: string): SQL {
+  const digits = phoneIn(search);
   const texts = ['name', 'contact_name', 'email'].map((name) => sql`position(${plain(sql`${search}::text`)} in ${plain(sql`c.${sql.identifier(name)}`)}) > 0`);
-  // A phone is typed with spaces or the country code. Letters mean that it is not a phone.
-  if (digits.length >= 3 && !/[^\d\s()+.-]/.test(search)) texts.push(sql`position(${digits.slice(-10)}::text in c.phone) > 0`);
+  if (digits) texts.push(sql`position(${digits}::text in c.phone) > 0`);
   return sql`and (${sql.join(texts, sql` or `)})`;
 }
 

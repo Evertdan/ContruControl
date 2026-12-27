@@ -1,0 +1,32 @@
+import { z } from 'zod';
+import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { permissions, type Action } from '@/core/shared/permissions';
+import { database, type Database } from '@/db/client';
+import { listClients } from '@/db/clients';
+import { listProjects } from '@/db/projects';
+import { listQuotes } from '@/db/quotes';
+import { findSuppliers } from '@/db/suppliers';
+import { withOrganization } from '@/db/tenant';
+import { readFields } from '@/lib/server/fields';
+
+const asked = z.object({ q: z.string().refine((text) => !text.includes('\0'), 'Revisa lo que escribiste.').trim().min(2, 'Escribe al menos 2 letras o números.').max(100, 'Escribe hasta 100 letras.') });
+const page = { after: undefined, limit: 5 };
+type Found<T> = { data: T[]; has_more: boolean };
+
+/** The first of each kind that match. A kind that the role cannot see comes empty, as if there were none. */
+export async function searchAll(person: AuthContext, query: URLSearchParams, db: Database = database()) {
+  const { q: search } = readFields(asked, Object.fromEntries(query), 'Revisa lo que buscas.');
+  const can = (action: Action) => permissions[action][person.role];
+  const group = async <Row, T>(isAllowed: unknown, find: () => Promise<Row[]>, show: (row: Row) => T): Promise<Found<T>> => {
+    const rows = isAllowed ? await find() : [];
+    return { data: rows.slice(0, page.limit).map(show), has_more: rows.length > page.limit };
+  };
+  const projectIds = can('project.read') === 'organization' ? undefined : person.projectIds;
+  // One after the other: they share the connection of the transaction.
+  return withOrganization(db, person.organizationId, async (tx) => ({
+    projects: await group(can('project.read'), () => listProjects(tx, page, { projectIds, search, status: 'all', order: 'recent' }), ({ id, name, client_name, status }) => ({ id, name, client_name, status })),
+    clients: await group(can('client.read'), () => listClients(tx, page, { search, archived: false, balance: 'all', projects: 'all', order: 'name' }), ({ id, name, phone }) => ({ id, name, phone })),
+    quotes: await group(can('quote.read'), () => listQuotes(tx, page, 'all', search), ({ id, folio, project_name, client_name, status, total_cents }) => ({ id, folio, project_name, client_name, status, total_cents })),
+    suppliers: await group(can('supplier.read'), () => findSuppliers(tx, search, page.limit), (one) => one),
+  }));
+}
