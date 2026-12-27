@@ -7,7 +7,7 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { newEquipment, type Equipment } from '@/db/equipment';
-import { addFailure, endFailure, findEvent, findFailure, findRepairExpense, hasCriticalFailure, setMeter, setStatus } from '@/db/equipment-events';
+import { addFailure, endFailure, expenseOf, findEvent, findFailure, findRepairExpense, hasCriticalFailure, setMeter, setStatus } from '@/db/equipment-events';
 import { linkPhoto } from '@/db/files';
 import { findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -82,20 +82,20 @@ export async function resolveFailure(person: AuthContext, equipmentId: string, f
       const saved = await findRepairExpense(tx, event.id);
       const isSame = event.resolution === resolution && event.cost_cents === total_cents && event.meter_value === meter_value
         && (!saved || (saved.payment_method === payment_method && saved.has_invoice === asked.has_invoice && saved.project_id === projectId && saved.budget_category_id === asked.budget_category_id && (!asked.occurred_on || saved.occurred_on === asked.occurred_on)));
-      if (isSame) return detailOf(tx, person, one.id);
+      if (isSame) return { ...(await detailOf(tx, person, one.id)), expense: await expenseOf(tx, event.id) };
       throw new AppError('INVALID_TRANSITION', 'Esta falla ya se marcó como reparada.');
     }
     if (meter_value && dec(meter_value) < dec(one.meter_value)) throw wrong('meter_value', `El contador ya marcaba ${one.meter_value}.`);
     await endFailure(tx, event.id, { resolution, cost_cents: total_cents, meter_value });
     if (meter_value) await setMeter(tx, one.id, meter_value);
     if (one.status === 'failure' && !(await hasCriticalFailure(tx, one.id))) await setStatus(tx, one.id, 'active');
-    const expense = total_cents > 0 && (await addExpense(tx, person, {
+    if (total_cents > 0) await addExpense(tx, person, {
       id: crypto.randomUUID(), type: 'expense', total_cents, has_invoice: asked.has_invoice, category: 'tools', payment_method: payment_method!, description: `Reparación de ${one.name}: ${resolution}`.slice(0, 500),
       occurred_on: asked.occurred_on ?? (await companyDays(tx, organizationId, null)).today, project_id: projectId, budget_category_id: asked.budget_category_id,
-    }, project, { source_type: 'equipment_event', source_id: event.id }));
+    }, project, { source_type: 'equipment_event', source_id: event.id });
     await recordChange(tx, { organizationId, userId, projectId: one.project_id ?? undefined, action: 'equipment.write', entityType: 'equipment', entityId: one.id, summary: `Marcó como reparada la falla de ${one.name}: ${resolution}` });
     // The invoice is uploaded as the receipt of this expense.
-    return { ...(await detailOf(tx, person, one.id)), expense: expense ? { id: expense.id, folio: expense.folio, status: expense.status } : null };
+    return { ...(await detailOf(tx, person, one.id)), expense: await expenseOf(tx, event.id) };
   });
 }
 
