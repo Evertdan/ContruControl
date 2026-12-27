@@ -1,10 +1,10 @@
 # 10. Plan Scrum y backlog
 
-Versión del 26 de diciembre de 2026.
+Versión del 27 de diciembre de 2026. Los PRs, pantallas, rutas y reglas de cada historia están en [13](13-prs-por-historia.md).
 
 ## Resumen
 
-El plan entrega ContruControl en 4 releases y 15 sprints de dos semanas: 71 historias y 286 puntos. El primer release útil es el cotizador, al cierre del Sprint 4.
+El plan entrega ContruControl en 4 releases y 15 sprints de dos semanas: 82 historias y 324 puntos. El primer release útil es el cotizador, al cierre del Sprint 4.
 
 - **Orden:** cotizar, controlar la obra, cobrar, abastecer. Sigue los dolores que declara Roberto, el usuario de prioridad alta.
 - **Capacidad supuesta:** un desarrollador de tiempo completo con unos 20 puntos por sprint. Es una hipótesis: se recalibra con la velocidad real de los Sprints 1 y 2.
@@ -150,7 +150,7 @@ Cada sprint dura dos semanas y termina con software desplegado en pruebas y demo
 
 ## Releases y sprints
 
-Con la capacidad supuesta, los 15 sprints suman 30 semanas de trabajo, sin vacaciones ni imprevistos.
+Con 20 puntos por sprint, 324 puntos equivalen a unos 17 sprints: 34 semanas, sin vacaciones ni imprevistos. Los sprints que superan 20 puntos se extienden o se reparten entre más agentes; manda el orden de dependencias, no la fecha.
 
 ```mermaid
 flowchart TD
@@ -173,20 +173,20 @@ flowchart TD
 | Sprint | Objetivo | Puntos |
 | --- | --- | --- |
 | 0 | Tener una base sólida y poder desplegar con seguridad | 20 |
-| 1 | Cada quien entra a su empresa y ve solo lo suyo | 20 |
+| 1 | Cada quien entra a su empresa y ve solo lo suyo | 30 |
 | 2 | Clientes y catálogo listos para cotizar | 19 |
 | 3 | Armar una cotización con cálculo correcto | 19 |
-| 4 | Enviarla, aceptarla y convertirla en proyecto | 20 |
+| 4 | Enviarla, aceptarla y convertirla en proyecto | 27 |
 | 5 | Proyectos y motor offline | 19 |
 | 6 | Registrar gastos con foto, sin red | 19 |
-| 7 | Pase de lista y bitácora, sin red | 19 |
-| 8 | Prenómina y dashboard; prueba en obra | 19 |
+| 7 | Pase de lista y bitácora, sin red | 22 |
+| 8 | Prenómina y dashboard; prueba en obra | 22 |
 | 9 | Estimar y firmar avances | 19 |
-| 10 | Cobrar, avisar y vender suscripciones | 18 |
-| 11 | Comprar con control | 19 |
-| 12 | Recibir material y conocer existencias | 19 |
-| 13 | Controlar herramienta y maquinaria | 18 |
-| 14 | Simular y preparar el lanzamiento | 19 |
+| 10 | Cobrar, avisar y vender suscripciones | 24 |
+| 11 | Comprar con control | 14 |
+| 12 | Recibir material y conocer existencias | 26 |
+| 13 | Controlar herramienta y maquinaria | 23 |
+| 14 | Simular y preparar el lanzamiento | 21 |
 
 ## Backlog: R1 Cotiza
 
@@ -212,6 +212,8 @@ Los puntos usan la escala 1, 2, 3, 5, 8. La columna Ref. indica el documento de 
 | CC-104 | Como Admin quiero invitar personas con un rol | 3 | 15 | La invitación se puede reenviar y cancelar. Si el correo ya tiene cuenta, se une sin duplicarse |
 | CC-105 | Como Admin quiero revocar un acceso | 3 | 01 | La siguiente petición del usuario se rechaza. Se transfieren sus proyectos. No se puede revocar al último Admin |
 | CC-106 | Como dueño quiero configurar logo, RFC y formato de documentos | 3 | 15 | El RFC se valida. Hay vista previa del encabezado, color y pie. Solo Admin edita |
+| CC-107 | Como usuario quiero mantener mi perfil, mi firma y la seguridad de mi cuenta | 5 | 15 | Nombre, teléfono y foto persisten en otra sesión. La firma guardada se puede reemplazar y borrar. Cambiar la contraseña cierra las demás sesiones. Una sesión cerrada a distancia se rechaza en su siguiente petición. La verificación en dos pasos es opcional |
+| CC-108 | Como desarrollador quiero archivos privados y tareas en segundo plano confiables | 5 | Nueva | Un archivo se abre solo con un enlace de 5 minutos y permiso sobre su registro. Se rechaza un archivo cuyo tipo real, tamaño o hash no coincide. La tarea se guarda en la misma transacción que su dato, se reintenta 5 veces y repetirla no duplica efectos |
 
 ### Sprint 2: clientes y catálogo
 
@@ -242,6 +244,8 @@ Los puntos usan la escala 1, 2, 3, 5, 8. La columna Ref. indica el documento de 
 | CC-403 | Como contratista quiero enviarla por WhatsApp o correo | 3 | 06 | El menú de compartir adjunta el PDF donde el teléfono lo permite; si no, envía el enlace. “Enviada” se marca al confirmar el usuario. Editar un borrador compartido revoca su enlace |
 | CC-404 | Como contratista quiero convertir una aceptada en proyecto | 5 | 06 | El cliente acepta o rechaza desde el enlace, o se marca a mano. Crea proyecto y presupuesto una sola vez. La cotización queda congelada |
 | CC-405 | Como PO quiero medir el tiempo de cotización | 2 | 06 | Registra duración y toques por paso, sin datos del cliente |
+| CC-406 | Como contratista quiero dar seguimiento a mis cotizaciones enviadas | 5 | 06 | Cancelar pide motivo y revoca el enlace, también en un borrador sin folio. Una nueva versión crea un borrador y deja intacta la enviada. Recordar abre WhatsApp con un mensaje editable y no cambia el estado. Una tarea diaria vence las cotizaciones según la zona de la empresa; una vencida solo se acepta a mano |
+| CC-407 | Como usuario nuevo quiero una bienvenida y ayuda dentro de la app | 2 | Nueva | La bienvenida aparece solo la primera vez y se puede saltar. La ayuda explica cómo cotizar, trabajar sin conexión, los roles y los límites, y abre sin red |
 
 ## Backlog: R2 Controla la obra
 
@@ -273,6 +277,7 @@ Los puntos usan la escala 1, 2, 3, 5, 8. La columna Ref. indica el documento de 
 | CC-703 | Como residente quiero llenar la bitácora del día | 5 | 13 | Funciona sin red. Toma los trabajadores del pase de lista. Admite actividades, materiales, incidentes, decisiones y hasta 20 fotos |
 | CC-704 | Como dueño quiero que la bitácora sirva como evidencia | 3 | 13 | Al cerrarla queda bloqueada con autor y hora del servidor. Las correcciones son notas aclaratorias. Nadie puede eliminarla |
 | CC-705 | Como gerente quiero consultar y exportar bitácoras | 3 | 13 | Filtra por obra y fecha. El PDF incluye fotos, notas y folio |
+| CC-706 | Como gerente quiero ver todas las fotos de una obra | 3 | 13 | Se filtran por partida y fecha. El detalle muestra fecha, autor, lugar y enlace a su bitácora. Se pueden subir fotos desde la galería. Nadie ve fotos de una obra ajena |
 
 ### Sprint 8: prenómina y dashboard
 
@@ -283,6 +288,7 @@ Los puntos usan la escala 1, 2, 3, 5, 8. La columna Ref. indica el documento de 
 | CC-803 | Como contador quiero un recibo firmado | 3 | 07 | Muestra asistencias, adelantos y total. Firmado ya no se edita. Aclara que es un comprobante interno, no un CFDI |
 | CC-804 | Como dueño quiero ver mi negocio en 10 segundos | 5 | 02 | Muestra flujo, obras, personal y actividad según rol. Los totales coinciden con los movimientos. Sin red indica la fecha del último dato |
 | CC-805 | Como PO quiero probar un día completo en obra | 3 | Nueva | Un residente captura gastos, lista y bitácora en modo avión. Al reconectar, cero pérdidas y cero duplicados. Se prueba en Android y iPhone |
+| CC-806 | Como usuario quiero buscar en todo desde un solo lugar | 3 | 02 | Busca por texto o folio en clientes, obras, cotizaciones y proveedores. Devuelve solo lo que el rol puede ver. Sin resultados, lo dice y sugiere qué hacer |
 
 La tarifa de hora extra es un dato capturado por la empresa. Un contador debe validar la regla contra la Ley Federal del Trabajo antes de CC-802.
 
@@ -305,6 +311,8 @@ La tarifa de hora extra es un dato capturado por la empresa. Un contador debe va
 | CC-1002 | Como dueño quiero avisos antes de que haya un problema | 5 | 02, 15 | Avisa por cobros, presupuesto excedido y lista pendiente. Se elige tipo y canal. No repite un aviso ya atendido |
 | CC-1003 | Como dueño quiero reportes PDF para mí y mis clientes | 3 | 05 | Hay reporte mensual, por proyecto y por cliente. La versión para cliente no muestra costos ni utilidad |
 | CC-1004 | Como dueño quiero contratar y cambiar mi plan | 5 | 15 | Ofrece los tres planes y 30 días de prueba. Superar un límite impide agregar, pero no bloquea lo existente. El cobro usa un proveedor externo; no se guardan tarjetas. Un pago fallido da un periodo de gracia. Al vencer, los datos quedan en solo lectura |
+| CC-1005 | Como Admin quiero exportar mis listas | 3 | 05 | Clientes, cuentas, reportes y prenómina se exportan a Excel, CSV o PDF, completos o filtrados. Respeta los permisos de la lista. Una celda que inicia con =, +, - o @ se escribe como texto |
+| CC-1006 | Como contratista quiero ver todo lo de un cliente en un lugar | 3 | 04 | Muestra contratado y cobrado sin IVA, por cobrar hoy, obras, cotizaciones y pagos. Los montos coinciden con sus cuentas. La lista de clientes muestra obras activas y saldo, y se puede ordenar y filtrar por saldo |
 
 ### Sprint 11: proveedores y pedidos
 
@@ -314,16 +322,17 @@ La tarifa de hora extra es un dato capturado por la empresa. Un contador debe va
 | CC-1102 | Como gerente quiero productos con historial de precios | 3 | 08 | Cada cambio guarda fecha y autor. Muestra la variación. Compara el mismo producto entre proveedores |
 | CC-1103 | Como residente quiero pedir material | 5 | 09 | Toma precios del catálogo y los congela en el pedido. Se guarda borrador sin red. Se comparte por WhatsApp |
 | CC-1104 | Como dueño quiero autorizar pedidos grandes | 3 | 09 | Agrega el estado “Por aprobar”. Usa los mismos límites que los gastos. No se envía ni recibe sin aprobación. Editar uno aprobado reinicia la aprobación |
-| CC-1105 | Como contador quiero controlar lo que debo | 5 | 05 | La recepción genera el saldo por pagar. Admite pagos parciales y fecha de vencimiento. Pagar un pedido no duplica el gasto |
 
 ### Sprint 12: recepción e inventario
 
 | ID | Historia | Pts | Ref. | Criterios de aceptación |
 | --- | --- | --- | --- | --- |
 | CC-1201 | Como residente quiero recibir material aunque llegue incompleto | 5 | 09 | Funciona sin red. Separa cantidad correcta, faltante y dañada. Solo la correcta cuenta como recibida. Dos recepciones simultáneas no exceden lo pedido sin aviso |
+| CC-1105 | Como contador quiero controlar lo que debo | 5 | 05 | La recepción genera el saldo por pagar. Admite pagos parciales y fecha de vencimiento. Pagar un pedido no duplica el gasto |
 | CC-1202 | Como gerente quiero existencias por bodega y obra | 8 | 11 | La existencia se calcula de los movimientos. Recibir, consumir, trasladar y ajustar dejan registro. Un saldo negativo genera alerta |
 | CC-1203 | Como residente quiero saber qué material se acaba | 3 | 02, 11 | El mínimo se define por material y ubicación. Desde la alerta se crea el pedido |
 | CC-1204 | Como gerente quiero comparar gasto contra presupuesto | 3 | 03, 05 | Muestra presupuestado, comprometido, ejercido y disponible por partida. Lo comprometido no se suma dos veces al recibirse |
+| CC-1205 | Como Product Owner quiero conciliar un mes real con un contador | 2 | Nueva | Los saldos por cobrar y pagar de un mes real coinciden al centavo con el contador. Toda diferencia queda como issue |
 
 ## Backlog: R4 Opera completo
 
@@ -335,6 +344,7 @@ La tarifa de hora extra es un dato capturado por la empresa. Un contador debe va
 | CC-1302 | Como dueño quiero conocer el costo por hora de cada equipo | 5 | 10 | Suma costo fijo, combustible y operador. $250 + $62.50 + $175 da $487.50. Cero horas de uso no produce error |
 | CC-1303 | Como residente quiero reportar una falla | 5 | 10 | Funciona sin red y admite foto. Una falla leve no detiene el equipo; una crítica sí. El mantenimiento avisa según horas o kilómetros |
 | CC-1304 | Como residente quiero registrar uso y combustible | 3 | 10 | El contador no retrocede. El combustible genera un gasto de la obra una sola vez. El uso de un equipo propio carga solo su costo base: 8 h × $250 da $2,000 |
+| CC-1305 | Como gerente quiero asignar equipos, darles mantenimiento y ver su historial | 5 | 10 | Un equipo no puede estar en dos obras a la vez. Solo se permiten las transiciones de la guía 08, con motivo. Registrar un servicio guarda costo y contador y reinicia el intervalo. La ficha reúne uso, combustible, fallas, servicios y asignaciones |
 
 ### Sprint 14: simulador y lanzamiento
 
@@ -345,6 +355,7 @@ La tarifa de hora extra es un dato capturado por la empresa. Un contador debe va
 | CC-1403 | Como dueño quiero que mi información esté protegida | 5 | 01 | Se revisan accesos entre empresas, archivos, enlaces y sesiones. No quedan hallazgos críticos ni altos. Se ensaya la restauración |
 | CC-1404 | Como residente quiero que sea rápida y legible al sol | 3 | Nueva | Se usa bien en un Android económico y con red lenta. El contraste cumple WCAG AA. Las acciones principales funcionan con guantes |
 | CC-1405 | Como dueño quiero llevarme mis datos o cerrar mi cuenta | 3 | Nueva | Exporta datos y archivos. El cierre se confirma y tiene plazo de recuperación. Hay aviso de privacidad vigente |
+| CC-1406 | Como Product Owner quiero validar el producto con uso diario | 2 | Nueva | Una constructora lo usa a diario durante dos semanas sin fallas críticas abiertas. Se cumple la lista de seguridad de la guía 07 |
 
 ### Después del lanzamiento
 

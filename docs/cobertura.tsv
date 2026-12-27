@@ -1,0 +1,1098 @@
+tipo	elemento	historia	pr	estado	detalle
+pantalla	app/Main	CC-804	1,2	planeado	Lista "Requiere tu atención" (cobros, autorizaciones, existencias) con acceso al registro
+pantalla	app/Acceso	CC-101	1	planeado	Correo y Google
+pantalla	app/Pendientes	CC-502	1	planeado	Pendientes, rechazos y conflicto
+pantalla	app/Registro	CC-101	1	planeado	Aceptar términos y aviso de privacidad al registrarse
+pantalla	app/VerificarCodigo	CC-101	1	planeado	Verificación de correo, parte del registro
+pantalla	app/CrearEmpresa	CC-102	1	planeado	Alta de empresa; logo y RFC se apoyan en CC-106
+pantalla	app/ElegirEmpresa	CC-102	2	planeado	Elegir empresa
+pantalla	app/RecuperarCorreo	CC-101	2	planeado	Recuperación con código
+pantalla	app/NuevaContrasena	CC-101	2	planeado	Recuperación con código
+pantalla	app/InicioResidente	CC-804	1	planeado	Inicio del residente: lista, bitácora, entregas y gastos propios del día
+pantalla	app/GastosResidente	CC-601	2	planeado	El residente ve solo los suyos
+pantalla	app/Menu	CC-201	1	planeado	Menú según rol
+pantalla	app/MenuResidente	CC-201	1	planeado	Menú según rol, con Obras y Proveedores (decisión 0002)
+pantalla	app/AccionesRapidas	CC-201	1	planeado	Botón central
+pantalla	app/Avisos	CC-1002	4	planeado	La pantalla de avisos con filtros y leídos
+pantalla	app/ConflictoLista	CC-702	3	planeado	Conflicto entre capturas
+pantalla	app/Splash	CC-201	3	planeado	Pantalla de arranque de la app instalada
+pantalla	app/Bienvenida1	CC-407	1	planeado	
+pantalla	app/Bienvenida2	CC-407	1	planeado	
+pantalla	app/Bienvenida3	CC-407	1	planeado	
+pantalla	app/CodigoReenviado	CC-101	1,2	planeado	Reenvío de código
+pantalla	app/CuentaMenu	CC-201	1	planeado	Menú de cuenta: perfil, cambiar empresa, seguridad, ayuda, cerrar sesión
+pantalla	app/Ayuda	CC-407	1	planeado	
+pantalla	app/Buscar	CC-806	1	planeado	
+pantalla	app/BuscarVacio	CC-806	1	planeado	
+pantalla	app/InstalarApp	CC-201	3	planeado	App instalable
+pantalla	app/Sincronizando	CC-502	1	planeado	Progreso de subida por registro
+pantalla	app/Sincronizado	CC-502	1	planeado	Confirmación del flujo de subida
+pantalla	app/Camara	CC-703	2	planeado	
+pantalla	app/CamaraFoto	CC-602	1	planeado	Captura de foto
+pantalla	app/FotoRevisar	CC-602	1	planeado	Revisar, describir y comprimir foto
+pantalla	web/Escritorio	CC-804	1,2	planeado	Diseño de escritorio con barra lateral, por cobrar y autorizaciones pendientes
+pantalla	web/WebAcceso	CC-101	1	planeado	Versión de escritorio del acceso
+pantalla	web/WebRecuperar	CC-101	2	planeado	Versión de escritorio del acceso
+pantalla	web/WebNuevaContrasena	CC-101	2	planeado	Versión de escritorio del acceso
+pantalla	web/WebRegistro	CC-101	1	planeado	
+pantalla	web/WebAvisos	CC-1002	4	planeado	Pantalla de avisos con filtros y marcar como leídos
+pantalla	web/WebCuenta	CC-201	1	planeado	Menú de cuenta en escritorio
+pantalla	web/WebEmpresas	CC-102	2	planeado	Elegir empresa
+pantalla	web/WebBuscar	CC-806	1	planeado	
+pantalla	app/Ajustes	CC-106	1	planeado	Índice de ajustes
+pantalla	app/AjustesPerfil	CC-107	1	planeado	
+pantalla	app/AjustesEmpresa	CC-106	1,2	planeado	
+pantalla	app/AjustesEquipo	CC-104	1	planeado	Personas e invitaciones
+pantalla	app/InvitarPersona	CC-104	1	planeado	Selección de obras asignadas al invitar
+pantalla	app/RevocarAcceso	CC-105	1	planeado	Aviso de registros sin subir; no hay dato que lo alimente en las guías
+pantalla	app/AjustesPermisos	CC-103	2	planeado	La pantalla de consulta de permisos por rol
+pantalla	app/AjustesLimites	CC-603	1	planeado	Que el Admin edite los límites por empresa
+pantalla	app/AjustesNotificaciones	CC-1002	2,3	planeado	Tipo y canal
+pantalla	app/AjustesPlan	CC-1004	1,2	planeado	Planes y prueba
+pantalla	app/AjustesSeguridad	CC-107	2	planeado	
+pantalla	app/CerrarSesion	CC-502	1	planeado	Aviso al cerrar sesión con pendientes
+pantalla	app/LogoSubir	CC-106	2	planeado	Logo; validar SVG
+pantalla	app/FirmaNueva	CC-107	1	planeado	
+pantalla	app/SesionCerrar	CC-107	2	planeado	
+pantalla	app/UsuarioDetalle	CC-104	3	planeado	Cambiar rol y obras de un miembro y ver último acceso
+pantalla	app/PlanPago	CC-1004	2	planeado	Contratación con proveedor de cobros
+pantalla	app/PlanListo	CC-1004	2	planeado	Confirmación de contratación
+pantalla	app/PlanCancelar	CC-1004	4	planeado	Cancelar plan al fin del periodo
+pantalla	web/WebAjustes	CC-106	1,2	planeado	Régimen, dirección fiscal, IVA y validez
+pantalla	web/WebEquipoTrabajo	CC-104	1	planeado	Editar miembros y tabla de permisos por rol
+pantalla	web/WebInvitar	CC-104	1	planeado	Selección de obras asignadas al invitar
+pantalla	web/WebLimites	CC-603	1	planeado	Editar límites
+pantalla	web/WebPlan	CC-1004	4	planeado	
+pantalla	web/WebPerfil	CC-107	1	planeado	
+pantalla	web/WebLogo	CC-106	2	planeado	Logo
+pantalla	web/WebUsuarioEditar	CC-104	3	planeado	Cambiar rol y obras de un miembro
+pantalla	web/WebQuitarAcceso	CC-105	1	planeado	
+pantalla	web/WebInvitacion	CC-104	1	planeado	Reenviar invitación
+pantalla	web/WebPlanPago	CC-1004	2	planeado	Contratación
+pantalla	web/WebPlanCancelar	CC-1004	4	planeado	Cancelar plan al fin del periodo
+pantalla	web/WebSesionCerrar	CC-107	2	planeado	
+pantalla	web/WebFirmaNueva	CC-107	1	planeado	
+pantalla	app/EstadoVacio	CC-201	2	planeado	Estado compartido
+pantalla	app/EstadoError	CC-201	2	planeado	Estado compartido
+pantalla	app/EstadoCargando	CC-201	2	planeado	Estado compartido
+pantalla	web/WebVacio	CC-201	2	planeado	Estado compartido
+pantalla	web/WebError	CC-201	2	planeado	Estado compartido
+pantalla	web/WebCargando	CC-201	2	planeado	Estado compartido
+pantalla	app/EstadoSinPermiso	CC-201	2	planeado	Estado "Sin permiso" (guía 09)
+pantalla	web/WebSinPermiso	CC-201	2	planeado	Estado "Sin permiso" (guía 09)
+pantalla	web/Componentes	CC-001	2	planeado	Tokens y componentes base
+modulo	01:Registro con correo y contraseña	CC-101	1	planeado	
+modulo	01:Inicio de sesión con correo	CC-101	1	planeado	
+modulo	01:Inicio de sesión con Google	CC-101	1	planeado	
+modulo	01:Inicio de sesión con Microsoft	CC-101	-	fuera	La guía 07 (Sesiones) solo admite correo o Google
+modulo	01:Verificación de correo al registrarse	CC-101	1	planeado	
+modulo	01:Aceptación de términos y privacidad	CC-101	1	planeado	
+modulo	01:Registro con nombre de empresa y rol en la obra	CC-102	-	fuera	Guía 07 define 4 roles; quien crea la empresa es Admin (CC-102)
+modulo	01:Política de contraseña (8, mayúscula, número)	CC-101	1	planeado	
+modulo	01:Mensajes de error de acceso	CC-101	1	planeado	Pantallas en español y estados compartidos
+modulo	01:Recuperación de contraseña con código	CC-101	2	planeado	
+modulo	01:Cambio de contraseña con sesión iniciada	CC-107	2	planeado	
+modulo	01:Verificación en dos pasos (MFA)	CC-107	2	planeado	Opcional según guía 07
+modulo	01:Sesiones y dispositivos (ver y cerrar)	CC-107	2	planeado	
+modulo	01:Sesión persistente de 7 días y varios dispositivos	CC-101	2	planeado	
+modulo	01:Acceso con PIN	CC-101	-	fuera	Guía 01, Fuera de alcance
+modulo	01:Trabajador sin cuenta	CC-701	1	planeado	
+modulo	01:Selección de empresa	CC-102	2	planeado	
+modulo	01:Crear empresa con logo, tipo y régimen	CC-102	1	planeado	
+modulo	01:Roles y matriz de permisos	CC-103	1,2	planeado	Rige la guía 07
+modulo	01:Protección de rutas y empresa activa	CC-103	1	planeado	
+modulo	01:Invitación por correo y aceptación	CC-104	1,2	planeado	
+modulo	01:Revocar acceso en la siguiente petición	CC-105	1	planeado	
+modulo	01:Transferir obras al revocar	CC-105	1	planeado	
+modulo	01:Borrar datos del teléfono al revocar	CC-501	3	planeado	
+modulo	01:Lista de usuarios con búsqueda y estado	CC-104	1	planeado	
+modulo	01:Historial de accesos	CC-305	1	planeado	
+modulo	01:Límite de intentos (fuerza bruta)	CC-1403	1	planeado	Revisión de accesos; lo provee Clerk
+modulo	02:Resumen de ingresos, gastos y flujo	CC-804	1	planeado	
+modulo	02:Flujo distinto de utilidad; anticipo no es utilidad	CC-605	1,2	planeado	
+modulo	02:Variación contra periodo anterior	CC-804	1	planeado	
+modulo	02:Selector de periodo (mes, trimestre, año)	CC-804	1	planeado	
+modulo	02:Filtro del resumen por obra	CC-804	1	planeado	
+modulo	02:Obras activas resumidas	CC-804	1	planeado	
+modulo	02:Widget de personal y nómina pendiente	CC-804	1	planeado	
+modulo	02:Widget de equipos	CC-804	1	planeado	
+modulo	02:Alertas y pendientes en inicio	CC-804	1	planeado	
+modulo	02:Avisos por tipo y severidad	CC-1002	1	planeado	Rige la guía 08
+modulo	02:Aviso de presupuesto excedido	CC-1002	1	planeado	
+modulo	02:Contador de avisos sin leer	CC-1002	4	planeado	Campana y leídos
+modulo	02:Botón para notificar al residente	-	-	fuera	Los avisos son automáticos; sin ruta (decisión 0002)
+modulo	02:Actividad reciente e historial	CC-804	2	planeado	
+modulo	02:Acciones rápidas (botón central)	CC-201	1	planeado	
+modulo	02:Menú de módulos	CC-201	1	planeado	
+modulo	02:Actualizar al jalar la pantalla	CC-804	1	planeado	
+modulo	02:Estados de carga, vacío y error	CC-201	2	planeado	
+modulo	02:Permisos del inicio por rol	CC-804	1	planeado	
+modulo	02:Analítica global (rentabilidad y estado de obras)	-	-	fuera	Sin pantalla; los reportes y el inicio cubren v1 (decisión 0002)
+modulo	02:Avance físico contra financiero	CC-904	1	planeado	
+modulo	02:Utilidad por obra	CC-605	2	planeado	
+modulo	15:Secciones de ajustes	CC-106	1	planeado	
+modulo	15:Editar nombre y teléfono del perfil	CC-107	1	planeado	
+modulo	15:Firma digital guardada	CC-107	1	planeado	
+modulo	15:Idioma inglés	-	-	fuera	Guía 09 Textos pide español; la guía 03 aún admite en
+modulo	15:Zona horaria del usuario	-	-	fuera	Se usa la zona de la empresa (decisión 0002)
+modulo	15:Moneda del usuario y de documentos (USD, EUR)	-	-	fuera	Guía 01: v1 opera solo en MXN
+modulo	15:Tema claro, oscuro o automático	-	-	fuera	v1 solo con tema claro (decisión 0002)
+modulo	15:Avisos en teléfono y por correo	CC-1002	2,3	planeado	
+modulo	15:Tipos de aviso por persona	CC-1002	2	planeado	Seis tipos de la decisión 0001
+modulo	15:Aviso de cotizaciones	CC-1002	-	fuera	Decisión 0001: seis tipos, sin cotizaciones
+modulo	15:Lista de equipo con último acceso	CC-104	1	planeado	
+modulo	15:Editar rol y obras de un miembro	CC-104	3	planeado	
+modulo	15:Reactivar a un miembro revocado	CC-105	1	planeado	
+modulo	15:Reenviar y cancelar invitación	CC-104	1	planeado	
+modulo	15:Datos de empresa: nombre, logo y RFC	CC-106	1,2	planeado	
+modulo	15:Dirección y régimen fiscal	CC-106	1	planeado	
+modulo	15:Encabezado, pie y color de documentos	CC-106	2	planeado	
+modulo	15:Límites de aprobación por empresa	CC-603	1	planeado	La edición
+modulo	15:Solo Admin edita empresa, usuarios y plan	CC-103	2	planeado	
+modulo	15:Gerente consulta equipo, empresa y plan	CC-103	2	planeado	Matriz guía 07
+modulo	15:Matriz de permisos editable	CC-103	-	fuera	Guía 07: matriz unificada fija en código
+modulo	15:Auditoría por usuario y actividad	CC-305	1	planeado	Filtro por usuario y obra
+modulo	15:Planes y 30 días de prueba	CC-1004	1,2	planeado	
+modulo	15:Cancelar suscripción	CC-1004	4	planeado	
+pantalla	app/Cotizador	CC-301	1	planeado	Cliente reciente, búsqueda y alta dentro del flujo
+pantalla	app/CotizadorPaso2	CC-301	1	planeado	Datos de obra: tipo, m² y niveles
+pantalla	app/CotizadorPaso3	CC-302	1,2	planeado	Plantilla, cantidades y conceptos
+pantalla	app/CotizadorPaso4	CC-303	3	planeado	Forma de pago (con anticipo) y vigencia
+pantalla	app/CotizadorPaso5	CC-403	1,2	planeado	Compartir y confirmar envío
+pantalla	app/Clientes	CC-202	1	planeado	Obras y saldo por cliente en la lista
+pantalla	app/ClienteDetalle	CC-1006	1	planeado	
+pantalla	app/ClienteNuevo	CC-202	1	planeado	Alta de cliente
+pantalla	app/Cotizaciones	CC-304	2	planeado	Importe que espera respuesta y folio/estado por renglón
+pantalla	app/CotizacionDetalle	CC-406	2	planeado	Seguimiento: visto por el cliente, envío y motivo de la vista
+pantalla	app/ConvertirObra	CC-404	2	planeado	
+pantalla	app/Catalogo	CC-204	1	planeado	Catálogo de conceptos
+pantalla	app/AgregarConcepto	CC-302	2	planeado	Opción Guardar en mi catálogo
+pantalla	app/ClientesFiltros	CC-203	2	planeado	Filtros por saldo y obras y orden
+pantalla	app/ClienteLlamar	CC-203	1	planeado	Llamada en un toque con confirmación
+pantalla	app/ClienteMensaje	CC-203	1	planeado	Mensaje precargado y editable para WhatsApp
+pantalla	app/CotizacionRecordar	CC-406	2	planeado	
+pantalla	app/CotizacionOpciones	CC-406	1	planeado	Cancelar, crear nueva versión y accesos del menú
+pantalla	app/CotizacionDuplicar	CC-304	2	planeado	Elección de cliente y precios actuales del catálogo
+pantalla	app/CotizacionRechazada	CC-404	1	planeado	Motivo y nota del rechazo manual
+pantalla	app/CotizacionPDF	CC-401	1	planeado	
+pantalla	app/CatalogoPlantillas	CC-205	3	planeado	Crear plantilla
+pantalla	app/PlantillaDetalle	CC-205	1	planeado	Cotizar con esta plantilla (preseleccionada en el wizard)
+pantalla	web/CotizacionCliente	CC-402	2	planeado	Descargar PDF sin sesión; aceptar/rechazar va en CC-404 PR1
+pantalla	web/WebClientes	CC-1006	1	planeado	Columnas de obras, contratado, por cobrar y totales
+pantalla	web/WebClienteNuevo	CC-202	1	planeado	Alta de cliente en escritorio
+pantalla	web/WebClienteDetalle	CC-1006	1	planeado	
+pantalla	web/WebCotizaciones	CC-304	2	planeado	Totales en espera, aceptado del mes y en borrador
+pantalla	web/WebCotizador	CC-303	3	planeado	Notas para el cliente, ubicación, vigencia, forma de pago y Ver como cliente en borrador
+pantalla	web/WebCotizacionDetalle	CC-406	2	planeado	Seguimiento y comparación costo/precio por renglón
+pantalla	web/WebCatalogo	CC-204	1	planeado	Catálogo en escritorio
+pantalla	web/WebExportarClientes	CC-1005	1	planeado	
+pantalla	web/WebClienteMensaje	CC-203	1	planeado	Mensaje precargado y editable
+pantalla	web/WebCotizacionRecordar	CC-406	2	planeado	
+pantalla	web/WebCotizacionDuplicar	CC-304	2	planeado	Cliente destino y precios actuales
+pantalla	web/WebCotizadorConcepto	CC-302	2	planeado	Guardar en mi catálogo
+pantalla	web/WebConceptoNuevo	CC-204	1	planeado	Alta de concepto
+pantalla	web/WebImportar	CC-204	2	planeado	CSV, límite de 5 MB y plantilla de ejemplo
+pantalla	web/WebImportarRevisar	CC-204	2	planeado	Errores por fila antes de importar
+pantalla	web/WebPlantillas	CC-205	3	planeado	Crear plantilla
+pantalla	web/WebPlantillaDetalle	CC-205	1	planeado	Cotizar con esta plantilla
+pantalla	app/Equipos	CC-1302	1	planeado	Lista con estado y costo por hora
+pantalla	app/EquipoDetalle	CC-1305	3	planeado	
+pantalla	app/EquipoNuevo	CC-1302	1	planeado	Alta con datos de costo
+pantalla	app/UsoEquipo	CC-1304	1,2	planeado	Captura sin red y foto del contador
+pantalla	app/FallaEquipo	CC-1303	1	planeado	Falla con foto y severidad
+pantalla	app/MantenimientoEquipo	CC-1305	2	planeado	Registrar el servicio; solo hay aviso
+pantalla	app/AsignarEquipo	CC-1305	1	planeado	
+pantalla	app/SimuladorEditar	CC-1401	1	planeado	Cálculo de precio, costo y margen
+pantalla	app/Simulador	CC-1401	1	planeado	Guardar, listar y reabrir simulaciones
+pantalla	app/SimuladorComparar	CC-1402	1	planeado	Comparar y exportar
+pantalla	app/CamionetaDetalle	CC-1303	1	planeado	Equipo con falla abierta
+pantalla	app/FallaDetalle	CC-1303	1	planeado	Detalle de falla
+pantalla	app/FallaResolver	CC-1303	1	planeado	Que el costo de reparación crea un gasto
+pantalla	app/SimuladorCosto	CC-1401	1	planeado	Alta de costo en la simulación
+pantalla	app/SimuladorPDF	CC-1402	1	planeado	Exportar comparación en PDF
+pantalla	web/WebEquipos	CC-1302	1	planeado	Lista de equipos en escritorio
+pantalla	web/WebEquipoDetalle	CC-1305	3	planeado	
+pantalla	web/WebSimulador	CC-1401	1	planeado	Simulador; convertir está en CC-1402 PR2
+pantalla	web/WebComparar	CC-1402	1	planeado	Comparación
+pantalla	web/WebEquipoNuevo	CC-1302	1	planeado	Alta; la ubicación inicial depende de asignación
+pantalla	web/WebUso	CC-1304	1,2	planeado	Uso y combustible
+pantalla	web/WebFalla	CC-1303	1	planeado	Reportar falla
+pantalla	web/WebCamioneta	CC-1303	1	planeado	Equipo con falla
+pantalla	web/WebFallaResolver	CC-1303	1	planeado	Gasto por costo de reparación
+pantalla	web/WebSimuladorCosto	CC-1401	1	planeado	Costo
+pantalla	web/WebSimuladorGuardar	CC-1401	2	planeado	Guardar con nombre
+pantalla	web/WebExportarComparar	CC-1005	1	planeado	Exportar comparación
+modulo	04:Lista de clientes con contacto, obras y saldo	CC-1006	1	planeado	Mostrar obras activas y saldo en la lista
+modulo	04:Búsqueda por nombre, contacto, teléfono y correo	CC-203	1	planeado	
+modulo	04:Filtro de clientes con saldo pendiente	CC-1006	1	planeado	Filtro por saldo
+modulo	04:Alta y edición de cliente	CC-202	1	planeado	PR1
+modulo	04:Dirección, RFC y notas del cliente con validaciones	CC-202	1	planeado	
+modulo	04:Detalle con datos de contacto y resumen financiero	CC-1006	1	planeado	Resumen del cliente (GET /clients/:id/summary)
+modulo	04:Obras del cliente con avance	CC-1006	1	planeado	Obras activas y terminadas
+modulo	04:Cuentas por cobrar del cliente	CC-1006	1	planeado	Vista por cliente
+modulo	04:Historial de pagos del cliente	CC-1006	1	planeado	Pagos por cliente
+modulo	04:Marcar cuenta como pagada	CC-1001	2	planeado	Se sustituye por cobros parciales (módulo, Vigente)
+modulo	04:Llamar, WhatsApp y correo en un toque	CC-203	1	planeado	
+modulo	04:Nueva cotización desde el cliente preseleccionado	CC-301	1	planeado	
+modulo	04:Nuevo proyecto desde el cliente	CC-503	1	planeado	Cliente preseleccionado al crear obra
+modulo	04:Historial de cotizaciones del cliente	CC-1006	1	planeado	Listar folio, total y estado en el detalle
+modulo	04:Eliminar cliente	CC-202	2	fuera	04 Vigente y 10-plan: se archiva, no se elimina
+modulo	04:Con proyectos activos no se archiva	CC-202	2	planeado	
+modulo	04:Historial conserva el nombre del cliente	CC-1006	1	planeado	
+modulo	04:Permisos de clientes por rol	CC-103	1,2	planeado	Manda la matriz de la guía 07
+modulo	06:Wizard móvil de pasos	CC-301	1	planeado	Indicador de paso
+modulo	06:Meta de 2 minutos, 15 toques y uso a una mano	CC-405	1	planeado	Se mide duración y toques
+modulo	06:Nombre de obra y selección o alta de cliente	CC-301	1	planeado	
+modulo	06:Vigencia y condiciones de pago	CC-303	3	planeado	
+modulo	06:Plantilla inicial y recálculo por m² y niveles	CC-302	1	planeado	
+modulo	06:Cuatro plantillas de obra	CC-205	2	planeado	
+modulo	06:Plantilla personalizada desde cero	CC-302	2	planeado	Permitir empezar sin plantilla
+modulo	06:Editar cantidades y quitar conceptos	CC-302	2	planeado	Quitar concepto
+modulo	06:Agregar concepto del catálogo con búsqueda o manual	CC-302	2	planeado	
+modulo	06:Catálogo de conceptos predefinidos	CC-204	1	planeado	Cada empresa inicia con el catálogo cargado
+modulo	06:Utilidad sobre costo, margen y total con IVA	CC-303	1,3	planeado	
+modulo	06:Notas para el cliente	CC-303	3	planeado	Capturar y mostrar en PDF y vista pública
+modulo	06:Guardar borrador	CC-304	1	planeado	
+modulo	06:Enviar por WhatsApp o correo	CC-403	1,2	planeado	Menú de compartir
+modulo	06:Mensaje de WhatsApp con número y enlace precargados	CC-403	1	planeado	El menú de compartir no precarga número
+modulo	06:Copiar enlace público y revocarlo	CC-402	1	planeado	Copiar enlace; revocar ya está
+modulo	06:Descargar PDF desde la app	CC-401	1	planeado	PDF profesional
+modulo	06:PDF con logo, RFC, conceptos y condiciones	CC-401	1,2	planeado	
+modulo	06:PDF con renglón de utilidad	CC-401	-	fuera	06 Vigente: nunca muestra costo ni utilidad
+modulo	06:Vista pública sin cuenta con total y condiciones	CC-402	2	planeado	
+modulo	06:Descargar PDF desde la vista pública	CC-402	2	planeado	La guía 05 no tiene ruta pública de PDF
+modulo	06:Contactar a la empresa desde la vista pública	CC-402	2	planeado	Teléfono de contacto
+modulo	06:Enlace público con id interno	CC-402	1	fuera	06 Vigente: token aleatorio
+modulo	06:Recordatorio de cotización por WhatsApp	CC-406	2	planeado	
+modulo	06:Vencimiento de cotización	CC-406	3	planeado	Estado Vencida y aceptación solo a mano
+modulo	06:Lista de cotizaciones y filtro por estado	CC-304	2	planeado	
+modulo	06:Aceptar o rechazar	CC-404	1	planeado	
+modulo	06:Crear proyecto y presupuesto desde la aceptada	CC-404	2	planeado	Una sola vez
+modulo	06:Eliminar cotización	CC-304	-	fuera	Guía 08: se cancela con motivo, no se elimina
+modulo	06:Cancelar cotización con motivo	CC-406	1	planeado	
+modulo	06:Permisos de cotizaciones por rol	CC-103	1,2	planeado	Gerente edita solo las propias
+modulo	10:Lista de equipos con estado, contador y ubicación	CC-1302	1	planeado	PR1 equipos
+modulo	10:Alta de equipo	CC-1302	1	planeado	PR1
+modulo	10:Editar equipo	CC-1302	1	planeado	Edición (10 Vigente)
+modulo	10:Costo por hora y caso sin horas	CC-1302	1	planeado	
+modulo	10:Estados del equipo y cambio con motivo	CC-1305	1	planeado	Mantenimiento, inactivo y en tránsito (guía 08)
+modulo	10:Asignar equipo a una obra	CC-1305	1	planeado	
+modulo	10:Historial del equipo con filtro	CC-1305	3	planeado	
+modulo	10:Reportar falla con tipo, severidad y foto	CC-1303	1	planeado	
+modulo	10:Falla crítica detiene el equipo	CC-1303	1	planeado	
+modulo	10:Aviso de falla crítica	CC-1303	1	planeado	Avisar a Admin y gerente (guía 08)
+modulo	10:Registrar mantenimiento y reiniciar intervalo	CC-1305	2	planeado	Solo está el aviso
+modulo	10:Aviso de mantenimiento por horas o km	CC-1303	2	planeado	
+modulo	10:Registrar uso y cargar costo base	CC-1304	1	planeado	
+modulo	10:Cargar combustible como gasto	CC-1304	2	planeado	
+modulo	10:Permisos de equipos por rol	CC-103	1,2	planeado	Manda guía 07
+modulo	14:Lista de simulaciones guardadas	CC-1401	2	planeado	Guardar, listar y reabrir
+modulo	14:Nueva simulación con costos y resultado en vivo	CC-1401	1	planeado	PR1
+modulo	14:Precio sugerido y costo máximo para el margen meta	CC-1401	1	planeado	Precio sugerido cubierto; agregar costo máximo
+modulo	14:Editar y eliminar simulación	CC-1401	2	planeado	Edición y eliminación
+modulo	14:Indicadores de color por rango de margen	CC-1401	1	planeado	
+modulo	14:Comparar escenarios	CC-1402	1	planeado	
+modulo	14:Exportar PDF y Excel	CC-1402	1	planeado	
+modulo	14:Convertir en cotización	CC-1402	2	planeado	Precio fijo
+modulo	14:Simulador privado de la empresa y sin residente	CC-1401	1	planeado	14 Vigente y guía 07
+modulo	14:Acceso del residente al simulador	CC-1401	-	fuera	14 Vigente y guía 07
+pantalla	app/Obras	CC-503	1	planeado	Lista por rol; la marca Desfasada viene de CC-904
+pantalla	app/FiltrosObras	CC-503	1	planeado	Filtrar por estado y cliente y ordenar
+pantalla	app/ObraNueva	CC-503	1	planeado	Asignar gerente y crear el anticipo al dar de alta
+pantalla	app/ObraApp	CC-503	1	planeado	Indicadores con CC-605
+pantalla	app/ObraPresupuesto	CC-1204	1	planeado	Presupuesto contra gasto por partida
+pantalla	app/ObraGastos	CC-605	1	planeado	Costo ejercido por categoría y últimos gastos
+pantalla	app/ObraEstado	CC-503	2	planeado	Cambio con motivo; los bloqueos van en el módulo
+pantalla	app/ReporteObra	CC-1003	1,2	planeado	Nota de avance editable y casillas de importes y costos
+pantalla	app/Bitacoras	CC-705	1	planeado	Consulta por obra
+pantalla	app/BitacoraNueva	CC-703	1	planeado	Captura diaria; cierre en CC-704
+pantalla	app/BitacoraDetalle	CC-704	1	planeado	Bitácora cerrada
+pantalla	app/Estimaciones	CC-903	1	planeado	Lista por estado
+pantalla	app/EstimacionNueva	CC-901	3	planeado	Fotos de avance
+pantalla	app/FirmarEstimacion	CC-902	2	planeado	Subir documento firmado en papel
+pantalla	app/EstimacionDetalle	CC-903	1	planeado	Seguimiento; cobro en CC-1001
+pantalla	app/ObraFotos	CC-706	1	planeado	
+pantalla	app/FotoDetalle	CC-706	1	planeado	Detalle de foto con partida, autor y bitácora
+pantalla	app/ObraSuspender	CC-503	2	planeado	Contradice la guía 08 sobre gastos
+pantalla	app/ObraTerminar	CC-503	2	planeado	La lista de pendientes antes de terminar
+pantalla	app/ObraCancelar	CC-503	2	planeado	Cambio de estado con motivo
+pantalla	app/PartidaDetalle	CC-1204	1	planeado	Detalle por partida
+pantalla	app/PartidaEditar	CC-504	3	planeado	Ajuste con registro
+pantalla	app/BitacoraNota	CC-704	1	planeado	Nota aclaratoria
+pantalla	app/BitacoraActividad	CC-703	1	planeado	Actividad con resultado
+pantalla	app/BitacoraFecha	CC-705	1	planeado	Filtro por fecha en calendario
+pantalla	app/BitacoraLista	CC-703	1	planeado	Confirmación de borrador guardado
+pantalla	app/BitacoraPDF	CC-705	2	planeado	
+pantalla	app/EstimacionConcepto	CC-901	2	planeado	Solo conceptos con avance por cobrar
+pantalla	app/EstimacionPDF	CC-902	1	planeado	PDF de estimación
+pantalla	app/EstimacionCompartir	CC-902	1	planeado	Compartir por WhatsApp o correo y descargar
+pantalla	app/ReportePDF	CC-1003	1	planeado	Reporte por obra
+pantalla	app/ReporteCompartir	CC-1003	1	planeado	Compartir por WhatsApp o correo
+pantalla	web/Obra	CC-503	1	planeado	Detalle de obra; tabla de partidas con CC-1204
+pantalla	web/WebObras	CC-503	1	planeado	Lista en escritorio
+pantalla	web/WebObraNueva	CC-503	1	planeado	Asignar gerente y residente
+pantalla	web/WebBitacoras	CC-705	1	planeado	Consulta por obra y fecha
+pantalla	web/WebBitacoraDetalle	CC-704	1	planeado	Detalle y notas
+pantalla	web/WebEstimaciones	CC-903	1	planeado	Lista por estado
+pantalla	web/WebEstimacionNueva	CC-901	3	planeado	Fotos de avance
+pantalla	web/WebEstimacionDetalle	CC-903	1	planeado	Detalle y seguimiento
+pantalla	web/WebObraGastos	CC-605	1	planeado	Gastos por autorizar aparte
+pantalla	web/WebObraEstimaciones	CC-903	1	planeado	Estimaciones de la obra
+pantalla	web/WebObraPersonal	CC-701	2	planeado	Asignados y asistencia de hoy (CC-702)
+pantalla	web/WebObraBitacora	CC-705	1	planeado	Bitácoras de la obra
+pantalla	web/WebObraPedidos	CC-1103	2	planeado	Pedidos de la obra
+pantalla	web/WebObraFotos	CC-706	1	planeado	Galería por partida con subida de fotos
+pantalla	web/WebFoto	CC-706	1	planeado	Detalle de foto de la galería
+pantalla	web/WebObraPresupuesto	CC-504	1,3	planeado	Edición de partidas con registro
+pantalla	web/WebObraEstado	CC-503	2	planeado	Contradice la guía 08 sobre gastos
+pantalla	web/WebBitacoraNota	CC-704	1	planeado	Nota aclaratoria
+pantalla	web/WebBitacoraPDF	CC-705	2	planeado	
+pantalla	web/WebEstimacionPDF	CC-902	1	planeado	PDF de estimación
+pantalla	web/WebEstimacionConcepto	CC-901	2	planeado	Concepto
+pantalla	web/WebFirmaVer	CC-902	2	planeado	El campo Medio no existe en el modelo
+pantalla	app/Proveedores	CC-1101	1	planeado	Directorio
+pantalla	app/ProveedorDetalle	CC-1101	1	planeado	Compras, número de pedidos y saldo
+pantalla	app/ProveedorNuevo	CC-1101	1	planeado	Alta de proveedor
+pantalla	app/CompararPrecios	CC-1102	2	planeado	Comparación entre proveedores
+pantalla	app/Pedidos	CC-1103	2	planeado	Lista por estado
+pantalla	app/PedidoNuevo	CC-1103	2	planeado	Elegir partida por renglón 
+pantalla	app/PedidoDetalle	CC-1103	2	planeado	Detalle y seguimiento
+pantalla	app/RecibirPedido	CC-1201	1	planeado	Foto de la entrega y nota
+pantalla	app/EntregaLista	CC-1201	3	planeado	Confirmación sin red
+pantalla	app/Inventario	CC-1202	1	planeado	Existencias y aviso de mínimo
+pantalla	app/MaterialDetalle	CC-1202	1	planeado	Dónde hay y movimientos
+pantalla	app/Traslado	CC-1202	2	planeado	Registrar quién lo lleva
+pantalla	app/Herramienta	CC-1301	1	planeado	Lista de herramienta
+pantalla	app/HerramientaDetalle	CC-1301	1	planeado	La clave HER no existe en el modelo
+pantalla	app/RentarHerramienta	CC-1301	2	planeado	Renta con cuenta por cobrar
+pantalla	app/BajaHerramienta	CC-1301	2	planeado	Baja con motivo
+pantalla	app/MovimientosInventario	CC-1202	1	planeado	
+pantalla	app/ProveedoresFiltros	CC-1101	1	planeado	Filtrar por saldo y material y ordenar
+pantalla	app/ProveedorLlamar	CC-1101	1	planeado	Contacto en un toque
+pantalla	app/ProveedorMensaje	CC-1101	1	planeado	Contacto por WhatsApp
+pantalla	app/PedidoMaterial	CC-1103	2	planeado	Selector del catálogo
+pantalla	app/PedidoOpciones	CC-1103	4	planeado	Ver PDF y Repetir pedido
+pantalla	app/PedidoCancelar	CC-1104	2	planeado	Cancelación con motivo
+pantalla	app/PedidoPDF	CC-1103	4	planeado	PDF de orden de compra
+pantalla	app/PedidoCompartir	CC-1103	4	planeado	
+pantalla	app/UbicacionElegir	CC-1202	1	planeado	Selector de ubicación
+pantalla	app/MaterialUsar	CC-1202	2,3	planeado	Consumo con partida
+pantalla	app/MaterialNuevo	CC-1102	1	planeado	Alta de material con existencia inicial
+pantalla	app/MaterialAjuste	CC-1202	2	planeado	Ajuste con motivo
+pantalla	app/HerramientaNueva	CC-1301	1	planeado	Alta de herramienta
+pantalla	app/InventarioFiltros	CC-1202	1	planeado	Filtrar movimientos
+pantalla	web/WebProveedores	CC-1101	1	planeado	Columnas de compras y saldo con totales
+pantalla	web/WebProveedorNuevo	CC-1101	1	planeado	Alta de proveedor
+pantalla	web/WebProveedorDetalle	CC-1101	1	planeado	Compras, pedidos y saldo con vencimiento
+pantalla	web/WebPrecios	CC-1102	2	planeado	Comparación por proveedor
+pantalla	web/WebPedidos	CC-1103	2	planeado	Lista por estado
+pantalla	web/WebPedidoNuevo	CC-1103	2	planeado	Elegir partida por renglón 
+pantalla	web/WebPedidoDetalle	CC-1103	2	planeado	Recibido y faltante por renglón (CC-1201)
+pantalla	web/WebInventario	CC-1202	1	planeado	Materiales por ubicación y herramienta
+pantalla	web/WebPreciosActualizar	CC-1102	1	planeado	
+pantalla	web/WebPedidoMaterial	CC-1103	2	planeado	Selector del catálogo
+pantalla	web/WebPedidoEntrega	CC-1201	1	planeado	Foto o remisión
+pantalla	web/WebPedidoCompartir	CC-1103	4	planeado	Correo y PDF
+pantalla	web/WebPedidoPDF	CC-1103	4	planeado	PDF de orden de compra
+pantalla	web/WebTraslado	CC-1202	2	planeado	Traslado entre ubicaciones
+pantalla	web/WebMaterialNuevo	CC-1102	1	planeado	Alta con existencia inicial y foto
+pantalla	web/WebMaterialDetalle	CC-1202	1	planeado	Existencias por ubicación
+pantalla	web/WebMaterialAjuste	CC-1202	2	planeado	Ajuste con motivo
+pantalla	web/WebHerramientaDetalle	CC-1301	1	planeado	Detalle
+pantalla	web/WebHerramientaBaja	CC-1301	2	planeado	Motivos distintos a los de la app
+pantalla	web/WebInventarioMovimientos	CC-1202	1	planeado	
+modulo	03:Lista de obras con avance, utilidad y estado	CC-503	1	planeado	Indicadores de CC-605
+modulo	03:Filtros y orden de obras	CC-503	1	planeado	
+modulo	03:Búsqueda de obras	CC-503	1	planeado	
+modulo	03:Alta de obra con cliente, contrato, ubicación, inicio y días	CC-503	1	planeado	Fecha pasada permitida
+modulo	03:Crear cliente desde el alta de obra	CC-503	1	planeado	
+modulo	03:Condiciones de pago y descripción de la obra	CC-503	1	planeado	
+modulo	03:Anticipo de 0 a 100 % al crear la obra	CC-503	1	planeado	Crear la cuenta por cobrar en el alta directa
+modulo	03:Editar datos de la obra	CC-503	1	planeado	El título solo dice crear y consultar
+modulo	03:Asignar gerente y residente a la obra	CC-503	3	planeado	
+modulo	03:Contrato sin IVA y residente sin costos ni utilidad	CC-503	1	planeado	También CC-504
+modulo	03:Resumen financiero y gastos por categoría	CC-605	1	planeado	Flujo y costo ejercido
+modulo	03:Acciones rápidas desde la obra	CC-503	1	planeado	Gasto, bitácora y reporte
+modulo	03:Partidas y conceptos con unidad, cantidad y precio	CC-504	1	planeado	
+modulo	03:Importar presupuesto desde Excel	CC-504	2	planeado	
+modulo	03:Personal asignado a la obra	CC-701	2	planeado	
+modulo	03:Días y total pagado por trabajador en la obra	CC-701	2	planeado	
+modulo	03:Bitácoras dentro de la obra	CC-705	1	planeado	
+modulo	03:Gastos e ingresos de la obra con filtros	CC-604	1	planeado	
+modulo	03:Cambio de estado con motivo	CC-503	2	planeado	
+modulo	03:Bloqueos en obra suspendida, terminada o cancelada	CC-503	2	planeado	Impedir lista, pedidos y estimaciones
+modulo	03:Transiciones válidas y reapertura solo por Admin	CC-503	2	planeado	
+modulo	03:Cierre de obra con pendientes	CC-503	2	planeado	
+modulo	03:Reporte PDF de la obra	CC-1003	1	planeado	
+modulo	03:Compartir reporte por WhatsApp, correo o descarga	CC-1003	1	planeado	
+modulo	03:Avance físico y financiero	CC-904	1	planeado	
+modulo	03:Utilidad y gasto contra presupuesto	CC-605	2	planeado	También CC-1204
+modulo	08:Directorio con búsqueda por nombre y categoría	CC-1101	1	planeado	
+modulo	08:Alta y edición de proveedor	CC-1101	1	planeado	
+modulo	08:Archivar proveedor (solo Admin)	CC-1101	1	planeado	
+modulo	08:Llamar y WhatsApp	CC-1101	1	planeado	
+modulo	08:Estadísticas e historial de compras del proveedor	CC-1101	1	planeado	
+modulo	08:Crear pedido desde el proveedor	CC-1103	2	planeado	
+modulo	08:Catálogo de productos y alta de producto	CC-1102	1	planeado	Pantalla por diseñar
+modulo	08:Historial, variación y actualización de precios	CC-1102	1	planeado	
+modulo	08:Comparar precios por material maestro	CC-1102	2	planeado	
+modulo	08:Residente actualiza precios	CC-1102	1	fuera	docs/07: residente solo crea y ve
+modulo	09:Lista de pedidos por estado	CC-1103	2	planeado	
+modulo	09:Crear pedido con obra, fecha requerida, renglones y notas	CC-1103	2	planeado	
+modulo	09:Partida por renglón del pedido	CC-1103	2	planeado	La guía 08 carga el costo a la partida del renglón
+modulo	09:Precios congelados desde el catálogo	CC-1103	2	planeado	
+modulo	09:Borrador sin red	CC-1103	3	planeado	
+modulo	09:Estados Por aprobar y Rechazado con corrección	CC-1104	1,2	planeado	
+modulo	09:Cerrar pedido con faltantes	CC-1201	1	planeado	
+modulo	09:Editar y cancelar pedido	CC-1104	2	planeado	
+modulo	09:Residente edita pedidos propios	CC-1104	2	fuera	docs/07: residente crea y recibe
+modulo	09:Contactar o compartir con el proveedor	CC-1103	3	planeado	
+modulo	09:Recepción parcial con correcto, faltante y dañado	CC-1201	1	planeado	
+modulo	09:Motivo del faltante y fotos de recepción	CC-1201	1	planeado	
+modulo	09:Historial de recepciones del pedido	CC-1201	1	planeado	Decisión 0001: pantalla por diseñar
+modulo	09:Recepción crea cuenta por pagar sin duplicar costo	CC-1201	2	planeado	También CC-1105
+modulo	11:Existencias por ubicación e inventario maestro	CC-1202	1	planeado	
+modulo	11:Valor del inventario por ubicación	CC-1202	1	planeado	
+modulo	11:Crear bodega	CC-1103	1	planeado	Decisión 0001: pantalla por diseñar
+modulo	11:Alta de herramienta, una por pieza	CC-1301	1	planeado	
+modulo	11:Cantidad mayor a uno por herramienta	CC-1301	1	fuera	docs/modulos/11 vigente: cada pieza es un registro
+modulo	11:Traslado entre ubicaciones	CC-1202	2	planeado	Herramienta en CC-1301
+modulo	11:Renta a terceros con cobro y fecha de pago	CC-1301	2	planeado	
+modulo	11:Devolución de herramienta rentada	CC-1301	2	planeado	Pantalla por diseñar
+modulo	11:Vista de rentas activas y vencidas	CC-1301	2	planeado	
+modulo	11:Aviso de devolución de renta vencida	CC-1301	2	fuera	docs/08 Avisos no lo incluye; el cobro sí avisa
+modulo	11:Baja con motivo, descripción y responsable	CC-1301	2	planeado	
+modulo	11:Estados En reparación y En tránsito	CC-1301	2	planeado	
+modulo	11:Historial de movimientos	CC-1202	1	planeado	
+modulo	11:Mínimos y alerta de material bajo	CC-1203	1	planeado	
+modulo	12:Lista de estimaciones con filtro de estado	CC-903	1	planeado	
+modulo	12:Búsqueda de estimaciones	CC-903	1	planeado	
+modulo	12:Folio consecutivo por empresa y año	CC-903	1	planeado	Folios de CC-004
+modulo	12:Fecha de emisión y de vencimiento	CC-901	3	planeado	Regla de vencimiento
+modulo	12:Resumen de contrato cobrado y por cobrar al estimar	CC-901	2	planeado	
+modulo	12:Conceptos del presupuesto con avance parcial y tope	CC-901	2	planeado	
+modulo	12:Amortización de anticipo e IVA	CC-901	3	planeado	
+modulo	12:Fotos de avance en la estimación	CC-901	2	planeado	
+modulo	12:Notas de la estimación	CC-901	2	planeado	
+modulo	12:Residente captura cantidades sin ver importes	CC-901	2	planeado	
+modulo	12:Residente firma o envía estimaciones	CC-902	2	fuera	docs/07: corresponde a Gerente o Admin
+modulo	12:Guardar borrador y estados	CC-903	1	planeado	
+modulo	12:PDF de la estimación	CC-902	1	planeado	
+modulo	12:Firmas en pantalla que se anulan al cambiar	CC-902	2	planeado	
+modulo	12:Cancelar estimación	CC-903	2	planeado	
+modulo	12:Marcar como pagada a mano	CC-903	1	fuera	docs/08: paid lo decide el sistema
+modulo	13:Lista de bitácoras por obra	CC-705	1	planeado	
+modulo	13:Fecha, clima y personal presente	CC-703	1	planeado	Trabajadores del pase de lista
+modulo	13:Actividades, materiales, incidentes y decisiones	CC-703	1	planeado	
+modulo	13:Tipo y resolución de incidente	CC-703	1	planeado	
+modulo	13:Fotos, hasta 20	CC-703	2	planeado	
+modulo	13:Ubicación GPS y hora de captura de las fotos	CC-703	2	planeado	Docs/06 la guarda con permiso
+modulo	13:Tipos semanal, hito, incidente y visita	CC-703	1	planeado	
+modulo	13:Requisitos para cerrar y folio	CC-704	1	planeado	Exigir clima y una actividad o incidente
+modulo	13:Cierre inmutable y notas aclaratorias	CC-704	1	planeado	
+modulo	13:Editar o eliminar bitácora cerrada	CC-704	1	fuera	docs/decisiones y docs/modulos/13 vigente
+modulo	13:PDF y consulta por fecha	CC-705	2	planeado	
+modulo	13:Bitácora como evidencia legal de obra pública	CC-704	1	fuera	docs/01 Fuera de alcance
+pantalla	app/Gasto	CC-601	2	planeado	Avisar antes de guardar que requiere autorización y recordar obra, método y fecha (guía 09)
+pantalla	app/Finanzas	CC-605	3	planeado	El panel de finanzas de la empresa: flujo, por cobrar, por pagar y últimos movimientos
+pantalla	app/Movimientos	CC-604	1	planeado	Lista con filtros por tipo y estado
+pantalla	app/MovimientoDetalle	CC-604	1	planeado	Detalle propio de la lista de movimientos
+pantalla	app/CancelarGasto	CC-604	2	planeado	Cancelar con motivo
+pantalla	app/AutorizarGasto	CC-603	2	planeado	Mostrar el impacto en la partida, la nota del solicitante y el comprobante
+pantalla	app/RechazarGasto	CC-603	2	planeado	Rechazar pide motivo
+pantalla	app/GastoAutorizado	CC-603	2	planeado	Avisa a quien lo capturó
+pantalla	app/PorCobrar	CC-1001	1	planeado	Vencidas y próximas; recordatorio aparte
+pantalla	app/RegistrarCobro	CC-1001	2	planeado	Cobro parcial; foto según CC-602
+pantalla	app/CobroListo	CC-1001	3	planeado	La acción Compartir recibo
+pantalla	app/PorPagar	CC-1105	1	planeado	Cuentas por pagar
+pantalla	app/RegistrarPago	CC-1105	2	planeado	Pagos parciales
+pantalla	app/Reportes	CC-1003	3	planeado	Reporte de flujo del periodo, avance de obra y selector de periodo
+pantalla	app/ReporteResultado	CC-1003	3	planeado	La vista en pantalla con desglose por categoría y aviso de anticipos
+pantalla	app/FinanzasPeriodo	CC-605	3	planeado	Elegir periodo del panel (mes, año, rango)
+pantalla	app/MovimientosFiltros	CC-604	1	planeado	Filtros por partida e importe
+pantalla	app/MovimientoOpciones	CC-604	2	planeado	Ver comprobante, pedir corrección (CC-603) y cancelar
+pantalla	app/Comprobante	CC-602	2	planeado	Ver, descargar y compartir el comprobante con subtotal e IVA
+pantalla	app/GastoCorreccion	CC-603	2	planeado	Pedir corrección
+pantalla	app/GastoCorregir	CC-502	1	planeado	Corregir y reenviar una captura rechazada
+pantalla	app/GastoDescartar	CC-502	1	planeado	Descartar una captura rechazada con confirmación
+pantalla	app/CobroRecordar	CC-1001	3	planeado	Recordatorio por WhatsApp con mensaje prellenado
+pantalla	app/CobroRecibo	CC-1001	3	planeado	El recibo de cobro en PDF, no fiscal
+pantalla	app/ResultadoPDF	CC-1003	1	planeado	Reporte PDF
+pantalla	web/WebFinanzas	CC-605	3	planeado	El panel de finanzas con flujo, cuentas y movimientos
+pantalla	web/WebGastoNuevo	CC-601	1	planeado	Elegir partida, fecha y adjuntar PDF o XML; Admin queda aprobado (CC-603)
+pantalla	web/WebAutorizar	CC-603	2	planeado	Mostrar presupuesto, ejercido y exceso de la partida
+pantalla	web/WebPorCobrar	CC-1001	1	planeado	Cuentas por cobrar con totales
+pantalla	web/WebCobro	CC-1001	2	planeado	Cobro parcial
+pantalla	web/WebPorPagar	CC-1105	1	planeado	Cuentas por pagar
+pantalla	web/WebReportes	CC-1003	3	planeado	La vista con cobros por origen, gasto por categoría y resultado por obra
+pantalla	web/WebFinanzasFiltros	CC-604	1	planeado	Filtro por estado
+pantalla	web/WebGastoRechazar	CC-603	2	planeado	
+pantalla	web/WebGastoDetalle	CC-604	1	planeado	Detalle con quien registró y autorizó
+pantalla	web/WebGastoCorreccion	CC-603	2	planeado	Pedir corrección
+pantalla	web/WebGastoCancelar	CC-604	2	planeado	Cancelar con motivo
+pantalla	web/WebSubirArchivo	CC-602	2	planeado	Subir desde computadora foto, PDF o XML con límite de tamaño
+pantalla	web/WebPago	CC-1105	2	planeado	Pago parcial
+pantalla	web/WebExportarCobrar	CC-1005	1	planeado	Exportar la lista a Excel, PDF o CSV (guía 05, POST /api/exports)
+pantalla	web/WebExportarPagar	CC-1105	2	planeado	Exportar la lista a Excel, PDF o CSV
+pantalla	web/WebExportarReporte	CC-1005	1	planeado	
+pantalla	web/WebReportePDF	CC-1003	1	planeado	Vista previa, imprimir y descargar PDF
+pantalla	app/PaseDeLista	CC-702	2	planeado	Horas extra y partida opcional en la captura
+pantalla	app/Personal	CC-701	1	planeado	Lista de trabajadores
+pantalla	app/TrabajadorDetalle	CC-701	1	planeado	Ficha; recibos de CC-803
+pantalla	app/TrabajadorNuevo	CC-701	1,2	planeado	Horas de jornada, pago de hora extra opcional y teléfono
+pantalla	app/Adelanto	CC-801	1	planeado	Adelanto
+pantalla	app/Prenomina	CC-802	1	planeado	Cálculo de prenómina
+pantalla	app/ReciboFirma	CC-803	1,2	planeado	Firma y pago por el neto
+pantalla	app/PrenominaPeriodo	CC-802	1	planeado	Elegir fechas del periodo
+pantalla	app/PrenominaCerrar	CC-802	2	planeado	No cierra si faltan listas
+pantalla	app/PrenominaCerrada	CC-802	2	planeado	Cancelar sin firmas ni pagos, o ajustar en el siguiente periodo
+pantalla	app/TrabajadorBaja	CC-701	1	planeado	
+pantalla	app/TrabajadorAsistencia	CC-702	4	planeado	
+pantalla	web/WebPersonal	CC-701	1	planeado	Pestañas de activos, inactivos y plantilla
+pantalla	web/WebTrabajadorNuevo	CC-701	1,2	planeado	Alta de trabajador
+pantalla	web/WebTrabajador	CC-701	1	planeado	Ficha con edición; recibos de CC-803
+pantalla	web/WebAsistencia	CC-702	4	planeado	La vista semanal por obra con días sin lista
+pantalla	web/WebPrenomina	CC-802	1	planeado	Prenómina
+pantalla	web/WebAdelanto	CC-801	1	planeado	Mostrar lo ganado en el periodo al registrar el adelanto
+pantalla	web/WebTrabajadorBaja	CC-701	1	planeado	Dar de baja con último día y saldo pendiente
+pantalla	web/WebAsistenciaAnterior	CC-702	4	planeado	Navegar entre semanas
+pantalla	web/WebAsistenciaCorregir	CC-702	4	planeado	Corregir un día con motivo; no si ya está pagado
+pantalla	web/WebExportarPrenomina	CC-1005	1	planeado	Exportar la prenómina a Excel, PDF o CSV
+pantalla	web/WebPrenominaCerrar	CC-802	2	planeado	No cierra si faltan listas
+modulo	05:Panel financiero con KPI del periodo	CC-605	3	planeado	Ingresos, gastos, flujo, por cobrar y por pagar de la empresa
+modulo	05:Filtro de periodo del panel	CC-605	3	planeado	Este mes, anterior, año o rango
+modulo	05:Variación contra periodo anterior	CC-605	3	planeado	
+modulo	05:Movimientos recientes e historial	CC-604	1	planeado	Lista de movimientos
+modulo	05:Registrar gasto	CC-601	1,2	planeado	Captura de gasto
+modulo	05:Registrar ingreso	CC-604	1	planeado	Ingresos
+modulo	05:Validaciones de fecha, descripción y monto	CC-601	1	planeado	Fecha no futura, descripción de 3 caracteres, monto mayor a cero
+modulo	05:Categorías de gasto e ingreso	CC-601	1	planeado	Categoría obligatoria
+modulo	05:Métodos de pago	CC-601	1	planeado	
+modulo	05:Separar subtotal, IVA y total	CC-601	1	planeado	Regla vigente
+modulo	05:Residente ve solo sus gastos	CC-601	1	planeado	Regla vigente
+modulo	05:Foto de comprobante (cámara o galería)	CC-602	1,2	planeado	Comprimir y subir
+modulo	05:Detalle de transacción	CC-604	1	planeado	Parte de la lista
+modulo	05:Ver y descargar comprobante	CC-602	2	planeado	Visor, descarga y compartir
+modulo	05:Editar transacción	CC-603	2	planeado	Solo pendiente o rechazada
+modulo	05:Eliminar transacción	CC-604	2	fuera	Excluido por guía 08 y nota vigente: se cancela con motivo
+modulo	05:Imprimir recibo de movimiento	CC-1001	3	planeado	Recibo de cobro
+modulo	05:Aprobación por límites acumulados	CC-603	1	planeado	Regla vigente
+modulo	05:Cuentas por cobrar con vencidas y próximas	CC-1001	1	planeado	
+modulo	05:Registrar cobro con pagos parciales	CC-1001	2	planeado	
+modulo	05:Confirmación de cobro exitoso	CC-1001	3	planeado	Confirmación con compartir recibo
+modulo	05:Cuentas por pagar	CC-1105	1,2	planeado	
+modulo	05:Estado de resultados por categoría	CC-1003	3	planeado	Desglose por categoría y gráfica; llamarlo flujo, no utilidad neta
+modulo	05:Reporte por proyecto	CC-1003	1	planeado	
+modulo	05:Reporte por cliente	CC-1003	1,2	planeado	
+modulo	05:Reporte mensual	CC-1003	1	planeado	
+modulo	05:Gráficas en reportes	CC-1003	3	planeado	Gráfica de distribución de gastos
+modulo	05:Gastos contra presupuesto	CC-1204	1	planeado	
+modulo	05:Flujo y utilidad estimada separados	CC-605	1,2	planeado	
+modulo	05:Permisos financieros por rol	CC-103	2	planeado	Rige la matriz de la guía 07
+modulo	07:Pase de lista diario por obra	CC-702	2	planeado	
+modulo	07:Completo, medio o falta	CC-702	1,2	planeado	
+modulo	07:Horas de entrada, salida y extra	CC-702	2	planeado	Capturar horas extra; entrada y salida opcionales
+modulo	07:Un día máximo entre obras	CC-702	1	planeado	
+modulo	07:Cálculo de prenómina por periodo y obra	CC-802	1	planeado	
+modulo	07:Ejemplo de Miguel $4,025	CC-802	1	planeado	
+modulo	07:Sueldo del día guardado en la asistencia	CC-701	1	planeado	
+modulo	07:Reporte general de prenómina	CC-1005	1	planeado	Exportar la prenómina
+modulo	07:Recibo con detalle de asistencias	CC-803	1	planeado	
+modulo	07:Firma digital en el teléfono de quien paga	CC-803	1	planeado	
+modulo	07:Confirmar pago	CC-803	2	planeado	
+modulo	07:PDF y compartir el recibo de prenómina	CC-803	1	planeado	PDF con la firma y opción de compartir
+modulo	07:Adelantos con saldo y descuento	CC-801	1	planeado	
+modulo	07:Lista y ficha de personal de obra	CC-701	1	planeado	
+modulo	07:Alta con jornada, comida, hora extra y teléfono	CC-701	1	planeado	
+modulo	07:Crear nueva categoría de trabajador	CC-701	1	planeado	Categoría propia de la empresa
+modulo	07:Asignación a varias obras	CC-701	2	planeado	
+modulo	07:Estados del trabajador y baja	CC-701	1	planeado	Activo, descanso, enfermo, lesionado y baja
+modulo	07:Personal administrativo	CC-701	1	planeado	
+modulo	07:Resumen de asistencia del trabajador	CC-702	4	planeado	
+modulo	07:Sin ISR, IMSS ni CFDI	CC-803	1	fuera	Excluido por guía 01
+modulo	07:Permisos de personal por rol	CC-103	2	planeado	Rige la matriz de la guía 07
+modulo	00:Cotizar rápido desde el celular	CC-302	1,2	planeado	
+modulo	00:Rentabilidad real por obra	CC-605	2	planeado	
+modulo	00:Gastos con foto de comprobante	CC-602	1,2	planeado	
+modulo	00:Pase de lista con horas extra y prenómina automática	CC-702	2	planeado	Capturar horas extra
+modulo	00:Control de adelantos	CC-801	1	planeado	
+modulo	00:Funcionar sin internet	CC-501	1,4	planeado	
+modulo	00:Quitar acceso a quien ya no trabaja	CC-105	1	planeado	
+modulo	00:Panel de todos los proyectos	CC-804	1	planeado	
+modulo	00:Alertas de desviación de presupuesto	CC-1002	1	planeado	
+modulo	00:Reportes automáticos para dirección	-	-	fuera	v1 genera reportes a pedido (decisión 0002)
+modulo	00:Aprobar gastos y pedidos desde el celular	CC-603	2	planeado	Pedidos en CC-1104
+modulo	00:Historial de actividad por usuario	CC-305	1	planeado	
+modulo	00:Resumen ejecutivo de la empresa	CC-804	1	planeado	
+modulo	00:Proyección de flujo de caja	-	-	fuera	Sin pantalla ni regla de cálculo (decisión 0002)
+modulo	00:Estado de flota de equipos	CC-1302	1	planeado	Equipos en CC-1301 y CC-1303
+modulo	00:Reportes PDF profesionales para clientes	CC-1003	2	planeado	
+modulo	00:Permisos por rol	CC-103	1,2	planeado	
+modulo	00:Pedir y recibir material	CC-1103	2	planeado	Recepción en CC-1201
+modulo	00:Bitácora con fotos	CC-703	1,2	planeado	
+modulo	00:Botones grandes y uso en obra	CC-1404	2	planeado	
+modulo	00:Comunicación por Telegram	-	-	fuera	Guía 01 excluye el bot de Telegram
+tabla	organizations	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	user_settings	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	push_subscriptions	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	webhook_events	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	team_members	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	folio_counters	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	files	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	file_links	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	audit_log	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	notifications	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	subscriptions	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	clients	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	concepts	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	quote_templates	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	quote_template_items	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	quotes	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	quote_items	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	quote_share_links	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	projects	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	project_members	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	budget_categories	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	budget_items	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	daily_logs	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	daily_log_entries	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	daily_log_notes	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	estimates	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	estimate_items	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	estimate_signatures	CC-003	2	planeado	Incluida en el esquema de la guía 03.
+tabla	transactions	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	cost_entries	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	receivables	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	receivable_payments	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	employees	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	employee_projects	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	payroll_periods	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	payroll_items	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	attendance	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	salary_advances	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	salary_advance_deductions	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	materials	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	suppliers	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	products	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	product_prices	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	inventory_locations	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	purchase_orders	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	purchase_order_items	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	receptions	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	reception_items	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	payables	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	payable_payments	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	stock_movements	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	material_minimums	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	assets	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	asset_events	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	asset_rentals	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	equipment	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	equipment_events	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	cost_simulations	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	cost_simulation_items	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	sync_operations	CC-003	4	planeado	Incluida en el esquema de la guía 03.
+tabla	change_log	CC-003	4	planeado	El bloque de reglas comunes (RLS y disparadores) debe aplicarse desde PR1.
+ruta	GET /api/me	CC-103	1	planeado	Respuesta con perfil, empresa, rol, obras y límites.
+ruta	PATCH /api/settings/profile	CC-107	1	planeado	
+ruta	GET, PATCH /api/settings/organization	CC-106	1	planeado	Límites de aprobación, IVA, vigencia y brecha de avance.
+ruta	POST /api/organizations	CC-102	1	planeado	Crear empresa con primer Admin.
+ruta	GET, POST /api/settings/team	CC-104	1	planeado	Listar e invitar.
+ruta	PATCH /api/settings/team/members/:id	CC-104	3	planeado	
+ruta	POST /api/settings/team/members/:id/revoke	CC-105	1	planeado	Revocar con transferencia.
+ruta	POST, DELETE /api/settings/team/invitations/:id	CC-104	1	planeado	Reenviar y cancelar.
+ruta	GET /api/settings/subscription	CC-1004	1	planeado	Plan, uso y vencimiento.
+ruta	POST /api/settings/subscription/checkout	CC-1004	2	planeado	Contratar o cambiar plan.
+ruta	POST /api/settings/subscription/cancel	CC-1004	4	planeado	Cancelar al fin del periodo.
+ruta	GET /api/audit	CC-305	1	planeado	Consulta de actividad; agregar filtros y visibilidad por rol.
+ruta	GET /api/notifications	CC-1002	4	planeado	La bandeja de avisos propios.
+ruta	POST /api/notifications/:id/read	CC-1002	4	planeado	Marcar como leído.
+ruta	POST /api/push-subscriptions, DELETE /api/push-subscriptions/:id	CC-1002	3	planeado	Avisos en el teléfono.
+ruta	GET /api/search?q=	CC-806	1	planeado	
+ruta	POST /api/exports	CC-1005	1	planeado	
+ruta	POST /api/files	CC-602	2	planeado	URL de subida privada.
+ruta	POST /api/files/:id/complete	CC-108	1	planeado	Verificar tipo real, tamaño y hash.
+ruta	GET /api/files/:id	CC-108	1	planeado	URL temporal según permiso sobre el registro ligado.
+ruta	POST /api/account/export	CC-1405	1	planeado	Exportar datos.
+ruta	POST /api/account/close	CC-1405	2	planeado	Cierre de cuenta.
+ruta	POST /api/account/close/cancel	CC-1405	2	planeado	Plazo de recuperación.
+ruta	POST /api/webhooks/clerk	CC-104	2	planeado	Webhook de Clerk con firma.
+ruta	POST /api/webhooks/billing	CC-1004	2	planeado	Webhook con firma e idempotencia.
+ruta	CRUD /api/clients	CC-202	1,2	planeado	CRUD y búsqueda de clientes.
+ruta	GET /api/clients/:id/summary	CC-1006	1	planeado	El resumen de obras, facturado y saldo.
+ruta	CRUD /api/concepts	CC-204	1	planeado	Catálogo.
+ruta	POST /api/concepts/import	CC-204	2	planeado	Importación; agregar modo de validación dry_run.
+ruta	CRUD /api/quote-templates	CC-205	1	planeado	Plantillas.
+ruta	CRUD /api/quotes	CC-303	2	planeado	Guardado y recálculo.
+ruta	POST /api/quotes/:id/duplicate	CC-304	2	planeado	Duplicar.
+ruta	POST /api/quotes/:id/share	CC-402	1	planeado	Folio, token y enlace.
+ruta	POST /api/quotes/:id/send	CC-403	2	planeado	Confirmar envío.
+ruta	POST /api/quotes/:id/cancel	CC-406	1	planeado	
+ruta	POST /api/quotes/:id/revoke-link	CC-402	1	planeado	Revocar enlace.
+ruta	POST /api/quotes/:id/decide	CC-404	1	planeado	Marcar a mano.
+ruta	POST /api/quotes/:id/convert	CC-404	2	planeado	Convertir una sola vez.
+ruta	GET /api/quotes/:id/pdf	CC-401	1	planeado	PDF.
+ruta	GET /api/public/quotes/:token	CC-402	2	planeado	Vista pública.
+ruta	POST /api/public/quotes/:token/decide	CC-404	1	planeado	Decisión del cliente.
+ruta	CRUD /api/simulations	CC-1401	2	planeado	
+ruta	POST /api/simulations/:id/convert	CC-1402	2	planeado	Rechazar precio menor al costo.
+ruta	CRUD /api/projects	CC-503	1	planeado	Obras según rol.
+ruta	POST /api/projects/:id/status	CC-503	2	planeado	Estado con motivo.
+ruta	GET, PUT /api/projects/:id/members	CC-503	3	planeado	Asignar personas a la obra.
+ruta	GET /api/projects/:id/summary	CC-605	2	planeado	Resumen de obra filtrado por rol.
+ruta	CRUD /api/projects/:id/budget-categories	CC-504	1,3	planeado	Partidas y ajustes.
+ruta	CRUD /api/projects/:id/budget-items	CC-504	1	planeado	Conceptos por partida.
+ruta	POST /api/projects/:id/budget-items/import	CC-504	2	planeado	Importar Excel.
+ruta	GET /api/projects/:id/budget-report	CC-1204	1	planeado	El renglón Sin partida.
+ruta	CRUD /api/daily-logs	CC-703	1	planeado	Bitácoras; filtros en CC-705.
+ruta	POST /api/daily-logs/:id/close	CC-704	1	planeado	Cerrar.
+ruta	POST /api/daily-logs/:id/notes	CC-704	1	planeado	Nota aclaratoria.
+ruta	GET /api/daily-logs/:id/pdf	CC-705	2	planeado	PDF.
+ruta	CRUD /api/estimates	CC-901	2,3	planeado	Estimaciones.
+ruta	GET /api/projects/:id/estimable	CC-901	2	planeado	Consultar pendiente por concepto y anticipo disponible.
+ruta	POST /api/estimates/:id/send	CC-903	1	planeado	Enviar.
+ruta	POST /api/estimates/:id/signatures	CC-902	2	planeado	Firmar.
+ruta	POST /api/estimates/:id/decide	CC-903	1	planeado	Aprobar o rechazar.
+ruta	POST /api/estimates/:id/reopen	CC-903	1	planeado	Reabrir.
+ruta	POST /api/estimates/:id/cancel	CC-903	2	planeado	Cancelar.
+ruta	GET /api/estimates/:id/pdf	CC-902	1	planeado	PDF.
+ruta	CRUD /api/transactions	CC-601	1	planeado	Gastos; ingresos en CC-604.
+ruta	POST /api/transactions/:id/decide	CC-603	2	planeado	Aprobar o rechazar.
+ruta	POST /api/transactions/:id/resubmit	CC-603	2	planeado	Reenviar un gasto rechazado.
+ruta	POST /api/transactions/:id/request-correction	CC-603	2	planeado	Pedir corrección; detallar copia ligada.
+ruta	POST /api/transactions/:id/cancel	CC-604	2	planeado	Cancelar con motivo.
+ruta	GET /api/dashboard	CC-804	1	planeado	Resumen por rol.
+ruta	CRUD /api/receivables	CC-1001	1	planeado	Cuentas por cobrar.
+ruta	POST /api/receivables/:id/cancel	CC-1001	2	planeado	Cancelación.
+ruta	POST /api/receivables/:id/payments	CC-1001	2	planeado	Cobro.
+ruta	POST /api/receivables/:id/payments/:payment_id/cancel	CC-1001	2	planeado	Cancelar cobro.
+ruta	GET /api/payables	CC-1105	1	planeado	Cuentas por pagar.
+ruta	POST /api/payables/:id/payments	CC-1105	2	planeado	Pago.
+ruta	POST /api/payables/:id/payments/:payment_id/cancel	CC-1105	2	planeado	Cancelar pago con motivo.
+ruta	POST /api/reports	CC-1003	1,2	planeado	Reportes PDF.
+ruta	CRUD /api/employees	CC-701	1	planeado	Trabajadores.
+ruta	GET, PUT /api/attendance	CC-702	2	planeado	Lista del día.
+ruta	CRUD /api/salary-advances	CC-801	1	planeado	Adelantos.
+ruta	POST /api/salary-advances/:id/cancel	CC-801	1	planeado	Cancelar adelanto sin descuentos.
+ruta	CRUD /api/payroll-periods	CC-802	1	planeado	Periodos y cálculo.
+ruta	POST /api/payroll-periods/:id/close	CC-802	2	planeado	Cerrar.
+ruta	POST /api/payroll-periods/:id/cancel	CC-802	2	planeado	Cancelar y liberar asistencias.
+ruta	POST /api/payroll-items/:id/sign	CC-803	1	planeado	Firma.
+ruta	POST /api/payroll-items/:id/pay	CC-803	2	planeado	Pago.
+ruta	CRUD /api/suppliers	CC-1101	1	planeado	Proveedores.
+ruta	CRUD /api/products	CC-1102	1	planeado	Productos.
+ruta	POST /api/products/:id/prices	CC-1102	1	planeado	Precio nuevo.
+ruta	GET /api/materials/:id/prices	CC-1102	2	planeado	Comparación.
+ruta	CRUD /api/purchase-orders	CC-1103	2	planeado	Pedidos.
+ruta	POST /api/purchase-orders/:id/submit	CC-1104	1	planeado	Enviar a aprobación.
+ruta	POST /api/purchase-orders/:id/decide	CC-1104	1	planeado	Aprobar o rechazar.
+ruta	POST /api/purchase-orders/:id/reopen	CC-1104	2	planeado	Reabrir.
+ruta	POST /api/purchase-orders/:id/close	CC-1201	1	planeado	Cerrar con faltantes.
+ruta	POST /api/purchase-orders/:id/cancel	CC-1104	2	planeado	Cancelar.
+ruta	POST /api/purchase-orders/:id/receptions	CC-1201	1	planeado	Recibir.
+ruta	CRUD /api/inventory/locations	CC-1103	1	planeado	Alta y edición de bodegas y obras.
+ruta	CRUD /api/materials	CC-1102	1	planeado	CRUD de materiales.
+ruta	GET /api/inventory/stock	CC-1202	1	planeado	Existencias.
+ruta	POST /api/inventory/movements	CC-1202	2	planeado	Traslado, consumo y ajuste.
+ruta	CRUD /api/assets	CC-1301	1	planeado	Herramienta.
+ruta	POST /api/assets/:id/events	CC-1301	1,2	planeado	Traslado y baja; agregar reparación.
+ruta	POST /api/assets/:id/rentals	CC-1301	2	planeado	Renta.
+ruta	POST /api/assets/:id/return	CC-1301	2	planeado	Devolución.
+ruta	CRUD /api/equipment	CC-1302	1	planeado	Equipos.
+ruta	POST /api/equipment/:id/events	CC-1304	1,2	planeado	Uso y combustible; falla en CC-1303.
+ruta	POST /api/equipment/:id/failures/:event_id/resolve	CC-1303	1	planeado	Resolver falla.
+ruta	POST /api/equipment/:id/status	CC-1305	1	planeado	Cambiar estado del equipo con motivo.
+ruta	POST /api/sync/push	CC-501	2	planeado	Envío.
+ruta	GET /api/sync/pull	CC-501	3	planeado	Descarga.
+tarea	02:Cola de tareas transaccional con 5 reintentos	CC-108	2	planeado	Elegir la cola y guardar la tarea en la misma transacción.
+tarea	02:Generación de PDF en segundo plano	CC-401	1	planeado	Ejecutar el PDF fuera de la petición.
+tarea	02:Miniaturas	CC-108	1	planeado	Generar miniaturas (thumbnail_key).
+tarea	02:Envío de correos	CC-1002	2	planeado	Canal de correo.
+tarea	02:Generación de avisos	CC-1002	1	planeado	Motor de avisos.
+tarea	08:Vencimiento diario de cotizaciones	CC-406	3	planeado	La tarea diaria según zona de la empresa.
+tarea	08:Fin de prueba, gracia y periodo de suscripción	CC-1004	3	planeado	La tarea que aplica los plazos.
+tarea	07:Borrado definitivo a los 30 días del cierre	CC-1405	2	planeado	La tarea de eliminación.
+tarea	06:Depuración de change_log a 90 días	CC-501	3	planeado	La tarea y el 410 CURSOR_EXPIRED.
+tarea	08:Aviso Pase de lista pendiente	CC-1002	1	planeado	Cubierto; agregar hora 10:00 y días laborables.
+tarea	08:Aviso Cobro por vencer	CC-1002	1	planeado	Menos de 3 días o vencido.
+tarea	08:Aviso Cobro próximo	CC-1002	1	planeado	Menos de 7 días.
+tarea	08:Aviso Presupuesto excedido	CC-1002	1	planeado	Ejercido más comprometido.
+tarea	08:Aviso Material bajo	CC-1203	1	planeado	Mínimo por material y ubicación.
+tarea	08:Aviso Existencia negativa	CC-1202	1	planeado	Saldo negativo genera alerta.
+tarea	08:Aviso Autorización pendiente	CC-1002	1	planeado	Avisar a quien puede aprobar gastos y pedidos.
+tarea	08:Aviso Mantenimiento	CC-1303	2	planeado	Por horas o kilómetros.
+tarea	08:Aviso Falla de equipo	CC-1303	1	planeado	Aviso crítico a Admin y gerente.
+tarea	08:Aviso Corrección solicitada	CC-603	2	planeado	Avisar a quien capturó el gasto.
+tarea	08:Aviso Avance desfasado	CC-904	1	planeado	
+transicion	Cotización>sent	CC-403	2	planeado	Confirmar y congelar.
+transicion	Cotización>accepted	CC-404	1	planeado	Cliente o a mano.
+transicion	Cotización>rejected	CC-404	1	planeado	Cliente o a mano.
+transicion	Cotización>expired	CC-406	3	planeado	Cambiar el estado; vencida solo se acepta a mano.
+transicion	Cotización>cancelled	CC-406	1	planeado	Cancelar con motivo y revocar enlace.
+transicion	Proyecto>active	CC-503	2	planeado	Que solo Admin reactive una obra terminada.
+transicion	Proyecto>suspended	CC-503	2	planeado	Con motivo.
+transicion	Proyecto>completed	CC-503	2	planeado	Con motivo.
+transicion	Proyecto>cancelled	CC-503	2	planeado	Declarar que es definitivo.
+transicion	Gasto>approved	CC-603	1,2	planeado	Límites y aprobación.
+transicion	Gasto>pending	CC-603	1,2	planeado	Reenvío de rechazado.
+transicion	Gasto>rejected	CC-603	2	planeado	Pide motivo.
+transicion	Gasto>cancelled	CC-604	2	planeado	Con motivo; verificar reverso de costo.
+transicion	Pedido>draft	CC-1104	2	planeado	Reabrir.
+transicion	Pedido>pending_approval	CC-1104	1	planeado	Estado Por aprobar.
+transicion	Pedido>approved	CC-1104	1	planeado	Por límites.
+transicion	Pedido>rejected	CC-1104	1	planeado	Rechazo con motivo.
+transicion	Pedido>partial	CC-1201	1	planeado	Recepción parcial.
+transicion	Pedido>received	CC-1201	1	planeado	Recepción total.
+transicion	Pedido>closed	CC-1201	1	planeado	Cerrar con faltantes.
+transicion	Pedido>cancelled	CC-1104	2	planeado	Cancelar.
+transicion	Estimación>draft	CC-903	1	planeado	Reabrir anula firmas.
+transicion	Estimación>sent	CC-903	1	planeado	Enviar.
+transicion	Estimación>approved	CC-903	1	planeado	Aprobar.
+transicion	Estimación>rejected	CC-903	1	planeado	Con motivo.
+transicion	Estimación>paid	CC-1001	2	planeado	Que el sistema marque paid y regrese a approved al cancelar cobro.
+transicion	Estimación>cancelled	CC-903	2	planeado	Libera avance y amortización.
+transicion	CuentaPorCobrar>partial	CC-1001	2	planeado	Cobros parciales.
+transicion	CuentaPorCobrar>paid	CC-1001	2	planeado	Por suma de pagos.
+transicion	CuentaPorCobrar>open	CC-1001	2	planeado	Recalculo al cancelar cobro.
+transicion	CuentaPorCobrar>cancelled	CC-1001	2	planeado	Solo sin pagos vigentes.
+transicion	CuentaPorPagar>partial	CC-1105	2	planeado	Pagos parciales.
+transicion	CuentaPorPagar>paid	CC-1105	2	planeado	Por suma de pagos.
+transicion	CuentaPorPagar>open	CC-1105	2	planeado	Recálculo al cancelar pago.
+transicion	CuentaPorPagar>cancelled	CC-1105	2	planeado	Cancelar la cuenta sin pagos.
+transicion	Prenómina>closed	CC-802	2	planeado	Cerrar.
+transicion	Prenómina>paid	CC-803	2	planeado	Pasar el periodo a paid cuando todos estén pagados.
+transicion	Prenómina>cancelled	CC-802	2	planeado	Cancelar sin firmas ni pagos.
+transicion	Bitácora>closed	CC-704	1	planeado	Sin regreso.
+transicion	Herramienta>available	CC-1301	1,2	planeado	Devolución y traslado.
+transicion	Herramienta>in_use	CC-1301	1	planeado	Asignar en uso con responsable.
+transicion	Herramienta>in_transit	CC-1301	1	planeado	Traslado.
+transicion	Herramienta>rented	CC-1301	2	planeado	Renta.
+transicion	Herramienta>in_repair	CC-1301	1	planeado	Enviar a reparación.
+transicion	Herramienta>retired	CC-1301	2	planeado	Baja con motivo.
+transicion	Equipo>active	CC-1303	1	planeado	Al resolver fallas críticas.
+transicion	Equipo>failure	CC-1303	1	planeado	Falla crítica detiene.
+transicion	Equipo>maintenance	CC-1305	2	planeado	Registrar mantenimiento y reiniciar contador.
+transicion	Equipo>inactive	CC-1305	1	planeado	Cambiar a inactivo.
+transicion	Equipo>in_transit	CC-1305	1	planeado	Traslado de equipo.
+transicion	Suscripción>trialing	CC-1004	1	planeado	30 días.
+transicion	Suscripción>active	CC-1004	2	planeado	Contratar o pagar.
+transicion	Suscripción>past_due	CC-1004	3	planeado	Gracia.
+transicion	Suscripción>read_only	CC-1004	3	planeado	Solo lectura.
+transicion	Suscripción>cancelled	CC-1004	4	planeado	Cancelar al fin del periodo.
+requisito	01:Carga con caché en 2 s	CC-1404	1	planeado	Fijar la meta de 2 s.
+requisito	01:Guardar captura en menos de 300 ms	CC-501	1	planeado	Meta medible.
+requisito	01:API p95 menor a 500 ms	CC-1404	1	planeado	Meta medible.
+requisito	01:Fotos 1 MB y 1600 px	CC-602	1	planeado	Límites numéricos.
+requisito	01:7 días de captura sin red	CC-501	1	planeado	Prueba de 7 días.
+requisito	01:Disponibilidad 99.5 %	CC-005	2	planeado	
+requisito	01:Respaldo RPO 1 h y RTO 4 h	CC-002	3	planeado	Metas al ensayo.
+requisito	01:WCAG 2.2 AA	CC-1404	2	planeado	
+requisito	01:Navegadores Chrome Android y Safari iOS	CC-201	3	planeado	Declarar las dos últimas versiones.
+requisito	01:Fuera de alcance v1	-	-	fuera	CFDI, IMSS, IA, nativas y demás (01:38-46).
+requisito	04:Redondeo por renglón en centavos	CC-004	1	planeado	Dinero y redondeo.
+requisito	04:Caso Cotización	CC-303	1	planeado	
+requisito	04:Caso Margen equivalente	CC-303	1	planeado	20 % sobre venta.
+requisito	04:Caso Simulador	CC-1401	1	planeado	15.2 %.
+requisito	04:Caso Precio sugerido	CC-1401	1	planeado	
+requisito	04:Caso Costo máximo	CC-1401	1	planeado	Costo máximo $3,750.
+requisito	04:Caso Estimación	CC-901	3	planeado	$30,044.
+requisito	04:Caso Tope de anticipo	CC-901	1,3	planeado	No excede pendiente.
+requisito	04:Caso Prenómina José	CC-802	1	planeado	$5,300.
+requisito	04:Caso Prenómina Miguel	CC-802	1	planeado	$4,025.
+requisito	04:Caso Adelanto mayor al pago	CC-801	1	planeado	Neto $0 y saldo $975.
+requisito	04:Caso Equipo	CC-1302	1	planeado	$487.50.
+requisito	04:Caso Uso de equipo propio	CC-1304	1	planeado	$2,000.
+requisito	04:Caso Uso de equipo rentado	CC-1304	1	planeado	Carga $0.
+requisito	04:Caso Gasto con factura	CC-601	1	planeado	Separación de IVA.
+requisito	04:Caso Gasto sin factura	CC-601	1	planeado	IVA cero.
+requisito	04:Caso Anticipo	CC-404	2	planeado	$308,125.
+requisito	04:Caso Cobro en 3 partes	CC-1001	2	planeado	Suma exacta de subtotal e IVA.
+requisito	04:Caso Avance en 3 partes	CC-901	2	planeado	Suma exacta.
+requisito	04:Caso Simulador a cotización	CC-1402	2	planeado	Precio fijo.
+requisito	04:Caso Precio menor al costo	CC-1402	2	planeado	PRICE_BELOW_COST.
+requisito	04:Caso Equipo sin horas	CC-1302	1	planeado	Sin error.
+requisito	04:Caso Aprobación acumulada	CC-603	1	planeado	Acumulado del día.
+requisito	06:Alcance Gasto sin red	CC-601	2	planeado	Captura sin red.
+requisito	06:Alcance Fotos diferidas	CC-602	1,2	planeado	Subida posterior.
+requisito	06:Alcance Pase de lista y conflicto	CC-702	2,3	planeado	Conflicto de dos capturas.
+requisito	06:Alcance Bitácora borrador y fusión	CC-703	2	planeado	Unir entradas de dos personas y elegir datos generales.
+requisito	06:Alcance Recepción sin red	CC-1201	3	planeado	Aceptar exceso y marcarlo por revisar.
+requisito	06:Alcance Consumo y traslado sin red	CC-1202	2	planeado	Captura sin red.
+requisito	06:Alcance Uso y falla de equipo sin red	CC-1304	1	planeado	Uso sin red y rechazar contador menor.
+requisito	06:Alcance Borrador de cotización y pedido	CC-304	1	planeado	Conservar copia en conflicto (también CC-1103).
+requisito	06:Alcance Cerrar bitácora en cola	CC-704	1	planeado	Cierre encolado.
+requisito	06:Alcance Acciones solo en línea	CC-501	1	planeado	Explicar que requieren conexión.
+requisito	06:Base local por usuario y empresa	CC-501	1	planeado	Base cc_usuario_empresa.
+requisito	06:Descarga de 60 días sin datos sensibles	CC-501	3	planeado	Alcance y campos prohibidos.
+requisito	06:Envío por lotes de 50 y estados de resultado	CC-501	2	planeado	Applied, conflict, rejected, blocked, retry.
+requisito	06:Idempotencia por sync_operations	CC-501	2	planeado	Un solo registro.
+requisito	06:Verificar operador y acceso	CC-501	2	planeado	Revocado no sincroniza.
+requisito	06:Mismo caso de uso que la ruta	CC-501	2	planeado	
+requisito	06:Tipos de operación	CC-501	2	planeado	
+requisito	06:Cursor xid seq	CC-501	3	planeado	No omitir transacciones tardías.
+requisito	06:Alta y baja de obras en el pull	CC-501	3	planeado	Borrar obra retirada y bajar la nueva.
+requisito	06:Disparadores, espera y Web Locks	CC-501	2	planeado	Disparadores y reintentos 5-15-60-300 s.
+requisito	06:Fotos sin EXIF y borrado tras confirmar	CC-602	1,2	planeado	Quitar EXIF y confirmar antes de borrar.
+requisito	06:Registro antes que foto	CC-602	2	planeado	Foto pendiente no bloquea.
+requisito	06:Sesión vencida y cambio de usuario	CC-501	1	planeado	Otra persona no ve ni envía la cola.
+requisito	06:Cerrar sesión con pendientes	CC-502	1	planeado	Advertencia.
+requisito	06:Revocación borra datos locales	CC-501	3	planeado	
+requisito	06:schema_version actual y anterior, 426	CC-501	2	planeado	Versionado.
+requisito	06:Almacenamiento persistente y 80 %	CC-501	1	planeado	Persist() y aviso de espacio.
+requisito	06:Prueba 5 envíos un registro	CC-501	2	planeado	
+requisito	06:Prueba corte antes de responder	CC-501	2	planeado	Prueba.
+requisito	06:Prueba cierre a mitad del envío	CC-501	2	planeado	No pierde la cola.
+requisito	06:Prueba dos teléfonos pase de lista	CC-702	3	planeado	Conflicto.
+requisito	06:Prueba revocación con 10 en cola	CC-501	3	planeado	No sincroniza.
+requisito	06:Prueba rechazo no detiene independientes	CC-501	2	planeado	Prueba.
+requisito	06:Prueba reloj adelantado	CC-501	2	planeado	Instantes del servidor.
+requisito	06:Prueba actualizar app con pendientes	CC-501	4	planeado	Prueba.
+requisito	06:Prueba transacción lenta	CC-501	3	planeado	Prueba.
+requisito	07:Amenaza datos de otra empresa	CC-003	1	planeado	RLS y prueba de aislamiento.
+requisito	07:Amenaza id de otra obra	CC-103	1	planeado	Respuesta 404.
+requisito	07:Amenaza exempleado con sesión	CC-105	1	planeado	Siguiente petición rechazada.
+requisito	07:Amenaza enlace reenviado	CC-402	1	planeado	Token, vencimiento y revocación.
+requisito	07:Amenaza costo filtrado al cliente	CC-402	2	planeado	Lista cerrada de campos.
+requisito	07:Amenaza archivo malicioso	CC-108	1	planeado	Verificar tipo real y tamaño.
+requisito	07:Amenaza foto privada accesible	CC-108	1	planeado	URL de 5 minutos.
+requisito	07:Amenaza fórmulas en Excel exportado	CC-1005	1	planeado	
+requisito	07:Amenaza webhook falso o repetido	CC-1004	2	planeado	Firma, fecha e id único.
+requisito	07:Amenaza teléfono perdido	CC-501	1	planeado	Datos mínimos y sin contraseñas.
+requisito	07:Amenaza alteración de evidencia	CC-704	1	planeado	Inmutabilidad.
+requisito	07:Sesiones MFA opcional	CC-107	2	planeado	MFA.
+requisito	07:Sesión de 7 días	CC-101	2	planeado	Fijar 7 días.
+requisito	07:Cambiar contraseña cierra sesiones	CC-107	2	planeado	Cierre de sesiones.
+requisito	07:No capturar CURP, NSS, bancarios ni biométricos	CC-701	1	planeado	Restricción.
+requisito	07:Aviso de privacidad antes del piloto	CC-101	1	planeado	
+requisito	07:Registros sin datos personales	CC-005	1	planeado	
+requisito	07:Cierre con 30 días y eliminación	CC-1405	2	planeado	Fijar 30 días y eliminación.
+requisito	07:Residente sin costo, precio ni utilidad	CC-504	1	planeado	Incluir precio y contrato.
+requisito	07:Residente edita solo sus estimaciones en borrador	CC-901	2	planeado	Permiso.
+requisito	07:Gerente edita solo sus cotizaciones	CC-103	2	planeado	Cubrir alcance own en cotizaciones.
+requisito	07:Residente ve precio de catálogo de proveedor	CC-1103	2	planeado	
+requisito	07:Mano de obra y equipo ligados a partida	CC-702	2	planeado	Elegir partida sin ver importes.
+requisito	07:Pedir corrección según rol y límite	CC-603	2	planeado	Admin o gerente dentro de límite.
+requisito	07:Quien crea la obra queda asignado	CC-503	3	planeado	
+requisito	07:Nadie aprueba lo propio salvo Admin	CC-603	2	planeado	
+requisito	07:Actividad solo de registros consultables	CC-305	1	planeado	Filtrar por permiso.
+requisito	07:Lista pruebas de cruce en verde	CC-103	2	planeado	Pruebas automáticas.
+requisito	07:Lista sin secretos en repositorio	CC-002	1	planeado	Escaneo de secretos.
+requisito	07:Lista dependencias sin vulnerabilidades	CC-002	1	planeado	Revisión en CI.
+requisito	07:Lista cabeceras CSP, HSTS y nosniff	CC-002	2	planeado	Exigirlas desde el primer release.
+requisito	07:Límite de intentos	CC-402	1	planeado	Rutas públicas, invitaciones y archivos.
+requisito	07:Lista restauración ensayada	CC-002	3	planeado	
+requisito	08:Regla obra no activa bloquea lista, pedidos y estimaciones	CC-503	2	planeado	Bloqueo y aceptar capturas previas sin red.
+requisito	08:Regla aprobar estimación exige firmas o papel	CC-903	1	planeado	Exigir ambas firmas o documento subido por Admin.
+requisito	08:Regla bitácora requiere clima y actividad	CC-704	1	planeado	Requisitos de cierre.
+requisito	08:Regla recepción sobre pedido cancelado	CC-1201	3	planeado	Rechazo visible.
+requisito	08:Regla reparación con costo crea gasto	CC-1303	1	planeado	Crear gasto con límites.
+requisito	08:Regla solo lectura acepta capturas previas	CC-1004	3	planeado	Aceptar lo capturado antes.
+requisito	09:Accesibilidad contraste y foco	CC-1404	2	planeado	Foco visible.
+requisito	09:Accesibilidad etiquetas visibles	CC-001	2	planeado	A componentes base.
+requisito	09:Accesibilidad errores anunciados	CC-001	2	planeado	A componentes base.
+requisito	09:Accesibilidad teclado en escritorio	CC-1404	2	planeado	
+requisito	09:Accesibilidad texto al 200 %	CC-1404	2	planeado	
+requisito	09:Accesibilidad alternativa a firma con dedo	CC-902	2	planeado	Subir documento firmado.
+requisito	09:Estado Carga	CC-201	2	planeado	Componente compartido.
+requisito	09:Estado Vacío	CC-201	2	planeado	Componente compartido.
+requisito	09:Estado Error	CC-201	2	planeado	Componente compartido.
+requisito	09:Estado Sin conexión	CC-502	1	planeado	Banda discreta.
+requisito	09:Estado Dato guardado	CC-804	2	planeado	Cubre dashboard; extender a listas.
+requisito	09:Estado Pendiente	CC-502	1	planeado	Icono por registro.
+requisito	09:Estado Rechazado	CC-502	1	planeado	Botón Corregir.
+requisito	09:Estado Sin permiso	CC-201	2	planeado	Componente.
+requisito	10:Sin gerente autoriza el Admin	CC-603	1	planeado	
+requisito	10:Folio pendiente sin red	CC-501	1	planeado	Mostrar Folio pendiente.
+requisito	10:Planes, precios y límites	CC-1004	1	planeado	Usuarios y obras activas por plan; prueba sin tarjeta.
+requisito	11:Permisos por ruta con 4 roles y sin sesión	CC-103	2	planeado	Recorre rutas.
+requisito	11:Registro ajeno responde 404	CC-103	2	planeado	Prueba.
+requisito	11:Referencia de otra empresa rechazada	CC-003	1	planeado	Prueba de llaves con empresa.
+requisito	11:Residente sin costo ni sueldo	CC-103	2	planeado	Prueba de respuestas.
+requisito	11:Respuesta pública exacta	CC-402	2	planeado	Lista cerrada.
+requisito	11:Revocar rechaza la siguiente petición	CC-105	1	planeado	
+requisito	11:Todos los casos de dinero	CC-004	1	planeado	
+requisito	11:Renglones del PDF suman subtotal	CC-401	1	planeado	
+requisito	11:Anticipo no cambia utilidad	CC-605	2	planeado	
+requisito	11:Recibir y pagar carga costo una vez	CC-1105	2	planeado	No duplica gasto.
+requisito	11:Cancelar gasto restaura indicadores	CC-604	2	planeado	Prueba.
+requisito	11:Material por bodega se carga una vez	CC-1202	3	planeado	Prueba.
+requisito	11:Equipo, operador y diésel sin duplicar	CC-1304	2	planeado	Prueba.
+requisito	11:Cobros parciales suman subtotal e IVA	CC-1001	2	planeado	Prueba.
+requisito	11:Estimar 100 % iguala contrato	CC-901	2	planeado	Incluir ajuste por redondeo.
+requisito	11:20 folios simultáneos	CC-004	2	planeado	No repite folio.
+requisito	11:Dos conversiones una obra	CC-404	2	planeado	Una sola vez.
+requisito	11:Dos estimaciones no superan presupuesto	CC-901	2	planeado	Concurrencia.
+requisito	11:Dos cierres no pagan el mismo día	CC-802	2	planeado	Concurrencia.
+requisito	11:Dos cobros no superan saldo	CC-1001	2	planeado	Concurrencia.
+requisito	11:E2E registro a proyecto	CC-404	2	planeado	Recorrido.
+requisito	11:E2E gasto sin red a indicador	CC-805	1	planeado	Incluir aprobación e indicador.
+requisito	11:E2E asistencia a pago	CC-803	2	planeado	Recorrido.
+requisito	11:E2E anticipo a cobro total	CC-1001	2	planeado	Recorrido.
+requisito	11:E2E pedido a pago	CC-1201	2	planeado	Recorrido.
+requisito	11:Datos de prueba A y B	CC-103	2	planeado	Semillas.
+requisito	11:Campo R1 cinco cotizan en 2 minutos	CC-405	1	planeado	Prueba con 5 personas.
+requisito	11:Campo R2 jornada en modo avión	CC-805	1,2	planeado	Cero pérdidas.
+requisito	11:Campo R3 conciliación con contador	CC-1205	1	planeado	
+requisito	11:Campo R4 uso diario 2 semanas	CC-1406	1	planeado	
+requisito	12:Alerta errores 500	CC-005	2	planeado	Umbral 1 % en 5 min.
+requisito	12:Alerta p95 mayor a 1 s	CC-005	2	planeado	Umbral.
+requisito	12:Alerta rechazos de sincronización	CC-501	2	planeado	Más de 5 % por hora.
+requisito	12:Alerta tareas en segundo plano	CC-005	2	planeado	Falla definitiva o espera mayor a 10 min.
+requisito	12:Alerta respaldo de 26 horas	CC-002	3	planeado	Alerta.
+requisito	12:Campos del registro	CC-005	1	planeado	Request_id, versión, ruta y duración.
+requisito	12:Recuperación a punto en el tiempo y copia 30 días	CC-002	3	planeado	PITR y retención.
+requisito	12:Versionado de archivos	CC-002	3	planeado	Versionado.
+requisito	12:Restauración antes de cada release	CC-002	3	planeado	Se ensaya en cada release
+requisito	12:Respaldo antes de migración destructiva	CC-002	2	planeado	Paso.
+requisito	12:Publicar con CI verde y aceptación	CC-002	2	planeado	Aprobación manual a producción.
+requisito	12:Publicar con migración probada y respaldo	CC-002	2	planeado	Verificación.
+requisito	12:Publicar con prueba Android y iPhone	CC-805	1	planeado	Solo cubre R2.
+requisito	12:Publicar y vigilar 30 minutos	CC-002	2	planeado	Paso.
+requisito	12:Revertir código sin revertir base	CC-002	2	planeado	Despliegue con reversión.
+requisito	12:Service worker no borra la cola	CC-501	4	planeado	
+requisito	12:Pasos de integración continua	CC-002	1	planeado	Migración anterior, e2e, dependencias y secretos.
+requisito	12:Validación de variables al arrancar	CC-001	1	planeado	.env.example y validación.
+requisito	design:Tokens	CC-001	2	planeado	Tokens en código.
+requisito	design:Botones	CC-001	2	planeado	Componentes base.
+requisito	design:Formularios	CC-001	2	planeado	Componentes base.
+requisito	design:Tarjetas	CC-001	2	planeado	Componentes base.
+requisito	design:Tablas y listas	CC-001	2	planeado	
+requisito	design:Badges e indicadores	CC-001	2	planeado	
+requisito	design:Alertas, notificaciones y modales	CC-001	2	planeado	
+requisito	design:Gráficas y avance	CC-804	1	planeado	
+requisito	design:Logotipo y activos de marca	CC-201	3	planeado	Icono de app e isotipo pendientes.
+requisito	design:Barra lateral desde 1024 px	CC-201	1	planeado	Escritorio.
+requisito	design:Estados de datos y conectividad	CC-502	1	planeado	Sincronizando, sincronizado y conflicto.
+requisito	0001:PostgreSQL 16	CC-003	1	planeado	Esquema.
+requisito	0001:Enviar en dos pasos	CC-403	2	planeado	Confirmar envío.
+requisito	0001:Borrador compartido y respuesta antes de confirmar	CC-403	2	planeado	Registrar enviada si el cliente responde antes.
+requisito	0001:Cancelar borrador sin folio	CC-406	1	planeado	Cancelar.
+requisito	0001:Cada transición tiene ruta	CC-103	2	planeado	
+requisito	0001:Partida como tabla	CC-504	1	planeado	Partidas.
+requisito	0001:Partida opcional en asistencia	CC-702	2	planeado	Partida.
+requisito	0001:Uso de equipo solo costo base	CC-1304	1	planeado	
+requisito	0001:Gasto con total y factura	CC-601	1	planeado	
+requisito	0001:Anticipo creado con la obra, puede haber varios	CC-404	2	planeado	Alta manual de anticipo adicional.
+requisito	0001:Último pago o avance toma los centavos	CC-1001	2	planeado	
+requisito	0001:Precio de simulador fijo	CC-1402	2	planeado	Quitar fijación al editar y rechazar menor al costo.
+requisito	0001:Pedir corrección con copia	CC-603	2	planeado	PR lo nombra.
+requisito	0001:Prenómina por obra o general	CC-802	1	planeado	Alcance.
+requisito	0001:Gerente cotiza, pasa lista y bitácora	CC-103	2	planeado	Matriz.
+requisito	0001:Color primario	CC-001	2	planeado	Tokens.
+requisito	0001:Nombres de planes	CC-1004	1	planeado	Nombrar planes.
+requisito	0001:Seis tipos de aviso	CC-1002	1	planeado	
+requisito	0001:Supuesto IVA acreditable	CC-601	1	planeado	Confirmar con contador antes del Sprint 6.
+requisito	0001:Supuesto hora extra	CC-802	1	planeado	Confirmar antes del Sprint 8.
+requisito	0001:Supuesto IVA en anticipo	CC-901	1	planeado	Confirmar antes del Sprint 9.
+requisito	0001:Supuesto días laborables	CC-702	2	planeado	Confirmar antes del Sprint 7.
+requisito	0001:Supuesto gracia y precios	CC-1004	3	planeado	Confirmar antes del Sprint 10.
+requisito	0001:Pantalla devolver herramienta	CC-1301	2	planeado	Diseñar pantalla.
+requisito	0001:Pantalla actividad y auditoría	CC-305	1	planeado	Diseñar pantalla.
+requisito	0001:Pantalla historial de recepciones	CC-1201	1	planeado	
+requisito	0001:Pantalla alta de bodega	CC-1103	1	planeado	
+requisito	0001:Pantalla alta de producto	CC-1102	1	planeado	Diseñar pantalla.
+requisito	0001:Partida en Registrar uso	CC-1304	1	planeado	Partida.
+requisito	0002:Registro de cambios antes de los datos comerciales	CC-103	3	planeado	
+requisito	0002:Entrada a existencias al recibir	CC-1201	1	planeado	
+requisito	0002:Repetir y compartir pedido	CC-1103	4	planeado	
+requisito	0002:Plantillas propias	CC-205	3	planeado	

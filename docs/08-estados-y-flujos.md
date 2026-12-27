@@ -51,7 +51,7 @@ stateDiagram-v2
   completed --> active: solo Admin
 ```
 
-Todo cambio pide motivo. Cancelar es definitivo. En un proyecto suspendido, terminado o cancelado no se pasa lista ni se crean pedidos o estimaciones; sí se registran cobros, pagos y gastos pendientes. Una captura sin red hecha antes del cambio se acepta por su fecha.
+Todo cambio pide motivo. Cancelar es definitivo. En un proyecto suspendido, terminado o cancelado no se pasa lista ni se crean pedidos o estimaciones; sí se registran cobros, pagos y gastos con fecha anterior al cambio. Una captura sin red hecha antes del cambio se acepta por su fecha.
 
 ## Gasto o ingreso
 
@@ -205,6 +205,8 @@ En `read_only` y `cancelled` se consulta y exporta, pero no se captura. Lo captu
 | Mantenimiento | `equipment` | Informativa | Admin y gerente | Alcanza el intervalo |
 | Falla de equipo | `equipment` | Crítica | Admin y gerente | Se reporta una falla crítica |
 | Corrección solicitada | `approvals` | Advertencia | Quien capturó el gasto | Se rechaza o se pide corregir |
+| Cotización respondida | `approvals` | Informativa | Quien la creó | El cliente acepta o rechaza |
+| Gasto autorizado | `approvals` | Informativa | Quien lo capturó | Se aprueba un gasto pendiente |
 | Avance desfasado | `projects` | Advertencia | Admin y gerente | Diferencia entre físico y financiero mayor al límite |
 
 Cada persona activa o silencia por tipo, y elige recibirlos en el teléfono o por correo. `dedupe_key` combina tipo, registro y periodo; por eso un aviso atendido no se repite. La hora del pase de lista y los días laborables (lunes a sábado) son valores propuestos.
