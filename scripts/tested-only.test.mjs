@@ -21,6 +21,8 @@ function repo(t, files = {}) {
   mkdirSync(join(dir, '.githooks'));
   for (const file of ['scripts/verify.sh', 'scripts/check-links.mjs', '.githooks/pre-push']) cpSync(join(root, file), join(dir, file));
   writeFileSync(join(dir, 'scripts/check-coverage.mjs'), ''); // has its own tests
+  writeFileSync(join(dir, 'scripts/check-secrets.sh'), '#!/bin/sh\nexit 0\n'); // has its own tests
+  chmodSync(join(dir, 'scripts/check-secrets.sh'), 0o755);
   // shellcheck itself is not under test here.
   mkdirSync(bin);
   writeFileSync(join(bin, 'shellcheck'), '#!/bin/sh\n');
@@ -117,16 +119,36 @@ test('the evidence branch accepts only images', (t) => {
   assert.equal(push().status, 0);
 });
 
-test('verify names the app task that fails and records nothing', (t) => {
-  const scripts = { lint: 'true', typecheck: 'false', test: 'true', 'test:integration': 'true', build: 'true', 'test:e2e': 'true' };
-  const files = (over) => ({
+const app = (over = {}) => {
+  const scripts = { lint: 'true', typecheck: 'true', test: 'true', 'test:integration': 'true', build: 'true', 'test:e2e': 'true' };
+  return {
     'package.json': JSON.stringify({ name: 'x', version: '1.0.0', scripts: { ...scripts, ...over } }),
     'package-lock.json': JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'x', version: '1.0.0' } } }),
-  });
-  const broken = repo(t, files({}));
+  };
+};
+
+test('verify names the app task that fails and records nothing', (t) => {
+  const broken = repo(t, app({ typecheck: 'false' }));
   const result = broken.run('scripts/verify.sh');
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Fallaron: typecheck/);
   assert.equal(broken.verified(), '');
-  assert.equal(repo(t, files({ typecheck: 'true' })).run('scripts/verify.sh').status, 0);
+  assert.equal(repo(t, app()).run('scripts/verify.sh').status, 0);
+});
+
+test('verify stops when a commit has a secret or a dependency is vulnerable', (t) => {
+  const leaked = repo(t, app());
+  writeFileSync(join(leaked.dir, 'scripts/check-secrets.sh'), '#!/bin/sh\nexit 1\n');
+  leaked.git('commit', '-qam', 'test: leak');
+  const secret = leaked.run('scripts/verify.sh');
+  assert.equal(secret.status, 1);
+  assert.match(secret.stderr, /Fallaron: check-secrets/);
+
+  const vulnerable = repo(t, app());
+  const npm = execFileSync('which', ['npm'], { encoding: 'utf8' }).trim();
+  writeFileSync(join(vulnerable.dir, '.git-test-bin/npm'), `#!/bin/sh\n[ "$1" = audit ] && exit 1\nexec "${npm}" "$@"\n`, { mode: 0o755 });
+  const audit = vulnerable.run('scripts/verify.sh');
+  assert.equal(audit.status, 1);
+  assert.match(audit.stderr, /Fallaron: audit/);
+  assert.equal(leaked.verified() + vulnerable.verified(), '');
 });
