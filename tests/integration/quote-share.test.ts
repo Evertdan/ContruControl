@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { GET as view } from '@/app/api/public/quotes/[token]/route';
 import { POST as revoke } from '@/app/api/quotes/[id]/revoke-link/route';
 import { PATCH } from '@/app/api/quotes/[id]/route';
 import { POST as share } from '@/app/api/quotes/[id]/share/route';
 import { POST } from '@/app/api/quotes/route';
-import { readShareToken } from '@/lib/server/share-token';
+import { newShareToken, readShareToken } from '@/lib/server/share-token';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -105,4 +106,52 @@ test('people share and revoke only what they may change', async () => {
   expect((await act(share, await create())).status).toBe(200);
   await as('admin', await createCompany(db));
   expect([(await act(share, id)).status, (await act(revoke, id)).status]).toEqual([404, 404]);
+});
+
+const open = async (token: string, address = randomUUID()) => {
+  const answer = await view(new Request('https://app.test/', { headers: { 'x-forwarded-for': address } }), { params: Promise.resolve({ token }) });
+  return { status: answer.status, body: await answer.json() };
+};
+
+test('the client sees exactly the fields of the contract, never a cost', async () => {
+  await db.execute(sql`update organizations set phone = '7715550100' where id = ${company.id}`);
+  const id = await create({ payment_terms: 'Quincenal', notes: 'Sin permisos' });
+  const { token, quote } = (await act(share, id)).body;
+  const day = (await run(sql`select (now() at time zone 'America/Mexico_City')::date::text as today`)).rows[0]!.today;
+  expect(await open(token)).toEqual({ status: 200, body: {
+    folio: quote.folio, company: { name: 'Constructora ficticia', phone: '7715550100', logo_url: null }, client_name: 'Familia García', project_name: 'Casa',
+    issued_on: day, expires_on: quote.expires_on, status: 'sent', items: [{ name: 'Obra', unit: 'lote', quantity: '1', unit_price_cents: 125, total_cents: 125 }],
+    rounding_cents: 0, subtotal_cents: 125, tax_rate: '0.16', tax_cents: 20, total_cents: 145, payment_terms: 'Quincenal', notes: 'Sin permisos',
+  } });
+  const seen = async () => (await run(sql`select first_viewed_at::text as at from quote_share_links where quote_id = ${id}`)).rows[0]!.at;
+  const first = await seen();
+  expect(first).not.toBeNull();
+  await open(token);
+  expect(await seen()).toBe(first);
+});
+
+test('a link that is wrong, old, revoked or cancelled answers the same', async () => {
+  const id = await create();
+  const { token } = (await act(share, id)).body;
+  const refusal = await open('x');
+  expect(refusal).toMatchObject({ status: 404, body: { error: { code: 'NOT_FOUND' } } });
+  const same = async (link: string) => { const { status, body } = await open(link); expect([status, body.error.message]).toEqual([404, refusal.body.error.message]); };
+  await same(`${token.slice(0, -4)}AAAA`);
+  await same(`${newShareToken((await createCompany(db)).id).token.split('.')[0]}.${token.split('.')[1]}`);
+  await run(sql`update quotes set status = 'cancelled' where id = ${id}`);
+  await same(token);
+  await run(sql`update quotes set status = 'accepted' where id = ${id}`);
+  expect((await open(token)).body.status).toBe('accepted');
+  await run(sql`update quote_share_links set expires_at = now() where quote_id = ${id}`);
+  await same(token);
+  await run(sql`update quote_share_links set expires_at = now() + interval '1 day', revoked_at = now() where quote_id = ${id}`);
+  await same(token);
+});
+
+test('an address that tries too many links has to wait', async () => {
+  const address = randomUUID();
+  const statuses = [];
+  for (let i = 0; i < 61; i += 1) statuses.push((await open('x', address)).status);
+  expect(statuses.filter((status) => status === 404)).toHaveLength(60);
+  expect(statuses.at(-1)).toBe(429);
 });

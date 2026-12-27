@@ -16,3 +16,6 @@ export function parseRfc(text: string): string | undefined {
   const date = new Date(Date.UTC(2000 + Number(year), Number(month) - 1, Number(day)));
   return date.getUTCMonth() === Number(month) - 1 && date.getUTCDate() === Number(day) ? rfc : undefined;
 }
+
+/** `771 555 0100`, as people read it. */
+export const formatPhone = (phone: string): string => phone.replace(/^(\d{3})(\d{3})(\d{4})$/, '$1 $2 $3');
