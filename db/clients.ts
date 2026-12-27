@@ -1,4 +1,5 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
+import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
@@ -22,19 +23,56 @@ export async function countActiveProjects(tx: Transaction, clientId: string): Pr
 }
 
 export type ListedClient = Client & { active_projects: number; balance_cents: number };
+export type ClientFilter = {
+  archived: boolean;
+  /** Limits the projects and the money to these projects, for a role that does not see the rest. */
+  projectIds?: string[];
+  search: string;
+  balance: 'all' | 'owed' | 'overdue';
+  projects: 'all' | 'active' | 'none';
+  order: 'name' | 'balance' | 'recent';
+};
 
-/**
- * Clients by name, with their active projects and what they owe today. `projectIds` limits both
- * numbers to those projects, for a role that does not see the rest.
- */
-export async function listClients(tx: Transaction, { after, limit }: Page, archived: boolean, projectIds?: string[]): Promise<ListedClient[]> {
-  const visible = (column: string) => (projectIds ? sql`and ${sql.raw(column)} = any(${sql.param(projectIds)}::uuid[])` : sql``);
-  const { rows } = await tx.execute<Client & { active_projects: number; balance: string }>(sql`
-    select ${clients.columns},
-      (select count(*)::int from projects p where p.client_id = c.id and p.status = 'active' ${visible('p.id')}) as active_projects,
-      (select coalesce(sum(r.total_cents - r.paid_cents), 0) from receivables r where r.client_id = c.id and r.status <> 'cancelled' ${visible('r.project_id')}) as balance
+// The value to sort by, as a text that a cursor can carry, and how to read it back.
+const orders = {
+  name: { key: sql`lower(c.name)`, type: sql`text`, direction: sql`asc`, next: sql`>`, accepts: () => true },
+  balance: { key: sql`money.balance`, type: sql`bigint`, direction: sql`desc`, next: sql`<`, accepts: (place: string) => /^\d{1,15}$/.test(place) },
+  recent: { key: sql`c.created_at`, type: sql`timestamptz`, direction: sql`desc`, next: sql`<`, accepts: (place: string) => /^\d{4}-/.test(place) && !Number.isNaN(Date.parse(place)) },
+};
+/** Without accents or capitals, so "garcia" finds "García". */
+const plain = (value: SQL) => sql`translate(lower(${value}), 'áéíóúüñ', 'aeiouun')`;
+
+function matches(search: string): SQL {
+  const digits = search.replace(/\D/g, '');
+  const texts = ['name', 'contact_name', 'email'].map((name) => sql`position(${plain(sql`${search}::text`)} in ${plain(sql`c.${sql.identifier(name)}`)}) > 0`);
+  // A phone is typed with spaces or the country code. Letters mean that it is not a phone.
+  if (digits.length >= 3 && !/[^\d\s()+.-]/.test(search)) texts.push(sql`position(${digits.slice(-10)}::text in c.phone) > 0`);
+  return sql`and (${sql.join(texts, sql` or `)})`;
+}
+
+/** Clients with their active projects and what they owe today. Each one brings its place in the order, for the next page. */
+export async function listClients(tx: Transaction, { after, limit }: Page, filter: ClientFilter): Promise<(ListedClient & { place: string })[]> {
+  const { key, type, direction, next, accepts } = orders[filter.order];
+  // The place says its order: a page of one order is not valid in another.
+  const place = after?.[0].slice(filter.order.length + 1) ?? '';
+  if (after && !(after[0].startsWith(`${filter.order}:`) && accepts(place))) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
+  const visible = (column: SQL) => (filter.projectIds ? sql`and ${column} = any(${sql.param(filter.projectIds)}::uuid[])` : sql``);
+  const conditions = [
+    filter.search ? matches(filter.search) : sql``,
+    { all: sql``, owed: sql`and money.balance > 0`, overdue: sql`and money.overdue > 0` }[filter.balance],
+    { all: sql``, active: sql`and works.active > 0`, none: sql`and works.active = 0` }[filter.projects],
+    after ? sql`and (${key}, c.id) ${next} (${place}::${type}, ${after[1]}::uuid)` : sql``,
+  ];
+  const { rows } = await tx.execute<ListedClient & { place: string }>(sql`
+    select ${clients.columns}, works.active as active_projects, money.balance::float8 as balance_cents, ${`${filter.order}:`}::text || (${key})::text as place
     from clients c
-    where (c.archived_at is not null) = ${archived} ${after ? sql`and (lower(c.name), c.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``}
-    order by lower(c.name), c.id limit ${limit + 1}`);
-  return rows.map(({ balance, ...client }) => ({ ...client, balance_cents: Number(balance) }));
+    cross join lateral (select count(*)::int as active from projects p where p.client_id = c.id and p.status = 'active' ${visible(sql`p.id`)}) works
+    cross join lateral (
+      select coalesce(sum(r.total_cents - r.paid_cents), 0)::bigint as balance,
+        coalesce(sum(r.total_cents - r.paid_cents) filter (where r.due_date < (now() at time zone o.timezone)::date), 0)::bigint as overdue
+      from receivables r join organizations o on o.id = r.organization_id
+      where r.client_id = c.id and r.status <> 'cancelled' ${visible(sql`r.project_id`)}) money
+    where (c.archived_at is not null) = ${filter.archived} ${sql.join(conditions, sql` `)}
+    order by ${key} ${direction}, c.id ${direction} limit ${limit + 1}`);
+  return rows;
 }

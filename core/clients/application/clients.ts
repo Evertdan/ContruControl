@@ -1,13 +1,13 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
-import { clients, countActiveProjects, listClients, type Client } from '@/db/clients';
+import { clients, countActiveProjects, listClients, type Client, type ListedClient } from '@/db/clients';
 import { database, type Database } from '@/db/client';
 import { archiveRecord, createRecord, editRecord, findRecord } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
-import { toPage, type Page } from '@/lib/server/page';
-import { clientChanges, newClient } from './client-input.ts';
+import { readPage, toPage } from '@/lib/server/page';
+import { clientChanges, clientQuery, newClient } from './client-input.ts';
 
 const invalid = 'Revisa los datos del cliente.';
 
@@ -22,12 +22,15 @@ export async function getClient(person: AuthContext, id: string, db: Database = 
   return withOrganization(db, person.organizationId, (tx) => findRecord(tx, clients, id));
 }
 
-export async function getClients(person: AuthContext, page: Page, archived: boolean, db: Database = database()) {
+export async function getClients(person: AuthContext, query: URLSearchParams, db: Database = database()) {
   authorize(person, 'client.read');
+  const page = readPage(query);
+  const { q: search, ...filter } = readFields(clientQuery, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
   // Every client is visible, but a manager only sees the money of their projects.
   const projectIds = authorize(person, 'income.read') === 'organization' ? undefined : person.projectIds;
-  const rows = await withOrganization(db, person.organizationId, (tx) => listClients(tx, page, archived, projectIds));
-  return toPage(rows, page, ({ name }) => name);
+  const rows = await withOrganization(db, person.organizationId, (tx) => listClients(tx, page, { ...filter, search, projectIds }));
+  const { data, next_cursor } = toPage(rows, page, ({ place }) => place);
+  return { data: data.map(({ place, ...client }): ListedClient => client), next_cursor };
 }
 
 export async function editClient(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Client> {
