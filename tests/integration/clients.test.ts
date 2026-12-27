@@ -1,0 +1,121 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { GET as getOne, PATCH } from '@/app/api/clients/[id]/route';
+import { GET, POST } from '@/app/api/clients/route';
+import type { Role } from '@/core/shared/permissions';
+import { applyMigrations } from '@/db/apply-migrations';
+import { createDatabase } from '@/db/client';
+import { currentIdentity } from '@/lib/server/session';
+import { createCompany } from './fixtures';
+
+vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+
+const url = process.env.INTEGRATION_DATABASE_URL!;
+const db = createDatabase(url);
+type Company = Awaited<ReturnType<typeof createCompany>>;
+let company: Company;
+beforeAll(async () => {
+  await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+  vi.stubEnv('DATABASE_URL', url);
+});
+beforeEach(async () => { company = await createCompany(db); await as('admin'); });
+afterAll(() => db.$client.end());
+
+/** From now on, the requests come from a new person with this role. */
+async function as(role: Role, where = company, projects: string[] = []) {
+  const [member, user] = [randomUUID(), randomUUID()];
+  await where.run(async (tx) => {
+    await tx.execute(sql`insert into team_members (id, organization_id, created_by, user_id, email, role, status) values (${member}, ${where.id}, 'user', ${user}, ${`${user}@ejemplo.test`}, ${role}, 'active')`);
+    for (const project of projects) await tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) values (${randomUUID()}, ${where.id}, 'user', ${project}, ${member})`);
+  });
+  vi.mocked(currentIdentity).mockResolvedValue({ userId: user, clerkOrganizationId: where.id });
+}
+
+const request = (method: string, body?: unknown, query = '') => new Request(`https://app.test/api/clients${query}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const on = (id: string) => ({ params: Promise.resolve({ id }) });
+const create = (body: object) => POST(request('POST', body));
+const list = async (query = '') => (await GET(request('GET', undefined, query))).json();
+const code = async (answer: Response | Promise<Response>) => (await answer).status;
+const data = { name: 'Familia García', contact_name: 'Ana García', phone: '771 555 0101', email: 'Ana@Ejemplo.test', city: 'Pachuca', rfc: 'gaga800101ab1', notes: '', address: null };
+const audit = () => company.run(async (tx) => (await tx.execute(sql`select summary, changes from audit_log order by created_at`)).rows);
+
+test('a client is registered once, clean and on the record', async () => {
+  const id = randomUUID();
+  const first = await create({ id, ...data });
+  expect(first.status).toBe(201);
+  const saved = { id, name: 'Familia García', contact_name: 'Ana García', phone: '7715550101', email: 'ana@ejemplo.test', address: null, city: 'Pachuca', rfc: 'GAGA800101AB1', notes: null, version: 1, archived_at: null };
+  expect(await first.json()).toEqual(saved);
+  const again = await create({ id, ...data });
+  expect([again.status, await again.json()]).toEqual([200, saved]);
+  const other = await create({ id, ...data, name: 'Otra familia' });
+  expect([other.status, (await other.json()).error.code]).toEqual([409, 'IDEMPOTENCY_CONFLICT']);
+  expect(await (await getOne(request('GET'), on(id))).json()).toEqual(saved);
+  expect((await audit()).map(({ summary }) => summary)).toEqual(['Registró a Familia García.']);
+});
+
+test('each wrong field says what to do', async () => {
+  const answer = await create({ id: randomUUID(), name: ' A ', phone: '123', email: 'ana', rfc: 'X', notes: 'x'.repeat(501) });
+  expect(answer.status).toBe(422);
+  expect((await answer.json()).error.fields).toEqual({
+    name: 'Escribe al menos 2 letras.', contact_name: 'Escribe este dato.', phone: 'Escribe los 10 dígitos del teléfono.',
+    email: 'Revisa el correo.', rfc: 'Revisa el RFC: 12 o 13 letras y números.', notes: 'Máximo 500 caracteres.',
+  });
+  expect(await code(create({ id: randomUUID(), ...data, organization_id: company.id }))).toBe(422);
+});
+
+test('editing needs the version that the person saw', async () => {
+  const id = randomUUID();
+  await create({ id, ...data });
+  const edited = await PATCH(request('PATCH', { version: 1, ...data, phone: '7715550199' }), on(id));
+  expect([edited.status, await edited.json()]).toMatchObject([200, { phone: '7715550199', version: 2 }]);
+  const late = await PATCH(request('PATCH', { version: 1, ...data, name: 'Tarde' }), on(id));
+  expect([late.status, await late.json()]).toMatchObject([409, { error: { code: 'VERSION_CONFLICT', current: { name: 'Familia García', version: 2 } } }]);
+  // What is not sent is never erased.
+  const partial = await PATCH(request('PATCH', { version: 2, name: data.name, contact_name: data.contact_name, phone: data.phone }), on(id));
+  expect([partial.status, Object.keys((await partial.json()).error.fields)]).toEqual([422, ['email', 'address', 'city', 'rfc', 'notes']]);
+  expect((await audit())[1]).toEqual({ summary: 'Editó a Familia García.', changes: { phone: { from: '7715550101', to: '7715550199' } } });
+});
+
+test('the list goes by name in pages, with projects and balance', async () => {
+  const [client] = (await list()).data;
+  for (const name of ['zeta', 'Alfa', 'beta']) await create({ id: randomUUID(), ...data, name });
+  await company.run((tx) => tx.execute(sql`insert into receivables (id, organization_id, created_by, client_id, debtor_name, project_id, source_type, description, due_date, subtotal_cents, total_cents, paid_cents, status) values
+    (${randomUUID()}, ${company.id}, 'user', ${client.id}, 'x', ${company.project}, 'advance', 'x', '2026-02-01', 1000, 1000, 300, 'partial'),
+    (${randomUUID()}, ${company.id}, 'user', ${client.id}, 'x', null, 'other', 'x', '2026-02-01', 50, 50, 0, 'open'),
+    (${randomUUID()}, ${company.id}, 'user', ${client.id}, 'x', ${company.project}, 'advance', 'x', '2026-02-01', 9000, 9000, 0, 'cancelled')`));
+  const seen = [];
+  let cursor = '';
+  do {
+    const page = await list(`?limit=2${cursor}`);
+    seen.push(...page.data);
+    cursor = page.next_cursor && `&cursor=${page.next_cursor}`;
+  } while (cursor);
+  expect(seen.map(({ name }) => name)).toEqual(['Alfa', 'beta', 'Cliente ficticio', 'zeta']);
+  expect(seen[2]).toMatchObject({ active_projects: 1, balance_cents: 750 });
+  for (const query of ['?limit=0', '?limit=101', '?cursor=x']) expect(await code(GET(request('GET', undefined, query)))).toBe(422);
+  // A manager sees every client, but only the numbers of their projects.
+  await company.run((tx) => tx.execute(sql`update clients set archived_at = now() where name = 'zeta'`));
+  expect([(await list()).data.length, (await list('?archived=true')).data[0].name]).toEqual([3, 'zeta']);
+  await as('manager');
+  expect((await list()).data[2]).toMatchObject({ active_projects: 0, balance_cents: 0 });
+  await as('manager', company, [company.project]);
+  expect((await list()).data[2]).toMatchObject({ active_projects: 1, balance_cents: 700 });
+});
+
+test('each role does what guide 07 says, and other companies see nothing', async () => {
+  const id = randomUUID();
+  await create({ id, ...data });
+  await as('accountant');
+  expect(await code(getOne(request('GET'), on(id)))).toBe(200);
+  const writes = () => Promise.all([create({ id: randomUUID(), ...data }), PATCH(request('PATCH', { version: 1, ...data }), on(id))].map(code));
+  expect(await writes()).toEqual([403, 403]);
+  await as('resident');
+  expect([await code(GET(request('GET'))), await code(getOne(request('GET'), on(id))), ...(await writes())]).toEqual([403, 403, 403, 403]);
+  await as('admin', await createCompany(db));
+  expect((await writes()).slice(1)).toEqual([404]);
+  expect(await code(create({ id, ...data }))).toBe(409);
+  expect(await code(getOne(request('GET'), on('x')))).toBe(404);
+  vi.mocked(currentIdentity).mockResolvedValue(null);
+  expect(await code(GET(request('GET')))).toBe(401);
+});
