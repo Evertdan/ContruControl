@@ -134,6 +134,13 @@
       "when": 1798391483103,
       "tag": "0018_reception_amounts",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798391484103,
+      "tag": "0019_movement_details",
+      "breakpoints": true
     }
   ]
 }
