@@ -8,6 +8,7 @@ const statuses = {
   NO_ACTIVE_ORGANIZATION: 409,
   IDEMPOTENCY_CONFLICT: 409,
   VALIDATION_FAILED: 422,
+  RATE_LIMITED: 429,
 } as const;
 export type ErrorCode = keyof typeof statuses;
 

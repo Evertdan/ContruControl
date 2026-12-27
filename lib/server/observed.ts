@@ -21,7 +21,7 @@ export function observed<Rest extends unknown[]>(route: string, handler: (reques
         const known = error instanceof AppError ? error : undefined;
         if (!known) reportError(error);
         const { code, message, fields, status } = known ?? { code: 'INTERNAL', message: 'Algo falló de nuestro lado. Inténtalo de nuevo.', status: 500 };
-        response = Response.json({ error: { code, message, fields, request_id } }, { status, headers: { 'cache-control': 'no-store' } });
+        response = Response.json({ error: { code, message, fields, request_id } }, { status, headers: { 'cache-control': 'no-store', ...(code === 'RATE_LIMITED' && { 'retry-after': '600' }) } });
       } finally {
         const duration_ms = Math.round(performance.now() - started);
         log((response?.status ?? 0) >= 500 ? 'error' : 'info', 'request', { method: request.method, status: response?.status, duration_ms });

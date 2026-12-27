@@ -119,7 +119,7 @@ En cada propuesta de cambio: instalar con versión fija → tipos → lint → u
 ## Respaldo y recuperación
 
 - Recuperación a un punto en el tiempo y copia diaria por 30 días.
-- Versionado en el almacenamiento de archivos.
+- Versionado en el almacenamiento de archivos. Las subidas sin verificar van a otro depósito, con el mismo nombre más `-uploads`: no guarda versiones y borra lo que tenga más de un día.
 - Restauración ensayada en el Sprint 0 y antes de cada release, con tiempo registrado.
 
 Metas: perder como máximo 1 hora de datos y restaurar en 4 horas. En el laboratorio, `infra/lab/provision-backup.sh` hace una copia completa diaria, la guarda 30 días y archiva los cambios al menos cada 15 minutos. Cada hora comprueba que la copia más reciente tenga menos de 26 horas, que los cambios se sigan guardando y que quede espacio en disco; si no, el servicio `contrucontrol-backup-age` queda en falla.

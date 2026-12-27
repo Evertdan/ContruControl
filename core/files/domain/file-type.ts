@@ -20,3 +20,14 @@ export function detectFileType(bytes: Uint8Array): FileType | undefined {
   if (starts(bytes, '<?xml') || starts(bytes, '\xef\xbb\xbf<?xml')) return 'application/xml';
   return undefined;
 }
+
+/** Whether a PNG has texts, which can say where the photo was taken. They can be anywhere, even after the image. */
+export function hasPngText(bytes: Uint8Array): boolean {
+  if (detectFileType(bytes) !== 'image/png') return false;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  // Each block: 4 bytes of length, 4 of name, its content and 4 of checksum.
+  for (let at = 8; at + 8 <= bytes.length; at += view.getUint32(at) + 12) {
+    if (['tEXt', 'zTXt', 'iTXt'].some((name) => starts(bytes, name, at + 4))) return true;
+  }
+  return false;
+}

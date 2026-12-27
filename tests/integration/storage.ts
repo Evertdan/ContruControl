@@ -14,7 +14,9 @@ export async function startStorage() {
   const endpoint = `http://${docker('port', id, '7070/tcp')}`;
   const bucket = new AwsClient({ ...keys, service: 's3', region: 'us-east-1', retries: 0 });
   for (let attempt = 0; ; attempt += 1) {
-    const created = await bucket.fetch(`${endpoint}/files`, { method: 'PUT' }).catch(() => undefined);
+    const create = (name: string) => bucket.fetch(`${endpoint}/${name}`, { method: 'PUT' }).catch(() => undefined);
+    const files = await create('files');
+    const created = files?.ok ? await create('files-uploads') : files;
     if (created?.ok) break;
     if (attempt === 50) {
       stop();
