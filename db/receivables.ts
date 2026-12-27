@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm';
+import type { Page } from '@/lib/server/page';
+import { plain } from './clients';
 import type { Kind } from './records';
 import type { Transaction } from './tenant';
 
@@ -8,6 +10,15 @@ export type Receivable = {
   id: string; version: number; client_id: string | null; debtor_name: string; project_id: string | null; source_type: 'advance' | 'estimate' | 'asset_rental' | 'other'; description: string; due_date: string;
   subtotal_cents: number; tax_cents: number; total_cents: number; paid_cents: number; pending_cents: number; status: ReceivableStatus;
 };
+const columns = sql`id, version, client_id, debtor_name, project_id, source_type, description, due_date::text as due_date, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents,
+  paid_cents::float8 as paid_cents, (case when status = 'cancelled' then 0 else total_cents - paid_cents end)::float8 as pending_cents, status`;
+type Details = Pick<Receivable, 'description' | 'due_date'>;
+export type AccountFields = Details & Pick<Receivable, 'client_id' | 'debtor_name' | 'project_id' | 'source_type' | 'subtotal_cents' | 'tax_cents' | 'total_cents'>;
+const base = { table: 'receivables', entityType: 'receivable' as const, columns, messages: { missing: 'No encontramos esta cuenta por cobrar.', duplicate: 'Esa cuenta ya existe con otros datos.', changed: 'Alguien cambió esta cuenta. Revisa los datos actuales.' } };
+export const receivables: Kind<AccountFields> = { ...base, action: 'income.create', fields: ['client_id', 'debtor_name', 'project_id', 'source_type', 'description', 'due_date', 'subtotal_cents', 'tax_cents', 'total_cents'] };
+/** What can change later: another amount is another account. */
+export const receivableDetails: Kind<Details> = { ...base, action: 'income.update', fields: ['description', 'due_date'] };
+
 export type PaymentFields = { receivable_id: string; paid_on: string; amount_cents: number; subtotal_cents: number; tax_cents: number; payment_method: string };
 
 export const collections: Kind<PaymentFields> = {
@@ -22,8 +33,7 @@ export const collections: Kind<PaymentFields> = {
 /** With `lock`, no other payment changes the balance until the transaction ends. */
 export async function findReceivable(tx: Transaction, id: string, lock = false): Promise<Receivable | undefined> {
   const { rows } = await tx.execute<Receivable>(sql`
-    select id, version, client_id, debtor_name, project_id, source_type, description, due_date::text as due_date, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents,
-      paid_cents::float8 as paid_cents, (case when status = 'cancelled' then 0 else total_cents - paid_cents end)::float8 as pending_cents, status
+    select ${columns}
     from receivables where id = ${id} ${lock ? sql`for update` : sql``}`);
   return rows[0];
 }
@@ -68,4 +78,41 @@ export async function addEstimateAccount(tx: Transaction, { organizationId, user
 /** Answers whether it could: an account with payments stays. */
 export async function cancelEstimateAccount(tx: Transaction, estimateId: string): Promise<boolean> {
   return (await tx.execute(sql`update receivables set status = 'cancelled' where source_type = 'estimate' and source_id = ${estimateId} and paid_cents = 0`)).rowCount === 1;
+}
+
+export const receivableViews = ['pending', 'overdue', 'upcoming', 'paid', 'cancelled', 'all'] as const;
+export type AccountFilter = { projectIds?: string[] | undefined; project_id?: string | undefined; view: (typeof receivableViews)[number]; q: string };
+export type ListedAccount = Receivable & { project_name: string | null; /** Only of what is still owed: late, within seven days, or later. */ due: 'overdue' | 'soon' | 'later' | null };
+const reached = ({ projectIds, project_id }: Pick<AccountFilter, 'projectIds' | 'project_id'>) => sql`${projectIds ? sql`project_id = any(${sql.param(projectIds)}::uuid[])` : sql`true`} ${project_id ? sql`and project_id = ${project_id}` : sql``}`;
+const isOwed = sql`status in ('open', 'partial')`;
+const isSoon = (today: string) => sql`due_date between ${today}::date and ${today}::date + 7`;
+
+/** The first to be due goes first. */
+export async function listReceivables(tx: Transaction, { after, limit }: Page, filter: AccountFilter, today: string): Promise<ListedAccount[]> {
+  const views = { pending: isOwed, overdue: sql`${isOwed} and due_date < ${today}`, upcoming: sql`${isOwed} and due_date >= ${today}`, paid: sql`status = 'paid'`, cancelled: sql`status = 'cancelled'`, all: sql`true` };
+  const project = sql`(select p.name from projects p where p.id = receivables.project_id)`;
+  const found = [sql`description`, sql`debtor_name`, project].map((column) => sql`position(${plain(sql`${filter.q}::text`)} in ${plain(sql`coalesce(${column}, '')`)}) > 0`);
+  const { rows } = await tx.execute<ListedAccount>(sql`
+    select ${columns}, ${project} as project_name, case when not (${isOwed}) then null when due_date < ${today} then 'overdue' when ${isSoon(today)} then 'soon' else 'later' end as due
+    from receivables where ${reached(filter)} and ${views[filter.view]} ${filter.q ? sql`and (${sql.join(found, sql` or `)})` : sql``}
+      ${after ? sql`and (receivables.due_date::text, id) > (${after[0]}, ${after[1]}::uuid)` : sql``}
+    order by receivables.due_date, id limit ${limit + 1}`);
+  return rows;
+}
+
+export type AccountTotals = Record<'pending' | 'overdue' | 'soon', { count: number; cents: number }>;
+/** What is owed today, of one project or of all. The view and the search do not change it. */
+export async function totalReceivables(tx: Transaction, reach: Pick<AccountFilter, 'projectIds' | 'project_id'>, today: string): Promise<AccountTotals> {
+  const total = (condition: ReturnType<typeof sql>) => sql`json_build_object('count', count(*) filter (where ${condition}), 'cents', coalesce(sum(total_cents - paid_cents) filter (where ${condition}), 0))`;
+  const { rows } = await tx.execute<AccountTotals>(sql`
+    select ${total(sql`true`)} as pending, ${total(sql`due_date < ${today}`)} as overdue, ${total(isSoon(today))} as soon from receivables where ${isOwed} and ${reached(reach)}`);
+  return rows[0]!;
+}
+
+export type Payment = PaymentFields & { id: string; version: number; cancelled_at: string | null; cancel_reason: string | null };
+/** The newest first, also the cancelled ones. */
+export async function paymentsOf(tx: Transaction, receivableId: string): Promise<Payment[]> {
+  const { rows } = await tx.execute<Payment>(sql`
+    select ${collections.columns}, to_char(cancelled_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as cancelled_at, cancel_reason from receivable_payments where receivable_id = ${receivableId} order by receivable_payments.paid_on desc, created_at desc`);
+  return rows;
 }
