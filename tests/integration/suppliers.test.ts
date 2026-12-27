@@ -98,7 +98,7 @@ test('a resident registers and sees without money, but does not edit', async () 
   await order(id, 'PED-2', 'approved', null);
   const { body } = await detail(id);
   expect(body).not.toHaveProperty('money');
-  expect(body.orders).toMatchObject({ count: 1, latest: [{ folio: 'PED-1' }] });
+  expect(body.orders).toMatchObject({ count: 2, latest: [{ folio: 'PED-2' }, { folio: 'PED-1' }] });
   const page = await list();
   expect([page.totals, page.data[0].owed_cents]).toEqual([{ count: 1 }, undefined]);
   for (const query of ['?balance=owed', '?order=balance']) expect((await answerOf(GET(request('GET', undefined, query)))).status).toBe(403);

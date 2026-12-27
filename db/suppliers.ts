@@ -89,6 +89,6 @@ export async function ordersOfSupplier(tx: Transaction, id: string, projectIds: 
   const { rows } = await tx.execute<SupplierOrder & { count: number }>(sql`
     select p.id, p.folio, p.project_id, p.status, (p.created_at at time zone o.timezone)::date::text as created_on, p.total_cents::float8 as total_cents, (count(*) over ())::int as count
     from purchase_orders p join organizations o on o.id = p.organization_id
-    where p.supplier_id = ${id} and p.status in ('approved', 'partial', 'received', 'closed') ${within(projectIds)} order by p.created_at desc, p.id limit ${limit}`);
+    where p.supplier_id = ${id} and p.status in ('approved', 'partial', 'received', 'closed') ${projectIds ? sql`and (p.project_id is null or p.project_id = any(${sql.param(projectIds)}::uuid[]))` : sql``} order by p.created_at desc, p.id limit ${limit}`);
   return { count: rows[0]?.count ?? 0, latest: rows.map(({ count, ...order }) => order) };
 }

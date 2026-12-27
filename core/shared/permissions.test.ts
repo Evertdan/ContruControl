@@ -81,6 +81,7 @@ const reviewed = `
   product.update                A A - -
   order.read                    A a a A
   order.create                  A a a -
+  order.update                  A a o -
   order.approve                 A a - -
   order.receive                 A - a -
   order.pay                     A - - A

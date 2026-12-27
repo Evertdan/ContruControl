@@ -1,0 +1,78 @@
+import { sql } from 'drizzle-orm';
+import { AppError } from '@/core/shared/errors';
+import type { Page } from '@/lib/server/page';
+import { plain } from './clients';
+import type { Kind, Saved } from './records';
+import type { Transaction } from './tenant';
+
+export type OrderFields = {
+  supplier_id: string; project_id: string | null; location_id: string; required_date: string | null; notes: string | null;
+  tax_rate: string; subtotal_cents: number; tax_cents: number; total_cents: number;
+};
+export type OrderStatus = 'draft' | 'pending_approval' | 'approved' | 'partial' | 'received' | 'closed' | 'rejected' | 'cancelled';
+export type Order = Omit<Saved<OrderFields>, 'archived_at'> & { status: OrderStatus; folio: string | null; status_reason: string | null; created_by: string };
+export const orders: Kind<OrderFields> = {
+  table: 'purchase_orders',
+  entityType: 'purchase_order',
+  action: 'order.update',
+  fields: ['supplier_id', 'project_id', 'location_id', 'required_date', 'notes', 'tax_rate', 'subtotal_cents', 'tax_cents', 'total_cents'],
+  columns: sql.raw(`id, version, status, folio, status_reason, created_by, supplier_id, project_id, location_id, required_date::text as required_date, notes, trim_scale(tax_rate)::text as tax_rate,
+    subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents`),
+  messages: { missing: 'No encontramos este pedido.', duplicate: 'Ese pedido ya existe con otros datos.', changed: 'Alguien cambió este pedido. Revisa los datos actuales.' },
+};
+
+/** The name, the unit and the price are the ones of when it was ordered, whatever the catalog says later. */
+export type OrderItem = { id: string; product_id: string; budget_category_id: string | null; product_name: string; unit: string; quantity: string; unit_price_cents: number; total_cents: number };
+export async function orderItems(tx: Transaction, orderId: string): Promise<(OrderItem & { budget_category: string | null; received_quantity: string })[]> {
+  const { rows } = await tx.execute<OrderItem & { budget_category: string | null; received_quantity: string }>(sql`
+    select i.id, i.product_id, i.budget_category_id, c.name as budget_category, i.product_name, i.unit, trim_scale(i.quantity)::text as quantity, i.unit_price_cents::float8 as unit_price_cents, i.total_cents::float8 as total_cents,
+      trim_scale(i.received_quantity)::text as received_quantity
+    from purchase_order_items i left join budget_categories c on c.id = i.budget_category_id where i.order_id = ${orderId} order by i.position, i.id`);
+  return rows;
+}
+
+export async function replaceOrderItems(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, orderId: string, items: OrderItem[]): Promise<void> {
+  await tx.execute(sql`delete from purchase_order_items where order_id = ${orderId}`);
+  const { rowCount } = await tx.execute(sql`
+    insert into purchase_order_items (id, organization_id, created_by, order_id, product_id, budget_category_id, product_name, unit, quantity, unit_price_cents, total_cents, position)
+    select i.id, ${organizationId}, ${userId}, ${orderId}, i.product_id, i.budget_category_id, i.product_name, i.unit, i.quantity, i.unit_price_cents, i.total_cents, i.position
+    from rows from (jsonb_to_recordset(${JSON.stringify(items)}::jsonb) as (id uuid, product_id uuid, budget_category_id uuid, product_name text, unit text, quantity numeric, unit_price_cents bigint, total_cents bigint))
+      with ordinality as i(id, product_id, budget_category_id, product_name, unit, quantity, unit_price_cents, total_cents, position) on conflict (id) do nothing`);
+  if (rowCount !== items.length) throw new AppError('IDEMPOTENCY_CONFLICT', 'Un renglón ya existe en otro pedido.');
+}
+
+export const orderGroups = { all: null, draft: ['draft', 'rejected'], pending_approval: ['pending_approval'], to_receive: ['approved', 'partial'], received: ['received', 'closed'] } satisfies Record<string, OrderStatus[] | null>;
+export type OrderFilter = { status: keyof typeof orderGroups; q: string; project_id?: string | undefined; supplier_id?: string | undefined; projectIds?: string[] | undefined };
+/** A warehouse is of the whole company, and so are its orders. */
+const reached = ({ projectIds, project_id, supplier_id }: Omit<OrderFilter, 'status' | 'q'>) => sql`
+  ${projectIds ? sql`(o.project_id is null or o.project_id = any(${sql.param(projectIds)}::uuid[]))` : sql`true`} ${project_id ? sql`and o.project_id = ${project_id}` : sql``} ${supplier_id ? sql`and o.supplier_id = ${supplier_id}` : sql``}`;
+
+export type ListedOrder = Pick<Order, 'id' | 'folio' | 'status' | 'supplier_id' | 'project_id' | 'required_date' | 'total_cents' | 'version'> & { supplier: string; place_name: string };
+/** The newest first. */
+export async function listOrders(tx: Transaction, { after, limit }: Page, { status, q, ...reach }: OrderFilter): Promise<(ListedOrder & { place: string })[]> {
+  const group = orderGroups[status];
+  const { rows } = await tx.execute<ListedOrder & { place: string }>(sql`
+    select o.id, o.folio, o.status, o.supplier_id, s.name as supplier, o.project_id, coalesce(p.name, l.name) as place_name, o.required_date::text as required_date, o.total_cents::float8 as total_cents, o.version,
+      to_char(o.created_at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US') as place
+    from purchase_orders o join suppliers s on s.id = o.supplier_id join inventory_locations l on l.id = o.location_id left join projects p on p.id = o.project_id
+    where ${reached(reach)} ${group ? sql`and o.status = any(${sql.param(group)}::text[])` : sql``}
+      ${q ? sql`and (position(${plain(sql`${q}::text`)} in ${plain(sql`s.name`)}) > 0 or position(${plain(sql`${q}::text`)} in ${plain(sql`coalesce(o.folio, '')`)}) > 0)` : sql``}
+      ${after ? sql`and (to_char(o.created_at at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS.US'), o.id) < (${after[0]}, ${after[1]}::uuid)` : sql``} order by place desc, o.id desc limit ${limit + 1}`);
+  return rows;
+}
+
+/** Of the same projects and supplier, whatever the status that is shown. */
+export async function countOrders(tx: Transaction, reach: Omit<OrderFilter, 'status' | 'q'>): Promise<{ pending_approval: number; to_receive: number }> {
+  const { rows } = await tx.execute<{ pending_approval: number; to_receive: number }>(sql`
+    select count(*) filter (where o.status = 'pending_approval')::int as pending_approval, count(*) filter (where o.status in ('approved', 'partial'))::int as to_receive from purchase_orders o where ${reached(reach)}`);
+  return rows[0]!;
+}
+
+export type OrderDetails = { supplier: { name: string; contact_name: string | null; phone: string | null; email: string | null; credit_days: number }; place_name: string; created_at: string; author: string | null };
+export async function orderDetails(tx: Transaction, id: string): Promise<OrderDetails> {
+  const { rows } = await tx.execute<OrderDetails>(sql`
+    select json_build_object('name', s.name, 'contact_name', s.contact_name, 'phone', s.phone, 'email', s.email, 'credit_days', s.credit_days) as supplier, coalesce(p.name, l.name) as place_name,
+      to_char(o.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at, (select name from team_members m where m.user_id = o.created_by limit 1) as author
+    from purchase_orders o join suppliers s on s.id = o.supplier_id join inventory_locations l on l.id = o.location_id left join projects p on p.id = o.project_id where o.id = ${id}`);
+  return rows[0]!;
+}
