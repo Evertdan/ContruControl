@@ -81,7 +81,7 @@ test('the owner takes the data and the files, with nothing of others and no keys
   expect(project![titles!.indexOf('contract')]).toBe('531250.50');
   expect(project![titles!.indexOf('name')]).toBe("'=1+1");
   expect(texts['LÉEME.txt']).toContain('Los importes están en pesos.');
-  expect(Object.values(texts).join()).not.toMatch(/otra empresa|storage_key|token_hash|clerk_org_id/);
+  expect(Object.values(texts).join()).not.toMatch(/otra empresa|storage_key|token_hash/);
   const all = Object.assign({}, ...parts) as Record<string, Uint8Array>;
   expect(strFromU8(all[`${kept[0]} losa_norte.jpg`]!)).toBe('123456');
   expect(strFromU8(all[`${kept[1]} muro.jpg`]!)).toBe('7890123');

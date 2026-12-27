@@ -20,7 +20,7 @@ const code = (query: Promise<unknown>) => query.then(() => 'none', (error) => er
 beforeAll(async () => {
   await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
   for (const id of [a, b]) {
-    await app.execute(sql`insert into organizations (id, clerk_org_id, name) values (${id}, ${id}, 'Constructora ficticia')`);
+    await app.execute(sql`insert into organizations (id, name) values (${id}, 'Constructora ficticia')`);
     await withOrganization(app, id, (tx) => tx.execute(insertFile(id, file[id]!)));
   }
 });

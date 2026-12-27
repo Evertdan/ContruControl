@@ -23,7 +23,7 @@ const items = [
 export async function loadDemoData(url: string): Promise<void> {
   const db = createDatabase(url);
   try {
-    await db.execute(sql`insert into organizations (id, clerk_org_id, name, phone) values (${company}, 'demo', 'Constructora López', '7715550100') on conflict (id) do nothing`);
+    await db.execute(sql`insert into organizations (id, name, phone) values (${company}, 'Constructora López', '7715550100') on conflict (id) do nothing`);
     await withOrganization(db, company, async (tx) => {
       const base = sql`${company}, 'demo'`;
       await tx.execute(sql`insert into clients (id, organization_id, created_by, name, contact_name, phone) values (${client}, ${base}, 'Familia García', 'Ana García', '7715550101') on conflict (id) do nothing`);

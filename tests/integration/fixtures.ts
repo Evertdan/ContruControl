@@ -8,7 +8,7 @@ import { withOrganization, type Transaction } from '@/db/tenant';
 export async function createCompany(app: Database) {
   const [id, client, project] = [randomUUID(), randomUUID(), randomUUID()];
   const run = <T>(work: (tx: Transaction) => Promise<T>) => withOrganization(app, id, work);
-  await app.execute(sql`insert into organizations (id, clerk_org_id, name) values (${id}, ${id}, 'Constructora ficticia')`);
+  await app.execute(sql`insert into organizations (id, name) values (${id}, 'Constructora ficticia')`);
   await run(async (tx) => {
     await tx.execute(sql`insert into clients (id, organization_id, created_by, name, contact_name, phone) values (${client}, ${id}, 'user', 'Cliente ficticio', 'Contacto', '5500000000')`);
     await tx.execute(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) values (${project}, ${id}, 'user', ${client}, 'Casa de prueba', 'Puebla', 100, 0.16, '2026-01-05', 30)`);
@@ -23,7 +23,7 @@ export async function signIn(company: Awaited<ReturnType<typeof createCompany>>,
     await tx.execute(sql`insert into team_members (id, organization_id, created_by, user_id, email, role, status) values (${member}, ${company.id}, 'user', ${userId}, ${`${userId}@ejemplo.test`}, ${role}, 'active')`);
     for (const project of projects) await tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) values (${randomUUID()}, ${company.id}, 'user', ${project}, ${member})`);
   });
-  return { userId, clerkOrganizationId: company.id };
+  return { userId, organizationId: company.id };
 }
 
 /** Message of a query that must fail; 'none' when it does not. */

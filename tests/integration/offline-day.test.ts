@@ -151,7 +151,7 @@ test.each(['good', 'weak'] as const)('a whole day in airplane mode arrives once 
   expect(answer.status).toBe(200);
   expect(await summary()).toMatchObject({ spent_cents: small + 24_350_00, cash: { out_cents: small + 24_350_00 }, pending_expenses: { count: 0 } });
 
-  vi.mocked(currentIdentity).mockResolvedValue({ userId: resident, clerkOrganizationId: company.id });
+  vi.mocked(currentIdentity).mockResolvedValue({ userId: resident, organizationId: company.id });
   await synchronize();
   expect((await listRecords<{ status: string }>(store, 'expense')).map(({ status }) => status)).toEqual(['approved', 'approved', 'approved', 'approved']);
   store.close();

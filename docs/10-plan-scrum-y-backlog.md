@@ -51,7 +51,7 @@ Se usa el stack documentado. El riesgo está en offline, permisos por proyecto y
 | Tema | Decisión |
 | --- | --- |
 | Aplicación | Next.js con App Router y TypeScript, en un monolito modular |
-| Acceso | Clerk para identidad y sesiones; el rol y los proyectos asignados viven en la base propia |
+| Acceso | Better Auth para identidad y sesiones, dentro de la app; el rol y los proyectos asignados viven en la base propia |
 | Datos | Drizzle con PostgreSQL 16 y seguridad por fila |
 | Estado en cliente | React Query para datos del servidor y Zustand para el wizard |
 | Offline | Service worker, IndexedDB y cola de operaciones |
@@ -429,7 +429,7 @@ El Sprint 0 empieza cuando el desarrollador tenga estos accesos:
 - [ ] Repositorio `contrucontrol` nuevo
 - [ ] Los 15 documentos de módulo y el análisis de mercado
 - [ ] Maquetado (`docs/maquetado`) y sistema de diseño (`design.md`)
-- [ ] Clerk, hospedaje, base de datos y dominio
+- [ ] Envío de correos, hospedaje, base de datos y dominio
 - [ ] Catálogo de precios real de la constructora piloto
 - [ ] Un Android económico y un iPhone para pruebas
 

@@ -22,7 +22,7 @@ flowchart LR
   J --> PDF[PDF y avisos]
   UI -->|URL firmada| F[(Archivos privados)]
   J --> F
-  API <--> K[Clerk]
+  API <--> K[Better Auth, dentro de la app]
   API <--> P[Proveedor de cobros]
 ```
 
@@ -57,7 +57,7 @@ Un módulo usa otro solo por sus casos de uso públicos. Por ejemplo, Suministro
 
 ## Recorrido de una petición
 
-1. Clerk identifica a la persona y la empresa activa.
+1. La sesión de Better Auth identifica a la persona y la empresa activa.
 2. `getAuthContext` busca la membresía en `team_members`. Sin empresa: `409 NO_ACTIVE_ORGANIZATION`. Sin membresía activa: `403`.
 3. Se abre la transacción y se fija `app.organization_id`.
 4. `authorize(contexto, acción, proyecto)` revisa rol y asignación.
@@ -81,8 +81,8 @@ La cola es `pg-boss`: vive en el mismo PostgreSQL, en el esquema `pgboss`, y la 
 | Decisión | Alternativa descartada | Por qué |
 | --- | --- | --- |
 | Monolito modular | Microservicios | Un desarrollador y transacciones que cruzan módulos |
-| Next.js y Clerk | Otro framework o acceso propio | Ya están documentados; el riesgo está en datos y offline |
-| Rol en base propia | Rol solo en Clerk | Permite permisos por proyecto y revocar en la siguiente petición |
+| Better Auth dentro de la app | Clerk u otro servicio externo | No depende de terceros y los usuarios viven en nuestra base; [decisión 0003](decisiones/0003-acceso-propio-con-better-auth.md) |
+| Rol en base propia | Rol dentro de la sesión | Permite permisos por proyecto y revocar en la siguiente petición |
 | PostgreSQL 16 | SQLite | Aislamiento por fila y tipos decimales; no hay datos previos que migrar |
 | Cola propia con IndexedDB | Motor de sincronización externo | Pocas operaciones offline y reglas en servidor |
 | App web instalable | Nativa | Un solo código. Se acepta que iOS sincronice solo con la app abierta |

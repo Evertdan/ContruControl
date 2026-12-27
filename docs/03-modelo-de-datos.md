@@ -15,7 +15,7 @@ Esquema de referencia en PostgreSQL 16. Reemplaza a los fragmentos `sqliteTable`
 | Instante | `timestamptz` en UTC |
 | Estado | Código en inglés en la base; etiqueta en español en la interfaz |
 | Versión | `version` aumenta en cada cambio y detecta ediciones simultáneas |
-| Usuario | `text` con el identificador de Clerk |
+| Usuario | `text` con el identificador de `auth_users` |
 
 `_base` aporta a cada tabla: `id`, `organization_id`, `created_by`, `created_at`, `updated_at` y `version`.
 
@@ -82,7 +82,6 @@ El bloque completo se ejecuta sobre una base vacía.
 ```sql
 CREATE TABLE organizations (
   id uuid PRIMARY KEY,
-  clerk_org_id text NOT NULL UNIQUE,
   name text NOT NULL,
   company_type text,
   tax_regime text,
@@ -133,9 +132,9 @@ CREATE TABLE push_subscriptions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Evita procesar dos veces el mismo aviso de Clerk o del proveedor de cobros.
+-- Evita procesar dos veces el mismo aviso del proveedor de cobros.
 CREATE TABLE webhook_events (
-  provider text NOT NULL CHECK (provider IN ('clerk','billing')),
+  provider text NOT NULL CHECK (provider IN ('billing')),
   event_id text NOT NULL,
   received_at timestamptz NOT NULL DEFAULT now(),
   processed_at timestamptz,

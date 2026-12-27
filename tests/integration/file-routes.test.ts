@@ -45,7 +45,7 @@ test('without a session the three routes answer 401', async () => {
 test('a photo goes in, gets its thumbnail and comes out through the routes', async () => {
   const company = await createCompany(db);
   await company.run((tx) => tx.execute(sql`insert into team_members (id, organization_id, created_by, user_id, email, role, status) values (${randomUUID()}, ${company.id}, 'user-1', 'user-1', 'residente@ejemplo.test', 'resident', 'active')`));
-  vi.mocked(currentIdentity).mockResolvedValue({ userId: 'user-1', clerkOrganizationId: company.id });
+  vi.mocked(currentIdentity).mockResolvedValue({ userId: 'user-1', organizationId: company.id });
 
   expect((await post('{')).status).toBe(400);
   const bytes = await sharp({ create: { width: 1600, height: 800, channels: 3, background: 'orange' } }).jpeg().toBuffer();
@@ -87,7 +87,7 @@ test('too many files answer 429 and say when to try again', async () => {
   await company.run((tx) => tx.execute(sql`insert into team_members (id, organization_id, created_by, user_id, email, role, status) values (${randomUUID()}, ${company.id}, 'user-2', 'user-2', 'residente@ejemplo.test', 'resident', 'active')`));
   await company.run((tx) => tx.execute(sql`insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, sha256)
     select gen_random_uuid(), ${company.id}, 'user-2', 'uploads/' || ${company.id} || '/' || n, 'x', 'image/jpeg', 1, repeat('a', 64) from generate_series(1, 300) n`));
-  vi.mocked(currentIdentity).mockResolvedValue({ userId: 'user-2', clerkOrganizationId: company.id });
+  vi.mocked(currentIdentity).mockResolvedValue({ userId: 'user-2', organizationId: company.id });
   const answer = await post(JSON.stringify({ id: randomUUID(), name: 'obra.jpg', type: 'image/jpeg', size: 1, sha256: 'a'.repeat(64) }));
   expect(answer.status).toBe(429);
   expect(answer.headers.get('retry-after')).toBe('600');

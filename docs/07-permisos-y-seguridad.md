@@ -85,9 +85,9 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
 
 ## Sesiones
 
-- Correo y contraseña o Google. MFA opcional; recomendado para Admin.
+- Correo y contraseña, con el correo verificado por código. Google y MFA quedan para después.
 - Sesión de 7 días en el teléfono. La vigencia no concede acceso: la membresía se revisa en cada petición.
-- Cambiar contraseña o revocar cierra las demás sesiones en Clerk.
+- Cambiar contraseña o revocar cierra las demás sesiones.
 
 ## Datos personales
 
@@ -101,6 +101,6 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
 - [ ] Pruebas de cruce entre empresas y roles en verde.
 - [ ] Ningún secreto en el repositorio.
 - [ ] Dependencias sin vulnerabilidades críticas o altas.
-- [ ] Cabeceras CSP, HSTS y `X-Content-Type-Options`. La CSP vive en `lib/server/content-policy.ts`: un servicio externo nuevo en el navegador, como Clerk, se agrega ahí con su dirección exacta.
+- [ ] Cabeceras CSP, HSTS y `X-Content-Type-Options`. La CSP vive en `lib/server/content-policy.ts`: un servicio externo nuevo en el navegador se agrega ahí con su dirección exacta.
 - [ ] Límite de intentos en rutas públicas, invitaciones y archivos.
 - [ ] Restauración de respaldo ensayada.

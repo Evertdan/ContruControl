@@ -107,7 +107,7 @@ modulo	01:Transferir obras al revocar	CC-105	1	planeado
 modulo	01:Borrar datos del teléfono al revocar	CC-501	3	planeado	
 modulo	01:Lista de usuarios con búsqueda y estado	CC-104	1	planeado	
 modulo	01:Historial de accesos	CC-305	1	planeado	
-modulo	01:Límite de intentos (fuerza bruta)	CC-1403	1	planeado	Revisión de accesos; lo provee Clerk
+modulo	01:Límite de intentos (fuerza bruta)	CC-1403	1	planeado	Revisión de accesos; lo aplica nuestro acceso (CC-101)
 modulo	02:Resumen de ingresos, gastos y flujo	CC-804	1	planeado	
 modulo	02:Flujo distinto de utilidad; anticipo no es utilidad	CC-605	1,2	planeado	
 modulo	02:Variación contra periodo anterior	CC-804	1	planeado	
@@ -720,7 +720,7 @@ ruta	GET /api/files/:id	CC-108	1	planeado	URL temporal según permiso sobre el r
 ruta	POST /api/account/export	CC-1405	1	planeado	Exportar datos.
 ruta	POST /api/account/close	CC-1405	2	planeado	Cierre de cuenta.
 ruta	POST /api/account/close/cancel	CC-1405	2	planeado	Plazo de recuperación.
-ruta	POST /api/webhooks/clerk	CC-104	2	planeado	Webhook de Clerk con firma.
+ruta	POST /api/invitations/:token/accept	CC-104	2	planeado	Aceptar la invitación con la sesión del correo invitado.
 ruta	POST /api/webhooks/billing	CC-1004	2	planeado	Webhook con firma e idempotencia.
 ruta	CRUD /api/clients	CC-202	1,2	planeado	CRUD y búsqueda de clientes.
 ruta	GET /api/clients/:id/summary	CC-1006	1	planeado	El resumen de obras, facturado y saldo.
