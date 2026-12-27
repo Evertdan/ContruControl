@@ -2,9 +2,12 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { fileServices } from '@/core/files/application/files';
+import { formatDay } from '@/core/shared/dates';
+import { AppError } from '@/core/shared/errors';
 import { authorizeProject } from '@/core/shared/permissions';
+import { progressOf } from '@/db/progress';
 import { findProject } from '@/db/projects';
-import { reportCompany, type Reach } from '@/db/reports';
+import { categoryStates, clientBalances, incomeOfClient, printedProjects, projectResults, reportCompany, type Reach } from '@/db/reports';
 import { addTaskOnce, type Tasks } from '@/db/tasks';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
@@ -12,15 +15,25 @@ import { money, readLogo } from '@/lib/server/pdf';
 import { expenseCategories, incomeCategories } from '../domain/expense';
 import { monthPeriod, type Period } from '../domain/period';
 import { periodName } from '../domain/period-name';
-import { drawReport, layout, type Report } from './draw-report';
+import { estimatedProfit } from '../domain/profit';
+import { drawReport, layout, type Report, type Section } from './draw-report';
 import { checkPeriod, moneyReach, periodFields, readFlow } from './reports';
 
-const input = z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('flow'), ...periodFields.shape })], 'Elige un reporte.');
+const note = z.string().trim().max(1000, 'La nota admite hasta 1,000 letras.').default('');
+const input = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('flow'), ...periodFields.shape }),
+  z.strictObject({ kind: z.literal('project'), project_id: z.uuid().toLowerCase(), note, with_collected: z.boolean().default(false), with_costs: z.boolean().default(false) }),
+  z.strictObject({ kind: z.literal('client'), client_id: z.uuid().toLowerCase(), note }),
+], 'Elige un reporte.');
 /** What was asked, with what the person who asked can see: the task has nobody to ask again. */
-export type ReportAsk = { kind: 'flow'; period: Period | null; reach: Reach };
+export type ReportAsk =
+  | { kind: 'flow'; period: Period | null; reach: Reach }
+  | { kind: 'project'; project_id: string; note: string; with_collected: boolean; with_costs: boolean }
+  | { kind: 'client'; client_id: string; note: string; reach: Reach };
+type Content = Omit<Report, 'company' | 'date'>;
 
 const nameOf = (names: Record<string, string>, category: string) => names[category] ?? 'Otros';
-async function flowReport(tx: Transaction, ask: Extract<ReportAsk, { kind: 'flow' }>, today: string): Promise<Omit<Report, 'company' | 'date'>> {
+async function flowReport(tx: Transaction, ask: Extract<ReportAsk, { kind: 'flow' }>, today: string): Promise<Content> {
   const flow = await readFlow(tx, ask.period ?? monthPeriod(today), ask.reach);
   const share = (cents: number, of: number) => `${Math.round((cents / of) * 100)} %`;
   const section = (title: string, names: Record<string, string>, some: typeof flow.spent, of: number) => (some.length ? [{ title, columns: ['Categoría', 'Importe', 'Parte'], rows: some.map(({ category, total_cents }) => [nameOf(names, category), money(total_cents), share(total_cents, of)]) }] : []);
@@ -35,16 +48,59 @@ async function flowReport(tx: Transaction, ask: Extract<ReportAsk, { kind: 'flow
   };
 }
 
+const states = { done: 'Terminada', started: 'En proceso', waiting: 'Por iniciar' };
+const rate = (value: string | number) => `${Math.floor(Math.round(Number(value) * 1e6) / 1e4)} %`; // down, so it never says that something is finished before it is
+/** How a project goes. The money and the costs only go in if they were asked for. */
+async function projectReport(tx: Transaction, { project_id, note, with_collected, with_costs }: Extract<ReportAsk, { kind: 'project' }>): Promise<Content> {
+  const project = await findProject(tx, project_id);
+  const { physical_progress } = (await progressOf(tx, [project_id])).get(project_id)!;
+  const parts = await categoryStates(tx, project_id);
+  let collected = '';
+  const sections: Section[] = parts.length ? [{ columns: ['Partida', 'Estado'], rows: parts.map(({ name, state }) => [name, states[state]]) }] : [];
+  if (with_collected) {
+    const own = (await printedProjects(tx, project.client_id, { project_id }))[0]!;
+    sections.push({ title: 'Cobros con IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', money(own.contract_cents)], ['Cobrado', money(own.collected_cents)]] });
+    collected = `Cobrado del contrato: ${rate(own.collected_cents / own.contract_cents)}`;
+  }
+  if (with_costs) {
+    const [result] = await projectResults(tx, { project_id }, true);
+    const { contract_cents, budget_cents, spent_cents, committed_cents } = result!;
+    sections.push({ title: 'Costos y utilidad sin IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', contract_cents], ['Presupuesto', budget_cents], ['Ejercido', spent_cents], ['Comprometido', committed_cents], ['Utilidad estimada', estimatedProfit(result!)]].map(([name, cents]) => [name as string, money(cents as number)]) });
+  }
+  const progress = [physical_progress === null ? '' : `Avance ejecutado: ${rate(physical_progress)}`, collected].filter(Boolean).join(' · ');
+  return { title: 'Reporte de avance', about: project.name, ...(with_costs && { tag: 'Solo para uso interno' }), sections, notes: [progress, note].filter(Boolean) };
+}
+
+/** What a client agreed, paid and owes. It has no costs and no profit, and there is no way to ask for them. */
+async function clientReport(tx: Transaction, { client_id, note, reach }: Extract<ReportAsk, { kind: 'client' }>): Promise<Content> {
+  const balance = (await clientBalances(tx, reach)).find(({ id }) => id === client_id);
+  if (!balance) throw new AppError('NOT_FOUND', 'No encontramos este cliente.');
+  const [all, income] = [await printedProjects(tx, client_id, reach), await incomeOfClient(tx, client_id, reach)];
+  const sections: Section[] = [];
+  if (all.length) sections.push({ title: 'Obras', columns: ['Obra', 'Contratado', 'Cobrado'], rows: all.map((one) => [one.name, money(one.contract_cents), money(one.collected_cents)]) });
+  if (income.length) sections.push({ title: 'Pagos recibidos', columns: ['Concepto', 'Fecha', 'Importe'], rows: income.map((one) => [one.description, formatDay(one.occurred_on), money(one.total_cents)]) });
+  sections.push({ title: 'Resumen', columns: ['Concepto', 'Importe con IVA'], rows: [['Contratado', money(balance.contract_cents)], ['Cobrado', money(balance.collected_cents)]] });
+  return { title: 'Estado de cuenta', about: balance.name, sections, notes: note ? [note] : [], total: { label: 'Por pagar', cents: balance.pending_cents } };
+}
+
 async function build(tx: Transaction, organizationId: string, ask: ReportAsk): Promise<Report> {
   const { company, today } = await reportCompany(tx, organizationId);
-  return { company, date: today, ...(await flowReport(tx, ask, today)) };
+  return { company, date: today, ...(await (ask.kind === 'flow' ? flowReport(tx, ask, today) : ask.kind === 'project' ? projectReport(tx, ask) : clientReport(tx, ask))) };
 }
 
 /** The name says what is inside: when the data changes, it is another file. */
 const keyOf = (organizationId: string, report: Report) => `reports/${organizationId}/${createHash('sha256').update(JSON.stringify([layout, report])).digest('hex')}`;
 
 function readAsk(person: AuthContext, asked: unknown): ReportAsk {
-  const { kind, project_id, ...dates } = readFields(input, asked, 'Revisa los datos del reporte.');
+  const fields = readFields(input, asked, 'Revisa los datos del reporte.');
+  if (fields.kind === 'client') return { ...fields, reach: moneyReach(person) };
+  if (fields.kind === 'project') {
+    authorizeProject(person, 'project.read', fields.project_id);
+    if (fields.with_collected) authorizeProject(person, 'income.read', fields.project_id);
+    if (fields.with_costs) authorizeProject(person, 'project.read_costs', fields.project_id);
+    return fields;
+  }
+  const { kind, project_id, ...dates } = fields;
   const reach = moneyReach(person, project_id);
   if (project_id) authorizeProject(person, 'income.read', project_id);
   return { kind, period: checkPeriod(dates) ?? null, reach };

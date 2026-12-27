@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { extractText } from 'unpdf';
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { POST } from '@/app/api/reports/route';
 import { makeReport } from '@/core/finance/application/report-pdf';
 import type { Role } from '@/core/shared/permissions';
@@ -72,4 +72,52 @@ test('wrong data, a project out of reach and a resident get no report', async ()
   await as('resident');
   expect((await ask(january)).status).toBe(403);
   expect(await run(sql`select 1 from pgboss.job where name = 'report.pdf' and data ->> 'organizationId' = ${company.id}`)).toEqual([]);
+});
+
+describe('of a project and of a client', () => {
+  let item = '';
+  beforeEach(async () => {
+    const [done, half, estimate] = [randomUUID(), randomUUID(), randomUUID()];
+    item = randomUUID();
+    const other = randomUUID();
+    await run(sql`update projects set contract_cents = 100000000 where id = ${company.project}`);
+    await run(sql`insert into budget_categories (id, organization_id, created_by, project_id, name) values (${done}, ${company.id}, 'user', ${company.project}, 'Preliminares'), (${half}, ${company.id}, 'user', ${company.project}, 'Cimentación'), (${randomUUID()}, ${company.id}, 'user', ${company.project}, 'Acabados')`);
+    await run(sql`insert into budget_items (id, organization_id, created_by, project_id, budget_category_id, name, unit, quantity, unit_cost_cents, unit_price_cents, total_cost_cents, total_price_cents)
+      values (${other}, ${company.id}, 'user', ${company.project}, ${done}, 'Trazo', 'm²', 10, 100, 1000, 1000, 10000), (${item}, ${company.id}, 'user', ${company.project}, ${half}, 'Zapatas', 'm³', 90, 777, 1000, 69930, 90000)`);
+    await run(sql`insert into estimates (id, organization_id, created_by, project_id, folio, issue_date, due_date, subtotal_cents, tax_rate, total_cents, status) values (${estimate}, ${company.id}, 'user', ${company.project}, 'EST-2026-001', '2026-01-20', '2026-01-27', 38900, 0, 38900, 'draft')`);
+    await run(sql`insert into estimate_items (id, organization_id, created_by, estimate_id, budget_item_id, quantity, unit_price_cents, total_cents) values (${randomUUID()}, ${company.id}, 'user', ${estimate}, ${other}, 10, 1000, 10000), (${randomUUID()}, ${company.id}, 'user', ${estimate}, ${item}, 28.9, 1000, 28900)`);
+    await run(sql`update estimates set status = 'approved' where id = ${estimate}`);
+    await movement('income', 'advance', 500_000_00);
+  });
+  const project = (more = {}) => ({ kind: 'project', project_id: company.project, ...more });
+  const client = async () => ({ kind: 'client', client_id: (await run(sql`select client_id from projects where id = ${company.project}`))[0]!.client_id });
+
+  test('a project says how it goes, without money unless it is asked for', async () => {
+    const text = await read(project({ note: 'Se terminó la cimentación.' }));
+    for (const part of ['Reporte de avance', 'Casa de prueba', 'Preliminares Terminada', 'Cimentación En proceso', 'Acabados Por iniciar', 'Avance ejecutado: 38 %', 'Se terminó la cimentación.']) expect(text).toContain(part);
+    expect(text).not.toMatch(/\$|Cobrado|Utilidad|uso interno/);
+    const collected = await read(project({ with_collected: true }));
+    for (const part of ['Contrato $1,160,000.00', 'Cobrado $500,000.00', 'Cobrado del contrato: 43 %']) expect(collected).toContain(part);
+    expect(collected).not.toMatch(/Utilidad|Presupuesto|uso interno/);
+    await run(sql`update projects set status = 'cancelled' where id = ${company.project}`);
+    expect(await read(project({ with_collected: true, note: 'Cancelada' }))).toContain('Cobrado $500,000.00');
+    const inside = await read(project({ with_costs: true }));
+    for (const part of ['Solo para uso interno', 'Presupuesto $709.30', 'Utilidad estimada $999,290.70']) expect(inside).toContain(part);
+  });
+
+  test('a client gets what was agreed and paid, and never a cost or a profit', async () => {
+    const text = await read(await client());
+    for (const part of ['Estado de cuenta', 'Cliente ficticio', 'Casa de prueba $1,160,000.00 $500,000.00', 'Movimiento 18 ene 2026 $500,000.00', 'Por pagar $0.00']) expect(text).toContain(part);
+    expect(text).not.toMatch(/costo|utilidad|presupuesto|709\.30/i);
+    expect((await ask({ ...(await client()), with_costs: true })).status).toBe(422);
+  });
+
+  test('each role asks only for what it can see', async () => {
+    await as('resident');
+    expect([(await ask(project())).status, (await ask(project({ with_collected: true }))).status, (await ask(project({ with_costs: true }))).status, (await ask(await client())).status]).toEqual([202, 403, 403, 403]);
+    await as('manager', []);
+    expect([(await ask(project())).status, (await ask(await client())).status]).toEqual([404, 404]);
+    await as('admin');
+    expect([(await ask(project({ note: 'x'.repeat(1001) }))).status, (await ask({ kind: 'client', client_id: randomUUID() })).status]).toEqual([422, 404]);
+  });
 });
