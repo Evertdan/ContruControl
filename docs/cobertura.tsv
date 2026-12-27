@@ -743,6 +743,7 @@ ruta	CRUD /api/projects	CC-503	1	planeado	Obras según rol.
 ruta	POST /api/projects/:id/status	CC-503	2	planeado	Estado con motivo.
 ruta	GET, PUT /api/projects/:id/members	CC-503	3	planeado	Asignar personas a la obra.
 ruta	GET /api/projects/:id/summary	CC-605	2	planeado	Resumen de obra filtrado por rol.
+ruta	GET /api/finance/summary	CC-605	3	planeado	Flujo por periodo y saldos.
 ruta	CRUD /api/projects/:id/budget-categories	CC-504	1,3	planeado	Partidas y ajustes.
 ruta	CRUD /api/projects/:id/budget-items	CC-504	1	planeado	Conceptos por partida.
 ruta	POST /api/projects/:id/budget-items/import	CC-504	2	planeado	Importar Excel.

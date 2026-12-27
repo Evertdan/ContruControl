@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { GET as periodGet } from '@/app/api/finance/summary/route';
 import { GET as summaryGet } from '@/app/api/projects/[id]/summary/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -32,6 +33,7 @@ const add = async (table: string, fields: Record<string, unknown>) => {
 };
 const read = async (answer: Response) => ({ status: answer.status, body: await answer.json() });
 const summary = async (id = company.project) => read(await summaryGet(new Request('https://app.test/'), { params: Promise.resolve({ id }) }));
+const panel = async (query = '') => read(await periodGet(new Request(`https://app.test/?${query}`)));
 const movement = (type: 'expense' | 'income', cents: number, status = 'approved', occurred_on = '2026-01-18', project_id: string | null = company.project) =>
   add('transactions', { type, status, decision_reason: ['rejected', 'cancelled'].includes(status) ? 'Motivo' : null, required_approver: status === 'pending' ? 'admin' : null, category: 'other', description: 'Movimiento', project_id, occurred_on, subtotal_cents: cents, tax_cents: 0, total_cents: cents, payment_method: 'cash', source_type: 'direct' });
 const cost = (amount_cents: number, category = 'materials', source_type = 'transaction', project_id = company.project) =>
@@ -101,4 +103,51 @@ test('each role sees what it may, and a project without movements answers zeros'
   company = await createCompany(db);
   await as('admin');
   expect((await summary(other)).status).toBe(404);
+});
+
+test('the panel shows the flow of a period next to the one before', async () => {
+  await movement('income', 485_000_00, 'approved', '2026-01-01');
+  await movement('expense', 300_000_00, 'approved', '2026-01-31');
+  await movement('expense', 12_000_00, 'approved', '2026-01-20', null);
+  await movement('expense', 24_350_00, 'pending', '2026-01-26');
+  await movement('income', 7_00, 'cancelled', '2026-01-26');
+  await movement('income', 100_000_00, 'approved', '2025-12-31');
+  await movement('expense', 150_000_00, 'approved', '2025-12-01');
+  await movement('income', 1_00, 'approved', '2025-11-30');
+  await movement('income', 1_00, 'approved', '2026-02-01');
+  const january = 'from=2026-01-01&to=2026-01-31';
+  expect((await panel(january)).body).toMatchObject({
+    current: { from: '2026-01-01', to: '2026-01-31', cash_in_cents: 485_000_00, cash_in_count: 1, cash_out_cents: 312_000_00, cash_out_count: 2, flow_cents: 173_000_00 },
+    previous: { from: '2025-12-01', to: '2025-12-31', cash_in_cents: 100_000_00, cash_out_cents: 150_000_00, flow_cents: -50_000_00 },
+  });
+  expect((await panel(`${january}&project_id=${company.project}`)).body.current.cash_out_cents).toBe(300_000_00);
+  await as('manager');
+  expect((await panel(january)).body.current.cash_out_cents).toBe(300_000_00);
+  await as('manager', []);
+  expect((await panel(january)).body.current).toMatchObject({ cash_in_cents: 0, cash_out_cents: 0, flow_cents: 0 });
+  expect((await panel(`${january}&project_id=${company.project}`)).body.current.cash_in_cents).toBe(0);
+  await as('resident');
+  expect((await panel(january)).status).toBe(403);
+});
+
+test('the panel shows what is owed today, whatever the period', async () => {
+  const debt = (fields: object) => add('receivables', { debtor_name: 'Familia García', source_type: 'other', description: 'Renta', project_id: company.project, due_date: '2020-01-01', subtotal_cents: 100_00, total_cents: 100_00, ...fields });
+  await debt({ paid_cents: 40_00, status: 'partial' });
+  await debt({ due_date: '2098-05-02' });
+  await debt({ due_date: '2098-05-01', project_id: null });
+  await debt({ paid_cents: 100_00, status: 'paid' });
+  await debt({ status: 'cancelled' });
+  await add('payables', { supplier_id: await add('suppliers', { name: 'Ferretería' }), project_id: company.project, due_date: '2020-01-01', subtotal_cents: 50_00, tax_cents: 8_00, total_cents: 58_00 });
+  expect((await panel('from=2001-01-01&to=2001-01-31')).body).toMatchObject({ receivable: { total_cents: 260_00, overdue_cents: 60_00, next_due_date: '2098-05-01' }, payable: { total_cents: 58_00, overdue_cents: 58_00, next_due_date: null } });
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+  await debt({ due_date: today });
+  await as('manager');
+  expect((await panel()).body.receivable).toEqual({ total_cents: 260_00, overdue_cents: 60_00, next_due_date: today });
+});
+
+test('without dates the panel answers this month, and a wrong period is explained', async () => {
+  const { from, to } = (await panel()).body.current;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+  expect([from, to.slice(0, 7)]).toEqual([`${today.slice(0, 7)}-01`, today.slice(0, 7)]);
+  for (const wrong of ['from=2026-01-01', 'from=2026-02-01&to=2026-01-01', 'from=ayer&to=hoy', 'from=0001-01-01&to=2026-01-01', 'project_id=x']) expect((await panel(wrong)).body.error.code).toBe('VALIDATION_FAILED');
 });
