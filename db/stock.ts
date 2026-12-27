@@ -99,3 +99,22 @@ export async function chargeMovement(tx: Transaction, { organizationId, userId }
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
     values (gen_random_uuid(), ${organizationId}, ${userId}, ${project_id}, ${budget_category_id}, 'materials', ${day}, ${cents}, 'stock_movement', ${movementId})`);
 }
+
+export type KnownMaterial = { id: string; name: string; unit: string; category: string | null; archived_at: string | null; places: { location_id: string; quantity: string; minimum_quantity: string | null }[] };
+/** What a phone keeps of each material: no costs. */
+export async function readKnownMaterials(tx: Transaction, ids: string[], projectIds?: string[]): Promise<KnownMaterial[]> {
+  const { rows } = await tx.execute<KnownMaterial>(sql`
+    with v as (${levels({ projectIds })})
+    select m.id, m.name, m.unit, m.category, m.archived_at, coalesce(json_agg(json_build_object('location_id', v.location_id, 'quantity', trim_scale(v.quantity)::text, 'minimum_quantity', trim_scale(v.minimum_quantity)::text) order by v.location_id) filter (where v.location_id is not null), '[]') as places
+    from materials m left join v on v.material_id = m.id where m.id = any(${sql.param(ids)}::uuid[]) group by m.id`);
+  return rows;
+}
+/** The materials that were ever in these projects. */
+export async function materialsOfProjects(tx: Transaction, projectIds: string[]): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select distinct material_id as id from (select material_id, location_id from material_stock union select material_id, location_id from material_minimums) s join inventory_locations l on l.id = s.location_id where l.project_id = any(${sql.param(projectIds)}::uuid[])`);
+  return rows.map(({ id }) => id);
+}
+/** The phones keep the stock with the material, and what moved it is logged apart. */
+export const changeMaterial = async (tx: Transaction, organizationId: string, id: string): Promise<void> =>
+  void (await tx.execute(sql`insert into change_log (organization_id, entity_type, entity_id, operation) values (${organizationId}, 'material', ${id}, 'upsert')`));

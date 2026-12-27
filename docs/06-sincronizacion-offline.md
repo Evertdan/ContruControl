@@ -12,6 +12,7 @@ La captura siempre se guarda primero en el teléfono. La red solo la confirma.
 | Bitácora en borrador | Sí | Entradas de ambos se conservan; datos generales piden elegir |
 | Recepción de material | Sí | Se acepta; si excede, queda por revisar |
 | Consumo y traslado de material | Sí | Se acepta; si queda negativo, genera alerta |
+| Ajuste de existencia | No | Se compara con el saldo del servidor |
 | Uso y falla de equipo | Sí | Contador menor al actual se rechaza |
 | Borrador de cotización y pedido | Sí | Gana quien guardó primero; el otro se conserva como copia |
 | Cerrar bitácora | Queda en cola | Se cierra al confirmar el servidor |

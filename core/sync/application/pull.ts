@@ -21,6 +21,7 @@ import { products } from '@/db/products';
 import { projects, type SavedProject } from '@/db/projects';
 import { quotes, type Quote } from '@/db/quotes';
 import { findRecords } from '@/db/records';
+import { materialsOfProjects, readKnownMaterials } from '@/db/stock';
 import { forgetChanges, idsAfter, listChanges, logEnd } from '@/db/sync';
 import { suppliers } from '@/db/suppliers';
 import { templates } from '@/db/templates';
@@ -75,12 +76,13 @@ const sources = {
   product: { action: 'product.read', table: 'products', read: (tx, _, ids) => findRecords(tx, products, ids) },
   // Where something can be delivered: the warehouses and the projects.
   place: { action: 'inventory.read', table: 'inventory_locations', next: (tx, person, after, limit) => placesAfter(tx, after, limit, projectsOf(person)), read: (tx, person, ids) => readPlaces(tx, ids, projectsOf(person)) },
+  material: { action: 'inventory.read', table: 'materials', read: (tx, person, ids) => readKnownMaterials(tx, ids, projectsOf(person)) },
   purchase_order: { action: 'order.read', table: 'purchase_orders', batch: 50, next: (tx, person, after, limit) => ordersAfter(tx, after, limit, operationalDays, projectsOf(person)), read: readOrders },
 } as const satisfies Record<string, Source>;
 type Type = keyof typeof sources;
 const types = Object.keys(sources) as Type[];
 /** Which records change with each kind of the log. */
-const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], attendance: ['attendance'], daily_log: ['daily_log'], employee: ['crew'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], supplier: ['supplier'], product: ['product'], warehouse: ['place'], purchase_order: ['purchase_order'], budget_category: ['budget'], budget_item: ['budget'] };
+const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], attendance: ['attendance'], daily_log: ['daily_log'], employee: ['crew'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], supplier: ['supplier'], product: ['product'], warehouse: ['place'], material: ['material'], purchase_order: ['purchase_order'], budget_category: ['budget'], budget_item: ['budget'] };
 
 /** One after another: a transaction attends one query at a time. */
 async function inOrder<One, Other>(list: One[], work: (one: One) => Promise<Other>): Promise<Other[]> {
@@ -136,7 +138,7 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
       const spent = !allowed('expense') ? [] : await expensesAfter(tx, none, projectRecords, operationalDays, { ...visibleExpenses(person), project_id });
       const parts: [Type, string[]][] = [['project', [project_id]], ['budget', [project_id]], ['crew', [project_id]], ['attendance', allowed('attendance') ? await daysAfter(tx, none, projectRecords, operationalDays, [project_id]) : []],
         ['daily_log', allowed('daily_log') ? await logsAfter(tx, none, projectRecords, operationalDays, [project_id]) : []], ['expense', spent],
-        ['place', await placesOfProjects(tx, [project_id])], ['purchase_order', allowed('purchase_order') ? await ordersAfter(tx, none, projectRecords, operationalDays, [project_id], true) : []]];
+        ['place', await placesOfProjects(tx, [project_id])], ['material', await materialsOfProjects(tx, [project_id])], ['purchase_order', allowed('purchase_order') ? await ordersAfter(tx, none, projectRecords, operationalDays, [project_id], true) : []]];
       return answer((await inOrder(parts.filter(([type]) => allowed(type)), ([type, ids]) => changesOf(tx, person, type, ids))).flat(), null, false);
     }
 
