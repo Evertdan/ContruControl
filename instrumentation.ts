@@ -1,7 +1,10 @@
 import type { Instrumentation } from 'next';
 
 export async function register() {
-  if (process.env.NEXT_RUNTIME === 'nodejs') await import('./lib/server/start.ts');
+  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  await import('./lib/server/start.ts');
+  const { startTasks } = await import('./core/tasks/application/start-tasks.ts');
+  void startTasks();
 }
 
 // API routes report their own errors; this one receives those of the screens.

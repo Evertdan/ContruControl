@@ -1,0 +1,46 @@
+import { sql } from 'drizzle-orm';
+import { fromDrizzle, PgBoss } from 'pg-boss';
+import type { Transaction } from './tenant';
+
+/** What each background task needs. Ids only: the task reads the rest when it runs. */
+export type Tasks = {
+  'file.thumbnail': { organizationId: string; fileId: string };
+};
+export type TaskName = keyof Tasks;
+
+// Waits 30 s, 1, 2, 4 and 8 min, more or less, before each of the 5 retries.
+const retries = { retryLimit: 5, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 };
+const names: Record<TaskName, true> = { 'file.thumbnail': true };
+
+/** Saves a task in the transaction of the data that needs it: both are saved or neither is. */
+export async function addTask<Name extends TaskName>(tx: Transaction, name: Name, data: Tasks[Name]): Promise<string> {
+  const id = await new PgBoss({ db: fromDrizzle(tx, sql) }).send(name, data);
+  if (!id) throw new Error(`Task ${name} was not saved`);
+  return id;
+}
+
+/** Creates or updates the queue. It needs the admin role; the app can only use the queue. */
+export async function installTasks(connectionString: string) {
+  const boss = new PgBoss({ connectionString, max: 2, supervise: false, schedule: false });
+  // Without a listener, a lost connection would stop the process instead of failing the next query.
+  boss.on('error', () => {});
+  await boss.start();
+  try {
+    for (const name of Object.keys(names)) {
+      await boss.createQueue(name, retries);
+      await boss.updateQueue(name, retries);
+    }
+  } finally {
+    await boss.stop({ graceful: false });
+  }
+}
+
+export const taskGrants = `
+do $$ begin
+  if exists (select from pg_roles where rolname = 'cc_app') then
+    grant usage on schema pgboss to cc_app;
+    grant select, insert, update, delete on all tables in schema pgboss to cc_app;
+    grant usage, select on all sequences in schema pgboss to cc_app;
+    grant execute on all functions in schema pgboss to cc_app;
+  end if;
+end $$`;
