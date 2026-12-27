@@ -25,9 +25,23 @@ node scripts/check-coverage.mjs
 # The application adds these scripts in CC-001. None of them is optional.
 if [[ -f package.json ]]; then
   npm ci --no-audit --no-fund
-  for task in lint typecheck test test:integration build test:e2e; do
-    npm run "$task"
+  # These do not depend on each other. Every one must pass.
+  tasks=(lint typecheck test test:integration)
+  pids=()
+  for task in "${tasks[@]}"; do
+    npm run "$task" &
+    pids+=($!)
   done
+  failed=()
+  for i in "${!tasks[@]}"; do
+    wait "${pids[$i]}" || failed+=("${tasks[$i]}")
+  done
+  if ((${#failed[@]})); then
+    echo "Fallaron: ${failed[*]}" >&2
+    exit 1
+  fi
+  npm run build
+  npm run test:e2e
 fi
 
 if [[ -n $(git status --porcelain) ]]; then

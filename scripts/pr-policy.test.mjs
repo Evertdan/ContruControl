@@ -19,7 +19,9 @@ Probé la pantalla en Chrome.
 
 - [x] Todo
 `;
-const evidence = `Árbol probado: \`${tree}\`\n\n`;
+const shot = (name) => `![${name}](https://example.com/evidencias/${tree}/${name}.png)\n`;
+const lab = `Laboratorio: \`${tree}\`\n\n${shot('android-inicio')}${shot('escritorio-inicio')}`;
+const evidence = `Árbol probado: \`${tree}\`\n\n${lab}\n`;
 const pr = (over = {}) => ({
   title: 'feat(quotes): calcula la utilidad',
   branch: 'feat/cc-303-1-formulas',
@@ -39,9 +41,16 @@ const rejects = (over, pattern) => {
 test('accepts a tested pull request', () => assert.deepEqual(check(pr()), []));
 test('accepts a body saved from the GitHub web editor', () =>
   assert.deepEqual(check(pr({ body: (evidence + body).replaceAll('\n', '\r\n') })), []));
-test('rejects missing test evidence', () => rejects({ body }, /falta "Árbol probado"/));
-test('rejects evidence hidden in a comment', () => rejects({ body: `<!--\n${evidence}-->\n${body}` }, /falta "Árbol probado"/));
-test('rejects evidence from different content', () => rejects({ headTree: 'b'.repeat(40) }, /Vuelve a probar/));
+test('rejects missing test evidence', () => rejects({ body: lab + body }, /falta "Árbol probado"/));
+const without = (part) => ({ body: (evidence + body).replace(part, '') });
+test('rejects app code that did not run in the lab', () => rejects(without(/Laboratorio: .*/), /laboratorio/));
+test('rejects a lab run of different content', () => rejects(without(`Laboratorio: \`${'a'.repeat(4)}`), /laboratorio/));
+test('rejects app code without a phone screenshot', () => rejects(without(shot('android-inicio')), /captura/));
+test('rejects app code without a desktop screenshot', () => rejects(without(shot('escritorio-inicio')), /captura/));
+test('accepts documents without a lab run', () =>
+  assert.deepEqual(check(pr({ ...without(lab), files: [{ filename: 'docs/a.md', additions: 1, deletions: 0 }] })), []));
+test('rejects evidence hidden in a comment', () => rejects({ body: `<!--\n${evidence}-->\n${lab}${body}` }, /falta "Árbol probado"/));
+test('rejects evidence from different content', () => rejects({ headTree: 'b'.repeat(40), files: [] }, /Vuelve a probar/));
 test('rejects an empty manual check', () => rejects({ body: evidence + body.replace('Probé la pantalla en Chrome.', '') }, /comprobación manual/));
 test('rejects an empty evidence table', () => rejects({ body: evidence + body.replace(/\| Utilidad.*/, '| | | |') }, /tabla/));
 test('rejects an empty evidence table next to another table', () => {

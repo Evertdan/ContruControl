@@ -91,3 +91,42 @@ test('verify rejects a broken link', (t) => {
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /no-existe\.md/);
 });
+
+test('the hook asks for a lab run only when the app changes', (t) => {
+  const r = repo(t);
+  mkdirSync(join(r.dir, 'app'));
+  writeFileSync(join(r.dir, 'app/page.tsx'), 'export {};\n');
+  r.git('add', '-A');
+  r.git('commit', '-qm', 'feat: page');
+  const tree = r.git('rev-parse', 'HEAD^{tree}');
+  writeFileSync(join(r.dir, '.git/verified-trees'), `${tree}\n`);
+  assert.equal(r.push().status, 1);
+  assert.match(r.push().stderr, /infra\/lab\/check\.sh/);
+  writeFileSync(join(r.dir, '.git/lab-trees'), `${tree}\n`);
+  assert.equal(r.push().status, 0);
+});
+
+test('the evidence branch accepts only images', (t) => {
+  const r = repo(t);
+  const push = () => r.run('.githooks/pre-push', [], `HEAD ${r.git('rev-parse', 'HEAD')} refs/heads/evidencias ${'0'.repeat(40)}\n`);
+  assert.equal(push().status, 1);
+  r.git('rm', '-rqf', '--cached', '.');
+  writeFileSync(join(r.dir, 'a.png'), 'x');
+  r.git('add', '-f', 'a.png');
+  r.git('commit', '-qm', 'docs: image');
+  assert.equal(push().status, 0);
+});
+
+test('verify names the app task that fails and records nothing', (t) => {
+  const scripts = { lint: 'true', typecheck: 'false', test: 'true', 'test:integration': 'true', build: 'true', 'test:e2e': 'true' };
+  const files = (over) => ({
+    'package.json': JSON.stringify({ name: 'x', version: '1.0.0', scripts: { ...scripts, ...over } }),
+    'package-lock.json': JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'x', version: '1.0.0' } } }),
+  });
+  const broken = repo(t, files({}));
+  const result = broken.run('scripts/verify.sh');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Fallaron: typecheck/);
+  assert.equal(broken.verified(), '');
+  assert.equal(repo(t, files({ typecheck: 'true' })).run('scripts/verify.sh').status, 0);
+});

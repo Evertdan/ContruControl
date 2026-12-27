@@ -78,7 +78,7 @@ cat >/etc/caddy/Caddyfile <<CADDY
 {
 	default_sni $IP
 }
-https://$IP {
+https://$IP, https://contrucontrol.test {
 	tls internal
 	header X-Robots-Tag noindex
 	reverse_proxy 127.0.0.1:3000

@@ -36,6 +36,22 @@ infra/lab/deploy.sh
 
 El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Si la versión nueva no responde, regresa la anterior; la base no se revierte. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Faltan Clerk, el almacenamiento de archivos y los respaldos, que se agregan en CC-002.
 
+### Teléfono Android
+
+La máquina `contrucontrol-android`, número 221, corre Android 15 con Chrome en el emulador oficial. Abre la app como `https://contrucontrol.test`, para que las capturas no muestren direcciones internas.
+
+```bash
+export ANDROID_HOST=direccion-del-telefono
+
+# Preparar una máquina Debian 13 nueva, con virtualización anidada
+ssh -i ~/.ssh/contrucontrol_lab root@"$ANDROID_HOST" APP_IP="$LAB_HOST" bash -s < infra/lab/provision-android.sh
+
+# Probar el commit actual y publicar sus capturas en la rama evidencias
+infra/lab/check.sh --publish / /componentes
+```
+
+Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
+
 ## Variables
 
 | Variable | Uso | Secreta |
