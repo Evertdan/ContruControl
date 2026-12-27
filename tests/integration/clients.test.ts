@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as archive } from '@/app/api/clients/[id]/archive/route';
 import { GET as getOne, PATCH } from '@/app/api/clients/[id]/route';
+import { POST as unarchive } from '@/app/api/clients/[id]/unarchive/route';
 import { GET, POST } from '@/app/api/clients/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -62,6 +64,8 @@ test('each wrong field says what to do', async () => {
     email: 'Revisa el correo.', rfc: 'Revisa el RFC: 12 o 13 letras y números.', notes: 'Máximo 500 caracteres.',
   });
   expect(await code(create({ id: randomUUID(), ...data, organization_id: company.id }))).toBe(422);
+  expect(await code(create({ id: randomUUID(), ...data, name: 'a\0b' }))).toBe(400);
+  expect(await code(create({ id: randomUUID(), ...data, name: 'a\\u0000b' }))).toBe(201); // a backslash and letters are plain text
 });
 
 test('editing needs the version that the person saw', async () => {
@@ -75,6 +79,24 @@ test('editing needs the version that the person saw', async () => {
   const partial = await PATCH(request('PATCH', { version: 2, name: data.name, contact_name: data.contact_name, phone: data.phone }), on(id));
   expect([partial.status, Object.keys((await partial.json()).error.fields)]).toEqual([422, ['email', 'address', 'city', 'rfc', 'notes']]);
   expect((await audit())[1]).toEqual({ summary: 'Editó a Familia García.', changes: { phone: { from: '7715550101', to: '7715550199' } } });
+});
+
+test('with active projects it is not archived; without them it keeps its history', async () => {
+  const [client] = (await list()).data;
+  const refused = await archive(request('POST'), on(client.id));
+  expect([refused.status, (await refused.json()).error]).toMatchObject([409, { code: 'CLIENT_HAS_ACTIVE_PROJECTS', message: 'Cliente ficticio tiene 1 obra activa. Termínala o cancélala antes de archivarlo.' }]);
+  await company.run((tx) => tx.execute(sql`update projects set status = 'completed', status_reason = 'Entregada' where id = ${company.project}`));
+  expect(await (await archive(request('POST'), on(client.id))).json()).toMatchObject({ version: 2, archived_at: expect.any(String) });
+  expect(await (await archive(request('POST'), on(client.id))).json()).toMatchObject({ version: 2 });
+  expect((await list()).data).toEqual([]);
+  expect((await list('?archived=true')).data).toMatchObject([{ name: 'Cliente ficticio' }]);
+  const { rows } = await company.run((tx) => tx.execute(sql`select c.name from projects p join clients c on c.id = p.client_id`));
+  expect(rows).toEqual([{ name: 'Cliente ficticio' }]);
+  expect(await (await unarchive(request('POST'), on(client.id))).json()).toMatchObject({ archived_at: null, version: 3 });
+  expect(await audit()).toEqual([
+    { summary: 'Archivó a Cliente ficticio.', changes: { archived: { from: false, to: true } } },
+    { summary: 'Restauró a Cliente ficticio.', changes: { archived: { from: true, to: false } } },
+  ]);
 });
 
 test('the list goes by name in pages, with projects and balance', async () => {
@@ -108,12 +130,12 @@ test('each role does what guide 07 says, and other companies see nothing', async
   await create({ id, ...data });
   await as('accountant');
   expect(await code(getOne(request('GET'), on(id)))).toBe(200);
-  const writes = () => Promise.all([create({ id: randomUUID(), ...data }), PATCH(request('PATCH', { version: 1, ...data }), on(id))].map(code));
-  expect(await writes()).toEqual([403, 403]);
+  const writes = () => Promise.all([create({ id: randomUUID(), ...data }), PATCH(request('PATCH', { version: 1, ...data }), on(id)), archive(request('POST'), on(id)), unarchive(request('POST'), on(id))].map(code));
+  expect(await writes()).toEqual([403, 403, 403, 403]);
   await as('resident');
-  expect([await code(GET(request('GET'))), await code(getOne(request('GET'), on(id))), ...(await writes())]).toEqual([403, 403, 403, 403]);
+  expect([await code(GET(request('GET'))), await code(getOne(request('GET'), on(id))), ...(await writes())]).toEqual([403, 403, 403, 403, 403, 403]);
   await as('admin', await createCompany(db));
-  expect((await writes()).slice(1)).toEqual([404]);
+  expect((await writes()).slice(1)).toEqual([404, 404, 404]);
   expect(await code(create({ id, ...data }))).toBe(409);
   expect(await code(getOne(request('GET'), on('x')))).toBe(404);
   vi.mocked(currentIdentity).mockResolvedValue(null);

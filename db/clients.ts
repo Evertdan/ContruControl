@@ -29,6 +29,15 @@ export async function updateClient(tx: Transaction, id: string, client: ClientFi
     where id = ${id}`);
 }
 
+export async function setClientArchived(tx: Transaction, id: string, archived: boolean): Promise<void> {
+  await tx.execute(sql`update clients set archived_at = ${archived ? sql`now()` : null}, version = version + 1, updated_at = now() where id = ${id}`);
+}
+
+export async function countActiveProjects(tx: Transaction, clientId: string): Promise<number> {
+  const { rows } = await tx.execute<{ count: number }>(sql`select count(*)::int as count from projects where client_id = ${clientId} and status = 'active'`);
+  return rows[0]!.count;
+}
+
 export type ListedClient = Client & { active_projects: number; balance_cents: number };
 
 /**

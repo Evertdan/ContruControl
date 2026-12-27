@@ -3,7 +3,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
-import { findClient, insertClient, listClients, updateClient, type Client, type ClientFields } from '@/db/clients';
+import { countActiveProjects, findClient, insertClient, listClients, setClientArchived, updateClient, type Client, type ClientFields } from '@/db/clients';
 import { database, type Database } from '@/db/client';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { toPage, type Page } from '@/lib/server/page';
@@ -62,6 +62,20 @@ export async function editClient(person: AuthContext, id: string, input: unknown
     if (isSame(before, fields)) return before;
     await updateClient(tx, before.id, fields);
     await recordChange(tx, { ...changeOf(person, before.id, `Editó a ${fields.name}.`), before: fieldsOf(before), after: fieldsOf(fields) });
+    return find(tx, id);
+  });
+}
+
+/** Archiving or restoring twice changes nothing. The client stays in the history of its quotes and projects. */
+export async function archiveClient(person: AuthContext, id: string, archived: boolean, db: Database = database()): Promise<Client> {
+  authorize(person, 'client.write');
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const client = await find(tx, id, true);
+    if ((client.archived_at !== null) === archived) return client;
+    const projects = archived ? await countActiveProjects(tx, client.id) : 0;
+    if (projects > 0) throw new AppError('CLIENT_HAS_ACTIVE_PROJECTS', `${client.name} tiene ${projects === 1 ? '1 obra activa. Termínala o cancélala' : `${projects} obras activas. Termínalas o cancélalas`} antes de archivarlo.`);
+    await setClientArchived(tx, client.id, archived);
+    await recordChange(tx, { ...changeOf(person, client.id, `${archived ? 'Archivó' : 'Restauró'} a ${client.name}.`), before: { archived: !archived }, after: { archived } });
     return find(tx, id);
   });
 }
