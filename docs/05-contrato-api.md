@@ -158,9 +158,9 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/employees` | Trabajadores; el alta acepta `project_ids`. Filtros `q`, `kind`, `project_id` y `state=active` o `inactive`; la lista incluye `counts` y las categorías en uso. El residente no recibe sueldos |
 | `POST /api/employees/:id/status` | Cambiar estado. Con `terminated` pide `last_day`; el trabajador nunca se borra |
 | `GET, PUT /api/attendance` | Lista de una obra y fecha (`project_id`, `date`); la semana de una obra, con sus días sin lista (`project_id`, `from`, `to`); o los días de un trabajador (`employee_id`, `from`, `to`), hasta 31 días. `PUT` guarda todo o nada y recibe `entries`, cada uno con la `version` que se vio; si otra persona guardó algo distinto responde `VERSION_CONFLICT` con la lista actual. Corregir un día anterior pide `reason` |
-| `CRUD /api/salary-advances` | Adelantos. Filtros `employee_id` y `state=open` o `all`; `pending_cents` es el saldo. No se editan: se cancelan y se capturan de nuevo |
+| `CRUD /api/salary-advances` | Adelantos. Filtros `employee_id` y `state=open` o `all`; `pending_cents` es el saldo y, con un trabajador, `earned_cents` es lo que ganó y no se le ha pagado. No se editan: se cancelan y se capturan de nuevo |
 | `POST /api/salary-advances/:id/cancel` | Cancelar si no tiene descuentos |
-| `CRUD /api/payroll-periods` | Periodos y cálculo, de una obra o de todas |
+| `CRUD /api/payroll-periods` | Periodos y cálculo, de una obra o de todas, hasta 31 días. Filtros `project_id` y `status`. `GET /:id` calcula cada recibo y sus días sin lista (`missing_days`). `PATCH` solo cambia un borrador |
 | `POST /api/payroll-periods/:id/close` | Congelar; responde `ATTENDANCE_INCOMPLETE` con los días faltantes |
 | `POST /api/payroll-periods/:id/cancel` | Liberar las asistencias |
 | `POST /api/payroll-items/:id/sign` | Firma del recibo |

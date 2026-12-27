@@ -7,11 +7,13 @@ import { advances, cancelAdvanceRow, findAdvance, listAdvances, payments, pendin
 import { database, type Database } from '@/db/client';
 import { employees, type Employee, type EmployeeReach } from '@/db/employees';
 import { nextFolio } from '@/db/folios';
+import { unpaidDays } from '@/db/payroll';
 import { createRecord, findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { cancelExpense, companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
+import { payOf } from '../domain/payroll';
 
 const invalid = 'Revisa los datos del adelanto.';
 const uuid = z.uuid().toLowerCase();
@@ -68,13 +70,14 @@ export async function getAdvance(person: AuthContext, id: string, db: Database =
   return withOrganization(db, person.organizationId, (tx) => read(tx, person, id));
 }
 
-/** `pending_cents` is what is still owed in all the pages: the balance of the worker when the list is of one. */
+/** `pending_cents` is what is still owed in all the pages: the balance of the worker when the list is of one. Then `earned_cents` is what the days that nobody has paid are worth. */
 export async function getAdvances(person: AuthContext, query: URLSearchParams, db: Database = database()) {
   const reach = reachOf(person);
   const page = readPage(query);
   const filter = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
   return withOrganization(db, person.organizationId, async (tx) => ({
     ...toPage(await listAdvances(tx, page, filter, reach), page, ({ given_on }) => given_on), pending_cents: await pendingAdvances(tx, filter, reach),
+    ...(filter.employee_id && { earned_cents: payOf(await unpaidDays(tx, { employeeId: filter.employee_id, projectIds: reach.assignedOnly ? reach.projectIds : undefined }), []).pay.gross_cents }),
   }));
 }
 
