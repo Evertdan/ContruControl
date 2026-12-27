@@ -55,6 +55,8 @@ test('a project that already started is created once, with its people and one ad
   await run(sql`update organizations set tax_rate = 0.16 where id = ${company.id}`);
   expect(await Promise.all([create(sent), create(sent)])).toEqual([{ status: 200, body: record }, { status: 200, body: record }]);
   expect(await open(id.toUpperCase())).toEqual({ status: 200, body: record });
+  await as('manager'); // someone who is not in it cannot open it, nor by asking to create it again
+  expect([(await open(id)).status, (await create(sent)).body.error?.code]).toEqual([404, 'IDEMPOTENCY_CONFLICT']);
   for (const other of [{ name: 'Otra' }, { members: [resident, await as('resident')] }]) {
     await as('admin');
     expect((await create({ ...sent, ...other })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');

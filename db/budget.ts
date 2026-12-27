@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
@@ -39,6 +40,10 @@ export async function listCategories(tx: Transaction, projectId: string): Promis
   return rows;
 }
 
+export async function adjustCategory(tx: Transaction, id: string, adjustmentCents: number): Promise<void> {
+  await tx.execute(sql`update budget_categories set adjustment_cents = ${adjustmentCents} where id = ${id}`);
+}
+
 // The ones created together, from a quote or a file, share the date and keep the order of their position.
 const place = sql`(to_char(created_at at time zone 'utc', 'YYYYMMDDHH24MISSUS') || lpad(position::text, 10, '0')) collate "C"`;
 export async function listItems(tx: Transaction, projectId: string, categoryId: string | undefined, { after, limit }: Page): Promise<(Item & { place: string })[]> {
@@ -47,4 +52,12 @@ export async function listItems(tx: Transaction, projectId: string, categoryId: 
     where project_id = ${projectId} ${categoryId ? sql`and budget_category_id = ${categoryId}` : sql``} ${after ? sql`and (${place}, id) > (${after[0]}, ${after[1]}::uuid)` : sql``}
     order by ${place}, id limit ${limit + 1}`);
   return rows;
+}
+
+/** Deletes a line of the budget, unless an expense, an order or an estimate already uses it. */
+export async function deleteLine(tx: Transaction, table: 'budget_categories' | 'budget_items', id: string): Promise<void> {
+  await tx.execute(sql`delete from ${sql.identifier(table)} where id = ${id}`).catch((error) => {
+    if (error.cause?.code !== '23503') throw error;
+    throw new AppError('INVALID_TRANSITION', table === 'budget_items' ? 'Este concepto ya está en una estimación. No se puede quitar.' : 'Esta partida ya tiene conceptos o movimientos. No se puede quitar.');
+  });
 }

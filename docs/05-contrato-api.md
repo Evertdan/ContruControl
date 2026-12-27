@@ -110,8 +110,8 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/projects/:id/status` | Cambiar estado: `status` y `reason`. Repetir el estado actual no cambia nada |
 | `GET, PUT /api/projects/:id/members` | Personas asignadas. `PUT` recibe `version` y la lista completa en `members`; quien puede cambiarla recibe también `available` |
 | `GET /api/projects/:id/summary` | Indicadores según rol |
-| `CRUD /api/projects/:id/budget-categories` | Partidas y su ajuste, con motivo. La lista llega completa, sin páginas. |
-| `CRUD /api/projects/:id/budget-items` | Conceptos de cada partida; `?category_id=` filtra |
+| `CRUD /api/projects/:id/budget-categories` | Partidas y su ajuste, con motivo. La lista llega completa, sin páginas. `PATCH` recibe `name`, o `budget_cents` con `reason` y `previous_budget_cents`, el importe que la persona vio: si ya cambió, responde `409`. `DELETE` lleva `?version=` y solo quita una partida vacía |
+| `CRUD /api/projects/:id/budget-items` | Conceptos de cada partida; `?category_id=` filtra y `DELETE` lleva `?version=` |
 | `POST /api/projects/:id/budget-items/import` | Excel |
 | `GET /api/projects/:id/budget-report` | Presupuesto contra gasto por partida, más "Sin partida" |
 | `CRUD /api/daily-logs` | Bitácoras; filtra por proyecto y fecha |
