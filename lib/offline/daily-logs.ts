@@ -1,11 +1,12 @@
-import { isSameEntry, type Entry, type LogType, type Weather } from '@/core/daily-logs/domain/daily-log';
+import { isSameEntry, maxPhotos, type Entry, type LogType, type Weather } from '@/core/daily-logs/domain/daily-log';
 import { readList } from './attendance.ts';
+import { addPhotos, FileProblem, type Photo, type Prepared } from './photos.ts';
 import { correct, type Queued } from './queue.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
 type SavedEntry = Entry & { version: number; author: string | null };
 type General = { weather: Weather | null; workers_present: number | null };
-type SavedLog = { id: string; version: number; project_id: string; type: LogType; log_date: string; weather: Weather; workers_present: number; status: 'draft' | 'closed'; entries: SavedEntry[] };
+type SavedLog = { id: string; version: number; project_id: string; type: LogType; log_date: string; weather: Weather; workers_present: number; status: 'draft' | 'closed'; entries: SavedEntry[]; photos?: { id: string; status?: string }[] };
 type Payload = General & { id: string; version: number | null; project_id: string; type: LogType; log_date: string; entries: (Entry & { version: number | null })[]; removed: { id: string; version: number }[] };
 type Captured = Queued & { payload: Payload };
 /** The daily log is found by its project and day. The other kinds can be several, so each one needs its id. */
@@ -101,3 +102,19 @@ export async function decideLog(store: LocalStore, id: string, choices: Record<s
     entries: seen(payload.entries), removed: seen(payload.removed),
   });
 }
+
+/** Keeps photos for a log that was already captured or downloaded. They go up after it. */
+export const addLogPhotos = (store: LocalStore, log: LogOf, files: Prepared[]): Promise<void> =>
+  store.write(['records', 'outbox', 'blobs'], async (stores) => {
+    const saved = await downloaded(stores, log);
+    // The capture may join the log of another person, and its photos go with it.
+    const id = (await queued(stores, log))?.payload.id ?? saved?.id;
+    if (!id) throw new Error('The log is saved before its photos');
+    const already = new Set(saved?.photos?.filter(({ status }) => status !== 'failed').map((one) => one.id));
+    for (const key of await request(stores('blobs').getAllKeys())) {
+      const { id: photoId, daily_log_id }: Photo = await request(stores('blobs').get(key));
+      if (daily_log_id && (daily_log_id === id || daily_log_id === saved?.id)) already.add(photoId);
+    }
+    if (already.size + files.length > maxPhotos) throw new FileProblem(`Una bitácora admite hasta ${maxPhotos} fotos.`);
+    await addPhotos(stores, { daily_log_id: id }, files);
+  });

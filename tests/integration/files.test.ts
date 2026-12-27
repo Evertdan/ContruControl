@@ -3,6 +3,7 @@ import { crc32 } from 'node:zlib';
 import { sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { getLog } from '@/core/daily-logs/application/daily-logs';
 import { completeUpload, openFile, requestUpload } from '@/core/files/application/files';
 import { getMovement } from '@/core/finance/application/expenses';
 import type { Role } from '@/core/shared/permissions';
@@ -245,4 +246,34 @@ test('a receipt belongs to its movement since it is asked for, and also to the c
   expect(await refused(person(company), income)).toBe('NOT_FOUND');
   expect(await refused(person(other, 'admin-2', 'admin'))).toBe('NOT_FOUND');
   expect(await code(ask(person(company, 'accountant-1', 'accountant', []), income, describe(bytes)))).toBe('none');
+});
+
+test('up to 20 photos belong to a log until it is closed, with the place and time that the person allowed', async () => {
+  const company = await createCompany(db);
+  const log = randomUUID();
+  const run = (query: ReturnType<typeof sql>) => company.run((tx) => tx.execute(query));
+  await run(sql`insert into daily_logs (id, organization_id, created_by, project_id, log_date, weather) values (${log}, ${company.id}, 'resident-1', ${company.project}, '2026-01-27', 'sunny')`);
+  const bytes = await photo().toBuffer();
+  const ask = (who = person(company), one: object = describe(bytes)) => requestUpload(services(), who, { ...one, daily_log_id: log });
+  const first = { ...describe(bytes), captured_at: '2026-01-27T16:00:00Z', latitude: 19.043211, longitude: -98.198765 };
+  const { upload: target } = await ask(person(company), first);
+  await put(target!.url, bytes);
+  await completeUpload(services(), person(company), first.id);
+  // Everyone in the project adds photos and sees the ones of the rest.
+  await ask(person(company, 'resident-2'));
+  const { photos } = await getLog(person(company, 'resident-2'), log, db);
+  expect(photos).toMatchObject([{ id: first.id, status: 'ready', created_by: 'resident-1', captured_at: first.captured_at, latitude: 19.043211, longitude: -98.198765 }, { status: 'pending', created_by: 'resident-2' }]);
+  expect(await code(openFile(services(), person(company, 'resident-2'), first.id))).toBe('none');
+  for (const who of [person(company, 'resident-3', 'resident', []), person(company, 'accountant-1', 'accountant', [])]) expect(await code(openFile(services(), who, first.id))).toBe('NOT_FOUND');
+  expect([await code(ask(person(company, 'resident-3', 'resident', []))), await code(ask(person(company, 'accountant-1', 'accountant')))]).toEqual(['NOT_FOUND', 'FORBIDDEN']);
+
+  for (let count = 2; count < 17; count++) expect(await code(ask())).toBe('none');
+  // Five more at the same time, and only three fit.
+  const race = await Promise.all(Array.from({ length: 5 }, () => code(ask())));
+  expect(race.sort()).toEqual(['VALIDATION_FAILED', 'VALIDATION_FAILED', 'none', 'none', 'none']);
+  // A photo that failed leaves its place to another one.
+  await run(sql`update files set status = 'failed' where created_by = 'resident-2'`);
+  expect([await code(ask()), await code(ask())]).toEqual(['none', 'VALIDATION_FAILED']);
+  await run(sql`update daily_logs set status = 'closed', closed_at = now(), closed_by = 'user' where id = ${log}`);
+  expect([await code(ask(person(company), first)), await code(ask())]).toEqual(['none', 'DAILY_LOG_CLOSED']);
 });

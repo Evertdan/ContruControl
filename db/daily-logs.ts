@@ -1,16 +1,17 @@
 import { sql } from 'drizzle-orm';
+import { filesOf, type LinkedFile } from './files';
 import type { Transaction } from './tenant';
 
 type Payload = Record<string, string | number | boolean | null>;
 export type EntryFields = { id: string; kind: string; description: string; payload: Payload };
 export type SavedEntry = EntryFields & { version: number; created_by: string; author: string | null };
 export type LogFields = { project_id: string; type: string; log_date: string; weather: string; workers_present: number };
-export type SavedLog = LogFields & { id: string; version: number; created_by: string; status: 'draft' | 'closed'; folio: string | null; entries: SavedEntry[] };
+export type SavedLog = LogFields & { id: string; version: number; created_by: string; status: 'draft' | 'closed'; folio: string | null; entries: SavedEntry[]; photos: LinkedFile[] };
 type Owner = { organizationId: string; userId: string };
 
 /** The log with this id or, without it, the daily one of that project and day. It waits for whoever is changing it. */
 export async function findLog(tx: Transaction, where: { id: string } | { projectId: string; date: string }, lock = false): Promise<SavedLog | undefined> {
-  const { rows } = await tx.execute<Omit<SavedLog, 'entries'>>(sql`
+  const { rows } = await tx.execute<Omit<SavedLog, 'entries' | 'photos'>>(sql`
     select id, version, created_by, project_id, type, log_date::text, weather, workers_present, status, folio from daily_logs
     where ${'id' in where ? sql`id = ${where.id}` : sql`type = 'daily' and project_id = ${where.projectId} and log_date = ${where.date}`} ${lock ? sql`for update` : sql``}`);
   if (!rows[0]) return undefined;
@@ -18,7 +19,7 @@ export async function findLog(tx: Transaction, where: { id: string } | { project
     select e.id, e.kind, e.description, e.payload, e.version, e.created_by, m.name as author
     from daily_log_entries e left join team_members m on m.organization_id = e.organization_id and m.user_id = e.created_by
     where e.daily_log_id = ${rows[0].id} order by e.position, e.created_at, e.id`);
-  return { ...rows[0], entries: entries.rows };
+  return { ...rows[0], entries: entries.rows, photos: await filesOf(tx, 'daily_log', rows[0].id) };
 }
 
 /** False when the id already belongs to something that nobody here can see. */

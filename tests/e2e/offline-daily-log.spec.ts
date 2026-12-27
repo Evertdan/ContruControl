@@ -1,16 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { RecordChange } from '@/core/sync/domain/protocol';
 import type * as Logs from '@/lib/offline/daily-logs';
+import type * as Photos from '@/lib/offline/photos';
 import type * as Queue from '@/lib/offline/queue';
 import type * as Records from '@/lib/offline/records';
 import type * as Store from '@/lib/offline/store';
 import { openPhone } from './offline';
 
-declare const offline: typeof Logs & typeof Queue & typeof Records & typeof Store;
+declare const offline: typeof Logs & typeof Photos & typeof Queue & typeof Records & typeof Store;
 const who = { userId: 'ana', organizationId: 'one' };
 const log = { projectId: 'casa', date: '2026-01-27', type: 'daily' as const };
 const activity = (id: string, description: string) => ({ id, kind: 'activity', description, payload: { progress: null, location: null, result: 'advanced' } });
-const saved = { id: 'log', project_id: 'casa', type: 'daily', log_date: log.date, status: 'draft', version: 2, weather: 'sunny', workers_present: 4, entries: [{ ...activity('a', 'Colado'), version: 1, author: 'Luis' }, { ...activity('b', 'Cimbra'), version: 3, author: 'Luis' }] };
+const saved = { id: 'log', project_id: 'casa', type: 'daily', log_date: log.date, status: 'draft', version: 2, weather: 'sunny', workers_present: 4, entries: [{ ...activity('a', 'Colado'), version: 1, author: 'Luis' }, { ...activity('b', 'Cimbra'), version: 3, author: 'Luis' }], photos: [{ id: 'old' }] };
 const day = (id: string, day_fraction: string) => ({ type: 'attendance', id, operation: 'upsert', record: { id, project_id: 'casa', work_date: log.date, employee_id: id, name: id, category: 'Fierrero', pays_overtime: false, version: 1, is_paid: false, day_fraction } });
 const download = (page: Page, records: object[]) => page.evaluate(async ([account, changes]) => {
   const store = await offline.LocalStore.open(account);
@@ -75,4 +76,65 @@ test('only what two people changed is asked, and the choice is sent with the res
   expect(differences[2]).toMatchObject({ mine: null, theirs: { description: 'Colado de losa', author: 'Eva' } });
   expect(refused).toBe('Each difference needs a choice');
   expect(payload).toMatchObject({ version: 5, weather: null, workers_present: 4, removed: [], entries: [{ id: 'b', description: 'Cimbra lista', version: 4 }, { id: 'c', version: null }] });
+});
+
+const addPhotos = (page: Page, many: number) => page.evaluate(async ([account, one, count]) => {
+  const store = await offline.LocalStore.open(account);
+  const files = Array.from({ length: count }, () => ({ name: 'obra.jpg', type: 'image/jpeg' as const, bytes: new ArrayBuffer(8) }));
+  const problem = await offline.addLogPhotos(store, one, files).then(() => null, (error) => error.message);
+  const owners = (await offline.listPhotos(store)).map(({ daily_log_id }) => daily_log_id);
+  store.close();
+  return { problem, owners };
+}, [who, log, many] as const);
+
+test('the photos wait for their log, up to 20, and go with it when it joins the one of another person', async ({ page }) => {
+  await download(page, []);
+  expect((await addPhotos(page, 1)).problem).toBe('The log is saved before its photos');
+  await save(page, { weather: 'sunny', entries: [activity('x', 'Zapatas')] });
+  const { payload, id } = (await read(page)).queue[0]!;
+  expect(await addPhotos(page, 2)).toEqual({ problem: null, owners: [payload.id, payload.id] });
+  await page.evaluate(async ([account, operation]) => {
+    const store = await offline.LocalStore.open(account);
+    await offline.saveResults(store, [{ id: operation, status: 'applied', record: { id: 'log' } }]);
+    store.close();
+  }, [who, id] as const);
+  await withLog(page);
+  expect(await addPhotos(page, 18)).toEqual({ problem: 'Una bitácora admite hasta 20 fotos.', owners: ['log', 'log'] });
+  expect((await addPhotos(page, 17)).problem).toBeNull();
+  // Forgetting a change to the log does not lose its photos.
+  await save(page, { entries: [activity('y', 'Trabes')] });
+  const kept = await page.evaluate(async (account) => {
+    const store = await offline.LocalStore.open(account);
+    await offline.discard(store, (await offline.listQueue(store))[0]!.id);
+    const all = await offline.photoIds(store);
+    store.close();
+    return all.length;
+  }, who);
+  expect(kept).toBe(19);
+});
+
+test('forgetting a capture keeps its photos when the server already has the log of that day', async ({ page }) => {
+  await download(page, []);
+  const forget = () => page.evaluate(async (account) => {
+    const store = await offline.LocalStore.open(account);
+    await offline.discard(store, (await offline.listQueue(store))[0]!.id);
+    const owners = (await offline.listPhotos(store)).map(({ daily_log_id }) => daily_log_id);
+    store.close();
+    return owners;
+  }, who);
+  await save(page, { weather: 'sunny', entries: [activity('x', 'Zapatas')] });
+  await addPhotos(page, 1);
+  expect(await forget()).toEqual([]);
+  await save(page, { weather: 'sunny', entries: [activity('x', 'Zapatas')] });
+  await addPhotos(page, 1);
+  await withLog(page);
+  expect(await forget()).toEqual(['log']);
+});
+
+test('a photo of the camera has its place only when the person allows it', async ({ page, context }) => {
+  const place = () => page.evaluate(() => offline.currentPlace());
+  expect(await place()).toEqual({});
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 19.04321149, longitude: -98.198765 });
+  expect(await place()).toEqual({ latitude: 19.043211, longitude: -98.198765 });
 });
