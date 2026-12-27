@@ -7,7 +7,8 @@ const docker = (...args: string[]) => execFileSync('docker', args, { encoding: '
 // Uses the given database, or starts a disposable PostgreSQL 16 with the same
 // roles as infra/lab/provision.sh.
 export default async function setup() {
-  if (process.env.INTEGRATION_DATABASE_ADMIN_URL && process.env.INTEGRATION_DATABASE_URL) return;
+  const { INTEGRATION_DATABASE_ADMIN_URL, INTEGRATION_DATABASE_URL, INTEGRATION_DATABASE_PREVIOUS_URL } = process.env;
+  if (INTEGRATION_DATABASE_ADMIN_URL && INTEGRATION_DATABASE_URL && INTEGRATION_DATABASE_PREVIOUS_URL) return;
   const id = docker('run', '-d', '--rm', '-e', 'POSTGRES_PASSWORD=local', '-p', '127.0.0.1::5432', 'postgres:16-alpine');
   const stop = () => void docker('stop', '-t', '1', id);
   try {
@@ -17,13 +18,17 @@ export default async function setup() {
     await admin.query("create role cc_admin login password 'local' nosuperuser nobypassrls");
     await admin.query("create role cc_app login password 'local' nosuperuser nobypassrls");
     await admin.query('create database integration owner cc_admin');
+    await admin.query('create database previous owner cc_admin');
     await admin.end();
-    const owner = await connect(url('cc_admin', 'integration'));
-    await owner.query('alter default privileges in schema public grant select, insert, update, delete on tables to cc_app');
-    await owner.query('alter default privileges in schema public grant usage, select on sequences to cc_app');
-    await owner.end();
+    for (const db of ['integration', 'previous']) {
+      const owner = await connect(url('cc_admin', db));
+      await owner.query('alter default privileges in schema public grant select, insert, update, delete on tables to cc_app');
+      await owner.query('alter default privileges in schema public grant usage, select on sequences to cc_app');
+      await owner.end();
+    }
     process.env.INTEGRATION_DATABASE_ADMIN_URL = url('cc_admin', 'integration');
     process.env.INTEGRATION_DATABASE_URL = url('cc_app', 'integration');
+    process.env.INTEGRATION_DATABASE_PREVIOUS_URL = url('cc_admin', 'previous');
     return stop;
   } catch (error) {
     stop();

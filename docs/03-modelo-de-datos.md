@@ -992,10 +992,10 @@ END $$;
 CREATE TRIGGER daily_log_closed BEFORE UPDATE OR DELETE ON daily_logs FOR EACH ROW EXECUTE FUNCTION protect_closed_log();
 
 CREATE FUNCTION protect_closed_log_entry() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE log_id uuid := CASE WHEN TG_OP = 'DELETE' THEN OLD.daily_log_id ELSE NEW.daily_log_id END;
 BEGIN
-  IF EXISTS (SELECT 1 FROM daily_logs WHERE id = log_id AND status = 'closed')
-     OR (TG_OP = 'UPDATE' AND EXISTS (SELECT 1 FROM daily_logs WHERE id = OLD.daily_log_id AND status = 'closed')) THEN
+  -- Espera a quien esté cerrando la bitácora y después lee su estado final.
+  PERFORM 1 FROM daily_logs WHERE id IN (NEW.daily_log_id, OLD.daily_log_id) ORDER BY id FOR SHARE;
+  IF EXISTS (SELECT 1 FROM daily_logs WHERE id IN (NEW.daily_log_id, OLD.daily_log_id) AND status = 'closed') THEN
     RAISE EXCEPTION 'DAILY_LOG_CLOSED' USING ERRCODE = 'restrict_violation';
   END IF;
   RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
