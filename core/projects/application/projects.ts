@@ -1,4 +1,5 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { stayWithinPlan } from '@/core/billing/application/subscription';
 import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
@@ -38,6 +39,7 @@ export async function createNewProject(person: AuthContext, input: unknown, db: 
     const owner = { organizationId, userId, projectId: id };
     const { record, created } = await createRecord(tx, projects, owner, id, { ...fields, tax_rate }, `Creó la obra ${fields.name}.`);
     if (created) {
+      await stayWithinPlan(tx, organizationId, 'projects');
       if (client.archived_at) throw new AppError('VALIDATION_FAILED', invalid, { client_id: 'Este cliente está archivado. Restáuralo o elige otro.' });
       const members = [...new Set([...asked, memberId])];
       if ((await knownMembers(tx, members)) !== members.length) throw new AppError('VALIDATION_FAILED', invalid, { members: 'Una de las personas ya no está en tu equipo.' });
