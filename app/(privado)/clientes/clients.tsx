@@ -16,6 +16,7 @@ import { formatPhone } from '@/core/shared/contact';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { type Client, ClientForm } from './client-form';
+import { Filters, noFilter } from './filters';
 
 type Listed = Client & Record<'active_projects' | 'suspended_projects' | 'contract_cents' | 'balance_cents', number>;
 type Totals = Record<'count' | 'contract_cents' | 'balance_cents', number>;
@@ -29,7 +30,9 @@ export function Clients() {
   const { organization } = useMember();
   const [search, setSearch] = useState('');
   const q = useSettled(search.trim());
-  const { status, rows, totals, reload, next } = useList<Listed, Totals>('/api/clients', { q });
+  const [filter, setFilter] = useState(noFilter);
+  const isFiltered = Boolean(q || filter.balance || filter.projects || filter.archived);
+  const { status, rows, totals, reload, next } = useList<Listed, Totals>('/api/clients', { q, ...filter });
   const [isAdding, setIsAdding] = useState(false);
   const [notice, setNotice] = useState<string>();
   const canWrite = Boolean(permissions['client.write'][organization.role]);
@@ -37,10 +40,13 @@ export function Clients() {
   return (
     <Screen title="Clientes" subtitle={totals && (totals.count === 1 ? '1 cliente' : `${totals.count} clientes`)} needs="client.read" action={canWrite && <Button onClick={() => { setNotice(undefined); setIsAdding(true); }}><Icon name="add" />Nuevo cliente</Button>}>
       {notice && <Alert tone="success">{notice}</Alert>}
-      <TextField label="Buscar por nombre, contacto, teléfono o correo" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
+      <div className="cc-row">
+        <TextField label="Buscar por nombre, contacto, teléfono o correo" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
+        <Filters filter={filter} onChange={setFilter} />
+      </div>
       {status === undefined && <LoadingList label="Cargando tus clientes" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar tus clientes" onRetry={reload} />}
-      {rows?.length === 0 && (q ? <Message title="Ningún cliente coincide" detail="Prueba con otro nombre, contacto, teléfono o correo." /> : <Message title="Aún no tienes clientes" detail="Agrega el primero para cotizarle y llevar sus obras." />)}
+      {rows?.length === 0 && (isFiltered ? <Message title="Ningún cliente coincide" detail="Prueba con otra búsqueda o cambia los filtros." /> : <Message title="Aún no tienes clientes" detail="Agrega el primero para cotizarle y llevar sus obras." />)}
       {rows && rows.length > 0 && (
         <>
           <div className="cc-only-phone">
