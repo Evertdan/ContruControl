@@ -810,6 +810,7 @@ ruta	POST /api/purchase-orders/:id/receptions	CC-1201	1	planeado	Recibir.
 ruta	CRUD /api/inventory/locations	CC-1103	1	planeado	Alta y edición de bodegas y obras.
 ruta	CRUD /api/materials	CC-1102	1	planeado	CRUD de materiales.
 ruta	GET /api/inventory/stock	CC-1202	1	planeado	Existencias.
+ruta	GET /api/inventory/movements	CC-1202	1	planeado	Historial de movimientos.
 ruta	POST /api/inventory/movements	CC-1202	2	planeado	Traslado, consumo y ajuste.
 ruta	CRUD /api/assets	CC-1301	1	planeado	Herramienta.
 ruta	POST /api/assets/:id/events	CC-1301	1,2	planeado	Traslado y baja; agregar reparación.
