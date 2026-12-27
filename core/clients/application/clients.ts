@@ -1,7 +1,7 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
-import { clients, countActiveProjects, listClients, type Client, type ListedClient } from '@/db/clients';
+import { clients, clientTotals, countActiveProjects, listClients, type Client, type ListedClient } from '@/db/clients';
 import { database, type Database } from '@/db/client';
 import { archiveRecord, createRecord, editRecord, findRecord } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
@@ -28,9 +28,9 @@ export async function getClients(person: AuthContext, query: URLSearchParams, db
   const { q: search, ...filter } = readFields(clientQuery, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
   // Every client is visible, but a manager only sees the money of their projects.
   const projectIds = authorize(person, 'income.read') === 'organization' ? undefined : person.projectIds;
-  const rows = await withOrganization(db, person.organizationId, (tx) => listClients(tx, page, { ...filter, search, projectIds }));
+  const [rows, totals] = await withOrganization(db, person.organizationId, async (tx) => [await listClients(tx, page, { ...filter, search, projectIds }), await clientTotals(tx, { ...filter, search, projectIds })] as const);
   const { data, next_cursor } = toPage(rows, page, ({ place }) => place);
-  return { data: data.map(({ place, ...client }): ListedClient => client), next_cursor };
+  return { data: data.map(({ place, ...client }): ListedClient => client), next_cursor, totals };
 }
 
 export async function editClient(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Client> {
