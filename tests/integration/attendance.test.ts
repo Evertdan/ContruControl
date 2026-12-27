@@ -78,11 +78,13 @@ test('a worker has at most one day among all the projects, also when two lists a
 
 test('two captures of the same day show both, and what they agree on is not a conflict', async () => {
   await save([full(ana), full(luis, { day_fraction: '0.5' })]);
+  await run(sql`update team_members set name = 'María' where role = 'resident'`);
   await as('manager');
   expect((await save([full(ana), full(luis, { day_fraction: '0.5' })])).status).toBe(200);
   const clash = await save([full(ana), full(luis, { day_fraction: '0' })]);
   expect([clash.status, clash.body.error.code]).toEqual([409, 'VERSION_CONFLICT']);
   expect(clash.body.error.current.employees.map(({ saved: one }: { saved: { day_fraction: string } }) => one.day_fraction)).toEqual(['1', '0.5']);
+  expect(clash.body.error.current.authors).toEqual({ [luis]: { name: 'María', at: expect.stringMatching(/^\d{4}-.*Z$/) } });
   const decided = await save([full(luis, { day_fraction: '0', version: 1 })], { reason: 'Comparé las dos listas' });
   expect(decided.body.employees[1].saved).toMatchObject({ day_fraction: '0', version: 2 });
   expect(await run(sql`select summary, changes -> 'day_fraction' as fraction from audit_log where action = 'attendance.write' order by created_at desc limit 1`)).toEqual([{ summary: 'Corrigió la asistencia de Luis del 26 ene 2026: falta. Motivo: Comparé las dos listas', fraction: { from: '0.5', to: '0' } }]);

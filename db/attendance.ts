@@ -47,12 +47,14 @@ export async function changeDay(tx: Transaction, id: string, day: DayFields): Pr
 }
 
 /** Who changed each one last and, if it came from a queue, from which phone. The rows of one transaction have the same time. */
-export type Author = { user_id: string; device_id: string | null };
+export type Author = { user_id: string; device_id: string | null; name: string | null; at: string };
 export async function lastAuthors(tx: Transaction, ids: string[]): Promise<Map<string, Author>> {
   if (ids.length === 0) return new Map();
   const { rows } = await tx.execute<{ id: string } & Author>(sql`
-    select t.id, a.created_by as user_id, (select o.device_id from sync_operations o where o.organization_id = t.organization_id and o.created_at = t.updated_at and o.user_id = a.created_by limit 1) as device_id
+    select t.id, a.created_by as user_id, m.name, to_char(a.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at,
+      (select o.device_id from sync_operations o where o.organization_id = t.organization_id and o.created_at = t.updated_at and o.user_id = a.created_by limit 1) as device_id
     from attendance t join audit_log a on a.organization_id = t.organization_id and a.created_at = t.updated_at and a.entity_id = t.id
+      left join team_members m on m.organization_id = a.organization_id and m.user_id = a.created_by
     where t.id = any(${sql.param(ids)}::uuid[])`);
   return new Map(rows.map(({ id, ...author }) => [id, author]));
 }
