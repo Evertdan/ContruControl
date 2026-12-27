@@ -58,3 +58,66 @@ export async function openAdvances(tx: Transaction, ids: string[]): Promise<{ id
     where employee_id = any(${sql.param(ids)}::uuid[]) and cancelled_at is null and recovered_cents < amount_cents order by given_on, created_at, id`);
   return rows;
 }
+
+type Owner = { organizationId: string; userId: string };
+/**
+ * Nobody takes lists, gives advances or closes another period meanwhile. Always the projects first and then the
+ * workers, like a list does, so they wait for each other instead of blocking.
+ */
+export async function lockPayroll(tx: Transaction): Promise<void> {
+  await tx.execute(sql`select 1 from projects order by id for share`);
+  await tx.execute(sql`select 1 from employees order by id for update`);
+}
+
+export type Slip = { full_days: number; half_days: number; overtime_hours: string; gross_cents: number; deductions_cents: number; net_cents: number };
+type Closing = { periodId: string; endsOn: string; employeeId: string; pay: Slip; days: string[]; charges: { project_id: string; budget_category_id: string | null; amount_cents: number }[]; deductions: { id: string; amount_cents: number }[] };
+/** Freezes what a worker is paid: takes the days, discounts the advances and charges the projects. */
+export async function addSlip(tx: Transaction, { organizationId, userId }: Owner, { periodId, endsOn, employeeId, pay, days, charges, deductions }: Closing): Promise<void> {
+  const id = crypto.randomUUID();
+  await tx.execute(sql`
+    insert into payroll_items (id, organization_id, created_by, period_id, employee_id, full_days, half_days, overtime_hours, gross_cents, deductions_cents, net_cents)
+    values (${id}, ${organizationId}, ${userId}, ${periodId}, ${employeeId}, ${pay.full_days}, ${pay.half_days}, ${pay.overtime_hours}::numeric, ${pay.gross_cents}, ${pay.deductions_cents}, ${pay.net_cents})`);
+  const taken = await tx.execute(sql`update attendance set payroll_item_id = ${id} where id = any(${sql.param(days)}::uuid[]) and payroll_item_id is null`);
+  if (taken.rowCount !== days.length) throw new Error('A day of this period was already paid.');
+  for (const one of deductions) {
+    await tx.execute(sql`insert into salary_advance_deductions (id, organization_id, created_by, advance_id, payroll_item_id, amount_cents) values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${one.id}, ${id}, ${one.amount_cents})`);
+    await tx.execute(sql`update salary_advances set recovered_cents = recovered_cents + ${one.amount_cents} where id = ${one.id}`);
+  }
+  for (const one of charges) await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${one.project_id}, ${one.budget_category_id}, 'labor', ${endsOn}, ${one.amount_cents}, 'payroll_item', ${id})`);
+}
+
+export type SavedSlip = { id: string; employee_id: string; name: string; category: string; signed_at: string | null; paid_at: string | null; pay: Slip };
+export async function readSlips(tx: Transaction, periodId: string): Promise<SavedSlip[]> {
+  const utc = (column: string) => sql`to_char(${sql.identifier(column)} at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as ${sql.identifier(column)}`;
+  const { rows } = await tx.execute<SavedSlip>(sql`
+    select i.id, i.employee_id, e.name, e.category, ${utc('signed_at')}, ${utc('paid_at')}, json_build_object('full_days', i.full_days, 'half_days', i.half_days, 'overtime_hours', trim_scale(i.overtime_hours)::text,
+      'gross_cents', i.gross_cents, 'deductions_cents', i.deductions_cents, 'net_cents', i.net_cents) as pay
+    from payroll_items i join employees e on e.id = i.employee_id where i.period_id = ${periodId} order by lower(e.name), e.id`);
+  return rows;
+}
+
+export async function setPeriodStatus(tx: Transaction, id: string, status: PeriodStatus): Promise<void> {
+  await tx.execute(sql`update payroll_periods set status = ${status}, closed_at = case when ${status} = 'closed' then now() else closed_at end where id = ${id}`);
+}
+
+const inPeriod = (id: string) => sql`(select id from payroll_items where period_id = ${id})`;
+/** The phones download again the days of a period, to know if they can still be corrected. */
+export async function publishDays(tx: Transaction, periodId: string): Promise<void> {
+  await tx.execute(sql`
+    insert into change_log (organization_id, project_id, entity_type, entity_id, operation)
+    select organization_id, project_id, 'attendance', id, 'upsert' from attendance where payroll_item_id in ${inPeriod(periodId)} order by id`);
+}
+
+/** Gives back everything that closing took. The slips stay as history, and a reversal compensates each charge. */
+export async function releasePeriod(tx: Transaction, { organizationId, userId }: Owner, id: string): Promise<void> {
+  await tx.execute(sql`
+    update salary_advances a set recovered_cents = a.recovered_cents - d.total
+    from (select advance_id, sum(amount_cents) as total from salary_advance_deductions where payroll_item_id in ${inPeriod(id)} group by advance_id) d where d.advance_id = a.id`);
+  await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    select gen_random_uuid(), ${organizationId}, ${userId}, project_id, budget_category_id, category, occurred_on, -amount_cents, 'reversal', source_id
+    from cost_entries where source_type = 'payroll_item' and source_id in ${inPeriod(id)}`);
+  await tx.execute(sql`update attendance set payroll_item_id = null where payroll_item_id in ${inPeriod(id)}`);
+}
