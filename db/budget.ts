@@ -40,6 +40,12 @@ export async function listCategories(tx: Transaction, projectId: string): Promis
   return rows;
 }
 
+/** The concepts of a project, to know which ones a file repeats. */
+export async function budgetNames(tx: Transaction, projectId: string): Promise<{ category_id: string; name: string }[]> {
+  const { rows } = await tx.execute<{ category_id: string; name: string }>(sql`select budget_category_id as category_id, name from budget_items where project_id = ${projectId}`);
+  return rows;
+}
+
 export async function adjustCategory(tx: Transaction, id: string, adjustmentCents: number): Promise<void> {
   await tx.execute(sql`update budget_categories set adjustment_cents = ${adjustmentCents} where id = ${id}`);
 }

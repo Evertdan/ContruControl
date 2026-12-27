@@ -4,7 +4,7 @@ import { AppError } from '@/core/shared/errors';
 import { mul } from '@/core/shared/money';
 import { authorizeProject, permissions } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
-import { adjustCategory, budgetItems, categories, deleteLine, listCategories, listItems, type BudgetLine, type Category, type CategoryFields, type Item, type ItemFields } from '@/db/budget';
+import { adjustCategory, budgetItems, categories, deleteLine, listCategories, listItems, type BudgetLine, type Category, type CategoryFields, type Item } from '@/db/budget';
 import { database, type Database } from '@/db/client';
 import { findProject } from '@/db/projects';
 import { createRecord, editRecord, findRecord, type Kind } from '@/db/records';
@@ -12,13 +12,14 @@ import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, readFields, requiredText, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 
-const maxCategories = 200;
+export const maxCategories = 200;
 const maxCents = 100_000_000_000_00;
 const id = z.uuid().toLowerCase();
 const version = z.coerce.number().int().positive();
 const amount = (what: string) => z.int(`Escribe ${what}.`).nonnegative(`Escribe ${what} de cero o más.`).max(maxCents, 'Revisa el importe: es demasiado grande.');
-const category = { name: requiredText(100) };
-export const itemFields = {
+export const categoryName = requiredText(100);
+const category = { name: categoryName };
+const itemFields = {
   budget_category_id: z.uuid('Elige una partida.').toLowerCase(),
   name: requiredText(200),
   unit: text(20).min(1, 'Escribe la unidad.'),
@@ -26,7 +27,8 @@ export const itemFields = {
   unit_cost_cents: amount('el costo'),
   unit_price_cents: amount('el precio'),
 };
-type TypedItem = z.infer<z.ZodObject<typeof itemFields>>;
+/** A concept as people write it, before its category is found. */
+export const typedItem = z.object(itemFields).omit({ budget_category_id: true });
 const invalidCategory = 'Revisa los datos de la partida.';
 const invalidItem = 'Revisa los datos del concepto.';
 
@@ -35,7 +37,7 @@ const seesMoney = ({ role }: AuthContext) => permissions['project.read_costs'][r
 const shownItem = (person: AuthContext, { project_id: _, ...item }: Item) => (seesMoney(person) ? item : { id: item.id, version: item.version, budget_category_id: item.budget_category_id, name: item.name, unit: item.unit, quantity: item.quantity });
 
 /** Runs a change with the project locked, so two people never add the same category at once. */
-async function changing<T>(person: AuthContext, asked: string, db: Database, work: (tx: Transaction, projectId: string, author: { organizationId: string; userId: string; projectId: string }) => Promise<T>): Promise<T> {
+export async function changing<T>(person: AuthContext, asked: string, db: Database, work: (tx: Transaction, projectId: string, author: { organizationId: string; userId: string; projectId: string }) => Promise<T>): Promise<T> {
   const projectId = asked.toLowerCase();
   authorizeProject(person, 'budget.update', projectId);
   const { organizationId, userId } = person;
@@ -122,11 +124,11 @@ export async function getItems(person: AuthContext, asked: string, query: URLSea
 }
 
 /** The typed data with its totals, which the server always calculates. */
-export function priced(projectId: string, item: TypedItem): ItemFields {
+export function priced<Typed extends z.infer<typeof typedItem>>(item: Typed) {
   const total = (cents: number) => mul(BigInt(cents), item.quantity);
   const [cost, price] = [total(item.unit_cost_cents), total(item.unit_price_cents)];
   if (cost > maxCents || price > maxCents) throw new AppError('VALIDATION_FAILED', invalidItem, { quantity: 'Revisa la cantidad: el importe es demasiado grande.' });
-  return { project_id: projectId, ...item, total_cost_cents: Number(cost), total_price_cents: Number(price) };
+  return { ...item, total_cost_cents: Number(cost), total_price_cents: Number(price) };
 }
 
 /** A category lowered by hand cannot lose so many concepts that it would cost less than nothing. */
@@ -143,7 +145,7 @@ export async function createItem(person: AuthContext, asked: string, input: unkn
   return changing(person, asked, db, async (tx, projectId, author) => {
     const { id: lineId, ...item } = readFields(z.strictObject({ id, ...itemFields }), input, invalidItem);
     const { name } = await checkCategory(tx, projectId, item.budget_category_id);
-    return createRecord(tx, budgetItems, author, lineId, priced(projectId, item), `Agregó ${item.name} a la partida ${name}.`);
+    return createRecord(tx, budgetItems, author, lineId, { project_id: projectId, ...priced(item) }, `Agregó ${item.name} a la partida ${name}.`);
   });
 }
 
@@ -152,7 +154,7 @@ export async function editItem(person: AuthContext, asked: string, lineId: strin
     const { version: seen, ...item } = readFields(z.strictObject({ version, ...itemFields }), input, invalidItem);
     const line = await lineOf(tx, budgetItems, projectId, lineId);
     await checkCategory(tx, projectId, item.budget_category_id);
-    const edited = await editRecord(tx, budgetItems, author, line.id, seen, priced(projectId, item), `Editó ${item.name} del presupuesto.`);
+    const edited = await editRecord(tx, budgetItems, author, line.id, seen, { project_id: projectId, ...priced(item) }, `Editó ${item.name} del presupuesto.`);
     await checkBudget(tx, projectId);
     return edited;
   });
