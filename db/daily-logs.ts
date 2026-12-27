@@ -6,20 +6,26 @@ type Payload = Record<string, string | number | boolean | null>;
 export type EntryFields = { id: string; kind: string; description: string; payload: Payload };
 export type SavedEntry = EntryFields & { version: number; created_by: string; author: string | null };
 export type LogFields = { project_id: string; type: string; log_date: string; weather: string; workers_present: number };
-export type SavedLog = LogFields & { id: string; version: number; created_by: string; status: 'draft' | 'closed'; folio: string | null; entries: SavedEntry[]; photos: LinkedFile[] };
+/** A clarification of a closed log. Nobody changes or deletes it. */
+export type SavedNote = { id: string; body: string; created_by: string; author: string | null; created_at: string };
+export type SavedLog = LogFields & { id: string; version: number; created_by: string; status: 'draft' | 'closed'; folio: string | null; entries: SavedEntry[]; photos: LinkedFile[]; closed_at: string | null; closer: string | null; notes: SavedNote[] };
 type Owner = { organizationId: string; userId: string };
 
 /** The log with this id or, without it, the daily one of that project and day. It waits for whoever is changing it. */
 export async function findLog(tx: Transaction, where: { id: string } | { projectId: string; date: string }, lock = false): Promise<SavedLog | undefined> {
-  const { rows } = await tx.execute<Omit<SavedLog, 'entries' | 'photos'>>(sql`
-    select id, version, created_by, project_id, type, log_date::text, weather, workers_present, status, folio from daily_logs
+  const { rows } = await tx.execute<Omit<SavedLog, 'entries' | 'photos' | 'notes'>>(sql`
+    select id, version, created_by, project_id, type, log_date::text, weather, workers_present, status, folio, to_char(closed_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as closed_at,
+      (select name from team_members m where m.organization_id = daily_logs.organization_id and m.user_id = closed_by) as closer from daily_logs
     where ${'id' in where ? sql`id = ${where.id}` : sql`type = 'daily' and project_id = ${where.projectId} and log_date = ${where.date}`} ${lock ? sql`for update` : sql``}`);
   if (!rows[0]) return undefined;
   const entries = await tx.execute<SavedEntry>(sql`
     select e.id, e.kind, e.description, e.payload, e.version, e.created_by, m.name as author
     from daily_log_entries e left join team_members m on m.organization_id = e.organization_id and m.user_id = e.created_by
     where e.daily_log_id = ${rows[0].id} order by e.position, e.created_at, e.id`);
-  return { ...rows[0], entries: entries.rows, photos: await filesOf(tx, 'daily_log', rows[0].id) };
+  const notes = await tx.execute<SavedNote>(sql`
+    select n.id, n.body, n.created_by, m.name as author, to_char(n.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at from daily_log_notes n left join team_members m on m.organization_id = n.organization_id and m.user_id = n.created_by
+    where n.daily_log_id = ${rows[0].id} order by n.created_at, n.id`);
+  return { ...rows[0], notes: notes.rows, entries: entries.rows, photos: await filesOf(tx, 'daily_log', rows[0].id) };
 }
 
 /** False when the id already belongs to something that nobody here can see. */
@@ -75,4 +81,14 @@ export async function changedByPhone(tx: Transaction, logId: string, names: stri
       cross join lateral (select created_by, created_at from audit_log where entity_type = 'daily_log' and entity_id = ${logId} and jsonb_exists(changes, name) order by created_at desc limit 1) a
     where a.created_by = ${userId} and exists (select 1 from sync_operations o where o.user_id = ${userId} and o.device_id = ${deviceId} and o.created_at = a.created_at)`);
   return rows[0]!.count === names.length;
+}
+
+export async function markClosed(tx: Transaction, id: string, userId: string, folio: string): Promise<void> {
+  await tx.execute(sql`update daily_logs set status = 'closed', folio = ${folio}, closed_at = now(), closed_by = ${userId} where id = ${id}`);
+}
+
+/** False when the id is already taken. */
+export async function insertNote(tx: Transaction, { organizationId, userId }: Owner, logId: string, { id, body }: Pick<SavedNote, 'id' | 'body'>): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`insert into daily_log_notes (id, organization_id, created_by, daily_log_id, body) values (${id}, ${organizationId}, ${userId}, ${logId}, ${body}) on conflict (id) do nothing`);
+  return rowCount === 1;
 }

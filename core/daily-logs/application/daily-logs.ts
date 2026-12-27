@@ -124,7 +124,7 @@ export async function saveLog(person: AuthContext, input: unknown, db: Database 
   });
 }
 
-async function findVisible(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<SavedLog> {
+export async function findVisible(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<SavedLog> {
   const log = z.uuid().safeParse(id).success ? await findLog(tx, { id }) : undefined;
   if (!log || !reaches(person, 'daily_log.read', { projectId: log.project_id, createdBy: log.created_by })) throw new AppError('NOT_FOUND', 'No encontramos esta bitácora.');
   if (!lock) return log;

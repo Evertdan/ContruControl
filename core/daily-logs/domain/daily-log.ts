@@ -18,5 +18,9 @@ export function isSameEntry(one: Entry, other: Entry): boolean {
   return one.kind === other.kind && (one.kind === 'person' || one.description === other.description) && names.every((name) => (one.payload[name] ?? null) === (other.payload[name] ?? null));
 }
 
+/** Why a log cannot be closed yet. Its weather is always there. */
+export const closeProblem = (entries: { kind: string }[]): string | undefined =>
+  entries.some(({ kind }) => kind === 'activity' || kind === 'incident') ? undefined : 'Agrega al menos una actividad o un incidente antes de cerrar.';
+
 /** Two people can add the same worker. It is one presence, not two. */
 export const isSamePerson = (one: Entry, other: Entry): boolean => one.kind === 'person' && other.kind === 'person' && one.payload.employee_id === other.payload.employee_id;
