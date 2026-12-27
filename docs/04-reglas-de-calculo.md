@@ -236,7 +236,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Un gasto capturado sin red se evalúa al sincronizar, con su fecha de gasto.
 - Nadie aprueba lo que creó, salvo el Admin. Lo que crea un Admin queda aprobado.
 - Lo que crea un gerente y supera el límite directo lo aprueba el Admin.
-- Cambiar los límites no reevalúa registros anteriores.
+- Al guardar queda escrito quién debe autorizar. Cambiar los límites no reevalúa registros anteriores.
 
 ### Prenómina
 

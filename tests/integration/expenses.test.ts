@@ -1,0 +1,134 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST } from '@/app/api/transactions/route';
+import type { Role } from '@/core/shared/permissions';
+import { applyMigrations } from '@/db/apply-migrations';
+import { createDatabase } from '@/db/client';
+import { currentIdentity } from '@/lib/server/session';
+import { createCompany, signIn } from './fixtures';
+
+vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+
+const url = process.env.INTEGRATION_DATABASE_URL!;
+const db = createDatabase(url);
+let company: Awaited<ReturnType<typeof createCompany>>;
+beforeAll(async () => {
+  await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+  vi.stubEnv('DATABASE_URL', url);
+});
+beforeEach(async () => {
+  company = await createCompany(db);
+  await as('resident');
+});
+afterAll(() => db.$client.end());
+
+const as = async (role: Role, projects = [company.project]) => {
+  const session = await signIn(company, role, projects);
+  vi.mocked(currentIdentity).mockResolvedValue(session);
+  return session;
+};
+const run = (query: ReturnType<typeof sql>) => company.run((tx) => tx.execute(query)).then(({ rows }) => rows);
+const read = async (answer: Response) => ({ status: answer.status, body: await answer.json() });
+const expense = (changes = {}) => ({
+  id: randomUUID(), type: 'expense', total_cents: 9_250_00, has_invoice: false, category: 'materials', payment_method: 'cash', description: 'Cemento, 50 bultos', occurred_on: '2026-01-18', project_id: company.project, ...changes,
+});
+const save = async (body: object) => read(await POST(new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) })));
+const addCategory = async (project = company.project) => {
+  const id = randomUUID();
+  await run(sql`insert into budget_categories (id, organization_id, created_by, project_id, name) values (${id}, ${company.id}, 'user', ${project}, 'Cimentación')`);
+  return id;
+};
+const addProject = async () => {
+  const id = randomUUID();
+  await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${id}, organization_id, 'user', client_id, 'Otra', 'Puebla', 100, 0.16, '2026-01-05', 30 from projects where id = ${company.project}`);
+  return id;
+};
+
+test('the server splits the VAT of an invoice, and an expense without one has none', async () => {
+  const invoice = await save(expense({ has_invoice: true }));
+  expect(invoice).toMatchObject({ status: 201, body: { total_cents: 925_000, subtotal_cents: 797_414, tax_cents: 127_586, folio: expect.stringMatching(/^TRX-\d{4}-000001$/) } });
+  expect((await save(expense())).body).toMatchObject({ subtotal_cents: 925_000, tax_cents: 0 });
+  expect((await save(expense({ has_invoice: true, tax_cents: 100_000 }))).body).toMatchObject({ subtotal_cents: 825_000, tax_cents: 100_000 });
+  for (const wrong of [{ has_invoice: true, tax_cents: 925_000 }, { tax_cents: 1 }]) expect((await save(expense(wrong))).body.error.fields).toHaveProperty('tax_cents');
+});
+
+test('the limits count what the same person spent that day in that project', async () => {
+  const saved = async (total: number, changes = {}) => { const { body } = await save(expense({ total_cents: total, ...changes })); return [body.status, body.required_approver]; };
+  expect(await saved(2_000_00)).toEqual(['approved', null]);
+  expect(await saved(1)).toEqual(['pending', 'manager']);
+  expect(await saved(2_001_00, { occurred_on: '2026-01-19' })).toEqual(['pending', 'manager']);
+  expect(await saved(20_001_00, { occurred_on: '2026-01-20' })).toEqual(['pending', 'admin']);
+  await run(sql`update transactions set status = 'rejected', decision_reason = 'Repetido' where occurred_on = '2026-01-20'`);
+  expect(await saved(2_000_00, { occurred_on: '2026-01-20' })).toEqual(['approved', null]);
+  await as('manager');
+  expect(await saved(2_000_00)).toEqual(['approved', null]);
+  expect(await saved(2_001_00)).toEqual(['pending', 'admin']);
+  await as('admin');
+  expect(await saved(50_000_00)).toEqual(['approved', null]);
+});
+
+test('two expenses at the same time are not both under the limit', async () => {
+  const answers = await Promise.all([save(expense({ total_cents: 1_500_00 })), save(expense({ total_cents: 1_500_00 }))]);
+  expect(answers.map(({ body }) => body.status).sort()).toEqual(['approved', 'pending']);
+  await as('accountant');
+  const office = await Promise.all([1, 2].map(() => save(expense({ total_cents: 1_500_00, project_id: null }))));
+  expect(office.map(({ body }) => body.required_approver).sort()).toEqual(['admin', null]);
+});
+
+test('only an approved expense costs the project, once and without VAT', async () => {
+  const budget_category_id = await addCategory();
+  const small = expense({ total_cents: 1_160_00, has_invoice: true, budget_category_id });
+  expect([(await save(small)).status, (await save(small)).status]).toEqual([201, 200]);
+  await save(expense());
+  await as('admin');
+  await save(expense({ project_id: null }));
+  expect(await run(sql`select amount_cents::int as amount, budget_category_id, category, occurred_on::text as day, source_id from cost_entries`)).toEqual([{ amount: 1_000_00, budget_category_id, category: 'materials', day: '2026-01-18', source_id: small.id }]);
+  expect(await run(sql`select summary, project_id from audit_log where entity_id = ${small.id}`)).toEqual([{ summary: expect.stringMatching(/^Registró el gasto TRX-.*: Cemento, 50 bultos\.$/), project_id: company.project }]);
+});
+
+test('the same capture answers what was saved, and other data or another person does not', async () => {
+  const body = expense({ total_cents: 100, has_invoice: true });
+  const first = await save(body);
+  await run(sql`update organizations set tax_rate = 0.08, auto_approve_limit_cents = 0 where id = ${company.id}`);
+  expect(await save(body)).toEqual({ status: 200, body: first.body });
+  expect((await save({ ...body, total_cents: 200 })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  await as('resident');
+  expect((await save(body)).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect(await run(sql`select last_value::int as folios from folio_counters`)).toEqual([{ folios: 1 }]);
+});
+
+test('it says what to correct', async () => {
+  const other = await addCategory(await addProject());
+  const wrong: [string, object][] = [
+    ['total_cents', { total_cents: 0 }], ['description', { description: 'ab' }], ['category', { category: 'comida' }], ['payment_method', { payment_method: 'vale' }],
+    ['occurred_on', { occurred_on: '2999-01-01' }], ['budget_category_id', { budget_category_id: other }], ['project_id', { project_id: null }],
+  ];
+  for (const [field, change] of wrong) {
+    const { status, body } = await save(expense(change));
+    expect([status, Object.keys(body.error.fields)]).toEqual([422, [field]]);
+  }
+});
+
+test('nobody charges a project that is not theirs', async () => {
+  const other = await addProject();
+  for (const role of ['resident', 'manager'] as const) {
+    await as(role);
+    expect((await save(expense({ project_id: other, total_cents: 100 }))).status).toBe(404);
+  }
+  vi.mocked(currentIdentity).mockResolvedValue(null);
+  expect((await save(expense())).status).toBe(401);
+  expect(await run(sql`select id from transactions union all select id from cost_entries`)).toEqual([]);
+});
+
+test('today belongs to the company, not to the server', async () => {
+  const [day] = await run(sql`select (now() at time zone 'Pacific/Kiritimati')::date::text as there, (now() at time zone 'Pacific/Pago_Pago')::date::text as here`) as { there: string; here: string }[];
+  await run(sql`update organizations set timezone = 'Pacific/Pago_Pago' where id = ${company.id}`);
+  expect([(await save(expense({ occurred_on: day!.here }))).status, (await save(expense({ occurred_on: day!.there }))).status]).toEqual([201, 422]);
+});
+
+test('a stopped project accepts expenses up to the day it stopped', async () => {
+  await run(sql`update projects set status = 'suspended', status_reason = 'Lluvia', status_changed_at = '2026-01-20T18:00:00Z' where id = ${company.project}`);
+  expect((await save(expense({ occurred_on: '2026-01-20' }))).status).toBe(201);
+  expect(await save(expense({ occurred_on: '2026-01-21' }))).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION' } } });
+});

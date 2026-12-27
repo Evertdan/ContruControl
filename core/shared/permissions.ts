@@ -93,7 +93,7 @@ export const permissions: Record<Action, Rule> = matrix;
 
 /** What a person needs to read each kind of record, and so its activity. A new kind must be added here. */
 export const readers = {
-  budget_category: 'project.read_costs', budget_item: 'project.read_costs', client: 'client.read', concept: 'concept.read', organization: 'organization.read', project: 'project.read', quote: 'quote.read', quote_template: 'concept.read', receivable: 'income.read',
+  budget_category: 'project.read_costs', budget_item: 'project.read_costs', client: 'client.read', concept: 'concept.read', expense: 'expense.read', organization: 'organization.read', project: 'project.read', quote: 'quote.read', quote_template: 'concept.read', receivable: 'income.read',
 } as const satisfies Record<string, Action>;
 export type EntityType = keyof typeof readers;
 

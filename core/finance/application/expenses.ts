@@ -1,0 +1,93 @@
+import { z } from 'zod';
+import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { AppError } from '@/core/shared/errors';
+import { splitTaxIncluded } from '@/core/shared/money';
+import { authorize, authorizeProject } from '@/core/shared/permissions';
+import { categories } from '@/db/budget';
+import { database, type Database } from '@/db/client';
+import { nextFolio } from '@/db/folios';
+import { findOrganization } from '@/db/organizations';
+import { findProject } from '@/db/projects';
+import { createRecord, findRecords } from '@/db/records';
+import { lockOperation } from '@/db/sync';
+import { withOrganization, type Transaction } from '@/db/tenant';
+import { chargeProject, companyDays, expenses, spentOn, type Expense, type ExpenseFields } from '@/db/transactions';
+import { optional, readFields, text } from '@/lib/server/fields';
+import { approverOf, expenseCategories, paymentMethods, type ExpenseCategory, type PaymentMethod } from '../domain/expense';
+
+const invalid = 'Revisa los datos del gasto.';
+const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
+const uuid = z.uuid().toLowerCase();
+const keys = <Key extends string>(options: Record<Key, string>) => Object.keys(options) as [Key, ...Key[]];
+
+/** What the person captures. The server works out the rest. */
+const captured = z.strictObject({
+  id: uuid,
+  type: z.literal('expense'),
+  total_cents: z.int('Escribe cuánto pagaste.').positive('Escribe un monto mayor a cero.').max(100_000_000_000_00, 'Revisa el monto: es demasiado grande.'),
+  has_invoice: z.boolean('Indica si tienes factura.'),
+  /** Only to match an invoice whose VAT is not the usual one. */
+  tax_cents: z.int('Escribe el IVA de la factura.').nonnegative('Escribe un IVA de cero o más.').optional(),
+  category: z.enum(keys<ExpenseCategory>(expenseCategories), 'Elige una categoría.'),
+  payment_method: z.enum(keys<PaymentMethod>(paymentMethods), 'Elige la forma de pago.'),
+  description: text(500).min(3, 'Escribe al menos 3 letras.'),
+  occurred_on: z.iso.date('Elige la fecha del gasto.').refine((day) => day >= '2000-01-01', 'Revisa la fecha del gasto.'),
+  project_id: optional(uuid).default(null),
+  budget_category_id: optional(uuid).default(null),
+});
+type Captured = z.infer<typeof captured>;
+
+/** The VAT of the invoice, or the one that the rate of the company gives. */
+function amounts({ total_cents, has_invoice, tax_cents }: Captured, taxRate: string) {
+  if (!has_invoice && tax_cents) throw wrong('tax_cents', 'Un gasto sin factura no lleva IVA.');
+  const tax = !has_invoice ? 0 : (tax_cents ?? Number(splitTaxIncluded(BigInt(total_cents), taxRate).tax));
+  if (tax >= total_cents) throw wrong('tax_cents', 'El IVA debe ser menor al total.');
+  return { total_cents, tax_cents: tax, subtotal_cents: total_cents - tax };
+}
+
+/** The same capture that arrives again. Its VAT, approver and folio were decided the first time. */
+function isSame(saved: Expense, person: AuthContext, asked: Captured) {
+  const { tax_cents, ...rest } = asked;
+  return saved.created_by === person.userId && (tax_cents === undefined || saved.tax_cents === tax_cents) && (Object.keys(rest) as (keyof typeof rest)[]).every((name) => saved[name] === rest[name]);
+}
+
+async function checkBudgetCategory(tx: Transaction, { project_id, budget_category_id }: Captured) {
+  if (!budget_category_id) return;
+  const [line] = await findRecords(tx, categories, [budget_category_id]);
+  if (!project_id || line?.project_id !== project_id) throw wrong('budget_category_id', 'Elige una partida de esta obra.');
+}
+
+/** Saves an expense. Within the limit of the company it is approved at once; over it, it waits for someone else. */
+export async function createExpense(person: AuthContext, input: unknown, db: Database = database()): Promise<{ record: Expense; created: boolean }> {
+  const scope = authorize(person, 'expense.create');
+  const asked = readFields(captured, input, invalid);
+  if (asked.project_id) authorizeProject(person, 'expense.create', asked.project_id);
+  // Without a project, only who sees the whole company could find it later.
+  else if (scope !== 'organization') throw wrong('project_id', 'Elige una obra.');
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    // One at a time: two expenses that arrive together must not both be under the limit of the day.
+    const project = asked.project_id ? await findProject(tx, asked.project_id, true) : await lockOperation(tx, `expense ${organizationId} ${userId}`);
+    const [before] = (await findRecords(tx, expenses, [asked.id])) as unknown as Expense[];
+    if (before) {
+      if (!isSame(before, person, asked)) throw new AppError('IDEMPOTENCY_CONFLICT', expenses.messages.duplicate);
+      return { record: before, created: false };
+    }
+    const { today, stopped } = await companyDays(tx, organizationId, project?.status_changed_at ?? null);
+    if (asked.occurred_on > today) throw wrong('occurred_on', 'La fecha no puede ser futura.');
+    // The capture keeps the day and not the hour, so the day of the change still counts.
+    if (project && project.status !== 'active' && (!stopped || asked.occurred_on > stopped)) throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. Solo acepta gastos hasta el día en que se detuvo.');
+    await checkBudgetCategory(tx, asked);
+    const company = await findOrganization(tx, organizationId);
+    const money = amounts(asked, company.tax_rate);
+    const needed = approverOf(person.role, money.total_cents, await spentOn(tx, { userId, projectId: asked.project_id, day: asked.occurred_on }), company);
+    // A manager only reaches what belongs to a project.
+    const required_approver = needed && !asked.project_id ? 'admin' : needed;
+    const { id, ...rest } = asked;
+    const folio = await nextFolio(tx, organizationId, 'transaction', today);
+    const fields: ExpenseFields = { ...rest, ...money, folio, required_approver, status: required_approver ? 'pending' : 'approved' };
+    const { record, created } = await createRecord(tx, expenses, { organizationId, userId, projectId: asked.project_id ?? undefined }, id, fields, `Registró el gasto ${folio}: ${asked.description}.`);
+    if (record.status === 'approved' && record.project_id) await chargeProject(tx, { organizationId, userId }, record);
+    return { record: record as unknown as Expense, created };
+  });
+}
