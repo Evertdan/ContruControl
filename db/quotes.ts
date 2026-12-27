@@ -186,3 +186,11 @@ export async function saveDecision(tx: Transaction, quoteId: string, { status, s
 export async function markCancelled(tx: Transaction, quoteId: string): Promise<void> {
   await tx.execute(sql`update quotes set status = 'cancelled' where id = ${quoteId}`);
 }
+
+/** The last day counts complete, in the time zone of the company. Skips a quote that somebody is answering: the next time will see it. */
+export async function expireQuotes(tx: Transaction, organizationId: string): Promise<{ id: string; folio: string }[]> {
+  const today = await todayOf(tx, organizationId);
+  const { rows } = await tx.execute<{ id: string; folio: string }>(sql`
+    update quotes set status = 'expired' where id in (select id from quotes where status = 'sent' and expires_on < ${today} order by id for update skip locked) returning id, folio`);
+  return rows;
+}

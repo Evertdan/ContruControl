@@ -36,7 +36,7 @@ Editar un borrador compartido revoca su enlace, para que el cliente nunca vea im
 
 **Convertir.** En una sola transacción: bloquea la cotización, crea el proyecto, sus partidas y la cuenta por cobrar del anticipo, y copia sus renglones al presupuesto. `projects.quote_id` único impide duplicados. Repetir devuelve el mismo proyecto.
 
-**Vence** al terminar `expires_on`, según la zona de la empresa. Una tarea diaria cambia el estado, pero cada lectura del enlace también lo revisa.
+**Vence** al terminar `expires_on`, según la zona de la empresa. Una tarea que corre cada hora cambia el estado al terminar ese día en cada empresa, pero cada lectura del enlace también lo revisa.
 
 ## Proyecto
 
