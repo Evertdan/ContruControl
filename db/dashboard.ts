@@ -1,0 +1,82 @@
+import { sql, type SQL } from 'drizzle-orm';
+import type { Transaction } from './tenant';
+
+/** `projectIds` limits it to those projects, and `projectId`, to one of them. */
+export type Reach = { projectIds?: string[]; projectId?: string };
+const within = (column: SQL, { projectIds, projectId }: Reach) => sql`${projectIds ? sql`and ${column} = any(${sql.param(projectIds)}::uuid[])` : sql``} ${projectId ? sql`and ${column} = ${projectId}` : sql``}`;
+
+export type ActiveProject = { id: string; name: string; client_name: string };
+/** The three with the latest activity, and how many there are. */
+export async function activeProjects(tx: Transaction, reach: Reach): Promise<{ count: number; latest: ActiveProject[] }> {
+  const { rows } = await tx.execute<ActiveProject & { count: number }>(sql`
+    select p.id, p.name, c.name as client_name, (count(*) over ())::int as count from projects p join clients c on c.id = p.client_id
+    where p.status = 'active' ${within(sql`p.id`, reach)} order by (select max(created_at) from audit_log a where a.project_id = p.id) desc nulls last, p.created_at desc, p.id limit 3`);
+  return { count: rows[0]?.count ?? 0, latest: rows.map(({ id, name, client_name }) => ({ id, name, client_name })) };
+}
+
+/** What was collected without VAT, to compare it with the contract. */
+export async function collected(tx: Transaction, projectId: string): Promise<number> {
+  const { rows } = await tx.execute<{ total: number }>(sql`select coalesce(sum(subtotal_cents), 0)::float8 as total from transactions where project_id = ${projectId} and type = 'income' and status = 'approved'`);
+  return rows[0]!.total;
+}
+
+/** The workers of the company, or of some projects. */
+export async function countWorkers(tx: Transaction, reach: Reach): Promise<{ site: number; office: number }> {
+  const inProject = reach.projectIds || reach.projectId ? sql`and exists (select 1 from employee_projects a where a.employee_id = e.id and a.removed_at is null ${within(sql`a.project_id`, reach)})` : sql``;
+  const { rows } = await tx.execute<{ site: number; office: number }>(sql`select (count(*) filter (where kind = 'site'))::int as site, (count(*) filter (where kind = 'office'))::int as office from employees e where status <> 'terminated' ${inProject}`);
+  return rows[0]!;
+}
+
+/** The receipts of closed periods that nobody paid yet. */
+export async function payrollToPay(tx: Transaction, reach: Reach): Promise<number> {
+  const { rows } = await tx.execute<{ total: number }>(sql`
+    select coalesce(sum(i.net_cents), 0)::float8 as total from payroll_items i join payroll_periods r on r.id = i.period_id where r.status = 'closed' and i.paid_at is null ${within(sql`r.project_id`, reach)}`);
+  return rows[0]!.total;
+}
+
+export type Equipment = Record<'available' | 'in_use' | 'in_transit' | 'rented' | 'in_repair', number>;
+export async function countEquipment(tx: Transaction): Promise<Equipment> {
+  const { rows } = await tx.execute<{ status: string; count: number }>(sql`select status, count(*)::int as count from assets where status <> 'retired' group by status`);
+  return { available: 0, in_use: 0, in_transit: 0, rented: 0, in_repair: 0, ...Object.fromEntries(rows.map(({ status, count }) => [status, count])) };
+}
+
+export type Attention = {
+  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'correction'; severity: 'critical' | 'warning';
+  /** Of the receivable, budget line, project or expense. */
+  id: string; project_id: string | null; project_name: string | null; title: string; amount_cents: number | null; date: string | null;
+};
+/** Each kind has the projects that this person reaches in it; one that is missing is not for the role. */
+export type Watched = Partial<Record<Attention['kind'], Reach>> & { organizationId: string; userId: string; isAdmin: boolean };
+
+/** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
+export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched): Promise<{ count: number; items: Attention[] }> {
+  const { receivable, budget, attendance, approval, correction } = watched;
+  const parts = [
+    receivable && sql`select 'receivable', case when r.due_date < today + 3 then 'critical' else 'warning' end, r.id, r.project_id, r.debtor_name, r.total_cents - r.paid_cents, r.due_date
+      from receivables r, company where r.status in ('open', 'partial') and r.due_date < today + 7 ${within(sql`r.project_id`, receivable)}`,
+    budget && sql`select 'budget', 'critical', b.id, b.project_id, b.name, s.spent + s.ordered - s.planned, null::date
+      from budget_categories b join projects p on p.id = b.project_id cross join lateral (select
+        b.adjustment_cents + (select coalesce(sum(total_cost_cents), 0) from budget_items i where i.budget_category_id = b.id) as planned,
+        (select coalesce(sum(amount_cents), 0) from cost_entries c where c.budget_category_id = b.id) as spent,
+        (select coalesce(sum(round((i.quantity - i.received_quantity) * i.unit_price_cents)), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
+          where i.budget_category_id = b.id and o.status in ('approved', 'partial') and i.quantity > i.received_quantity) as ordered) s
+      where p.status = 'active' and s.spent + s.ordered > s.planned ${within(sql`b.project_id`, budget)}`,
+    // From 10:00, Monday to Saturday, and only where there is somebody to list.
+    attendance && sql`select 'attendance', 'critical', p.id, p.id, p.name, null::bigint, today
+      from projects p, company where p.status = 'active' and extract(isodow from today) < 7 and extract(hour from local) >= 10 and exists (select 1 from employee_projects a where a.project_id = p.id and a.removed_at is null)
+        and not exists (select 1 from attendance t where t.project_id = p.id and t.work_date = today) ${within(sql`p.id`, attendance)}`,
+    approval && sql`select 'approval', 'warning', t.id, t.project_id, t.description, t.total_cents, t.occurred_on
+      from transactions t where t.type = 'expense' and t.status = 'pending' ${isAdmin ? sql`` : sql`and t.required_approver = 'manager' and t.created_by <> ${userId}`} ${within(sql`t.project_id`, approval)}`,
+    // One that nobody corrected in a month is no longer news.
+    correction && sql`select 'correction', 'warning', t.id, t.project_id, t.description, t.total_cents, t.occurred_on
+      from transactions t where t.type = 'expense' and t.status = 'rejected' and t.created_by = ${userId} and t.updated_at > now() - interval '30 days'
+        ${correction.projectIds ? sql`and (t.project_id is null or t.project_id = any(${sql.param(correction.projectIds)}::uuid[]))` : sql``} ${correction.projectId ? sql`and t.project_id = ${correction.projectId}` : sql``}`,
+  ].filter((part) => part !== undefined);
+  if (parts.length === 0) return { count: 0, items: [] };
+  const { rows } = await tx.execute<Attention & { count: number }>(sql`
+    with company as (select now() at time zone timezone as local, (now() at time zone timezone)::date as today from organizations where id = ${organizationId})
+    select a.kind, a.severity, a.id, a.project_id, p.name as project_name, a.title, a.amount_cents::float8 as amount_cents, a.date::text as date, (count(*) over ())::int as count
+    from (${sql.join(parts, sql` union all `)}) as a (kind, severity, id, project_id, title, amount_cents, date) left join projects p on p.id = a.project_id
+    order by a.severity, a.date nulls first, a.kind, a.id limit 10`);
+  return { count: rows[0]?.count ?? 0, items: rows.map(({ count: _, ...one }) => one) };
+}

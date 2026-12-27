@@ -3,8 +3,14 @@ import { authorizeProject, permissions } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { projectMoney } from '@/db/finance';
 import { findProject } from '@/db/projects';
-import { withOrganization } from '@/db/tenant';
+import { withOrganization, type Transaction } from '@/db/tenant';
 import { estimatedProfit } from '../domain/profit';
+
+/** The money of a project, with the profit that it would leave. */
+export async function readProjectSummary(tx: Transaction, id: string) {
+  const money = await projectMoney(tx, id);
+  return { ...money, estimated_profit_cents: estimatedProfit(money) };
+}
 
 /** Flow, cost and estimated profit are three different things, so each one goes with its name. */
 export async function getProjectSummary(person: AuthContext, asked: string, db: Database = database()) {
@@ -15,11 +21,10 @@ export async function getProjectSummary(person: AuthContext, asked: string, db: 
     const work = { id, status, start_date, execution_days };
     // A resident sees how the work goes, not what it costs or leaves.
     if (!permissions['project.read_costs'][person.role]) return work;
-    const { cash_in_cents, cash_out_cents, ...costs } = await projectMoney(tx, id);
+    const { cash_in_cents, cash_out_cents, ...costs } = await readProjectSummary(tx, id);
     return {
       ...work, ...costs,
       available_cents: costs.budget_cents - costs.spent_cents - costs.committed_cents,
-      estimated_profit_cents: estimatedProfit(costs),
       cash: { in_cents: cash_in_cents, out_cents: cash_out_cents, flow_cents: cash_in_cents - cash_out_cents },
     };
   });
