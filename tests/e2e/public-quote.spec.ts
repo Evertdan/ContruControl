@@ -74,6 +74,7 @@ test('the client confirms the answer, and a failure lets them try again', async 
   }
   await expect(page.getByText('Aceptaste esta cotización.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Aceptar cotización' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Descargar PDF' })).toBeVisible();
   expect(sent).toEqual([{ decision: 'accepted' }, { decision: 'accepted' }]);
 });
 
@@ -90,4 +91,21 @@ test('an answer that arrives late shows how the quote is now', async ({ page }) 
   await page.getByRole('button', { name: 'No me interesa' }).click();
   await page.getByRole('button', { name: 'Sí, rechazar' }).click();
   await expect(page.getByText('Aceptaste esta cotización.')).toBeVisible();
+});
+
+test('downloads the PDF when the server finishes it, and says when it cannot', async ({ page }) => {
+  await open(page, { json: quote });
+  const answers = [429, 202, 200, 404];
+  await page.route('**/api/public/quotes/*/pdf', (route) => route.fulfill({ status: answers.shift(), json: { url: 'https://archivos.test/x' } }));
+  await page.route('https://archivos.test/x', (route) => route.fulfill({ contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="COT-2026-0025.pdf"' }, body: '%PDF-1.4' }));
+  const button = page.getByRole('button', { name: 'Descargar PDF' });
+  await button.click();
+  await expect(page.getByText('Hubo muchos intentos desde tu conexión. Espera unos minutos.')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await button.click();
+  await expect(page.getByRole('button', { name: 'Preparando el PDF' })).toBeVisible();
+  expect((await download).suggestedFilename()).toBe('COT-2026-0025.pdf');
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.getByText('Este enlace ya no funciona.')).toBeVisible();
 });

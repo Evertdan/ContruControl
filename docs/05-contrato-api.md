@@ -96,6 +96,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/quotes/:id/convert` | Crear proyecto; repetir devuelve el mismo. Cuerpo: `location`, `start_date`, `execution_days` y, opcionales, `name` y `members` |
 | `GET /api/quotes/:id/pdf` | PDF. No asigna folio. Responde 202 con `Retry-After` mientras se genera; cuando está listo, `{ "status": "ready", "url" }` con una dirección que dura 5 minutos |
 | `GET /api/public/quotes/:token` | Vista del cliente, sin sesión |
+| `GET /api/public/quotes/:token/pdf` | El mismo PDF para el cliente, mientras el enlace funcione. Responde igual que el anterior |
 | `POST /api/public/quotes/:token/decide` | Decisión del cliente. Cuerpo: `decision`. Responde la cotización pública actualizada |
 | `CRUD /api/simulations` | Simulador |
 | `POST /api/simulations/:id/convert` | Pasar a cotización; rechaza un precio menor al costo |

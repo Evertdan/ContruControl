@@ -734,6 +734,7 @@ ruta	POST /api/quotes/:id/decide	CC-404	1	planeado	Marcar a mano.
 ruta	POST /api/quotes/:id/convert	CC-404	2	planeado	Convertir una sola vez.
 ruta	GET /api/quotes/:id/pdf	CC-401	1	planeado	PDF.
 ruta	GET /api/public/quotes/:token	CC-402	2	planeado	Vista pública.
+ruta	GET /api/public/quotes/:token/pdf	CC-401	2	planeado	Descarga desde la vista pública.
 ruta	POST /api/public/quotes/:token/decide	CC-404	1	planeado	Decisión del cliente.
 ruta	CRUD /api/simulations	CC-1401	2	planeado	
 ruta	POST /api/simulations/:id/convert	CC-1402	2	planeado	Rechazar precio menor al costo.

@@ -24,9 +24,9 @@ const columns = [
   { title: 'Importe', x: 424, width: 92, align: 'right' },
 ] as const;
 
-export function drawQuote(quote: PrintedQuote, logo?: Buffer): Promise<Uint8Array<ArrayBuffer>> {
-  const name = quote.folio ?? 'Borrador';
-  const doc = new PDFDocument({ size: 'LETTER', margins: { top: margin, left: margin, right: margin, bottom: 72 }, bufferPages: true, lang: 'es-MX', info: { Title: `${name} · ${quote.project_name}`, Author: quote.company.name } });
+export function drawQuote(saved: PrintedQuote, logo?: Buffer): Promise<Uint8Array<ArrayBuffer>> {
+  const name = saved.folio ?? 'Borrador';
+  const doc = new PDFDocument({ size: 'LETTER', margins: { top: margin, left: margin, right: margin, bottom: 72 }, bufferPages: true, lang: 'es-MX', info: { Title: `${name} · ${saved.project_name}`, Author: saved.company.name } });
   const parts: Buffer[] = [];
   const done = new Promise<Uint8Array<ArrayBuffer>>((resolve, reject) => {
     doc.on('data', (part: Buffer) => parts.push(part));
@@ -34,6 +34,7 @@ export function drawQuote(quote: PrintedQuote, logo?: Buffer): Promise<Uint8Arra
     doc.on('error', reject);
   });
   doc.registerFont('text', font('Regular')).registerFont('bold', font('Bold'));
+  const quote = readable(doc, saved);
   const { company } = quote;
   const style = (size: number, color: string = ink, weight: 'text' | 'bold' = 'text') => doc.font(weight).fontSize(size).fillColor(color);
   const line = (y: number, color: string = border, thickness = 0.75) => doc.moveTo(margin, y).lineTo(margin + width, y).lineWidth(thickness).strokeColor(color).stroke();
@@ -117,6 +118,18 @@ export function drawQuote(quote: PrintedQuote, logo?: Buffer): Promise<Uint8Arra
   }
   doc.end();
   return done;
+}
+
+/** The same data with the characters that the font can draw. What it cannot draw would leave a hole that nobody notices. */
+function readable(doc: PDFKit.PDFDocument, quote: PrintedQuote): PrintedQuote {
+  const { font: drawn } = (doc.font('text') as unknown as { _font: { font: { hasGlyphForCodePoint: (code: number) => boolean } } })._font;
+  const has = (text: string) => [...text].every((char) => char === '\n' || drawn.hasGlyphForCodePoint(char.codePointAt(0)!));
+  const draw = (char: string) => [char, char.normalize('NFKC'), char === '⌀' ? 'Ø' : '?'].find(has)!;
+  const clean = (text: string) => {
+    const known = text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Cf}\ufe0f]/gu, (char) => (has(char) && !/\p{Cf}/u.test(char) ? char : ''));
+    return [...known].map(draw).join('').trim() || (text && '?');
+  };
+  return JSON.parse(JSON.stringify(quote), (_, value) => (typeof value === 'string' ? clean(value) : value));
 }
 
 /** The band of beams of the brand, as the mockup shows it. */
