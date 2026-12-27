@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { LoadingList } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import { bodyOf, type Draft, newDraft, type Template, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
+import { bodyOf, type Draft, newDraft, type Template, withLine, withoutLine, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
 import { ClientStep } from './client-step';
 import { ConceptsStep } from './concepts-step';
 import { WorkStep } from './work-step';
@@ -81,7 +81,7 @@ function Wizard({ from }: { from: From }) {
         <WorkStep draft={draft} errors={errors} isApplying={reading.busy} onChange={(some) => change((one) => withWork(one, some))} onTemplate={choose} />
       </section>
       <section className="cc-card cc-step" data-current={at === 2} aria-label="Conceptos">
-        <ConceptsStep draft={draft} errors={errors} onQuantity={(id, quantity) => change((one) => withQuantity(one, id, quantity))} />
+        <ConceptsStep draft={draft} errors={errors} onQuantity={(id, quantity) => change((one) => withQuantity(one, id, quantity))} onAdd={(line) => change((one) => withLine(one, { ...line, id: crypto.randomUUID() }))} onRemove={(id) => change((one) => withoutLine(one, id))} />
       </section>
       <Button className="cc-desktop-action" busy={busy} onClick={save}>Guardar borrador</Button>
     </Screen>

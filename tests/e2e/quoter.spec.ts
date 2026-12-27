@@ -49,6 +49,11 @@ test('a new client is added without leaving the quote, and the draft is saved on
   await page.getByRole('textbox', { name: 'Superficie' }).fill('1,200.5');
   await press(page, 'Sumar superficie');
   await press(page, 'Sumar niveles');
+  if (isMobile) {
+    const box = (name: string) => page.getByRole('button', { name }).filter({ visible: true }).boundingBox();
+    expect((await box('Sumar superficie'))!.x).toBe((await box('Sumar niveles'))!.x);
+    expect((await box('Continuar'))!.width).toBeGreaterThan(200);
+  }
   expect(await violations(page)).toEqual([]);
   if (isMobile) await press(page, 'Continuar');
   await expect(page.getByRole('textbox', { name: 'Cantidad de Muro de block' })).toHaveValue('2427');
@@ -96,4 +101,43 @@ test('it can be quoted without a template', async ({ page, isMobile }) => {
   if (isMobile) await press(page, 'Continuar');
   await expect(page.getByText('Aún no hay conceptos')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Guardar borrador' }).filter({ visible: true })).toBeEnabled();
+});
+
+test('concepts are added from the catalog or written, and one can be removed', async ({ page, isMobile }) => {
+  await open(page, `/cotizaciones/nueva?cliente=${garcia.id}`);
+  const slab = { id: '20000000-0000-4000-8000-000000000002', name: 'Losa de concreto', category: 'Estructura', unit: 'm²', cost_cents: 1_150_00, version: 1 };
+  const kept: Record<string, unknown>[] = [];
+  let quote: { items: object[] } | undefined;
+  await page.route(/\/api\/concepts(\?.*)?$/, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { data: [slab], next_cursor: null } });
+    kept.push(route.request().postDataJSON());
+    return route.fulfill({ status: 201, json: kept[0] });
+  });
+  await page.route('**/api/quotes', (route) => { quote = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { version: 1 } }); });
+  if (isMobile) await press(page, 'Continuar');
+  await press(page, 'Desde el catálogo');
+  await page.getByRole('dialog').getByRole('button', { name: 'Losa de concreto' }).click();
+  for (const [name, isKept] of [['Enjarre en muros', true], ['Limpieza', false]] as const) {
+    await press(page, 'Concepto nuevo');
+    const sheet = page.getByRole('dialog');
+    await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect(sheet.getByLabel('Costo unitario')).toHaveAccessibleDescription(/Escribe el costo/);
+    expect(await violations(page)).toEqual([]);
+    await sheet.getByRole('textbox', { name: 'Concepto' }).fill(name);
+    await sheet.getByLabel('Partida').fill('Acabados');
+    await sheet.getByLabel('Cantidad').fill('180');
+    await sheet.getByLabel('Unidad').fill('m²');
+    await sheet.getByLabel('Costo unitario').fill('130');
+    await sheet.getByLabel('Guardar en mi catálogo').setChecked(isKept);
+    await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+    await expect(sheet).toBeHidden();
+  }
+  await press(page, 'Quitar Losa de concreto');
+  await press(page, 'Guardar borrador');
+  await expect(page.getByText('Guardamos el borrador.')).toBeVisible();
+  expect(kept).toEqual([{ id: expect.any(String), name: 'Enjarre en muros', category: 'Acabados', unit: 'm²', cost_cents: 130_00 }]);
+  expect(quote!.items).toEqual([
+    { id: expect.any(String), concept_id: kept[0]!.id, name: 'Enjarre en muros', category: 'Acabados', unit: 'm²', quantity: '180', quantity_is_manual: true, unit_cost_cents: 130_00 },
+    { id: expect.any(String), concept_id: null, name: 'Limpieza', category: 'Acabados', unit: 'm²', quantity: '180', quantity_is_manual: true, unit_cost_cents: 130_00 },
+  ]);
 });

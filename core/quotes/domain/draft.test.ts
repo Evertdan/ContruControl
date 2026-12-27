@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bodyOf, costOf, newDraft, step, totalCost, withQuantity, withTemplate, withWork } from './draft.ts';
+import { bodyOf, costOf, newDraft, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
 
 test('what is written travels as the server reads it', () => {
   const draft = { ...newDraft('q'), client: { id: 'c', name: 'García' }, project_name: 'Casa', surface_m2: ' 1,200.50 ', levels: '2' };
@@ -39,4 +39,10 @@ test('a quantity that cannot be read has no cost, and the server says what is wr
   const [line] = withTemplate(newDraft('q'), house, ids()).lines;
   expect([costOf({ ...line!, quantity: 'dos' }), costOf({ ...line!, quantity: '1,000.5' })]).toEqual([undefined, 420_210_00n]);
   expect(bodyOf({ ...newDraft('q'), lines: [{ ...line!, quantity: '1,007.5', isManual: true }, { ...line!, quantity: 'dos' }] }).items.map(({ quantity, quantity_is_manual }) => [quantity, quantity_is_manual])).toEqual([['1007.5', true], ['dos', false]]);
+});
+
+test('what is added by hand stays with another surface or template', () => {
+  const quoted = withTemplate({ ...newDraft('q'), surface_m2: '100' }, house, ids());
+  const added = withLine(quoted, { id: 'mine', concept_id: null, name: 'Enjarre', category: '', unit: 'm²', unit_cost_cents: 130_00, quantity: '180', isManual: true });
+  expect(quantities(withTemplate(withWork(withoutLine(added, quoted.lines[0]!.id), { surface_m2: '50' }), undefined, ids()))).toEqual({ Enjarre: '180' });
 });

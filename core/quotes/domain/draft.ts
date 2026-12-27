@@ -63,6 +63,9 @@ export function withTemplate(draft: Draft, template: Template | undefined, newId
 export const withQuantity = (draft: Draft, id: string, quantity: string): Draft =>
   ({ ...draft, lines: draft.lines.map((line) => (line.id === id ? { ...line, quantity, isManual: true } : line)) });
 
+export const withLine = (draft: Draft, line: Line): Draft => ({ ...draft, lines: [...draft.lines, line] });
+export const withoutLine = (draft: Draft, id: string): Draft => ({ ...draft, lines: draft.lines.filter((line) => line.id !== id) });
+
 /** A preview: without one while the quantity cannot be read. */
 export function costOf({ quantity, unit_cost_cents }: Line): bigint | undefined {
   try { return mul(BigInt(unit_cost_cents), String(amount(quantity) ?? '0')); } catch { return undefined; }
