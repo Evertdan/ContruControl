@@ -8,6 +8,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions, type Action, type EntityType } from '@/core/shared/permissions';
 import { withItems } from '@/core/templates/application/templates';
 import { database, type Database } from '@/db/client';
+import { daysAfter, projectsOfEmployees, readCrews, readDays } from '@/db/attendance';
 import { clients } from '@/db/clients';
 import { concepts } from '@/db/concepts';
 import { findOrganization, organizationIds } from '@/db/organizations';
@@ -26,8 +27,8 @@ const logDays = 90;
 const day = 86_400_000;
 /** The phone keeps the records of the last 60 days. */
 const operationalDays = 60;
-/** The most expenses that a project brings when it is new for the phone. */
-const projectExpenses = 10_000;
+/** The most records of a kind that a project brings when it is new for the phone. */
+const projectRecords = 10_000;
 const none = '00000000-0000-0000-0000-000000000000';
 
 type Row = { id: string };
@@ -37,6 +38,8 @@ type Row = { id: string };
  * unless it is in `moved`: it left one of their projects.
  */
 type Source = { action: Action; table: string; days?: number; batch?: number; next?: (tx: Transaction, person: AuthContext, after: string, limit: number) => Promise<string[]>; read: (tx: Transaction, person: AuthContext, ids: string[]) => Promise<Row[]> };
+/** The projects of this person, or nothing when they see all of them. */
+const projectsOf = (person: AuthContext) => (authorize(person, 'attendance.read') === 'organization' ? undefined : person.projectIds);
 /**
  * What the phone keeps, in the order in which it is first downloaded. Each record is made with the
  * fields that the role can see. A budget goes whole, with the id of its project.
@@ -56,12 +59,15 @@ const sources = {
   quote: { action: 'quote.read', table: 'quotes', days: operationalDays, batch: 50, read: async (tx, _, ids) => inOrder(await findRecords(tx, quotes, ids), (one) => complete(tx, one as Quote)) },
   project: { action: 'project.read', table: 'projects', read: async (tx, person, ids) => (await findRecords(tx, projects, ids)).map((one) => shownProject(person, one as unknown as SavedProject)) },
   budget: { action: 'budget.read', table: 'projects', batch: 20, read: (tx, person, ids) => inOrder(ids, (id) => budgetOf(tx, person, id)) },
+  // Who is in the list of each project. It also goes whole, with the id of its project.
+  crew: { action: 'attendance.read', table: 'projects', batch: 50, read: (tx, _, ids) => readCrews(tx, ids) },
+  attendance: { action: 'attendance.read', table: 'attendance', next: (tx, person, after, limit) => daysAfter(tx, after, limit, operationalDays, projectsOf(person)), read: (tx, person, ids) => readDays(tx, ids, projectsOf(person)) },
   expense: { action: 'expense.read', table: 'transactions', next: (tx, person, after, limit) => expensesAfter(tx, after, limit, operationalDays, visibleExpenses(person)), read: readExpenses },
 } as const satisfies Record<string, Source>;
 type Type = keyof typeof sources;
 const types = Object.keys(sources) as Type[];
 /** Which records change with each kind of the log. */
-const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], budget_category: ['budget'], budget_item: ['budget'] };
+const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], attendance: ['attendance'], employee: ['crew'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], budget_category: ['budget'], budget_item: ['budget'] };
 
 /** One after another: a transaction attends one query at a time. */
 async function inOrder<One, Other>(list: One[], work: (one: One) => Promise<Other>): Promise<Other[]> {
@@ -79,6 +85,8 @@ async function changesOf(tx: Transaction, person: AuthContext, type: Type, ids: 
 
 /** `full` is the last record of a first download that has not ended. After it come the changes made since it started. */
 const cursors = z.object({
+  /** A phone that never downloaded a kind of record starts again, or it would miss the old ones. */
+  kinds: z.literal(types.length),
   organization: z.string(), role: z.string(), at: z.number(), log: z.tuple([z.string().regex(/^\d{1,19}$/), z.string().regex(/^\d{1,18}$/)]),
   full: z.object({ type: z.enum(types), after: z.uuid() }).optional(),
 });
@@ -112,12 +120,12 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
       // A project that is new for this phone. Its later changes come with the cursor that it already has.
       authorizeProject(person, 'project.read', project_id);
       if (!project_ids.includes(project_id)) throw new AppError('NOT_FOUND', projects.messages.missing);
-      const spent = !allowed('expense') ? [] : await expensesAfter(tx, none, projectExpenses, operationalDays, { ...visibleExpenses(person), project_id });
-      const parts: [Type, string[]][] = [['project', [project_id]], ['budget', [project_id]], ['expense', spent]];
+      const spent = !allowed('expense') ? [] : await expensesAfter(tx, none, projectRecords, operationalDays, { ...visibleExpenses(person), project_id });
+      const parts: [Type, string[]][] = [['project', [project_id]], ['budget', [project_id]], ['crew', [project_id]], ['attendance', allowed('attendance') ? await daysAfter(tx, none, projectRecords, operationalDays, [project_id]) : []], ['expense', spent]];
       return answer((await inOrder(parts.filter(([type]) => allowed(type)), ([type, ids]) => changesOf(tx, person, type, ids))).flat(), null, false);
     }
 
-    const cursor: Cursor = text ? read(text, person) : { organization: person.organizationId, role: person.role, at: Date.now(), log: await logEnd(tx), full: { type: types[0]!, after: none } };
+    const cursor: Cursor = text ? read(text, person) : { kinds: types.length, organization: person.organizationId, role: person.role, at: Date.now(), log: await logEnd(tx), full: { type: types[0]!, after: none } };
     if (cursor.full) {
       const changes: SyncChange[] = [];
       let { type, after } = cursor.full;
@@ -140,7 +148,7 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
     const moved = new Set<string>();
     for (const { entity_type, entity_id, project_id: project } of page) {
       for (const type of changedBy[entity_type as EntityType] ?? []) {
-        const id = type === 'budget' ? project : entity_id;
+        const id = type === 'budget' || type === 'crew' ? project : entity_id;
         if (id && allowed(type) && (sources[type].table !== 'projects' || project_ids.includes(id))) found[type].add(id);
       }
       // The change of an expense is logged in the project where it was.
@@ -148,6 +156,8 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
     }
     // Whoever sees only their own expenses is not told about the rest.
     if (permissions['expense.read'][person.role] === 'own') for (const id of await expensesOfOthers(tx, [...moved], person.userId)) moved.delete(id);
+    // A new name or category has no project of its own: it changes the list of each project where the worker is.
+    if (allowed('crew')) for (const id of await projectsOfEmployees(tx, page.filter((one) => one.entity_type === 'employee' && !one.project_id).map((one) => one.entity_id))) if (project_ids.includes(id)) found.crew.add(id);
     const changes = (await inOrder(types, (type) => changesOf(tx, person, type, [...found[type]], moved))).flat();
     const last = page.at(-1);
     const has_more = rows.length > limit;

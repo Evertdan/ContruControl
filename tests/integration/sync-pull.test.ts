@@ -123,7 +123,7 @@ test('a resident downloads only assigned projects, and no cost', async () => {
   await as('resident', [company.project]);
   const { changes, projects, cursor } = await sync();
   expect(projects).toEqual([company.project]);
-  expect(names(changes)).toEqual([`budget ${company.project}`, `company ${company.id}`, `project ${company.project}`]);
+  expect(names(changes)).toEqual([`budget ${company.project}`, `company ${company.id}`, `crew ${company.project}`, `project ${company.project}`]);
   expect(changes.find(({ type }) => type === 'budget')).toMatchObject({ record: { categories: [{ id: category, name: 'Cimentación', items: 1, version: 1 }], items: [{ id: item, version: 1, budget_category_id: category, name: 'Concreto', unit: 'm³', quantity: '2' }] } });
   expect(JSON.stringify(changes.filter(({ type }) => type !== 'company'))).not.toMatch(/cents|rate|payment|123456|234567|246912|469134/);
 
@@ -132,7 +132,7 @@ test('a resident downloads only assigned projects, and no cost', async () => {
   await run(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) select gen_random_uuid(), ${company.id}, 'user', ${other}, id from team_members where user_id = ${user}`);
   expect((await sync(cursor)).projects.sort()).toEqual([company.project, other].sort());
   const added = (await pull({ project_id: other })).body;
-  expect([names(added.changes), added.next_cursor, added.has_more]).toEqual([[`budget ${other}`, `project ${other}`], null, false]);
+  expect([names(added.changes), added.next_cursor, added.has_more]).toEqual([[`budget ${other}`, `crew ${other}`, `project ${other}`], null, false]);
   await run(sql`update project_members set removed_at = now() where project_id = ${other}`);
   const change = (id: string) => company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId: id, action: 'budget.update', entityType: 'budget_item', entityId: item, summary: 'Editó.' }));
   await change(other);
@@ -202,4 +202,34 @@ test('the log of changes keeps 90 days', async () => {
   await forgetOldChanges(db);
   const { rows } = await run(sql`select entity_id, count(*)::int as n from change_log where entity_type = 'client' group by entity_id`);
   expect(Object.fromEntries(rows.map(({ entity_id, n }) => [entity_id, n]))).toEqual({ [old!]: 1, [recent!]: 2 });
+});
+
+test('the phone keeps who is in each list and the last lists, without wages', async () => {
+  const other = await addProject();
+  const [ana, luis] = [randomUUID(), randomUUID()];
+  for (const [id, name] of [[ana, 'Ana'], [luis, 'Luis']]) await run(sql`insert into employees (id, organization_id, created_by, name, category, daily_wage_cents, pays_overtime, overtime_rate_cents) values (${id}, ${company.id}, 'user', ${name}, 'Fierrero', 43210, true, 5432)`);
+  const assign = (id: string, project: string) => run(sql`insert into employee_projects (id, organization_id, created_by, employee_id, project_id) values (${randomUUID()}, ${company.id}, 'user', ${id}, ${project})`);
+  const attend = async (id: string, project: string, ago: number) => {
+    const { rows } = await run(sql`insert into attendance (id, organization_id, created_by, employee_id, project_id, work_date, day_fraction, daily_wage_cents, updated_at) values (${randomUUID()}, ${company.id}, 'user', ${id}, ${project}, current_date - ${ago}::int, 0.5, 43210, now() - ${ago}::int * interval '1 day') returning id`);
+    return rows[0]!.id as string;
+  };
+  await Promise.all([assign(ana, company.project), assign(luis, other)]);
+  const [mine, theirs] = [await attend(ana, company.project, 1), await attend(luis, other, 1)];
+  await attend(ana, company.project, 61);
+  await as('resident', [company.project]);
+  const { changes, cursor } = await sync(undefined, '2');
+  const of = (type: string) => changes.filter((one) => one.type === type);
+  expect(of('crew')).toEqual([{ type: 'crew', id: company.project, operation: 'upsert', record: { id: company.project, employees: [{ employee_id: ana, name: 'Ana', category: 'Fierrero', pays_overtime: true }] } }]);
+  expect(of('attendance')).toEqual([expect.objectContaining({ id: mine, record: expect.objectContaining({ project_id: company.project, employee_id: ana, name: 'Ana', day_fraction: '0.5', version: 1, is_paid: false }) })]);
+  expect(JSON.stringify([of('crew'), of('attendance')])).not.toMatch(/43210|5432|wage|rate/);
+
+  const log = (entityType: 'employee' | 'attendance', entityId: string, projectId?: string) => company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId, action: 'worker.write', entityType, entityId, summary: 'Cambió.' }));
+  await log('employee', luis); // in no project of this person
+  await log('attendance', theirs, other);
+  await log('employee', ana);
+  await until(cursor, [`crew ${company.project}`]);
+  await log('attendance', mine, company.project);
+  await until(cursor, [`attendance ${mine}`, `crew ${company.project}`]);
+  await as('manager', [other]);
+  expect(names((await pull({ project_id: other })).body.changes)).toEqual([`attendance ${theirs}`, `budget ${other}`, `crew ${other}`, `project ${other}`]);
 });

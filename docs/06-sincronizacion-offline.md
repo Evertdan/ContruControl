@@ -82,6 +82,8 @@ Dos envíos simultáneos de la misma operación chocan en la llave primaria: el 
 
 `transaction.create`, `attendance.upsert`, `daily_log.upsert`, `daily_log.close`, `daily_log.note`, `reception.create`, `stock_movement.create`, `equipment_event.create`, `quote.upsert`, `purchase_order.upsert`, `file.link`.
 
+En `attendance.upsert` va la lista de una obra y fecha. Una lista nueva sustituye en la cola a la anterior del mismo día. Si lo guardado cambió después de lo que se vio, responde `conflict`; salvo que ese cambio haya salido de la misma cola, donde vale lo último que se capturó.
+
 ## Descargar
 
 `GET /api/sync/pull?user_id=<id>&organization_id=<id>&cursor=<opaco>&limit=500` devuelve `changes`, `next_cursor`, `has_more`, `project_ids` e `is_first`.
@@ -101,7 +103,7 @@ LIMIT 500;
 - El registro se arma en el momento, con los campos que permite el rol.
 - Si un proyecto ya no está en `project_ids`, el teléfono borra sus datos. Si aparece uno nuevo, lo descarga completo.
 - Una obra nueva se pide con `?project_id=<id>`, sin cursor.
-- El presupuesto baja completo por obra, como un solo registro.
+- El presupuesto y el personal de la lista (`crew`) bajan completos por obra, cada uno como un solo registro.
 - Si cambia el rol de la persona, su cursor recibe `410`: así no conserva lo que ya no puede ver.
 - `change_log` se conserva 90 días. Un cursor anterior recibe `410 CURSOR_EXPIRED` y vuelve a descargar todo, sin tocar la cola.
 

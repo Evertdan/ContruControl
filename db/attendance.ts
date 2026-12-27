@@ -45,3 +45,48 @@ export async function changeDay(tx: Transaction, id: string, day: DayFields): Pr
       overtime_rate_cents = case when overtime_rate_cents = 0 then coalesce((select e.overtime_rate_cents from employees e where e.id = employee_id and e.pays_overtime), 0) else overtime_rate_cents end
     where id = ${id}`);
 }
+
+/** Who changed each one last and, if it came from a queue, from which phone. The rows of one transaction have the same time. */
+export type Author = { user_id: string; device_id: string | null };
+export async function lastAuthors(tx: Transaction, ids: string[]): Promise<Map<string, Author>> {
+  if (ids.length === 0) return new Map();
+  const { rows } = await tx.execute<{ id: string } & Author>(sql`
+    select t.id, a.created_by as user_id, (select o.device_id from sync_operations o where o.organization_id = t.organization_id and o.created_at = t.updated_at and o.user_id = a.created_by limit 1) as device_id
+    from attendance t join audit_log a on a.organization_id = t.organization_id and a.created_at = t.updated_at and a.entity_id = t.id
+    where t.id = any(${sql.param(ids)}::uuid[])`);
+  return new Map(rows.map(({ id, ...author }) => [id, author]));
+}
+
+/** For the phones: the people of each project, and the lists of the last days. Without wages. */
+export type SyncedCrew = { id: string; employees: { employee_id: string; name: string; category: string; pays_overtime: boolean }[] };
+export async function readCrews(tx: Transaction, projectIds: string[]): Promise<SyncedCrew[]> {
+  const { rows } = await tx.execute<SyncedCrew>(sql`
+    select p.id, coalesce((select json_agg(json_build_object('employee_id', e.id, 'name', e.name, 'category', e.category, 'pays_overtime', e.pays_overtime) order by lower(e.name), e.id)
+      from employee_projects a join employees e on e.id = a.employee_id where a.project_id = p.id and a.removed_at is null and e.status <> 'terminated'), '[]') as employees
+    from projects p where p.id = any(${sql.param(projectIds)}::uuid[])`);
+  return rows;
+}
+
+/** The projects where these workers are. */
+export async function projectsOfEmployees(tx: Transaction, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await tx.execute<{ id: string }>(sql`select distinct project_id as id from employee_projects where employee_id = any(${sql.param(ids)}::uuid[]) and removed_at is null`);
+  return rows.map(({ id }) => id);
+}
+
+const within = (projectIds?: string[]) => (projectIds ? sql`and project_id = any(${sql.param(projectIds)}::uuid[])` : sql``);
+export async function daysAfter(tx: Transaction, after: string, limit: number, days: number, projectIds?: string[]): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select id from attendance where id > ${after}::uuid and (work_date > current_date - ${days}::int or updated_at > now() - ${days}::int * interval '1 day') ${within(projectIds)} order by id limit ${limit}`);
+  return rows.map(({ id }) => id);
+}
+
+export type SyncedDay = SavedDay & { project_id: string; work_date: string; employee_id: string; name: string; category: string; pays_overtime: boolean };
+export async function readDays(tx: Transaction, ids: string[], projectIds?: string[]): Promise<SyncedDay[]> {
+  if (ids.length === 0) return [];
+  const { rows } = await tx.execute<SyncedDay>(sql`
+    select a.id, a.version, a.project_id, a.work_date::text as work_date, a.employee_id, e.name, e.category, e.pays_overtime, a.payroll_item_id is not null as is_paid, trim_scale(a.day_fraction)::text as day_fraction,
+      to_char(a.entry_time, 'HH24:MI') as entry_time, to_char(a.exit_time, 'HH24:MI') as exit_time, trim_scale(a.overtime_hours)::text as overtime_hours, a.budget_category_id
+    from attendance a join employees e on e.id = a.employee_id where a.id = any(${sql.param(ids)}::uuid[]) ${within(projectIds)}`);
+  return rows;
+}
