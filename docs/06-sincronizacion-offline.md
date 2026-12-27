@@ -91,6 +91,8 @@ En `attendance.upsert` va la lista de una obra y fecha. Una lista nueva sustituy
 
 `reception.create` lleva `order_id` y lo que llegó. Si excede lo pedido se guarda con `needs_review`; si el pedido se canceló, responde `rejected` con el motivo. Sus fotos se envían después.
 
+`equipment_event.create` lleva `equipment_id` y los datos de la falla, y sus fotos se envían después. El teléfono la muestra desde que se captura.
+
 ## Descargar
 
 `GET /api/sync/pull?user_id=<id>&organization_id=<id>&cursor=<opaco>&limit=500` devuelve `changes`, `next_cursor`, `has_more`, `project_ids` e `is_first`.

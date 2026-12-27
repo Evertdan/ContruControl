@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { closeCaptured, noteCaptured } from '@/core/daily-logs/application/close-log';
 import { saveLog } from '@/core/daily-logs/application/daily-logs';
+import { reportCaptured } from '@/core/equipment/application/failures';
 import { createExpense } from '@/core/finance/application/expenses';
 import { moveCaptured } from '@/core/inventory/application/move';
 import { saveCapturedOrder } from '@/core/orders/application/orders';
@@ -41,6 +42,7 @@ const operations: Record<string, (person: AuthContext, payload: Payload, db: Dat
   'purchase_order.upsert': saveCapturedOrder,
   'reception.create': receiveCaptured,
   'inventory.move': moveCaptured,
+  'equipment_event.create': reportCaptured,
   'transaction.create': async (person, payload, db) => (await createExpense(person, payload, db)).record,
 };
 

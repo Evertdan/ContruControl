@@ -6,6 +6,7 @@ import { authorize, permissions } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { employees } from '@/db/employees';
 import { addAssignment, countFleet, equipment, listEquipment, newEquipment, type ListedEquipment } from '@/db/equipment';
+import { filesOf } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { archiveRecord, createRecord, editRecord, findRecord, findRecords } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -43,8 +44,14 @@ function shown(person: AuthContext, { wage_cents, work_hours, monthly_cost_cents
 export async function detailOf(tx: Transaction, person: AuthContext, id: string) {
   const [one] = await listEquipment(tx, { limit: 1 }, { id, archived: false, q: '', projectIds: reachOf(person) });
   if (!one) throw new AppError('NOT_FOUND', equipment.messages.missing);
-  return shown(person, one);
+  const failures = [];
+  for (const failure of one.failures) failures.push({ ...failure, photos: await filesOf(tx, 'equipment_event', failure.id) });
+  return { ...shown(person, one), failures };
 }
+
+/** The ones that this person can see among these, for the phone. */
+export const readFleet = async (tx: Transaction, person: AuthContext, ids: string[]) =>
+  ids.length === 0 ? [] : (await listEquipment(tx, { limit: ids.length }, { ids, archived: false, q: '', projectIds: reachOf(person) })).map((one) => shown(person, one));
 
 /** Whoever drove it before may no longer work here; a new one does. */
 async function checkOperator(tx: Transaction, id: string | null, before: string | null = null) {

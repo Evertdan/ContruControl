@@ -4,11 +4,11 @@ import { request } from './store.ts';
 
 /** A file ready to upload: small, and without what the phone hides in it. */
 export type Prepared = { name: string; type: FileType; bytes: ArrayBuffer; captured_at?: string; latitude?: number; longitude?: number };
-/** What has the file: an expense or income, a daily log, the gallery of a project, or a delivery. */
-export type Owner = { transaction_id: string } | { reception_id: string } | { daily_log_id: string } | { project_id: string };
+/** What has the file: an expense or income, a daily log, the gallery of a project, a delivery, or a failure. */
+export type Owner = { transaction_id: string } | { reception_id: string } | { equipment_event_id: string } | { daily_log_id: string } | { project_id: string };
 /** What a photo shows. All of it is optional. */
 export type Details = { description?: string; place?: string; budget_category_id?: string };
-export type Photo = Prepared & Details & { id: string; transaction_id?: string; reception_id?: string; daily_log_id?: string; project_id?: string; error?: string | undefined };
+export type Photo = Prepared & Details & { id: string; transaction_id?: string; reception_id?: string; equipment_event_id?: string; daily_log_id?: string; project_id?: string; error?: string | undefined };
 
 /** What the person can do something about. */
 export class FileProblem extends Error {}
@@ -48,7 +48,7 @@ export async function prepareFile(file: File): Promise<Prepared> {
   return { name: `${name.replace(/\.[^.]*$/, '')}.jpg`, type: 'image/jpeg', bytes: await compress(file), captured_at: new Date(file.lastModified).toISOString() };
 }
 
-export const ownerOf = ({ transaction_id, daily_log_id, project_id, reception_id }: Photo) => transaction_id ?? reception_id ?? daily_log_id ?? project_id!;
+export const ownerOf = ({ transaction_id, daily_log_id, project_id, reception_id, equipment_event_id }: Photo) => transaction_id ?? reception_id ?? equipment_event_id ?? daily_log_id ?? project_id!;
 
 /** Where the phone is, only if the person asked to save it and allowed it. For the camera: a photo of the gallery was taken elsewhere. */
 export const currentPlace = (): Promise<Pick<Prepared, 'latitude' | 'longitude'>> =>
