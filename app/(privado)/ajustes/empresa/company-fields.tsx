@@ -4,7 +4,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextAreaField, TextField } from '@/components/ui/field';
 import { useSend } from '@/components/use-send';
-import { toPercent, toRate } from '@/core/settings/domain/percent';
+import { toPercent, toRate } from '@/core/shared/percent';
 import { DocumentPreview } from './document-preview';
 
 type Texts = Record<'tax_regime' | 'rfc' | 'address' | 'phone' | 'document_header_text' | 'document_footer_text' | 'logo_file_id', string | null>;

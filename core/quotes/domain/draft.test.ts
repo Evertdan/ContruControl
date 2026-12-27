@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bodyOf, costOf, newDraft, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
+import { bodyOf, costOf, newDraft, priceOf, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
 
 test('what is written travels as the server reads it', () => {
   const draft = { ...newDraft('q'), client: { id: 'c', name: 'García' }, project_name: 'Casa', surface_m2: ' 1,200.50 ', levels: '2' };
@@ -45,4 +45,18 @@ test('what is added by hand stays with another surface or template', () => {
   const quoted = withTemplate({ ...newDraft('q'), surface_m2: '100' }, house, ids());
   const added = withLine(quoted, { id: 'mine', concept_id: null, name: 'Enjarre', category: '', unit: 'm²', unit_cost_cents: 130_00, quantity: '180', isManual: true });
   expect(quantities(withTemplate(withWork(withoutLine(added, quoted.lines[0]!.id), { surface_m2: '50' }), undefined, ids()))).toEqual({ Enjarre: '180' });
+});
+
+test('the price of the guide: 25 % over a cost of $425,000', () => {
+  const line = { id: 'one', concept_id: null, name: 'Obra', category: '', unit: 'lote', unit_cost_cents: 425_000_00, quantity: '1', isManual: true };
+  const draft = { ...newDraft('q'), lines: [line], markup: '25' };
+  expect(priceOf(draft, '0.16')).toMatchObject({ profit: 106_250_00n, tax: 85_000_00n, total: 616_250_00n });
+  expect([priceOf({ ...draft, markup: '' }, '0.16'), priceOf({ ...draft, markup: 'mucho' }, '0.16'), priceOf({ ...draft, lines: [{ ...line, quantity: 'dos' }] }, '0.16')]).toEqual([undefined, undefined, undefined]);
+});
+
+test('the conditions travel as the server reads them', () => {
+  const draft = { ...newDraft('q'), markup: '25', advance: '50', payment_terms: 'Quincenal', validity_days: '15', notes: 'Sin mobiliario' };
+  expect(bodyOf(draft)).toMatchObject({ markup_rate: '0.25', advance_rate: '0.5', payment_terms: 'Quincenal', validity_days: 15, notes: 'Sin mobiliario' });
+  // Without a profit, or with something that is not a number, it is the server who answers what is missing.
+  expect(bodyOf({ ...draft, markup: '', advance: '', levels: 'dos' })).toMatchObject({ markup_rate: '', advance_rate: '0', levels: 'dos' });
 });

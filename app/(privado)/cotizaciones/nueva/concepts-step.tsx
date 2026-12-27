@@ -16,7 +16,7 @@ export function ConceptsStep({ draft, errors, onQuantity, onAdd, onRemove }: Pro
   return (
     <>
       <h2>Conceptos</h2>
-      {template && <p className="cc-note">Plantilla {template.name} · {surface_m2 || 0} m² · {levels || 0} niveles</p>}
+      {template && <p className="cc-note">Plantilla {template.name} · {surface_m2 || 0} m² · {levels === '1' ? '1 nivel' : `${levels || 0} niveles`}</p>}
       {lines.length === 0 && <Message title="Aún no hay conceptos" detail="Agrégalos de tu catálogo, escribe uno nuevo o elige una plantilla en los datos de la obra." />}
       {lines.map((line, index) => {
         const cost = costOf(line);

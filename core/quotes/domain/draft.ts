@@ -1,4 +1,5 @@
-import { mul, type TemplateRule, templateQuantity } from '@/core/shared/money';
+import { mul, quote, type TemplateRule, templateQuantity } from '@/core/shared/money';
+import { toRate } from '@/core/shared/percent';
 
 export type Line = {
   id: string;
@@ -26,13 +27,20 @@ export type Draft = {
   surface_m2: string;
   levels: string;
   lines: Line[];
+  /** Percentages, as `25`. */
+  markup: string;
+  advance: string;
+  payment_terms: string;
+  validity_days: string;
+  notes: string;
 };
 
-export const newDraft = (id: string): Draft => ({ id, project_name: '', surface_m2: '', levels: '1', lines: [] });
+export const newDraft = (id: string): Draft => ({ id, project_name: '', surface_m2: '', levels: '1', lines: [], markup: '', advance: '', payment_terms: '', validity_days: '', notes: '' });
 
 /** `1,200.50` as the server reads it, or nothing when it is empty. */
 const amount = (text: string) => text.replace(/[,\s]/g, '') || null;
-const whole = (text: string) => { const value = amount(text); return value === null ? null : Number(value); };
+/** What is not a number goes as it was written, so the server says it instead of saving nothing. */
+const whole = (text: string) => { const value = amount(text); return value === null || Number.isNaN(Number(value)) ? value : Number(value); };
 
 /** Adds or takes away from what is written, without going below the minimum. */
 export function step(text: string, by: number, min: number): string {
@@ -72,8 +80,16 @@ export function costOf({ quantity, unit_cost_cents }: Line): bigint | undefined 
 }
 export const totalCost = ({ lines }: Draft): bigint => lines.reduce((sum, line) => sum + (costOf(line) ?? 0n), 0n);
 
+/** The price as the server will calculate it, or nothing while something cannot be read. */
+export function priceOf({ lines, markup }: Draft, taxRate: string) {
+  try {
+    return quote(lines.map(({ quantity, unit_cost_cents }) => ({ quantity: amount(quantity) ?? '0', unitCost: BigInt(unit_cost_cents) })), toRate(amount(markup) ?? ''), taxRate);
+  } catch { return undefined; }
+}
+
 export const bodyOf = (draft: Draft) => ({
   client_id: draft.client?.id ?? null, project_name: draft.project_name, surface_m2: amount(draft.surface_m2), levels: whole(draft.levels),
-  advance_rate: '0', markup_rate: '0',
+  payment_terms: draft.payment_terms, notes: draft.notes, validity_days: whole(draft.validity_days) ?? undefined,
+  advance_rate: toRate(amount(draft.advance) ?? '0'), markup_rate: toRate(amount(draft.markup) ?? ''),
   items: draft.lines.map(({ rule: _, isManual, quantity, ...line }) => ({ ...line, quantity: amount(quantity) ?? '0', quantity_is_manual: isManual })),
 });
