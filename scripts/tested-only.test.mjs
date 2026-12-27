@@ -20,6 +20,7 @@ function repo(t, files = {}) {
   mkdirSync(join(dir, 'scripts'));
   mkdirSync(join(dir, '.githooks'));
   for (const file of ['scripts/verify.sh', 'scripts/check-links.mjs', '.githooks/pre-push']) cpSync(join(root, file), join(dir, file));
+  writeFileSync(join(dir, 'scripts/check-coverage.mjs'), ''); // has its own tests
   // shellcheck itself is not under test here.
   mkdirSync(bin);
   writeFileSync(join(bin, 'shellcheck'), '#!/bin/sh\n');

@@ -26,7 +26,13 @@ const planned = new Map(
 for (const story of backlog) if (!planned.get(story)?.length) errors.push(`${story}: no tiene PRs en docs/13.`);
 for (const story of planned.keys()) if (!backlog.includes(story)) errors.push(`${story}: no está en docs/10.`);
 
-const rows = read('cobertura.tsv').trimEnd().split('\n').slice(1).map((line) => line.split('\t'));
+const rows = [];
+for (const [index, line] of read('cobertura.tsv').replace(/\n+$/, '').split('\n').entries()) {
+  if (index === 0) continue;
+  const row = line.split('\t');
+  if (row.length === 6) rows.push(row);
+  else errors.push(`Fila ${index + 1} de docs/cobertura.tsv: tiene ${row.length} columnas; deben ser 6.`);
+}
 for (const [kind, item, story, prs, state] of rows) {
   if (state === 'fuera') continue;
   if (!prs.split(',').every((pr) => planned.get(story)?.includes(pr))) errors.push(`${kind} ${item}: ${story} PR ${prs} no existe.`);
