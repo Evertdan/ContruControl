@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { roleNames } from '@/components/navigation/modules';
 import { Screen } from '@/components/navigation/screen';
@@ -35,6 +36,7 @@ export function Person({ id }: { id: string }) {
           {canEdit
             ? <MemberForm key={member.version} id="member" member={member} onReload={reload} onDone={(done) => { setNotice(done); reload(); }} actions={(busy) => <Button type="submit" busy={busy} className="cc-desktop-action">Guardar cambios</Button>} />
             : <Alert tone="info">No puedes cambiar tu propio rol. Pídelo a otro Admin.</Alert>}
+          {member.user_id && <Link className="cc-btn cc-btn--secondary" href={`/ajustes/actividad?persona=${encodeURIComponent(member.user_id)}`}>Ver su actividad</Link>}
           {canEdit && <Button variant="tertiary" onClick={() => setIsLeaving(true)}>Quitar acceso</Button>}
         </>
       )}

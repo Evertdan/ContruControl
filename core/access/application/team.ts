@@ -35,7 +35,7 @@ const changed = (tx: Transaction, { organizationId, userId }: AuthContext, summa
 
 export async function getTeam(person: AuthContext, db: Database = database()) {
   authorize(person, 'organization.read');
-  return { items: (await withOrganization(db, person.organizationId, (tx) => listTeam(tx))).map((one) => shown(person, one)) };
+  return { items: (await withOrganization(db, person.organizationId, (tx) => listTeam(tx))).map((one) => ({ ...shown(person, one), user_id: one.user_id })) }; // the activity is asked by person
 }
 
 /** The emails that are leaving now. In memory, like the limits: the app is one process. */
