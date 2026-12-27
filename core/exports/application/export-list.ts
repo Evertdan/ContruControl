@@ -4,6 +4,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { getClients } from '@/core/clients/application/clients';
 import { fileServices } from '@/core/files/application/files';
 import { drawReport, layout, type Report } from '@/core/finance/application/draw-report';
+import { getPayables } from '@/core/finance/application/payables';
 import { getReceivables } from '@/core/finance/application/receivables';
 import { categoryNames, flowTitle, getClientsReport, getFlowReport } from '@/core/finance/application/reports';
 import { getPeriod } from '@/core/people/application/payroll';
@@ -61,6 +62,13 @@ const lists = {
       tables: [{ name: 'Cuentas por cobrar', columns: [text('Cuenta'), text('Cliente'), text('Obra'), day('Vence'), cents('Total'), cents('Saldo'), text('Estado')], rows: rows.map((one) => [one.description, one.debtor_name, one.project_name, one.due_date, one.total_cents, one.pending_cents, accountStates[one.due ?? (one.status === 'cancelled' ? 'cancelled' : 'paid')]]) }],
     };
   },
+  payables: async (person, query, db) => {
+    const { rows } = await every(query, (page) => getPayables(person, page, db));
+    return {
+      title: 'Cuentas por pagar', about: count(rows, 'cuenta', 'cuentas'), total: { label: 'Saldo', cents: rows.reduce((sum, { pending_cents }) => sum + pending_cents, 0) },
+      tables: [{ name: 'Cuentas por pagar', columns: [text('Proveedor'), text('Pedido'), text('Obra'), day('Vence'), cents('Total'), cents('Saldo'), text('Estado')], rows: rows.map((one) => [one.supplier, one.order_folio, one.project_name, one.due_date, one.total_cents, one.pending_cents, accountStates[one.due ?? (one.status === 'cancelled' ? 'cancelled' : 'paid')]]) }],
+    };
+  },
   flow: async (person, query, db) => {
     const flow = await getFlowReport(person, query, db);
     const part = (name: string, names: Record<string, string>, some: typeof flow.spent): Table => ({ name, columns: [text('Categoría'), cents('Importe con IVA')], rows: some.map(({ category, total_cents }) => [named(names, category), total_cents]) });
@@ -94,7 +102,7 @@ const lists = {
 } satisfies Record<string, Read>;
 
 /** The filters of each list. Another one is refused: a complete file would pass for the filtered one. */
-const accepted: Record<keyof typeof lists, string[]> = { clients: ['archived', 'q', 'balance', 'projects', 'order'], receivables: ['project_id', 'view', 'q'], flow: ['from', 'to', 'project_id'], client_balances: [], payroll: ['period_id'] };
+const accepted: Record<keyof typeof lists, string[]> = { clients: ['archived', 'q', 'balance', 'projects', 'order'], receivables: ['project_id', 'view', 'q'], payables: ['project_id', 'supplier_id', 'view', 'q'], flow: ['from', 'to', 'project_id'], client_balances: [], payroll: ['period_id'] };
 const input = z.strictObject({
   type: z.enum(Object.keys(lists) as [keyof typeof lists], 'Elige una lista.'),
   format: z.enum(['xlsx', 'csv', 'pdf'], 'Elige Excel, PDF o CSV.'),
