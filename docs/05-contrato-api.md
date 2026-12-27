@@ -106,7 +106,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
-| `CRUD /api/projects` | Proyectos visibles para el usuario |
+| `CRUD /api/projects` | Proyectos visibles para el usuario. Filtros `q`, `status`, `client_id` y `order=recent` o `value`; la lista incluye `counts` por estado. El residente no recibe importes |
 | `POST /api/projects/:id/status` | Cambiar estado con motivo |
 | `GET, PUT /api/projects/:id/members` | Personas asignadas |
 | `GET /api/projects/:id/summary` | Indicadores según rol |
