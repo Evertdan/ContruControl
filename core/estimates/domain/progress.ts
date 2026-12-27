@@ -41,9 +41,13 @@ export function measure(budget: BudgetedItem[], asked: Progress[], { rounding_ce
     const total = partialLine(quantity, BigInt(item.unit_price_cents), { quantity: item.quantity, total: BigInt(item.total_price_cents) }, item.taken.map((one) => ({ quantity: one.quantity, total: BigInt(one.total) })));
     return { budget_item_id, quantity, unit_price_cents: item.unit_price_cents, total_cents: Number(total) };
   });
-  const rounding = budget.every((item) => takenOf(item).quantity + dec(quantities.get(item.id) ?? '0') === dec(item.quantity)) ? rounding_cents : 0;
+  const isLast = budget.every((item) => takenOf(item).quantity + dec(quantities.get(item.id) ?? '0') === dec(item.quantity));
+  const rounding = isLast ? rounding_cents : 0;
   const subtotal = sum(items.map(({ total_cents }) => BigInt(total_cents))) + BigInt(rounding);
   if (subtotal < 0n) return undefined;
-  const { amortization, tax, total } = estimate(subtotal, amortization_rate, pending_advance, tax_rate);
+  const byRate = estimate(subtotal, amortization_rate, pending_advance, tax_rate);
+  // The last one also returns the cents that rounding each estimate left of the advance.
+  const left = pending_advance - byRate.amortization;
+  const { amortization, tax, total } = isLast && byRate.amortization > 0n && left < 100n ? estimate(subtotal, '1', pending_advance, tax_rate) : byRate;
   return { items, amounts: { rounding_cents: rounding, subtotal_cents: Number(subtotal), amortization_cents: Number(amortization), tax_cents: Number(tax), total_cents: Number(total) } };
 }

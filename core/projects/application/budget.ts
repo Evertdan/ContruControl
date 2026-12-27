@@ -6,6 +6,7 @@ import { authorizeProject, permissions } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { adjustCategory, budgetItems, categories, deleteLine, listCategories, listItems, type BudgetLine, type Category, type CategoryFields, type Item } from '@/db/budget';
 import { database, type Database } from '@/db/client';
+import { isBelowEstimated } from '@/db/estimates';
 import { findProject } from '@/db/projects';
 import { createRecord, editRecord, findRecord, type Kind } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -163,7 +164,9 @@ export async function editItem(person: AuthContext, asked: string, lineId: strin
     const { version: seen, ...item } = readFields(z.strictObject({ version, ...itemFields }), input, invalidItem);
     const line = await lineOf(tx, budgetItems, projectId, lineId);
     await checkCategory(tx, projectId, item.budget_category_id);
-    const edited = await editRecord(tx, budgetItems, author, line.id, seen, { project_id: projectId, ...priced(item) }, `Editó ${item.name} del presupuesto.`);
+    const wanted = priced(item);
+    if (await isBelowEstimated(tx, line.id, wanted)) throw new AppError('VALIDATION_FAILED', invalidItem, { quantity: 'Ya se estimó más que esto. El concepto no puede valer menos.' });
+    const edited = await editRecord(tx, budgetItems, author, line.id, seen, { project_id: projectId, ...wanted }, `Editó ${item.name} del presupuesto.`);
     await checkBudget(tx, projectId);
     return edited;
   });

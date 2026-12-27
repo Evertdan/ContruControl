@@ -5,6 +5,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { addPhoto } from '@/core/daily-logs/application/daily-logs';
 import { addProjectPhoto } from '@/core/daily-logs/application/photos';
+import { addEstimatePhoto } from '@/core/estimates/application/estimates';
 import { findMovement } from '@/core/finance/application/expenses';
 import { permissions, reaches } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -41,12 +42,14 @@ const newFile = z
     daily_log_id: z.uuid().toLowerCase().optional(),
     /** The project of a photo that goes straight to its gallery. */
     project_id: z.uuid().toLowerCase().optional(),
+    /** The estimate whose progress it shows. */
+    estimate_id: z.uuid().toLowerCase().optional(),
     description: optional(text(200)).optional(),
     place: optional(text(200)).optional(),
     budget_category_id: z.uuid().toLowerCase().nullish(),
   })
   .refine(({ type, size }) => size <= fileTypes[type], { path: ['size'], message: 'El archivo es demasiado grande.' })
-  .refine(({ transaction_id, daily_log_id, project_id }) => [transaction_id, daily_log_id, project_id].filter(Boolean).length < 2, { path: ['project_id'], message: 'Un archivo es de un movimiento, de una bitácora o de una obra.' })
+  .refine(({ transaction_id, daily_log_id, project_id, estimate_id }) => [transaction_id, daily_log_id, project_id, estimate_id].filter(Boolean).length < 2, { path: ['project_id'], message: 'Un archivo es de un movimiento, de una bitácora, de una estimación o de una obra.' })
   .refine(({ daily_log_id, project_id, description, place, budget_category_id }) => daily_log_id || project_id || !(description || place || budget_category_id), { path: ['project_id'], message: 'Solo las fotos de una obra llevan descripción, lugar o partida.' });
 
 /** Enough for a full day of photos without signal; it stops a phone that repeats by mistake. */
@@ -68,9 +71,9 @@ async function addReceipt(tx: Transaction, person: AuthContext, fileId: string, 
 export async function requestUpload({ db, storage }: Services, person: AuthContext, input: unknown) {
   const parsed = newFile.safeParse(input);
   if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Revisa el archivo.', Object.fromEntries(parsed.error.issues.map(({ path, message }) => [path.join('.'), message])));
-  const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude, transaction_id: movementId, daily_log_id: logId, project_id: projectId, description, place, budget_category_id } = parsed.data;
+  const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude, transaction_id: movementId, daily_log_id: logId, project_id: projectId, estimate_id: estimateId, description, place, budget_category_id } = parsed.data;
   const details = { description, place, budget_category_id };
-  if ((logId || projectId) && !type.startsWith('image/')) throw new AppError('VALIDATION_FAILED', 'Aquí solo se admiten fotos.');
+  if ((logId || projectId || estimateId) && !type.startsWith('image/')) throw new AppError('VALIDATION_FAILED', 'Aquí solo se admiten fotos.');
   const { organizationId, userId } = person;
   const uploadKey = uploadKeyOf(organizationId, id);
   const asked = { id, organizationId, createdBy: userId, storageKey: uploadKey, name, type, size, sha256, capturedAt, latitude, longitude };
@@ -80,10 +83,11 @@ export async function requestUpload({ db, storage }: Services, person: AuthConte
     const saved = (await isSameFile(tx, asked)) && (await findFile(tx, id));
     if (!saved) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese archivo ya existe con otro contenido.');
     // Who can see a receipt is not who can see a photo.
-    const use = movementId ? { type: 'transaction' as const, id: movementId } : logId ? { type: 'daily_log' as const, id: logId } : projectId && { type: 'project' as const, id: projectId };
+    const use = movementId ? { type: 'transaction' as const, id: movementId } : logId ? { type: 'daily_log' as const, id: logId } : estimateId ? { type: 'estimate' as const, id: estimateId } : projectId && { type: 'project' as const, id: projectId };
     if (use && (await isUsedElsewhere(tx, id, use))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese archivo ya es de otro registro.');
     if (movementId) await addReceipt(tx, person, id, movementId);
     if (logId) await addPhoto(tx, person, id, logId, details);
+    if (estimateId) await addEstimatePhoto(tx, person, id, estimateId);
     if (projectId) await addProjectPhoto(tx, person, id, projectId, details);
     if (saved.status === 'failed') await updateFile(tx, id, { status: 'pending' });
     return saved;

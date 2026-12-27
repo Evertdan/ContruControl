@@ -50,9 +50,17 @@ export async function budgetedItems(tx: Transaction, projectId: string, except?:
 }
 
 /** What the estimates that were not cancelled already took from the advance and from the rounding of the quote. */
-export async function estimatedMoney(tx: Transaction, projectId: string, except?: string): Promise<{ amortized: bigint; rounding: number }> {
-  const { rows } = await tx.execute<{ amortized: string; rounding: number }>(sql`
-    select coalesce(sum(amortization_cents), 0) as amortized, coalesce(sum(rounding_cents), 0)::float8 as rounding
+export async function estimatedMoney(tx: Transaction, projectId: string, except?: string): Promise<{ amortized: bigint; subtotal: bigint; rounding: number }> {
+  const { rows } = await tx.execute<{ amortized: string; subtotal: string; rounding: number }>(sql`
+    select coalesce(sum(amortization_cents), 0) as amortized, coalesce(sum(subtotal_cents), 0) as subtotal, coalesce(sum(rounding_cents), 0)::float8 as rounding
     from estimates where project_id = ${projectId} and status <> 'cancelled' and id is distinct from ${except ?? null}::uuid`);
-  return { amortized: BigInt(rows[0]!.amortized), rounding: rows[0]!.rounding };
+  return { amortized: BigInt(rows[0]!.amortized), subtotal: BigInt(rows[0]!.subtotal), rounding: rows[0]!.rounding };
+}
+
+/** Whether what the estimates already took from a concept is more than this. */
+export async function isBelowEstimated(tx: Transaction, itemId: string, { quantity, total_price_cents }: { quantity: string; total_price_cents: number }): Promise<boolean> {
+  const { rows } = await tx.execute<{ below: boolean }>(sql`
+    select coalesce(sum(i.quantity) > ${quantity}::numeric or sum(i.total_cents) > ${total_price_cents}::bigint, false) as below
+    from estimate_items i join estimates e on e.id = i.estimate_id where i.budget_item_id = ${itemId} and e.status <> 'cancelled'`);
+  return rows[0]!.below;
 }

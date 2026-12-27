@@ -1,80 +1,95 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
-import { authorize, authorizeProject, permissions } from '@/core/shared/permissions';
+import { authorize, authorizeProject, permissions, reaches } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { budgetedItems, estimatedMoney, estimateItems, estimates, replaceItems, type EstimateItem, type SavedEstimate } from '@/db/estimates';
+import { filesOf, linkPhoto, type LinkedFile } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { collectedAdvance, collectedOf } from '@/db/receivables';
-import { createRecord, findRecord, findRecords, type Lines } from '@/db/records';
+import { createRecord, editRecord, findRecord, findRecords, type Lines } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
 import { measure, pendingOf, problemOf, type MeasuredItem, type Progress } from '../domain/progress';
 
+const maxPhotos = 20;
 const invalid = 'Revisa los datos de la estimación.';
 const uuid = z.uuid().toLowerCase();
 const day = (message: string) => z.iso.date(message).refine((date) => date >= '2000-01-01', message);
-const newEstimate = z
-  .strictObject({
-    id: uuid,
-    project_id: z.uuid('Elige una obra.').toLowerCase(),
+const typed = z.object({
     issue_date: day('Elige la fecha de la estimación.'),
     due_date: day('Elige cuándo vence.'),
     notes: optional(text(2000)).default(null),
     items: z.array(z.strictObject({ budget_item_id: uuid, quantity: decimal(4, 'Escribe un avance de hasta 4 decimales.').refine((value) => value !== '0', 'Escribe un avance mayor a cero.') }))
-      .min(1, 'Agrega al menos un concepto.').max(1000, 'Una estimación puede tener hasta 1,000 conceptos.'),
-  })
-  .refine(({ issue_date, due_date }) => due_date >= issue_date, { path: ['due_date'], message: 'El vencimiento no puede ser antes de la fecha de la estimación.' })
-  .refine(({ items }) => new Set(items.map(({ budget_item_id }) => budget_item_id)).size === items.length, { path: ['items'], message: 'Un concepto está dos veces.' });
+      .min(1, 'Agrega al menos un concepto.').max(1000, 'Una estimación puede tener hasta 1,000 conceptos.')
+      .refine((items) => new Set(items.map(({ budget_item_id }) => budget_item_id)).size === items.length, 'Un concepto está dos veces.'),
+    /** How much of the advance it returns. Without it, the rate of the contract; a resident does not choose it. */
+    amortization_rate: decimal(6, 'Escribe un porcentaje de hasta 100 %.').refine((rate) => Number(rate) <= 1, 'Escribe un porcentaje de hasta 100 %.').optional(),
+  });
+const inOrder = ({ issue_date, due_date }: { issue_date: string; due_date: string }) => due_date >= issue_date;
+const order = { path: ['due_date'], message: 'El vencimiento no puede ser antes de la fecha de la estimación.' };
+const newEstimate = z.strictObject({ id: uuid, project_id: z.uuid('Elige una obra.').toLowerCase(), ...typed.shape }).refine(inOrder, order);
+const changes = z.strictObject({ version: z.int().positive(), ...typed.shape, notes: optional(text(2000)).optional() }).refine(inOrder, order);
 
 /** A resident says how much was built; what it is worth is for who runs the project. */
 const seesMoney = ({ role }: AuthContext) => permissions['project.read_costs'][role] !== undefined;
-export type Estimate = Partial<SavedEstimate> & Pick<SavedEstimate, 'id' | 'version' | 'status' | 'project_id'> & { items: (Partial<EstimateItem> & Progress)[] };
+export type Estimate = Partial<SavedEstimate> & Pick<SavedEstimate, 'id' | 'version' | 'status' | 'project_id'> & { items: (Partial<EstimateItem> & Progress)[]; photos: LinkedFile[] };
 
 async function shown(tx: Transaction, person: AuthContext, saved: SavedEstimate): Promise<Estimate> {
-  const items = await estimateItems(tx, saved.id);
-  if (seesMoney(person)) return { ...saved, items };
+  const [items, photos] = [await estimateItems(tx, saved.id), await filesOf(tx, 'estimate', saved.id)];
+  if (seesMoney(person)) return { ...saved, items, photos };
   const { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes } = saved;
-  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, items: items.map(({ budget_item_id, name, unit, category, quantity }) => ({ budget_item_id, name, unit, category, quantity })) };
+  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, photos, items: items.map(({ budget_item_id, name, unit, category, quantity }) => ({ budget_item_id, name, unit, category, quantity })) };
 }
 
 const textOf = (items: Progress[]) => JSON.stringify(items.map(({ budget_item_id, quantity }) => [budget_item_id, quantity]).sort());
+/** With the amounts: the same progress is worth something else when the budget changed. */
+const pricedText = (items: MeasuredItem[]) => JSON.stringify(items.map(({ budget_item_id, quantity, unit_price_cents, total_cents }) => [budget_item_id, quantity, unit_price_cents, total_cents]).sort());
 const linesOf = (tx: Transaction, person: AuthContext, id: string, items: MeasuredItem[]): Lines => ({
-  value: textOf(items),
-  read: async () => textOf(await estimateItems(tx, id)),
+  value: pricedText(items),
+  read: async () => pricedText(await estimateItems(tx, id)),
   attach: async (record) => shown(tx, person, record as SavedEstimate),
   save: () => replaceItems(tx, person, id, items),
 });
 
 /** The amounts of this progress, with the project already locked. */
-async function settle(tx: Transaction, project: { id: string; rounding_cents: number; tax_rate: string }, items: Progress[], amortizationRate: string, except?: string) {
+async function settle(tx: Transaction, project: { id: string; contract_cents: number; rounding_cents: number; tax_rate: string }, items: Progress[], amortizationRate: string, except?: string) {
   const budget = await budgetedItems(tx, project.id, except);
   const wrong = problemOf(budget, items);
   if (wrong) throw new AppError('VALIDATION_FAILED', invalid, wrong.pending === undefined ? { [`items.${wrong.index}.budget_item_id`]: 'Elige un concepto de esta obra.' } : { [`items.${wrong.index}.quantity`]: `Solo quedan ${wrong.pending} por estimar.` });
-  const { amortized, rounding } = await estimatedMoney(tx, project.id, except);
+  const { amortized, subtotal, rounding } = await estimatedMoney(tx, project.id, except);
   const pending = (await collectedAdvance(tx, project.id)) - amortized;
   const measured = measure(budget, items, { rounding_cents: project.rounding_cents - rounding, amortization_rate: amortizationRate, tax_rate: project.tax_rate, pending_advance: pending > 0n ? pending : 0n });
-  if (!measured) throw new AppError('VALIDATION_FAILED', invalid, { items: 'El ajuste por redondeo de la cotización es mayor a este avance. Suma otro concepto.' });
+  if (!measured) throw new AppError('VALIDATION_FAILED', invalid, { items: 'Este avance vale menos que el ajuste por redondeo de la cotización. Júntalo con otro que siga en borrador.' });
+  // The budget can grow after the contract was signed; what the client agreed to pay did not.
+  if (subtotal + BigInt(measured.amounts.subtotal_cents) > BigInt(project.contract_cents)) throw new AppError('VALIDATION_FAILED', invalid, { items: 'Con este avance se cobraría más de lo contratado. Baja las cantidades.' });
   return measured;
+}
+
+function checkRate(person: AuthContext, rate?: string) {
+  if (rate !== undefined && !seesMoney(person)) throw new AppError('FORBIDDEN', 'La amortización la decide quien administra la obra.');
 }
 
 /** Saves the progress as a draft. With the project locked, two that arrive together never go over the contract. */
 export async function createEstimate(person: AuthContext, input: unknown, db: Database = database()): Promise<{ record: Estimate; created: boolean }> {
   authorize(person, 'estimate.create');
-  const { id, items, ...asked } = readFields(newEstimate, input, invalid);
+  const { id, items, amortization_rate, ...asked } = readFields(newEstimate, input, invalid);
   authorizeProject(person, 'estimate.create', asked.project_id);
+  checkRate(person, amortization_rate);
   const author = { organizationId: person.organizationId, userId: person.userId, projectId: asked.project_id };
   return withOrganization(db, person.organizationId, async (tx) => {
     const project = await findProject(tx, asked.project_id, true);
     const before = (await findRecords(tx, estimates, [id]))[0] as unknown as SavedEstimate | undefined;
     if (before) {
-      const isSame = before.created_by === person.userId && (['project_id', 'issue_date', 'due_date', 'notes'] as const).every((name) => before[name] === asked[name]) && textOf(await estimateItems(tx, id)) === textOf(items);
+      const isSame = before.created_by === person.userId && (['project_id', 'issue_date', 'due_date', 'notes'] as const).every((name) => before[name] === asked[name]) && (amortization_rate ?? before.amortization_rate) === before.amortization_rate && textOf(await estimateItems(tx, id)) === textOf(items);
       if (!isSame) throw new AppError('IDEMPOTENCY_CONFLICT', estimates.messages.duplicate);
       return { record: await shown(tx, person, before), created: false };
     }
     if (project.status !== 'active') throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. No se puede estimar.');
-    const { items: lines, amounts } = await settle(tx, project, items, '0');
-    const { record } = await createRecord(tx, estimates, author, id, { ...asked, ...amounts, amortization_rate: '0', tax_rate: project.tax_rate }, `Creó una estimación de ${project.name}.`, linesOf(tx, person, id, lines));
+    const rate = amortization_rate ?? project.advance_rate;
+    const { items: lines, amounts } = await settle(tx, project, items, rate);
+    const { record } = await createRecord(tx, estimates, author, id, { ...asked, ...amounts, amortization_rate: rate, tax_rate: project.tax_rate }, `Creó una estimación de ${project.name}.`, linesOf(tx, person, id, lines));
     return { record: await shown(tx, person, record as unknown as SavedEstimate), created: true };
   });
 }
@@ -84,6 +99,46 @@ export async function findVisibleEstimate(tx: Transaction, person: AuthContext, 
   const found = (await findRecord(tx, estimates, id, lock)) as unknown as SavedEstimate;
   if (authorize(person, 'estimate.read') !== 'organization' && !person.projectIds.includes(found.project_id)) throw new AppError('NOT_FOUND', estimates.messages.missing);
   return found;
+}
+
+/** The draft, with its project locked first, like a new estimate. Nobody else can change it until the transaction ends. */
+export async function ownDraft(tx: Transaction, person: AuthContext, id: string) {
+  const { project_id } = await findVisibleEstimate(tx, person, id);
+  const project = await findProject(tx, project_id, true);
+  const draft = await findVisibleEstimate(tx, person, id, true);
+  if (!reaches(person, 'estimate.update', { projectId: project_id, createdBy: draft.created_by })) throw new AppError('FORBIDDEN', 'Solo puedes editar las estimaciones que creaste.');
+  if (draft.status !== 'draft') throw new AppError('INVALID_TRANSITION', 'Esta estimación ya no es un borrador. No se puede editar.');
+  if (project.status !== 'active') throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. No se puede estimar.');
+  return { draft, project };
+}
+
+export async function editEstimate(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Estimate> {
+  authorize(person, 'estimate.update');
+  const { version, items, amortization_rate, ...asked } = readFields(changes, input, invalid);
+  checkRate(person, amortization_rate);
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const { draft, project } = await ownDraft(tx, person, id);
+    // Before the amounts: on old data, what is left would be explained wrong.
+    if (draft.version !== version) throw new AppError('VERSION_CONFLICT', estimates.messages.changed, undefined, await shown(tx, person, draft));
+    const rate = amortization_rate ?? draft.amortization_rate;
+    const { items: lines, amounts } = await settle(tx, project, items, rate, draft.id);
+    const author = { organizationId: person.organizationId, userId: person.userId, projectId: project.id };
+    const fields = { project_id: project.id, ...asked, notes: asked.notes === undefined ? draft.notes : asked.notes, ...amounts, amortization_rate: rate, tax_rate: project.tax_rate };
+    return shown(tx, person, (await editRecord(tx, estimates, author, draft.id, version, fields, `Editó una estimación de ${project.name}.`, linesOf(tx, person, draft.id, lines))) as unknown as SavedEstimate);
+  });
+}
+
+/** Adds a photo of the progress that is being uploaded, while the estimate is a draft. */
+export async function addEstimatePhoto(tx: Transaction, person: AuthContext, fileId: string, id: string): Promise<void> {
+  authorize(person, 'estimate.update');
+  const before = (await filesOf(tx, 'estimate', (await findVisibleEstimate(tx, person, id)).id)).find((photo) => photo.id === fileId);
+  // It arrived before, and only the answer was lost.
+  if (before && before.status !== 'failed') return;
+  const { draft, project } = await ownDraft(tx, person, id);
+  if ((await filesOf(tx, 'estimate', draft.id)).filter(({ status }) => status !== 'failed').length >= maxPhotos) throw new AppError('VALIDATION_FAILED', `Esta estimación ya tiene ${maxPhotos} fotos.`);
+  const { organizationId, userId } = person;
+  if (!(await linkPhoto(tx, { id: fileId, organizationId, createdBy: userId }, { type: 'estimate', id: draft.id }, {}))) return;
+  await recordChange(tx, { organizationId, userId, projectId: project.id, action: 'estimate.create', entityType: 'estimate', entityId: draft.id, summary: `Agregó una foto a una estimación de ${project.name}.` });
 }
 
 export async function getEstimate(person: AuthContext, id: string, db: Database = database()): Promise<Estimate> {
