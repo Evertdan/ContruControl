@@ -24,7 +24,7 @@ export type QuoteFields = {
   tax_cents: number;
   total_cents: number;
 };
-export type Quote = Saved<QuoteFields> & { status: string; folio: string | null; created_by: string };
+export type Quote = Saved<QuoteFields> & { status: string; folio: string | null; expires_on: string | null; created_by: string };
 export type QuoteItem = {
   id: string;
   concept_id: string | null;
@@ -47,7 +47,7 @@ export const quotes: Kind<QuoteFields> = {
     'cost_cents', 'items_cents', 'rounding_cents', 'target_subtotal_cents', 'subtotal_cents', 'tax_rate', 'tax_cents', 'total_cents',
   ],
   // Amounts fit in a number: the application refuses larger ones.
-  columns: sql.raw(`id, version, null as archived_at, status, folio, created_by, client_id, project_name, trim_scale(surface_m2)::text as surface_m2, levels,
+  columns: sql.raw(`id, version, null as archived_at, status, folio, expires_on::text as expires_on, created_by, client_id, project_name, trim_scale(surface_m2)::text as surface_m2, levels,
     validity_days, payment_terms, trim_scale(advance_rate)::text as advance_rate, trim_scale(markup_rate)::text as markup_rate, notes,
     cost_cents::float8 as cost_cents, items_cents::float8 as items_cents, rounding_cents::float8 as rounding_cents, target_subtotal_cents::float8 as target_subtotal_cents,
     subtotal_cents::float8 as subtotal_cents, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents`),
@@ -76,8 +76,26 @@ export async function replaceQuoteItems(tx: Transaction, organizationId: string,
 }
 
 /** The client must never see amounts that change: a draft that is edited is shared again. */
-export async function revokeQuoteLinks(tx: Transaction, quoteId: string): Promise<void> {
-  await tx.execute(sql`update quote_share_links set revoked_at = now() where quote_id = ${quoteId} and revoked_at is null`);
+export async function revokeQuoteLinks(tx: Transaction, quoteId: string): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`update quote_share_links set revoked_at = now() where quote_id = ${quoteId} and revoked_at is null`);
+  return Boolean(rowCount);
+}
+
+/** The day it is for the company. */
+export async function todayOf(tx: Transaction, organizationId: string): Promise<string> {
+  const { rows } = await tx.execute<{ today: string }>(sql`select (now() at time zone timezone)::date::text as today from organizations where id = ${organizationId}`);
+  return rows[0]!.today;
+}
+
+export async function prepareShare(tx: Transaction, quoteId: string, folio: string, expiresOn: string): Promise<void> {
+  await tx.execute(sql`update quotes set folio = ${folio}, expires_on = ${expiresOn} where id = ${quoteId}`);
+}
+
+/** The link works until the last day ends for the company. */
+export async function createQuoteLink(tx: Transaction, organizationId: string, userId: string, quoteId: string, hash: string, expiresOn: string): Promise<void> {
+  await tx.execute(sql`
+    insert into quote_share_links (id, organization_id, created_by, quote_id, token_hash, expires_at)
+    select gen_random_uuid(), id, ${userId}, ${quoteId}, ${hash}, (${expiresOn}::date + 1)::timestamp at time zone timezone from organizations where id = ${organizationId}`);
 }
 
 export const quoteStatuses = ['draft', 'sent', 'accepted', 'rejected', 'expired', 'cancelled'] as const;
