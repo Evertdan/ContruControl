@@ -52,6 +52,14 @@ test('an alert is sent once when it starts and once when it ends', async (t) => 
   assert.deepEqual(received, ['Alerta: errors_500', 'Alerta: backup', 'Alerta resuelta: errors_500']);
 
   assert.equal((await watch([])).availability, 100);
+  // Without an answer from the queue, its alert neither starts nor ends.
+  const noQueue = { DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none' };
+  assert.deepEqual((await watch([], noQueue)).alerts, []);
+  const lost = { time: new Date().toISOString(), event: 'task', outcome: 'failed' };
+  assert.deepEqual((await watch([lost], noQueue)).alerts, ['background_tasks']);
+  assert.deepEqual((await watch([], noQueue)).alerts, ['background_tasks']);
+  assert.deepEqual((await watch([])).alerts, []);
+
   received.length = 0;
   status = 503;
   await watch([failed]);

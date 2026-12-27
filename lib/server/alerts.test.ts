@@ -53,3 +53,7 @@ test('availability counts the minutes without a check as down', () => {
   // Two checks in the same minute count once.
   expect(availability([minute(0, true), { at: now + 20_000, up: true }], now + 60_000)).toBe(50);
 });
+
+test('the queue raises its own alert without any record', () => {
+  expect(firing([], now, false, true)).toEqual(['background_tasks']);
+});

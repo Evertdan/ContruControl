@@ -74,6 +74,7 @@ WantedBy=multi-user.target
 UNIT
 
 # Service workers need HTTPS, so Caddy issues a certificate from its own local CA.
+install -d -m 755 /etc/caddy/contrucontrol.d
 cat >/etc/caddy/Caddyfile <<CADDY
 {
 	default_sni $IP
@@ -81,7 +82,10 @@ cat >/etc/caddy/Caddyfile <<CADDY
 https://$IP, https://contrucontrol.test {
 	tls internal
 	header X-Robots-Tag noindex
-	reverse_proxy 127.0.0.1:3000
+	import /etc/caddy/contrucontrol.d/*.caddy
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
 }
 CADDY
 

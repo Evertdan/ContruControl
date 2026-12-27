@@ -73,4 +73,11 @@ test('a photo goes in, gets its thumbnail and comes out through the routes', asy
   expect((await open(randomUUID())).status).toBe(404);
 }, 30_000);
 
+test('a thumbnail without its file fails and saves nothing', async () => {
+  const company = await createCompany(db);
+  const save = vi.fn();
+  await expect(makeThumbnail({ organizationId: company.id, fileId: randomUUID() }, save)).rejects.toThrow('not there');
+  expect(save).not.toHaveBeenCalled();
+});
+
 const download = async (answer: Response) => Buffer.from(await (await fetch(answer.headers.get('location')!)).arrayBuffer());
