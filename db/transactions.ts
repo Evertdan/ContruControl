@@ -10,7 +10,7 @@ export type ExpenseFields = {
   type: 'expense'; folio: string; project_id: string | null; budget_category_id: string | null; category: string; description: string; occurred_on: string;
   subtotal_cents: number; tax_cents: number; total_cents: number; payment_method: string; has_invoice: boolean; status: Status; required_approver: 'manager' | 'admin' | null;
 };
-export type Expense = Omit<Saved<ExpenseFields>, 'archived_at'> & { created_by: string; decision_reason: string | null };
+export type Expense = Omit<Saved<ExpenseFields>, 'archived_at'> & { created_by: string; decision_reason: string | null; decided_by: string | null };
 
 export const expenses: Kind<ExpenseFields> = {
   table: 'transactions',
@@ -18,7 +18,7 @@ export const expenses: Kind<ExpenseFields> = {
   action: 'expense.create',
   fields: ['type', 'folio', 'project_id', 'budget_category_id', 'category', 'description', 'occurred_on', 'subtotal_cents', 'tax_cents', 'total_cents', 'payment_method', 'has_invoice', 'status', 'required_approver'],
   columns: sql`id, version, created_by, type, folio, project_id, budget_category_id, category, description, occurred_on::text as occurred_on, subtotal_cents::float8 as subtotal_cents,
-    tax_cents::float8 as tax_cents, total_cents::float8 as total_cents, payment_method, has_invoice, status, required_approver, decision_reason`,
+    tax_cents::float8 as tax_cents, total_cents::float8 as total_cents, payment_method, has_invoice, status, required_approver, decision_reason, decided_by`,
   messages: { missing: 'No encontramos este gasto.', duplicate: 'Ese gasto ya existe con otros datos.', changed: 'Alguien cambió este gasto. Revisa los datos actuales.' },
 };
 
@@ -43,6 +43,10 @@ export async function chargeProject(tx: Transaction, { organizationId, userId }:
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
     values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${expense.project_id}, ${expense.budget_category_id}, ${expense.category}, ${expense.occurred_on}, ${expense.subtotal_cents}, 'transaction', ${expense.id})`);
+}
+
+export async function saveExpenseDecision(tx: Transaction, id: string, { status, reason, userId }: { status: 'approved' | 'rejected'; reason: string | null; userId: string }): Promise<void> {
+  await tx.execute(sql`update transactions set status = ${status}, decision_reason = ${reason}, decided_by = ${userId}, decided_at = now() where id = ${id}`);
 }
 
 /** `projectIds` limits the list to those projects; `userId`, to what that person captured. */
