@@ -1,0 +1,50 @@
+import { sql } from 'drizzle-orm';
+import type { Page } from '@/lib/server/page';
+import type { Kind, Saved } from './records';
+import type { Transaction } from './tenant';
+
+export type CategoryFields = { project_id: string; name: string };
+export type ItemFields = {
+  project_id: string; budget_category_id: string; name: string; unit: string; quantity: string;
+  unit_cost_cents: number; unit_price_cents: number; total_cost_cents: number; total_price_cents: number;
+};
+export type Category = Saved<CategoryFields>;
+export type Item = Saved<ItemFields>;
+
+export const categories: Kind<CategoryFields> = {
+  table: 'budget_categories',
+  entityType: 'budget_category',
+  action: 'budget.update',
+  fields: ['project_id', 'name'],
+  columns: sql`id, version, project_id, name`,
+  messages: { missing: 'No encontramos esta partida.', duplicate: 'Esa partida ya existe con otros datos.', changed: 'Alguien cambió esta partida. Revisa los datos actuales.' },
+};
+export const budgetItems: Kind<ItemFields> = {
+  table: 'budget_items',
+  entityType: 'budget_item',
+  action: 'budget.update',
+  fields: ['project_id', 'budget_category_id', 'name', 'unit', 'quantity', 'unit_cost_cents', 'unit_price_cents', 'total_cost_cents', 'total_price_cents'],
+  columns: sql`id, version, project_id, budget_category_id, name, unit, trim_scale(quantity)::text as quantity, unit_cost_cents::float8 as unit_cost_cents, unit_price_cents::float8 as unit_price_cents,
+    total_cost_cents::float8 as total_cost_cents, total_price_cents::float8 as total_price_cents`,
+  messages: { missing: 'No encontramos este concepto.', duplicate: 'Ese concepto ya existe con otros datos.', changed: 'Alguien cambió este concepto. Revisa los datos actuales.' },
+};
+
+export type BudgetLine = { id: string; version: number; name: string; items: number; adjustment_cents: number; budget_cents: number };
+/** Every category with what it is expected to cost: its concepts and its adjustment. */
+export async function listCategories(tx: Transaction, projectId: string): Promise<BudgetLine[]> {
+  const { rows } = await tx.execute<BudgetLine>(sql`
+    select c.id, c.version, c.name, count(i.id)::int as items, c.adjustment_cents::float8 as adjustment_cents, (c.adjustment_cents + coalesce(sum(i.total_cost_cents), 0))::float8 as budget_cents
+    from budget_categories c left join budget_items i on i.budget_category_id = c.id
+    where c.project_id = ${projectId} group by c.id order by c.created_at, c.position, c.id`);
+  return rows;
+}
+
+// The ones created together, from a quote or a file, share the date and keep the order of their position.
+const place = sql`(to_char(created_at at time zone 'utc', 'YYYYMMDDHH24MISSUS') || lpad(position::text, 10, '0')) collate "C"`;
+export async function listItems(tx: Transaction, projectId: string, categoryId: string | undefined, { after, limit }: Page): Promise<(Item & { place: string })[]> {
+  const { rows } = await tx.execute<Item & { place: string }>(sql`
+    select ${budgetItems.columns}, ${place} as place from budget_items
+    where project_id = ${projectId} ${categoryId ? sql`and budget_category_id = ${categoryId}` : sql``} ${after ? sql`and (${place}, id) > (${after[0]}, ${after[1]}::uuid)` : sql``}
+    order by ${place}, id limit ${limit + 1}`);
+  return rows;
+}
