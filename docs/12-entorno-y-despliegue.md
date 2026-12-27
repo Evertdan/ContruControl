@@ -30,11 +30,14 @@ export LAB_HOST=direccion-del-laboratorio
 # Preparar un contenedor nuevo; se puede repetir
 ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision.sh
 
+# Agregar los respaldos continuos; se puede repetir
+ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision-backup.sh
+
 # Enviar el código, compilar, migrar y publicar
 infra/lab/deploy.sh
 ```
 
-El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Antes de migrar se guarda una copia de la base; quedan las cinco más recientes. Si una migración falla, no cambia nada; si la versión nueva no responde, regresa la anterior y la base no se revierte. `infra/lab/rehearse-rollback.sh` ensaya ambos casos. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Faltan Clerk, el almacenamiento de archivos y los respaldos, que se agregan en CC-002.
+El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Antes de migrar se guarda una copia de la base; quedan las cinco más recientes. Si una migración falla, no cambia nada; si la versión nueva no responde, regresa la anterior y la base no se revierte. `infra/lab/rehearse-rollback.sh` ensaya ambos casos. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Faltan Clerk, que se agrega en CC-101, y el almacenamiento de archivos, en CC-108.
 
 ### Teléfono Android
 
@@ -115,6 +118,16 @@ En cada propuesta de cambio: instalar con versión fija → tipos → lint → u
 - Recuperación a un punto en el tiempo y copia diaria por 30 días.
 - Versionado en el almacenamiento de archivos.
 - Restauración ensayada en el Sprint 0 y antes de cada release, con tiempo registrado.
+
+Metas: perder como máximo 1 hora de datos y restaurar en 4 horas. En el laboratorio, `infra/lab/provision-backup.sh` hace una copia completa diaria, la guarda 30 días y archiva los cambios al menos cada 15 minutos. Cada hora comprueba que la copia más reciente tenga menos de 26 horas, que los cambios se sigan guardando y que quede espacio en disco; si no, el servicio `contrucontrol-backup-age` queda en falla.
+
+`infra/lab/rehearse-restore.sh` restaura un momento del pasado junto a la base en uso, sin detenerla, comprueba que no vuelvan los cambios posteriores y mide el tiempo.
+
+| Fecha | Ambiente | Tablas | Tiempo |
+| --- | --- | --- | --- |
+| 27 de diciembre de 2026 | Laboratorio, sin datos de clientes | 61 y una vista | 75 s |
+
+Pendiente: guardar las copias fuera del servidor. Mientras vivan en la misma máquina, no protegen si esa máquina se pierde. El versionado de archivos se agrega con el almacenamiento, en CC-108.
 
 ## Monitoreo
 
