@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { crc32 } from 'node:zlib';
 import { sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -36,6 +37,15 @@ async function upload(company: Company, bytes: Buffer, who = person(company), ty
   return { ...file, url: target!.url, complete: () => completeUpload(services(), who, file.id) };
 }
 
+/** Adds a text to a PNG, right before its end. */
+function withText(png: Buffer, text: string) {
+  const content = Buffer.from(`tEXt${text}`, 'latin1');
+  const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+  length.writeUInt32BE(content.length - 4);
+  sum.writeUInt32BE(crc32(content));
+  return Buffer.concat([png.subarray(0, -12), length, content, sum, png.subarray(-12)]);
+}
+
 test('a photo is uploaded, checked and opened with an address that ends', async () => {
   const company = await createCompany(db);
   const bytes = await photo().toBuffer();
@@ -64,7 +74,7 @@ test('what is uploaded after the check does not replace the checked file', async
   expect(Buffer.from(await answer.arrayBuffer()).equals(bytes)).toBe(true);
 });
 
-test.each<[string, () => Promise<Buffer>, string, string?]>([
+test.each<[string, () => Promise<Buffer>, string, string?, string?]>([
   ['another content', async () => Buffer.from(await photo().toBuffer()).fill(1), 'incompleto o distinto', 'wrong hash'],
   ['a page that says it is a photo', async () => Buffer.from('<html><script>alert(1)</script></html>'), 'no corresponde'],
   ['a damaged photo', async () => Buffer.from('\xff\xd8\xff damaged', 'latin1'), 'está dañada'],
@@ -74,14 +84,15 @@ test.each<[string, () => Promise<Buffer>, string, string?]>([
     return whole.subarray(0, whole.length / 2);
   }, 'está dañada'],
   ['a photo with hidden XMP', () => photo().withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"/>').toBuffer(), 'datos ocultos'],
+  ['a photo with its place in a text of the PNG', () => sharp({ create: { width: 4, height: 4, channels: 3, background: 'red' } }).png().toBuffer().then((png) => withText(png, 'Location\0GPS 19.04,-98.20')), 'datos ocultos', undefined, 'image/png'],
   ['a photo that says where it was taken', () => photo().withExif({ IFD3: { GPSLatitudeRef: 'N' } }).toBuffer(), 'datos ocultos'],
-])('it rejects %s and lets the person try again', async (_name, content, message, hash) => {
+])('it rejects %s and lets the person try again', async (_name, content, message, hash, type) => {
   const company = await createCompany(db);
   const bytes = await content();
-  const file = describe(bytes);
+  const file = describe(bytes, type);
   if (hash) file.sha256 = 'a'.repeat(64);
   const { upload: target } = await requestUpload(services(), person(company), file);
-  await put(target!.url, bytes);
+  await put(target!.url, bytes, type);
   await expect(completeUpload(services(), person(company), file.id)).rejects.toMatchObject({ code: 'VALIDATION_FAILED', message: expect.stringContaining(message) });
   expect(await row(company, file.id)).toMatchObject({ status: 'failed' });
   expect(await requestUpload(services(), person(company), file)).toMatchObject({ status: 'pending' });
@@ -164,4 +175,32 @@ test('cleaning up may fail without changing the answer, and a strange id is not 
   expect(await completeUpload({ db, storage }, person(company), file.id)).toEqual({ id: file.id, status: 'ready' });
   expect(await code(completeUpload(services(), person(company), 'x'))).toBe('NOT_FOUND');
   expect(await code(openFile(services(), person(company), "' or 1=1"))).toBe('NOT_FOUND');
+});
+
+test('an id in capital letters is the same file', async () => {
+  const company = await createCompany(db);
+  const bytes = await photo().toBuffer();
+  const file = describe(bytes);
+  const { id, upload: target } = await requestUpload(services(), person(company), { ...file, id: file.id.toUpperCase() });
+  expect(id).toBe(file.id);
+  // Unchecked files live apart, in the bucket that keeps no versions.
+  expect(target!.url).toContain('/files-uploads/uploads/');
+  await put(target!.url, bytes);
+  expect(await completeUpload(services(), person(company), file.id)).toMatchObject({ status: 'ready' });
+});
+
+test('nobody asks for more than 300 files in an hour', async () => {
+  const company = await createCompany(db);
+  await company.run((tx) => tx.execute(sql`insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, sha256)
+    select gen_random_uuid(), ${company.id}, 'resident-1', 'uploads/' || ${company.id} || '/' || n, 'x', 'image/jpeg', 1, repeat('a', 64) from generate_series(1, 299) n`));
+  const file = describe(await photo().toBuffer());
+  // Two at the same time: only one fits.
+  const last = [describe(await photo().toBuffer()), describe(await photo().toBuffer())];
+  const answers = await Promise.all(last.map((each) => code(requestUpload(services(), person(company), each))));
+  expect(answers.toSorted()).toEqual(['RATE_LIMITED', 'none']);
+  // An interrupted upload can still go on.
+  expect(await code(requestUpload(services(), person(company), last[answers.indexOf('none')]!))).toBe('none');
+  expect(await code(requestUpload(services(), person(company), file))).toBe('RATE_LIMITED');
+  expect(await row(company, file.id)).toBeUndefined();
+  expect(await code(requestUpload(services(), person(company, 'resident-2'), file))).toBe('none');
 });

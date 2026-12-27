@@ -5,12 +5,16 @@ export const linkSeconds = 300;
 export type Storage = ReturnType<typeof createStorage>;
 type Options = { endpoint: string; bucket: string; accessKeyId: string; secretAccessKey: string };
 
-/** A private bucket of any service compatible with S3. */
+/**
+ * Private files in any service compatible with S3. The bucket keeps the replaced and deleted
+ * versions; what is not checked yet goes to another one without versions, named with
+ * `-uploads`, so what is rejected really disappears.
+ */
 export function createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }: Options) {
   const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region: 'us-east-1', retries: 2 });
   const address = (key: string) => {
     if (!/^[\w-]+(\/[\w-]+)*$/.test(key)) throw new Error('Not a storage key');
-    return new URL(`${endpoint.replace(/\/$/, '')}/${bucket}/${key}`);
+    return new URL(`${endpoint.replace(/\/$/, '')}/${key.startsWith('uploads/') ? `${bucket}-uploads` : bucket}/${key}`);
   };
   const link = async (method: string, url: URL, headers?: Record<string, string>) => {
     url.searchParams.set('X-Amz-Expires', String(linkSeconds));

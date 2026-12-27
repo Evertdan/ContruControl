@@ -5,12 +5,12 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { reaches } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
-import { findFile, findFileRecords, insertFile, isSameFile, updateFile } from '@/db/files';
+import { countRecentFiles, findFile, findFileRecords, insertFile, isSameFile, updateFile } from '@/db/files';
 import { addTask } from '@/db/tasks';
 import { withOrganization } from '@/db/tenant';
 import { reportError } from '@/lib/server/monitor';
 import { linkSeconds, storage, type Storage } from '@/lib/server/storage';
-import { detectFileType, fileTypes, maxImageSide, type FileType } from '../domain/file-type';
+import { detectFileType, fileTypes, hasPngText, maxImageSide, type FileType } from '../domain/file-type';
 
 type Services = { db: Database; storage: Storage };
 export const fileServices = (): Services => ({ db: database(), storage: storage() });
@@ -22,7 +22,7 @@ const discard = (storage: Storage, key: string) => storage.remove(key).catch(rep
 
 const newFile = z
   .strictObject({
-    id: z.uuid(),
+    id: z.uuid().toLowerCase(), // as the database keeps it
     name: z.string().trim().min(1).max(200),
     type: z.enum(Object.keys(fileTypes) as [FileType]),
     size: z.int().positive(),
@@ -33,6 +33,9 @@ const newFile = z
   })
   .refine(({ type, size }) => size <= fileTypes[type], { path: ['size'], message: 'El archivo es demasiado grande.' });
 
+/** Enough for a full day of photos without signal; it stops a phone that repeats by mistake. */
+const uploadsPerHour = 300;
+
 /** Asking again with the same id gives another address, so an interrupted upload can go on. */
 export async function requestUpload({ db, storage }: Services, person: AuthContext, input: unknown) {
   const parsed = newFile.safeParse(input);
@@ -42,7 +45,8 @@ export async function requestUpload({ db, storage }: Services, person: AuthConte
   const uploadKey = uploadKeyOf(organizationId, id);
   const asked = { id, organizationId, createdBy: userId, storageKey: uploadKey, name, type, size, sha256, capturedAt, latitude, longitude };
   const file = await withOrganization(db, organizationId, async (tx) => {
-    await insertFile(tx, asked);
+    const recent = await countRecentFiles(tx, userId);
+    if ((await insertFile(tx, asked)) && recent >= uploadsPerHour) throw new AppError('RATE_LIMITED', 'Subiste muchos archivos en poco tiempo. Continúa en unos minutos.');
     const saved = (await isSameFile(tx, asked)) && (await findFile(tx, id));
     if (!saved) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese archivo ya existe con otro contenido.');
     if (saved.status === 'failed') await updateFile(tx, id, { status: 'pending' });
@@ -63,7 +67,7 @@ async function check(bytes: Uint8Array | undefined, { type, size, sha256 }: { ty
   const { width, height, exif, xmp, iptc } = image;
   if (Math.max(width, height) > maxImageSide) return { problem: `La imagen mide más de ${maxImageSide} píxeles.` };
   // It may say where the photo was taken; the phone removes it before the upload.
-  if (exif || xmp || iptc) return { problem: 'La imagen conserva datos ocultos del teléfono.' };
+  if (exif || xmp || iptc || hasPngText(bytes)) return { problem: 'La imagen conserva datos ocultos del teléfono.' };
   // The header can be right and the rest cut off, so it reads the whole image.
   const complete = await sharp(bytes).raw().toBuffer().then(() => true, () => false);
   if (!complete) return { problem: 'La imagen está dañada.' };

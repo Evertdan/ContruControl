@@ -16,12 +16,21 @@ export type StoredFile = {
 export type NewFile = Omit<StoredFile, 'status' | 'thumbnailKey'> & { organizationId: string; capturedAt?: string; latitude?: number; longitude?: number };
 
 /** Does nothing if the id exists. */
-export async function insertFile(tx: Transaction, file: NewFile) {
-  await tx.execute(sql`
+/** Whether it is new; a file already registered stays as it was. */
+export async function insertFile(tx: Transaction, file: NewFile): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
     insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, sha256, captured_at, latitude, longitude)
     values (${file.id}, ${file.organizationId}, ${file.createdBy}, ${file.storageKey}, ${file.name}, ${file.type}, ${file.size}, ${file.sha256},
       ${file.capturedAt ?? null}, ${file.latitude ?? null}, ${file.longitude ?? null})
     on conflict (id) do nothing`);
+  return rowCount === 1;
+}
+
+/** One transaction at a time for each person, so requests in parallel are all counted. */
+export async function countRecentFiles(tx: Transaction, createdBy: string): Promise<number> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`uploads:${createdBy}`}, 0))`);
+  const { rows } = await tx.execute<{ count: number }>(sql`select count(*)::int as count from files where created_by = ${createdBy} and created_at > now() - interval '1 hour'`);
+  return rows[0]!.count;
 }
 
 /** Whether the saved file is the one that is being asked for again. */

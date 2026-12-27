@@ -60,7 +60,8 @@ systemctl restart contrucontrol-storage
 install -d -m 755 /etc/caddy/contrucontrol.d
 # The files share the address of the app, so nothing inside them may run.
 cat >/etc/caddy/contrucontrol.d/storage.caddy <<CADDY
-handle /$BUCKET/* {
+@files path /$BUCKET/* /$BUCKET-uploads/*
+handle @files {
 	header Content-Security-Policy "default-src 'none'; sandbox"
 	header X-Content-Type-Options nosniff
 	reverse_proxy 127.0.0.1:7070
@@ -70,9 +71,13 @@ grep -q 'contrucontrol.d' /etc/caddy/Caddyfile || { echo "Run provision.sh again
 systemctl reload caddy
 
 s3() { curl -s --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}' --aws-sigv4 aws:amz:us-east-1:s3 -K <(printf 'user = "contrucontrol:%s"\n' "$secret") "$@"; }
-code=$(s3 -I "http://127.0.0.1:7070/$BUCKET")
-[[ $code == 200 ]] || code=$(s3 -X PUT "http://127.0.0.1:7070/$BUCKET")
-[[ $code == 200 ]] || { echo "The bucket was not created: $code" >&2; exit 1; }
+for name in "$BUCKET" "$BUCKET-uploads"; do
+  code=$(s3 -I "http://127.0.0.1:7070/$name")
+  [[ $code == 200 ]] || code=$(s3 -X PUT "http://127.0.0.1:7070/$name")
+  [[ $code == 200 ]] || { echo "The bucket $name was not created: $code" >&2; exit 1; }
+done
+# Uploads that nobody finished: the phone asks for another address after a day.
+echo "e $DATA/files/$BUCKET-uploads - - - 1d" >/etc/tmpfiles.d/contrucontrol-uploads.conf
 code=$(s3 -X PUT "http://127.0.0.1:7070/$BUCKET?versioning=" -d '<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>')
 [[ $code == 200 ]] || { echo "Versions were not enabled: $code" >&2; exit 1; }
 # The same address that the app and the phones use.
