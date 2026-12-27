@@ -4,17 +4,16 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { createQuote, editQuote } from '@/core/quotes/application/quotes';
 import { AppError } from '@/core/shared/errors';
 import { database, type Database } from '@/db/client';
-import { findOperation, lockOperation, saveOperation, type SavedResult } from '@/db/sync';
+import { findOperation, lockOperation, saveOperation } from '@/db/sync';
 import { withOrganization } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
 import { log } from '@/lib/server/log';
 import { reportError } from '@/lib/server/monitor';
+import { batchSize, schemaVersion, type Result, type SavedResult } from '../domain/protocol';
 
-/** The version of what the phones send. The server also accepts the one before. */
-export const schemaVersion = 1;
+/** The server also accepts the version before. */
 const oldest = Math.max(1, schemaVersion - 1);
 
-type Result = { id: string } & (SavedResult | { status: 'conflict'; current?: object; message: string } | { status: 'blocked' } | { status: 'retry' });
 type Payload = Record<string, unknown> & { id: string };
 type Saved = { id: string; version?: number; folio?: string | null };
 
@@ -33,7 +32,7 @@ const envelope = z.object({
   // Whose queue it is. Another person can sign in on this phone while it is being sent.
   user_id: z.string(),
   organization_id: z.string(),
-  operations: z.array(z.looseObject({ id })).max(50).refine((list) => new Set(list.map((one) => one.id)).size === list.length),
+  operations: z.array(z.looseObject({ id })).max(batchSize).refine((list) => new Set(list.map((one) => one.id)).size === list.length),
 });
 const operation = z.object({ id, type: z.string(), created_at: z.iso.datetime({ offset: true }), depends_on: z.array(id).max(50).default([]), payload: z.looseObject({ id }) });
 type Operation = z.infer<typeof operation>;
