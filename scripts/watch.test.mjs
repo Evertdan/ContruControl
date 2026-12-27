@@ -81,6 +81,9 @@ test('a failed check counts as down, and a month counts from its first minute', 
     return JSON.parse((await text(child.stdout)).trim().split('\n').at(-1)).availability;
   };
   assert.equal(await watch(), 0);
+  // Both checks must fall in the same minute, so one that is about to end is left behind.
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 5_000) await new Promise((resolve) => setTimeout(resolve, left));
   const month = readdirSync(folder).find((name) => name.startsWith('availability-'));
   writeFileSync(join(folder, month), `${Date.now()}\t1\n`);
   assert.equal(await watch(), 100);

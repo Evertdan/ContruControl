@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
@@ -6,11 +7,12 @@ import { authorize, reaches } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { clients } from '@/db/clients';
 import { findOrganization } from '@/db/organizations';
-import { quoteItems, quotes, replaceQuoteItems, revokeQuoteLinks, type Quote, type QuoteFields, type QuoteItem } from '@/db/quotes';
+import { conceptCosts, listQuotes, quoteItems, quotes, quoteStatuses, quoteTotals, replaceQuoteItems, revokeQuoteLinks, type Quote, type QuoteFields, type QuoteItem } from '@/db/quotes';
 import { createRecord, editRecord, findRecord, type Lines } from '@/db/records';
 import { knownConcepts } from '@/db/templates';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, optional, readFields, requiredText, text } from '@/lib/server/fields';
+import { readPage, toPage } from '@/lib/server/page';
 
 const id = z.uuid().toLowerCase();
 const rate = (max: number, message: string) => decimal(6, message).refine((value) => Number(value) <= max, message);
@@ -48,6 +50,9 @@ const newQuote = z.strictObject({
   payment_terms: orNone(fields.payment_terms), notes: orNone(fields.notes), items: itemsOf(newItem as unknown as typeof item),
 });
 const quoteChanges = z.strictObject({ version: z.int().positive(), validity_days: days, ...fields });
+const copy = z.strictObject({ id, client_id: id.nullable() });
+const unreadable = 'No pudimos leer esta lista. Vuelve a abrirla.';
+const quoteQuery = z.object({ status: z.enum(['all', ...quoteStatuses], unreadable).default('all'), q: text(100).default('') });
 const invalid = 'Revisa los datos de la cotización.';
 type Draft = Omit<z.infer<typeof quoteChanges>, 'version'>;
 
@@ -86,6 +91,9 @@ async function complete(tx: Transaction, quote: Quote) {
   return { ...shown, profit_cents: profit, margin_bp: margin, items: await quoteItems(tx, quote.id) };
 }
 
+const savedQuote = (tx: Transaction, quoteId: string) =>
+  findRecord(tx, quotes, quoteId).catch((error) => { if (error instanceof AppError) return undefined; throw error; });
+
 async function checkReferences(tx: Transaction, { client_id, items }: Draft) {
   const wrong: Record<string, string> = {};
   if (client_id) await findRecord(tx, clients, client_id).catch((error) => { if (!(error instanceof AppError)) throw error; wrong.client_id = 'No encontramos este cliente.'; });
@@ -100,7 +108,7 @@ export async function createQuote(person: AuthContext, input: unknown, db: Datab
   return withOrganization(db, person.organizationId, async (tx) => {
     const company = await findOrganization(tx, person.organizationId);
     // Asking again compares with the VAT and validity of the first time, even if the company changed them since.
-    const saved = await findRecord(tx, quotes, quoteId).catch((error) => { if (error instanceof AppError) return undefined; throw error; });
+    const saved = await savedQuote(tx, quoteId);
     const draft = { ...rest, validity_days: validity_days ?? saved?.validity_days ?? company.quote_validity_days };
     await checkReferences(tx, draft);
     const { quote, lines } = calculate(draft, saved?.tax_rate ?? company.tax_rate, null);
@@ -127,5 +135,46 @@ export async function editQuote(person: AuthContext, quoteId: string, input: unk
     const after = await editRecord(tx, quotes, person, quoteId, version, quote, `Editó la cotización ${quote.project_name}.`, linesOf(tx, person, quoteId, lines));
     if (after.version !== before.version) await revokeQuoteLinks(tx, quoteId);
     return complete(tx, after as Quote);
+  });
+}
+
+/** The first page also brings the totals of the company. */
+export async function getQuotes(person: AuthContext, query: URLSearchParams, db: Database = database()) {
+  authorize(person, 'quote.read');
+  const page = readPage(query);
+  const { status, q } = readFields(quoteQuery, Object.fromEntries(query), unreadable);
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const { data, next_cursor } = toPage(await listQuotes(tx, page, status, q), page, ({ place }) => place);
+    return { data: data.map(({ place: _, ...quote }) => quote), next_cursor, ...(page.after ? {} : { totals: await quoteTotals(tx) }) };
+  });
+}
+
+/** The same line of the same copy always gets the same id, so asking again does not make another copy. */
+function copiedId(quoteId: string, lineId: string): string {
+  const hex = createHash('sha256').update(`${quoteId}:${lineId}`).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/** A new draft with the same concepts at the cost that they have today in the catalogue. */
+export async function duplicateQuote(person: AuthContext, sourceId: string, input: unknown, db: Database = database()) {
+  authorize(person, 'quote.create');
+  const { id: quoteId, client_id } = readFields(copy, input, invalid);
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const source = (await findRecord(tx, quotes, sourceId)) as Quote;
+    const items = (await quoteItems(tx, source.id)).map((one) => ({ ...one, id: copiedId(quoteId, one.id) }));
+    // Asking again answers the copy already made, even if a cost changed since.
+    const saved = await savedQuote(tx, quoteId);
+    const lines = saved ? await quoteItems(tx, quoteId) : [];
+    if (saved && saved.client_id === client_id && (lines.length === 0 || lines.some((line) => items.some(({ id: copied }) => copied === line.id)))) return { record: await complete(tx, saved as Quote), created: false };
+    const costs = await conceptCosts(tx, items.flatMap(({ concept_id }) => concept_id ?? []));
+    const { project_name, surface_m2, levels, validity_days, payment_terms, advance_rate, markup_rate, notes } = source;
+    const draft = {
+      client_id, project_name, surface_m2, levels, validity_days, payment_terms, advance_rate, markup_rate, notes,
+      items: items.map(({ unit_price_cents: _, total_cents: __, ...one }) => ({ ...one, unit_cost_cents: costs.get(one.concept_id ?? '') ?? one.unit_cost_cents })),
+    };
+    await checkReferences(tx, draft);
+    const { quote, lines: copies } = calculate(draft, (await findOrganization(tx, person.organizationId)).tax_rate, null);
+    const { record, created } = await createRecord(tx, quotes, person, quoteId, quote, `Duplicó la cotización ${source.folio ?? source.project_name}.`, linesOf(tx, person, quoteId, copies));
+    return { record: await complete(tx, record as Quote), created };
   });
 }
