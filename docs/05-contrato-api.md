@@ -156,7 +156,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET, PUT /api/projects/:id/employees` | Personal de una obra, con sus días trabajados ahí. `PUT` recibe `version` y la lista completa en `employees`; quien puede cambiarla recibe también `available` |
 | `CRUD /api/employees` | Trabajadores; el alta acepta `project_ids`. Filtros `q`, `kind`, `project_id` y `state=active` o `inactive`; la lista incluye `counts` y las categorías en uso. El residente no recibe sueldos |
 | `POST /api/employees/:id/status` | Cambiar estado. Con `terminated` pide `last_day`; el trabajador nunca se borra |
-| `GET, PUT /api/attendance` | Lista de una obra y fecha (`project_id`, `date`). `PUT` guarda todo o nada y recibe `entries`, cada uno con la `version` que se vio; si otra persona guardó algo distinto responde `VERSION_CONFLICT` con la lista actual. Corregir un día anterior pide `reason` |
+| `GET, PUT /api/attendance` | Lista de una obra y fecha (`project_id`, `date`); la semana de una obra, con sus días sin lista (`project_id`, `from`, `to`); o los días de un trabajador (`employee_id`, `from`, `to`), hasta 31 días. `PUT` guarda todo o nada y recibe `entries`, cada uno con la `version` que se vio; si otra persona guardó algo distinto responde `VERSION_CONFLICT` con la lista actual. Corregir un día anterior pide `reason` |
 | `CRUD /api/salary-advances` | Adelantos |
 | `POST /api/salary-advances/:id/cancel` | Cancelar si no tiene descuentos |
 | `CRUD /api/payroll-periods` | Periodos y cálculo, de una obra o de todas |
