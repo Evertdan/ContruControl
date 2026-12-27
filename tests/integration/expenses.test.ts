@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { POST } from '@/app/api/transactions/route';
+import * as one from '@/app/api/transactions/[id]/route';
+import { GET, POST } from '@/app/api/transactions/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -34,6 +35,8 @@ const expense = (changes = {}) => ({
   id: randomUUID(), type: 'expense', total_cents: 9_250_00, has_invoice: false, category: 'materials', payment_method: 'cash', description: 'Cemento, 50 bultos', occurred_on: '2026-01-18', project_id: company.project, ...changes,
 });
 const save = async (body: object) => read(await POST(new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) })));
+const list = async (query = '') => (await read(await GET(new Request(`https://app.test/${query}`)))).body;
+const open = async (id: string) => read(await one.GET(new Request('https://app.test/'), { params: Promise.resolve({ id }) }));
 const addCategory = async (project = company.project) => {
   const id = randomUUID();
   await run(sql`insert into budget_categories (id, organization_id, created_by, project_id, name) values (${id}, ${company.id}, 'user', ${project}, 'Cimentación')`);
@@ -131,4 +134,28 @@ test('a stopped project accepts expenses up to the day it stopped', async () => 
   await run(sql`update projects set status = 'suspended', status_reason = 'Lluvia', status_changed_at = '2026-01-20T18:00:00Z' where id = ${company.project}`);
   expect((await save(expense({ occurred_on: '2026-01-20' }))).status).toBe(201);
   expect(await save(expense({ occurred_on: '2026-01-21' }))).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION' } } });
+});
+
+test('each role sees what it should', async () => {
+  const other = await addProject();
+  const resident = await as('resident');
+  const mine = (await save(expense({ occurred_on: '2026-01-10' }))).body.id;
+  await as('accountant');
+  const [theirs, elsewhere, office] = [(await save(expense())).body.id, (await save(expense({ project_id: other, occurred_on: '2026-01-19' }))).body.id, (await save(expense({ project_id: null, occurred_on: '2026-01-20' }))).body.id];
+  const seen = async () => (await list()).data.map(({ id }: { id: string }) => id);
+  expect(await seen()).toEqual([office, elsewhere, theirs, mine]);
+  const first = await list('?limit=2');
+  expect((await list(`?limit=2&cursor=${first.next_cursor}`)).data.map(({ id }: { id: string }) => id)).toEqual([theirs, mine]);
+  const broken = Buffer.from(JSON.stringify(['2026-99-01', theirs])).toString('base64url');
+  expect((await list(`?cursor=${broken}`)).error.code).toBe('VALIDATION_FAILED');
+  expect((await list(`?project_id=${other}&status=pending`)).data.map(({ id }: { id: string }) => id)).toEqual([elsewhere]);
+  await as('manager');
+  expect(await seen()).toEqual([theirs, mine]);
+  expect([(await open(theirs)).status, (await open(elsewhere)).status, (await open(office)).status]).toEqual([200, 404, 404]);
+  expect((await save(expense({ project_id: other }))).status).toBe(404);
+  vi.mocked(currentIdentity).mockResolvedValue(resident);
+  expect(await seen()).toEqual([mine]);
+  expect([(await open(mine)).status, (await open(theirs)).status]).toEqual([200, 404]);
+  await run(sql`update project_members set removed_at = now()`);
+  expect([await seen(), (await open(mine)).status]).toEqual([[], 404]);
 });
