@@ -34,6 +34,7 @@ Rutas bajo `/api`, JSON en UTF-8. La empresa sale de la sesión: si el cliente e
 | --- | --- | --- |
 | 400 | `INVALID_JSON` | Muestra error genérico y reporta |
 | 401 | `UNAUTHENTICATED` | Pide iniciar sesión; conserva la cola |
+| 401 | `INVALID_CREDENTIALS` | Correo o contraseña incorrectos; no dice cuál |
 | 402 | `PLAN_LIMIT_REACHED`, `SUBSCRIPTION_READ_ONLY` | Muestra los planes |
 | 403 | `FORBIDDEN`, `MEMBERSHIP_REVOKED` | Explica; si fue revocado, borra datos locales |
 | 404 | `NOT_FOUND` | También para registros de otra empresa u otro proyecto |
@@ -53,6 +54,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | Ruta | Uso |
 | --- | --- |
 | `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at` |
+| `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue. Solo acepta peticiones de su propio sitio |
 | `GET /api/me` | Perfil, empresa activa, rol, proyectos y límites |
 | `PATCH /api/settings/profile` | Perfil y preferencias propias |
 | `GET, PATCH /api/settings/notifications` | Qué avisos recibe la persona (`types`) y dónde (`push`, `email`) |
