@@ -84,7 +84,7 @@ const linesOf = (tx: Transaction, { organizationId, userId }: AuthContext, quote
   },
 });
 
-async function complete(tx: Transaction, quote: Quote) {
+export async function complete(tx: Transaction, quote: Quote) {
   const { archived_at: _, created_by: __, ...shown } = quote;
   const profit = shown.subtotal_cents - shown.cost_cents;
   const margin = shown.subtotal_cents > 0 ? Number(money.marginBp(BigInt(shown.subtotal_cents), BigInt(shown.cost_cents))) : null;
@@ -122,12 +122,18 @@ export async function getQuote(person: AuthContext, quoteId: string, db: Databas
   return withOrganization(db, person.organizationId, async (tx) => complete(tx, (await findRecord(tx, quotes, quoteId)) as Quote));
 }
 
+/** The quote, if this person may change it. Nobody else can until the transaction ends. */
+export async function ownQuote(tx: Transaction, person: AuthContext, quoteId: string): Promise<Quote> {
+  const quote = (await findRecord(tx, quotes, quoteId, true)) as Quote;
+  if (!reaches(person, 'quote.update', { projectId: null, createdBy: quote.created_by })) throw new AppError('FORBIDDEN', 'Solo puedes editar las cotizaciones que creaste.');
+  return quote;
+}
+
 export async function editQuote(person: AuthContext, quoteId: string, input: unknown, db: Database = database()) {
   authorize(person, 'quote.update');
   const { version, ...draft } = readFields(quoteChanges, input, invalid);
   return withOrganization(db, person.organizationId, async (tx) => {
-    const before = (await findRecord(tx, quotes, quoteId, true)) as Quote;
-    if (!reaches(person, 'quote.update', { projectId: null, createdBy: before.created_by })) throw new AppError('FORBIDDEN', 'Solo puedes editar las cotizaciones que creaste.');
+    const before = await ownQuote(tx, person, quoteId);
     if (before.status !== 'draft') throw new AppError('INVALID_TRANSITION', 'Esta cotización ya no se puede editar. Duplícala para cambiarla.');
     await checkReferences(tx, draft);
     const samePrice = priceOf(before.markup_rate, await quoteItems(tx, quoteId)) === priceOf(draft.markup_rate, draft.items);
