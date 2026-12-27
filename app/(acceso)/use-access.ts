@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 
 type Problem = { message: string; fields: Record<string, string> };
 const offline = 'Sin conexión. Conéctate a internet e intenta de nuevo.';
@@ -31,6 +31,9 @@ const KEY = 'cc-access-email';
 export function rememberEmail(email: string): void {
   try { sessionStorage.setItem(KEY, email); } catch { /* the next screen asks for it */ }
 }
-export function rememberedEmail(): string {
+function rememberedEmail(): string {
   try { return sessionStorage.getItem(KEY) ?? ''; } catch { return ''; }
 }
+const never = () => () => {};
+/** Undefined while the page loads, and empty when nobody wrote it in this tab. */
+export const useRememberedEmail = (): string | undefined => useSyncExternalStore(never, rememberedEmail, () => undefined);
