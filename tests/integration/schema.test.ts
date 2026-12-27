@@ -67,3 +67,10 @@ test('every table with a company has row security, and a new one without it is d
   await admin.query('rollback');
   expect(rows).toEqual([{ relname: 'forgotten' }]);
 });
+
+test('no amount can be negative, except roundings, adjustments and cost reversals', async () => {
+  const { rows } = await admin.query(`select c.relname || '.' || attname as amount from pg_class c join pg_attribute a on attrelid = c.oid
+    where relnamespace = 'public'::regnamespace and relkind = 'r' and attname like '%\\_cents' and attname not in ('rounding_cents', 'adjustment_cents') and relname <> 'cost_entries'
+    and not exists (select 1 from pg_constraint where conrelid = c.oid and contype = 'c' and pg_get_constraintdef(oid) ~ ('\\m' || attname || ' >=? 0')) order by 1`);
+  expect(rows).toEqual([]);
+});
