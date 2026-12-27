@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Sends the working tree to the test environment, builds it there and switches over.
-# If the new release does not answer /api/health, the previous one is restored.
+# The database is copied before migrating. If a migration fails, nothing changes; if the
+# new release does not answer /api/health, the previous code returns and the database stays.
 # Usage: LAB_HOST=<ip> infra/lab/deploy.sh [source-dir]
 set -euo pipefail
 
@@ -22,7 +23,18 @@ set -euo pipefail
 dir=$1
 current=/srv/contrucontrol/current
 previous=$(readlink -f "$current" || true)
+# A release that was not published leaves no code behind; its database copy stays.
+trap '[[ $(readlink -f "$current") == "$dir" ]] || rm -rf "$dir"' EXIT
 chown -R contrucontrol:contrucontrol "$dir"
+
+# The database owner cannot read past row security, so the copy uses the system account.
+backups=/var/backups/contrucontrol
+install -d -m 700 -o postgres -g postgres "$backups"
+copy=$backups/$(basename "$dir").dump
+runuser -u postgres -- pg_dump -Fc -f "$copy.partial" contrucontrol
+mv "$copy.partial" "$copy"
+rm -f "$backups"/*.partial
+find "$backups" -name '*.dump' | sort -r | tail -n +6 | xargs -r rm -f
 
 runuser -u contrucontrol -- bash -c '
   set -euo pipefail

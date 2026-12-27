@@ -101,6 +101,6 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
 - [ ] Pruebas de cruce entre empresas y roles en verde.
 - [ ] Ningún secreto en el repositorio.
 - [ ] Dependencias sin vulnerabilidades críticas o altas.
-- [ ] Cabeceras CSP, HSTS y `X-Content-Type-Options`.
+- [ ] Cabeceras CSP, HSTS y `X-Content-Type-Options`. La CSP vive en `lib/server/content-policy.ts`: un servicio externo nuevo en el navegador, como Clerk, se agrega ahí con su dirección exacta.
 - [ ] Límite de intentos en rutas públicas, invitaciones y archivos.
 - [ ] Restauración de respaldo ensayada.
