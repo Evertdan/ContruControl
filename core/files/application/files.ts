@@ -1,0 +1,112 @@
+import { createHash } from 'node:crypto';
+import sharp from 'sharp';
+import { z } from 'zod';
+import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { AppError } from '@/core/shared/errors';
+import { reaches } from '@/core/shared/permissions';
+import type { Database } from '@/db/client';
+import { findFile, findFileRecords, insertFile, isSameFile, updateFile } from '@/db/files';
+import { addTask } from '@/db/tasks';
+import { withOrganization } from '@/db/tenant';
+import { reportError } from '@/lib/server/monitor';
+import { linkSeconds, type Storage } from '@/lib/server/storage';
+import { detectFileType, fileTypes, maxImageSide, type FileType } from '../domain/file-type';
+
+type Services = { db: Database; storage: Storage };
+const missing = () => new AppError('NOT_FOUND', 'No encontramos este archivo.');
+const isId = (id: string) => z.uuid().safeParse(id).success;
+const uploadKeyOf = (organizationId: string, id: string) => `uploads/${organizationId}/${id}`;
+/** What is left over is private and nobody can open it: failing to remove it changes no answer. */
+const discard = (storage: Storage, key: string) => storage.remove(key).catch(reportError);
+
+const newFile = z
+  .strictObject({
+    id: z.uuid(),
+    name: z.string().trim().min(1).max(200),
+    type: z.enum(Object.keys(fileTypes) as [FileType]),
+    size: z.int().positive(),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    captured_at: z.iso.datetime({ offset: true }).optional(),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
+  })
+  .refine(({ type, size }) => size <= fileTypes[type], { path: ['size'], message: 'El archivo es demasiado grande.' });
+
+/** Asking again with the same id gives another address, so an interrupted upload can go on. */
+export async function requestUpload({ db, storage }: Services, person: AuthContext, input: unknown) {
+  const parsed = newFile.safeParse(input);
+  if (!parsed.success) throw new AppError('VALIDATION_FAILED', 'Revisa el archivo.', Object.fromEntries(parsed.error.issues.map(({ path, message }) => [path.join('.'), message])));
+  const { id, name, type, size, sha256, captured_at: capturedAt, latitude, longitude } = parsed.data;
+  const { organizationId, userId } = person;
+  const uploadKey = uploadKeyOf(organizationId, id);
+  const asked = { id, organizationId, createdBy: userId, storageKey: uploadKey, name, type, size, sha256, capturedAt, latitude, longitude };
+  const file = await withOrganization(db, organizationId, async (tx) => {
+    await insertFile(tx, asked);
+    const saved = (await isSameFile(tx, asked)) && (await findFile(tx, id));
+    if (!saved) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese archivo ya existe con otro contenido.');
+    if (saved.status === 'failed') await updateFile(tx, id, { status: 'pending' });
+    return saved;
+  });
+  if (file.status === 'ready') return { id, status: 'ready' as const };
+  const url = await storage.uploadLink(uploadKey, type, size);
+  return { id, status: 'pending' as const, upload: { method: 'PUT' as const, url, headers: { 'content-type': type }, expires_in: linkSeconds } };
+}
+
+async function check(bytes: Uint8Array | undefined, { type, size, sha256 }: { type: string; size: number; sha256: string }) {
+  if (!bytes) return { problem: 'El archivo no se terminó de subir.' };
+  if (bytes.length !== size || createHash('sha256').update(bytes).digest('hex') !== sha256) return { problem: 'El archivo llegó incompleto o distinto.' };
+  if (detectFileType(bytes) !== type) return { problem: 'El contenido no corresponde al tipo de archivo.' };
+  if (!type.startsWith('image/')) return {};
+  const image = await sharp(bytes).metadata().catch(() => undefined);
+  if (!image) return { problem: 'La imagen está dañada.' };
+  const { width, height, exif, xmp, iptc } = image;
+  if (Math.max(width, height) > maxImageSide) return { problem: `La imagen mide más de ${maxImageSide} píxeles.` };
+  // It may say where the photo was taken; the phone removes it before the upload.
+  if (exif || xmp || iptc) return { problem: 'La imagen conserva datos ocultos del teléfono.' };
+  // The header can be right and the rest cut off, so it reads the whole image.
+  const complete = await sharp(bytes).raw().toBuffer().then(() => true, () => false);
+  if (!complete) return { problem: 'La imagen está dañada.' };
+  return { width, height };
+}
+
+/** Checks what was uploaded and keeps those exact bytes elsewhere: the upload address still works for minutes. */
+export async function completeUpload({ db, storage }: Services, { organizationId, userId }: AuthContext, id: string) {
+  const file = isId(id) && (await withOrganization(db, organizationId, (tx) => findFile(tx, id)));
+  if (!file || file.createdBy !== userId) throw missing();
+  const uploadKey = uploadKeyOf(organizationId, id);
+  if (file.status === 'ready') {
+    await discard(storage, uploadKey);
+    return { id, status: 'ready' as const };
+  }
+  const bytes = await storage.read(uploadKey, file.size);
+  const { problem, width, height } = await check(bytes, file);
+  if (problem || !bytes) {
+    const changed = await withOrganization(db, organizationId, (tx) => updateFile(tx, id, { status: 'failed' }));
+    // The phone asked twice and the other request already finished it.
+    if (!changed) return { id, status: 'ready' as const };
+    if (bytes) await discard(storage, uploadKey);
+    throw new AppError('VALIDATION_FAILED', problem ?? 'Revisa el archivo.', { file: problem ?? '' });
+  }
+  const storageKey = `files/${organizationId}/${id}`;
+  await storage.write(storageKey, bytes, file.type);
+  await withOrganization(db, organizationId, async (tx) => {
+    const changed = await updateFile(tx, id, { status: 'ready', storageKey, width, height });
+    if (changed && width) await addTask(tx, 'file.thumbnail', { organizationId, fileId: id });
+  });
+  await discard(storage, uploadKey);
+  return { id, status: 'ready' as const };
+}
+
+/** A 5-minute address, for whoever can see a record that has the file, or uploaded it and has not linked it. */
+export async function openFile({ db, storage }: Services, person: AuthContext, id: string): Promise<string> {
+  if (!isId(id)) throw missing();
+  const file = await withOrganization(db, person.organizationId, async (tx) => {
+    const found = await findFile(tx, id);
+    if (found?.status !== 'ready') return undefined;
+    const { linked, records } = await findFileRecords(tx, id);
+    const visible = linked ? records.some((record) => reaches(person, record.action, record)) : found.createdBy === person.userId;
+    return visible ? found : undefined;
+  });
+  if (!file) throw missing();
+  return storage.downloadLink(file.storageKey, file.type, file.name);
+}

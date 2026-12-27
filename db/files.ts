@@ -1,0 +1,64 @@
+import { sql } from 'drizzle-orm';
+import type { Action } from '@/core/shared/permissions';
+import type { Transaction } from './tenant';
+
+export type StoredFile = {
+  id: string;
+  createdBy: string;
+  storageKey: string;
+  name: string;
+  type: string;
+  size: number;
+  sha256: string;
+  status: 'pending' | 'ready' | 'failed';
+};
+export type NewFile = Omit<StoredFile, 'status'> & { organizationId: string; capturedAt?: string; latitude?: number; longitude?: number };
+
+/** Does nothing if the id exists. */
+export async function insertFile(tx: Transaction, file: NewFile) {
+  await tx.execute(sql`
+    insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, sha256, captured_at, latitude, longitude)
+    values (${file.id}, ${file.organizationId}, ${file.createdBy}, ${file.storageKey}, ${file.name}, ${file.type}, ${file.size}, ${file.sha256},
+      ${file.capturedAt ?? null}, ${file.latitude ?? null}, ${file.longitude ?? null})
+    on conflict (id) do nothing`);
+}
+
+/** Whether the saved file is the one that is being asked for again. */
+export async function isSameFile(tx: Transaction, file: NewFile): Promise<boolean> {
+  const { rows } = await tx.execute(sql`
+    select 1 from files where id = ${file.id} and created_by = ${file.createdBy} and original_name = ${file.name} and mime_type = ${file.type}
+      and size_bytes = ${file.size} and sha256 = ${file.sha256} and captured_at is not distinct from ${file.capturedAt ?? null}::timestamptz
+      and latitude is not distinct from ${file.latitude ?? null}::numeric(9,6) and longitude is not distinct from ${file.longitude ?? null}::numeric(9,6)`);
+  return rows.length === 1;
+}
+
+export async function findFile(tx: Transaction, id: string): Promise<StoredFile | undefined> {
+  const { rows } = await tx.execute<StoredFile>(sql`
+    select id, created_by as "createdBy", storage_key as "storageKey", original_name as name, mime_type as type, size_bytes::int as size, sha256, status
+    from files where id = ${id}`);
+  return rows[0];
+}
+
+type Checked = { status: StoredFile['status']; storageKey?: string; width?: number; height?: number };
+/** A file that is ready never changes. Answers whether it changed. */
+export async function updateFile(tx: Transaction, id: string, { status, storageKey, width, height }: Checked): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
+    update files set status = ${status}, storage_key = coalesce(${storageKey ?? null}, storage_key), width = ${width ?? null}, height = ${height ?? null}
+    where id = ${id} and status <> 'ready'`);
+  return rowCount === 1;
+}
+
+export type FileRecord = { action: Action; projectId: string | null; createdBy: string };
+/** The records that have this file, with the action that lets a person see each one. Each story adds its own. */
+export async function findFileRecords(tx: Transaction, id: string): Promise<{ linked: boolean; records: FileRecord[] }> {
+  const links = await tx.execute(sql`select 1 from file_links where file_id = ${id} limit 1`);
+  const { rows } = await tx.execute<FileRecord>(sql`
+    select r.action, r.project_id as "projectId", r.created_by as "createdBy" from file_links l
+    join (
+      select 'transaction' as entity_type, id, project_id, created_by, case type when 'income' then 'income.read' else 'expense.read' end as action from transactions
+      union all
+      select 'daily_log', id, project_id, created_by, 'daily_log.read' from daily_logs
+    ) r on r.entity_type = l.entity_type and r.id = l.entity_id
+    where l.file_id = ${id}`);
+  return { linked: links.rows.length > 0, records: rows };
+}
