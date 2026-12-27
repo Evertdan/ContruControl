@@ -19,3 +19,19 @@ function rememberedEmail(): string {
 const never = () => () => {};
 /** Undefined while the page loads, and empty when nobody wrote it in this tab. */
 export const useRememberedEmail = (): string | undefined => useSyncExternalStore(never, rememberedEmail, () => undefined);
+
+const INVITATION = 'cc-invitation';
+/** Who has to enter first comes back to the invitation of this tab. */
+export function rememberInvitation(token: string): void {
+  try { sessionStorage.setItem(INVITATION, token); } catch { /* the link of the email still works */ }
+}
+export function forgetInvitation(): void {
+  try { sessionStorage.removeItem(INVITATION); } catch { /* nothing was saved */ }
+}
+/** Where to go after entering. */
+export function afterEntering(): string {
+  try {
+    const token = sessionStorage.getItem(INVITATION);
+    return token ? `/invitacion/${encodeURIComponent(token)}` : '/inicio';
+  } catch { return '/inicio'; }
+}

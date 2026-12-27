@@ -7,7 +7,7 @@ const headers = [
   { key: 'Referrer-Policy', value: 'same-origin' },
 ];
 
-// The address of a public quote is its key: search engines and other sites must not learn it.
+// The address of a public quote or an invitation is its key: search engines and other sites must not learn it.
 const secret = [
   { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
   { key: 'Referrer-Policy', value: 'no-referrer' },
@@ -20,7 +20,7 @@ const config: NextConfig = {
   // Written into the build, so every record says which version left it.
   env: { APP_VERSION: process.env.APP_VERSION || 'local' },
   turbopack: { root: import.meta.dirname },
-  headers: async () => [{ source: '/:path*', headers }, ...['/cotizacion/:path*', '/api/public/:path*'].map((source) => ({ source, headers: secret }))],
+  headers: async () => [{ source: '/:path*', headers }, ...['/cotizacion/:path*', '/invitacion/:path*', '/api/public/:path*', '/api/invitations/:path*'].map((source) => ({ source, headers: secret }))],
 };
 
 export default config;

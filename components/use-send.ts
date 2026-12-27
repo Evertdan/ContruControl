@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 
-export type Problem = { message: string; fields: Record<string, string> };
+export type Problem = { code?: string; message: string; fields: Record<string, string> };
 const offline = 'Sin conexión. Conéctate a internet e intenta de nuevo.';
 const failed = 'Algo falló de nuestro lado. Inténtalo de nuevo.';
 
@@ -17,7 +17,7 @@ export function useSend() {
       const content = answer.status === 204 ? {} : await answer.json();
       if (answer.ok) return content;
       if (content.error?.code === 'UNAUTHENTICATED') window.location.replace('/entrar');
-      setProblem({ message: content.error?.message ?? failed, fields: content.error?.fields ?? {} });
+      setProblem({ code: content.error?.code, message: content.error?.message ?? failed, fields: content.error?.fields ?? {} });
     } catch {
       setProblem({ message: navigator.onLine ? failed : offline, fields: {} });
     } finally {
