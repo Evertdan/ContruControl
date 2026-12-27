@@ -1,0 +1,61 @@
+import type { Entry } from '@/core/people/domain/attendance';
+import { type Queued } from './queue.ts';
+import { request, type LocalStore, type Stores } from './store.ts';
+
+type Worker = { employee_id: string; name: string; category: string; pays_overtime: boolean };
+type SavedDay = Worker & Entry & { project_id: string; work_date: string; is_paid: boolean };
+export type Line = Worker & { is_paid: boolean; /** What this phone shows: its own capture, or what the server has. */ entry: Entry | null };
+export type ListOf = { projectId: string; date: string };
+type Captured = Queued & { payload: { id: string; project_id: string; date: string; reason: string | null; entries: Entry[] } };
+
+const type = 'attendance.upsert';
+const entryOf = ({ employee_id, version, day_fraction, overtime_hours, entry_time, exit_time, budget_category_id }: Entry): Entry => ({ employee_id, version, day_fraction, overtime_hours, entry_time, exit_time, budget_category_id });
+const queued = async (stores: Stores, { projectId, date }: ListOf): Promise<Captured | undefined> =>
+  ((await request(stores('outbox').getAll())) as Captured[]).find((one) => one.type === type && one.payload.project_id === projectId && one.payload.date === date);
+
+/** The list of a project and day, as this phone knows it, in order of name. */
+export const readList = (store: LocalStore, list: ListOf): Promise<Line[]> =>
+  store.read(['records', 'outbox'], async (stores) => {
+    const kept: { type: string; record: unknown }[] = await request(stores('records').index('project').getAll(list.projectId));
+    const crew = kept.filter((one) => one.type === 'crew').flatMap(({ record }) => (record as { employees: Worker[] }).employees);
+    const saved = kept.filter((one) => one.type === 'attendance').map(({ record }) => record as SavedDay).filter(({ work_date }) => work_date === list.date);
+    const mine = new Map((await queued(stores, list))?.payload.entries.map((one) => [one.employee_id, one]));
+    const lines = new Map<string, Line>();
+    for (const { employee_id, name, category, pays_overtime } of crew) lines.set(employee_id, { employee_id, name, category, pays_overtime, is_paid: false, entry: null });
+    // Someone who already left the project is still in the lists of their days.
+    for (const one of saved) lines.set(one.employee_id, { ...(lines.get(one.employee_id) ?? { employee_id: one.employee_id, name: one.name, category: one.category, pays_overtime: one.pays_overtime }), is_paid: one.is_paid, entry: entryOf(one) });
+    return [...lines.values()].map((line) => ({ ...line, entry: mine.get(line.employee_id) ?? line.entry })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  });
+
+type Choice = Pick<Entry, 'employee_id' | 'day_fraction'> & Partial<Entry>;
+/** One touch: everybody a full day. A day that is already paid stays as it is. */
+export const everybodyFull = (lines: Line[]): Choice[] => lines.filter(({ is_paid }) => !is_paid).map(({ employee_id, entry }) => ({ ...entry, employee_id, day_fraction: '1' }));
+
+const localDay = (now: Date) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+
+/**
+ * Saves the list in the queue. It takes the place of the one of the same day that has not been sent, so
+ * the server only gets the last choice of this person for each worker.
+ */
+export async function captureList(store: LocalStore, list: ListOf, choices: Choice[], reason?: string): Promise<string> {
+  const known = new Map((await readList(store, list)).map((line) => [line.employee_id, line.entry]));
+  const id = crypto.randomUUID();
+  const now = new Date();
+  await store.write(['outbox'], async (stores) => {
+    const before = await queued(stores, list);
+    const entries = new Map(before?.payload.entries.map((one) => [one.employee_id, one]));
+    for (const choice of choices) {
+      const seen = entries.get(choice.employee_id) ?? known.get(choice.employee_id);
+      const complete = { overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null, ...seen, ...(choice.day_fraction === '0' && { overtime_hours: '0' }), ...choice };
+      entries.set(choice.employee_id, entryOf({ ...complete, version: seen?.version ?? null }));
+    }
+    if (before) await request(stores('outbox').delete(before.place));
+    const payload = {
+      id: before?.payload.id ?? crypto.randomUUID(), project_id: list.projectId, date: list.date, entries: [...entries.values()],
+      // It may arrive another day, when the server asks why the list changed.
+      reason: reason ?? (localDay(now) === list.date ? 'Cambio del mismo día.' : null),
+    };
+    await request(stores('outbox').add({ id, type, created_at: now.toISOString(), depends_on: [], payload, state: 'pending' } satisfies Omit<Captured, 'place'>));
+  });
+  return id;
+}

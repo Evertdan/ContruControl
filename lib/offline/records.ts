@@ -2,8 +2,8 @@ import type { Download, RecordChange } from '@/core/sync/domain/protocol';
 import { request, type LocalStore, type Stores } from './store.ts';
 
 type Kept = { type: string; id: string; project: string; record: object };
-/** A project and its budget share the id. The rest say which project they belong to, if any. */
-const projectOf = ({ type, id, record }: Extract<RecordChange, { operation: 'upsert' }>) => (type === 'project' || type === 'budget' ? id : ((record as { project_id?: string | null }).project_id ?? ''));
+/** A project, its budget and its people share the id. The rest say which project they belong to, if any. */
+const projectOf = ({ type, id, record }: Extract<RecordChange, { operation: 'upsert' }>) => (type === 'project' || type === 'budget' || type === 'crew' ? id : ((record as { project_id?: string | null }).project_id ?? ''));
 
 async function apply(stores: Stores, changes: RecordChange[]) {
   for (const change of changes) {

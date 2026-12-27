@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { createExpense } from '@/core/finance/application/expenses';
+import { saveDay } from '@/core/people/application/attendance';
 import { createQuote, editQuote } from '@/core/quotes/application/quotes';
 import { AppError } from '@/core/shared/errors';
 import { database, type Database } from '@/db/client';
@@ -19,12 +20,14 @@ type Payload = Record<string, unknown> & { id: string };
 type Saved = { id: string; version?: number; folio?: string | null };
 
 /** Each type runs the same use case as its route. A module adds here what can be captured without a signal. */
-const operations: Record<string, (person: AuthContext, payload: Payload, db: Database) => Promise<Saved>> = {
+const operations: Record<string, (person: AuthContext, payload: Payload, db: Database, deviceId: string) => Promise<Saved>> = {
   'quote.upsert': async (person, payload, db) => {
     if (payload.version === undefined) return (await createQuote(person, payload, db)).record;
     const { id, ...changes } = payload;
     return editQuote(person, id, changes, db);
   },
+  // The list has no record of its own, so its id only names the capture.
+  'attendance.upsert': async (person, { id, ...list }, db, deviceId) => { await saveDay(person, list, db, deviceId); return { id }; },
   'transaction.create': async (person, payload, db) => (await createExpense(person, payload, db)).record,
 };
 
@@ -62,7 +65,7 @@ async function run(person: AuthContext, deviceId: string, { id: operationId, typ
     const before = await findOperation(tx, operationId);
     if (before) return { id: operationId, ...(before.user_id === userId && before.payload_hash === hash ? before.result : reused) };
     // A refusal undoes only the use case, so its result can still be saved.
-    const result = await tx.transaction((inner) => operations[type]!(person, payload, inner as unknown as Database)).then(
+    const result = await tx.transaction((inner) => operations[type]!(person, payload, inner as unknown as Database, deviceId)).then(
       ({ id: recordId, version, folio }): SavedResult => ({ status: 'applied', record: { id: recordId, version, folio: folio ?? undefined } }),
       (error) => {
         if (!(error instanceof AppError) || error.code === 'RATE_LIMITED') throw error;

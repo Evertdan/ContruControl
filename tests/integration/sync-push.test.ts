@@ -133,3 +133,23 @@ test('what the server cannot read or the role cannot do is refused by itself', a
   await as('resident');
   expect((await push([capture()])).body.results[0].error.code).toBe('FORBIDDEN');
 });
+
+test('a list captured without a signal is saved, and only what another person changed is a conflict', async () => {
+  const [ana, project] = [randomUUID(), company.project];
+  await run(sql`insert into employees (id, organization_id, created_by, name, category, daily_wage_cents) values (${ana}, ${company.id}, 'user', 'Ana', 'Fierrero', 40000)`);
+  await run(sql`insert into employee_projects (id, organization_id, created_by, employee_id, project_id) values (${randomUUID()}, ${company.id}, 'user', ${ana}, ${project})`);
+  const list = (day_fraction: string) => capture({ id: randomUUID(), project_id: project, date: '2026-01-26', reason: 'Cambio del mismo día.', entries: [{ employee_id: ana, version: null, day_fraction }] }, { type: 'attendance.upsert' });
+  const saved = async () => (await run(sql`select day_fraction::float8 as day, version from attendance`))[0];
+  const [first, second] = [list('1'), list('0.5')];
+  // The second one was captured without knowing the version of the first.
+  expect(await statuses([first, second])).toEqual(['applied', 'applied']);
+  expect(await statuses([first])).toEqual(['applied']);
+  expect(await saved()).toEqual({ day: 0.5, version: 2 });
+  // From another phone of the same person nobody knows which one is the last.
+  expect((await push([list('0')], { device_id: 'tablet' })).body.results[0].status).toBe('conflict');
+  await as('admin');
+  const [clash] = (await push([list('0')])).body.results;
+  expect(clash).toMatchObject({ status: 'conflict', current: { employees: [{ employee_id: ana, saved: { day_fraction: '0.5', version: 2 } }] } });
+  expect(await statuses([list('0.5')])).toEqual(['applied']); // both saw the same
+  expect(await saved()).toEqual({ day: 0.5, version: 2 });
+});
