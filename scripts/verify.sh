@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Runs every check on the committed content. On success it records the tested
+# tree, which the pre-push hook and the pull request policy both require.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+if [[ -n $(git status --porcelain) ]]; then
+  echo "Hay cambios sin commit: solo se puede probar lo que se va a subir." >&2
+  exit 1
+fi
+
+mapfile -t shell_files < <(git ls-files '*.sh' '.githooks/*')
+if command -v shellcheck >/dev/null; then
+  shellcheck "${shell_files[@]}"
+else
+  docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0 "${shell_files[@]}"
+fi
+node --test scripts/*.test.mjs
+node scripts/check-links.mjs
+
+# The application adds these scripts in CC-001. None of them is optional.
+if [[ -f package.json ]]; then
+  npm ci --no-audit --no-fund
+  for task in lint typecheck test test:integration build test:e2e; do
+    npm run "$task"
+  done
+fi
+
+if [[ -n $(git status --porcelain) ]]; then
+  echo "Las pruebas modificaron archivos: haz commit o corrígelas." >&2
+  exit 1
+fi
+
+tree=$(git rev-parse 'HEAD^{tree}')
+echo "$tree" >>"$(git rev-parse --git-common-dir)/verified-trees"
+printf "\nTodo pasó. Pega esta línea en el PR:\n\nÁrbol probado: \`%s\`\n" "$tree"

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Blocks pushing a branch whose content has not passed scripts/verify.sh.
+set -euo pipefail
+verified=$(git rev-parse --git-common-dir)/verified-trees
+status=0
+while read -r local_ref local_sha _; do
+  [[ $local_sha =~ ^0+$ ]] && continue # deleting a remote branch
+  tree=$(git rev-parse "$local_sha^{tree}")
+  if ! grep -qsx "$tree" "$verified"; then
+    echo "No se sube $local_ref: su contenido no está probado. Ejecuta scripts/verify.sh en esa rama." >&2
+    status=1
+  fi
+done
+exit $status
