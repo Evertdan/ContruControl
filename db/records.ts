@@ -38,9 +38,9 @@ const isSame = <Fields extends Values>({ fields }: Kind<Fields>, one: Fields, ot
 const param = (value: Values[string]) => (Array.isArray(value) ? sql`${sql.param(value)}` : sql`${value}`);
 const changeOf = <Fields extends Values>({ action, entityType }: Kind<Fields>, { organizationId, userId, projectId }: Author, entityId: string) => ({ organizationId, userId, projectId, action, entityType, entityId });
 
-/** With `lock`, nobody else can change it until the transaction ends. */
+/** With `lock`, nobody else can change it until the transaction ends. What only refers to it is still saved: otherwise, two that take a project and a machine in another order wait for each other. */
 export async function findRecord<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, id: string, lock = false): Promise<Saved<Fields>> {
-  const { rows } = uuid.test(id) ? await tx.execute(sql`select ${kind.columns} from ${sql.identifier(kind.table)} where id = ${id} ${lock ? sql`for update` : sql``}`) : { rows: [] };
+  const { rows } = uuid.test(id) ? await tx.execute(sql`select ${kind.columns} from ${sql.identifier(kind.table)} where id = ${id} ${lock ? sql`for no key update` : sql``}`) : { rows: [] };
   if (!rows[0]) throw new AppError('NOT_FOUND', kind.messages.missing);
   return rows[0] as Saved<Fields>;
 }

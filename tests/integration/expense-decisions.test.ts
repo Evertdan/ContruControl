@@ -112,7 +112,7 @@ test('an expense that changes project during the approval is not approved withou
   await company.run(async (tx) => {
     await tx.execute(sql`update transactions set project_id = ${company.project} where id = ${id}`);
     answer = decide(id, { version: 2 });
-    await expect.poll(async () => (await db.execute(sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%"transactions"%for update%'`)).rows.length, { timeout: 10_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await db.execute(sql`select 1 from pg_stat_activity where wait_event_type = 'Lock' and query ilike '%"transactions"%for%update%'`)).rows.length, { timeout: 10_000 }).toBeGreaterThan(0);
   });
   expect((await answer!).body.error.code).toBe('VERSION_CONFLICT');
   expect([(await open(id)).status, await costs()]).toEqual(['pending', []]);
