@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Page } from '@/lib/server/page';
+import type { Letterhead } from '@/lib/server/pdf';
+import { letterhead } from './quotes';
 import type { Kind } from './records';
 import type { Transaction } from './tenant';
 
@@ -142,4 +144,14 @@ export async function receiptDays(tx: Transaction, id: string): Promise<ReceiptD
 
 export async function signReceipt(tx: Transaction, id: string, fileId: string): Promise<void> {
   await tx.execute(sql`update payroll_items set signature_file_id = ${fileId}, signed_at = now() where id = ${id}`);
+}
+
+export type PrintedReceipt = Pick<Slip, 'gross_cents' | 'deductions_cents' | 'net_cents'> & { name: string; category: string; starts_on: string; ends_on: string; project_name: string | null; signed_on: string | null; paid_on: string | null; is_cancelled: boolean; signature_key: string | null; company: Letterhead };
+/** What the paper says, with the days at the company. */
+export async function findPrintedReceipt(tx: Transaction, id: string): Promise<PrintedReceipt | undefined> {
+  const { rows } = await tx.execute<PrintedReceipt>(sql`
+    select e.name, e.category, r.starts_on::text as starts_on, r.ends_on::text as ends_on, (select name from projects where id = r.project_id) as project_name, i.gross_cents::float8 as gross_cents, i.deductions_cents::float8 as deductions_cents, i.net_cents::float8 as net_cents,
+      (i.signed_at at time zone o.timezone)::date::text as signed_on, (i.paid_at at time zone o.timezone)::date::text as paid_on, r.status = 'cancelled' as is_cancelled, (select storage_key from files where id = i.signature_file_id) as signature_key, ${letterhead} as company
+    from payroll_items i join employees e on e.id = i.employee_id join payroll_periods r on r.id = i.period_id join organizations o on o.id = i.organization_id where i.id = ${id}`);
+  return rows[0];
 }
