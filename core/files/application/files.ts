@@ -4,15 +4,16 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { reaches } from '@/core/shared/permissions';
-import type { Database } from '@/db/client';
+import { database, type Database } from '@/db/client';
 import { findFile, findFileRecords, insertFile, isSameFile, updateFile } from '@/db/files';
 import { addTask } from '@/db/tasks';
 import { withOrganization } from '@/db/tenant';
 import { reportError } from '@/lib/server/monitor';
-import { linkSeconds, type Storage } from '@/lib/server/storage';
+import { linkSeconds, storage, type Storage } from '@/lib/server/storage';
 import { detectFileType, fileTypes, maxImageSide, type FileType } from '../domain/file-type';
 
 type Services = { db: Database; storage: Storage };
+export const fileServices = (): Services => ({ db: database(), storage: storage() });
 const missing = () => new AppError('NOT_FOUND', 'No encontramos este archivo.');
 const isId = (id: string) => z.uuid().safeParse(id).success;
 const uploadKeyOf = (organizationId: string, id: string) => `uploads/${organizationId}/${id}`;
@@ -98,7 +99,7 @@ export async function completeUpload({ db, storage }: Services, { organizationId
 }
 
 /** A 5-minute address, for whoever can see a record that has the file, or uploaded it and has not linked it. */
-export async function openFile({ db, storage }: Services, person: AuthContext, id: string): Promise<string> {
+export async function openFile({ db, storage }: Services, person: AuthContext, id: string, { thumbnail = false } = {}): Promise<string> {
   if (!isId(id)) throw missing();
   const file = await withOrganization(db, person.organizationId, async (tx) => {
     const found = await findFile(tx, id);
@@ -108,5 +109,7 @@ export async function openFile({ db, storage }: Services, person: AuthContext, i
     return visible ? found : undefined;
   });
   if (!file) throw missing();
+  // Until the task makes it, the list shows the whole image.
+  if (thumbnail && file.thumbnailKey) return storage.downloadLink(file.thumbnailKey, 'image/webp', file.name);
   return storage.downloadLink(file.storageKey, file.type, file.name);
 }

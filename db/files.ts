@@ -6,13 +6,14 @@ export type StoredFile = {
   id: string;
   createdBy: string;
   storageKey: string;
+  thumbnailKey: string | null;
   name: string;
   type: string;
   size: number;
   sha256: string;
   status: 'pending' | 'ready' | 'failed';
 };
-export type NewFile = Omit<StoredFile, 'status'> & { organizationId: string; capturedAt?: string; latitude?: number; longitude?: number };
+export type NewFile = Omit<StoredFile, 'status' | 'thumbnailKey'> & { organizationId: string; capturedAt?: string; latitude?: number; longitude?: number };
 
 /** Does nothing if the id exists. */
 export async function insertFile(tx: Transaction, file: NewFile) {
@@ -34,7 +35,7 @@ export async function isSameFile(tx: Transaction, file: NewFile): Promise<boolea
 
 export async function findFile(tx: Transaction, id: string): Promise<StoredFile | undefined> {
   const { rows } = await tx.execute<StoredFile>(sql`
-    select id, created_by as "createdBy", storage_key as "storageKey", original_name as name, mime_type as type, size_bytes::int as size, sha256, status
+    select id, created_by as "createdBy", storage_key as "storageKey", thumbnail_key as "thumbnailKey", original_name as name, mime_type as type, size_bytes::int as size, sha256, status
     from files where id = ${id}`);
   return rows[0];
 }
@@ -46,6 +47,10 @@ export async function updateFile(tx: Transaction, id: string, { status, storageK
     update files set status = ${status}, storage_key = coalesce(${storageKey ?? null}, storage_key), width = ${width ?? null}, height = ${height ?? null}
     where id = ${id} and status <> 'ready'`);
   return rowCount === 1;
+}
+
+export async function saveThumbnail(tx: Transaction, id: string, key: string) {
+  await tx.execute(sql`update files set thumbnail_key = ${key} where id = ${id}`);
 }
 
 export type FileRecord = { action: Action; projectId: string | null; createdBy: string };

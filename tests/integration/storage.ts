@@ -22,5 +22,6 @@ export async function startStorage() {
     }
     await setTimeout(200);
   }
-  return { storage: createStorage({ endpoint, bucket: 'files', ...keys }), withoutBucket: createStorage({ endpoint, bucket: 'other', ...keys }), stop };
+  const variables = { STORAGE_ENDPOINT: endpoint, STORAGE_BUCKET: 'files', STORAGE_ACCESS_KEY: keys.accessKeyId, STORAGE_SECRET_KEY: keys.secretAccessKey };
+  return { storage: createStorage({ endpoint, bucket: 'files', ...keys }), withoutBucket: createStorage({ endpoint, bucket: 'other', ...keys }), variables, stop };
 }
