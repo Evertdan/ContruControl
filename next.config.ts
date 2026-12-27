@@ -15,6 +15,8 @@ const secret = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // It reads its own files when it runs, so it stays out of the bundle.
+  serverExternalPackages: ['pdfkit'],
   // Written into the build, so every record says which version left it.
   env: { APP_VERSION: process.env.APP_VERSION || 'local' },
   turbopack: { root: import.meta.dirname },

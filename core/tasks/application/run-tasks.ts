@@ -63,6 +63,7 @@ export async function runTasks(db: Database, connectionString: string, handlers:
       });
     });
   };
-  for (const [name, handler] of Object.entries(handlers)) await attend(name as TaskName, handler);
+  // Each handler is the one of its name, which the types cannot follow through the entries.
+  for (const [name, handler] of Object.entries(handlers)) await attend(name as TaskName, handler as TaskHandler<TaskName>);
   return { stop: () => boss.stop({ graceful: true, timeout: 20_000 }) };
 }
