@@ -105,6 +105,7 @@ test('wrong data is refused with its field', async () => {
   const taken = line();
   await create({ id: randomUUID(), ...data(), items: [taken] });
   expect((await create({ id: randomUUID(), ...data(), items: [taken] })).status).toBe(409);
+  expect((await create({ id: randomUUID(), ...data(), notes: 'a\ud800' })).body.error.code).toBe('INVALID_JSON');
   const repeated = line();
   for (const [changes, field] of [
     [{ client_id: randomUUID() }, 'client_id'], [{ advance_rate: '1.01' }, 'advance_rate'], [{ markup_rate: '-0.1' }, 'markup_rate'], [{ validity_days: 0 }, 'validity_days'],

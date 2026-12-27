@@ -3,7 +3,8 @@ import { AppError } from '@/core/shared/errors';
 export async function readJson(request: Request): Promise<unknown> {
   try {
     return JSON.parse(await request.text(), (key, value) => {
-      if (`${key}${typeof value === 'string' ? value : ''}`.includes('\0')) throw new Error('PostgreSQL cannot save this character');
+      const written = `${key}${typeof value === 'string' ? value : ''}`;
+      if (written.includes('\0') || !written.isWellFormed()) throw new Error('PostgreSQL cannot save this character');
       return value;
     });
   } catch {

@@ -40,7 +40,7 @@ const orders = {
   recent: { key: sql`c.created_at`, type: sql`timestamptz`, direction: sql`desc`, next: sql`<`, accepts: (place: string) => /^\d{4}-/.test(place) && !Number.isNaN(Date.parse(place)) },
 };
 /** Without accents or capitals, so "garcia" finds "García". */
-const plain = (value: SQL) => sql`translate(lower(${value}), 'áéíóúüñ', 'aeiouun')`;
+export const plain = (value: SQL) => sql`translate(lower(${value}), 'áéíóúüñ', 'aeiouun')`;
 
 function matches(search: string): SQL {
   const digits = search.replace(/\D/g, '');

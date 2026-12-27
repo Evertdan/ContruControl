@@ -1,4 +1,7 @@
 import { sql } from 'drizzle-orm';
+import { AppError } from '@/core/shared/errors';
+import type { Page } from '@/lib/server/page';
+import { plain } from './clients';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
@@ -75,4 +78,48 @@ export async function replaceQuoteItems(tx: Transaction, organizationId: string,
 /** The client must never see amounts that change: a draft that is edited is shared again. */
 export async function revokeQuoteLinks(tx: Transaction, quoteId: string): Promise<void> {
   await tx.execute(sql`update quote_share_links set revoked_at = now() where quote_id = ${quoteId} and revoked_at is null`);
+}
+
+export const quoteStatuses = ['draft', 'sent', 'accepted', 'rejected', 'expired', 'cancelled'] as const;
+export type ListedQuote = Pick<Quote, 'id' | 'folio' | 'client_id' | 'project_name' | 'total_cents' | 'version'> & {
+  status: (typeof quoteStatuses)[number];
+  client_name: string | null;
+  issued_on: string | null;
+  expires_on: string | null;
+};
+// A quote that was sent expires when its last day ends for the company, even before the daily task marks it.
+const seen = sql`
+  select q.*, c.name as client_name, (q.sent_at at time zone o.timezone)::date as issued_on,
+    case when q.status = 'sent' and q.expires_on < (now() at time zone o.timezone)::date then 'expired' else q.status end as shown_status,
+    date_trunc('month', q.decided_at at time zone o.timezone) = date_trunc('month', now() at time zone o.timezone) as decided_this_month,
+    (extract(epoch from q.created_at) * 1000000)::bigint as place
+  from quotes q join organizations o on o.id = q.organization_id left join clients c on c.id = q.client_id`;
+
+/** The newest first. */
+export async function listQuotes(tx: Transaction, { after, limit }: Page, status: string, search: string): Promise<(ListedQuote & { place: string })[]> {
+  if (after && !/^\d{1,18}$/.test(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
+  const found = ['folio', 'client_name', 'project_name'].map((name) => sql`position(${plain(sql`${search}::text`)} in ${plain(sql`coalesce(${sql.identifier(name)}, '')`)}) > 0`);
+  const { rows } = await tx.execute<ListedQuote & { place: string }>(sql`
+    select id, folio, shown_status as status, client_id, client_name, project_name, issued_on::text as issued_on, expires_on::text as expires_on,
+      total_cents::float8 as total_cents, version, place::text as place
+    from (${seen}) list
+    where ${status === 'all' ? sql`true` : sql`shown_status = ${status}`} ${search ? sql`and (${sql.join(found, sql` or `)})` : sql``}
+      ${after ? sql`and (place, id) < (${after[0]}::bigint, ${after[1]}::uuid)` : sql``}
+    order by place desc, id desc limit ${limit + 1}`);
+  return rows;
+}
+
+export type QuoteTotals = Record<'waiting' | 'accepted_this_month' | 'draft', { count: number; total_cents: number }>;
+export async function quoteTotals(tx: Transaction): Promise<QuoteTotals> {
+  const group = (condition: ReturnType<typeof sql>) => sql`json_build_object('count', count(*) filter (where ${condition}), 'total_cents', coalesce(sum(total_cents) filter (where ${condition}), 0))`;
+  const { rows } = await tx.execute<QuoteTotals>(sql`
+    select ${group(sql`shown_status = 'sent'`)} as waiting, ${group(sql`shown_status = 'accepted' and decided_this_month`)} as accepted_this_month, ${group(sql`shown_status = 'draft'`)} as draft
+    from (${seen}) list`);
+  return rows[0]!;
+}
+
+/** The cost that each concept has today. */
+export async function conceptCosts(tx: Transaction, ids: string[]): Promise<Map<string, number>> {
+  const { rows } = await tx.execute<{ id: string; cost_cents: number }>(sql`select id, cost_cents::float8 as cost_cents from concepts where id = any(${sql.param(ids)}::uuid[])`);
+  return new Map(rows.map((row) => [row.id, row.cost_cents]));
 }
