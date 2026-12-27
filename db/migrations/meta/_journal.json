@@ -78,6 +78,13 @@
       "when": 1798365023102,
       "tag": "0010_project_stays",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798368623102,
+      "tag": "0011_closed_log_photos",
+      "breakpoints": true
     }
   ]
 }
