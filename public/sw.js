@@ -1,12 +1,12 @@
 /* global self, caches, fetch, Response, URL, AbortController, setTimeout, clearTimeout */
-// Opens the app without a signal. It keeps only the start page and its files: never an answer of the
-// API or a quote of a client. The captures live in IndexedDB, which this file must not touch.
+// Opens the app without a signal. It keeps the start page, the private screens that work without one,
+// which come empty, and their files: never an answer of the API or a quote of a client. The captures live in IndexedDB, which this file must not touch.
 const version = new URL(self.location.href).searchParams.get('v') ?? 'local';
 const shell = `shell-${version}`;
 const start = '/';
 
-/** Saves the start page together with the files that it and its styles name, so both are always of the same version. */
-async function keep(response) {
+/** Saves a page together with the files that it and its styles name, so both are always of the same version. */
+async function keep(response, page = start) {
   const html = await response.clone().text();
   const files = [...new Set(html.match(/\/(?:_next\/static|brand)\/[^"'\\\s?)]+(?:\?[^"'\\\s)]*)?/g) ?? [])];
   const cache = await caches.open(shell);
@@ -17,7 +17,7 @@ async function keep(response) {
     const named = [...text.matchAll(/url\(["']?([^"')]+)/g)].map(([, name]) => new URL(name, new URL(style, self.location.origin)));
     await save([...new Set(named.filter(({ origin, pathname }) => origin === self.location.origin && /^\/(_next\/static|brand)\//.test(pathname)).map(({ pathname, search }) => pathname + search))]);
   }
-  await cache.put(start, response);
+  await cache.put(page, response);
 }
 
 self.addEventListener('install', (event) => {
@@ -36,19 +36,21 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
-/** The newest page if there is a signal. For the start page, one that does not answer counts as none, and so does a server that fails. */
+/** The newest page if there is a signal. For a kept page, a server that does not answer or fails counts as none. */
 async function open(event) {
   const waiting = new AbortController();
-  const isStart = new URL(event.request.url).pathname === start;
-  const timer = isStart ? setTimeout(() => waiting.abort(), 8000) : undefined;
+  const { pathname: page, search } = new URL(event.request.url);
+  const saved = await caches.match(page);
+  const timer = saved ? setTimeout(() => waiting.abort(), 8000) : undefined;
   try {
     const response = await fetch(event.request, { signal: waiting.signal });
     clearTimeout(timer); // it answered: a slow page can take as long as it needs
-    if (isStart && response.ok && !response.redirected) event.waitUntil(keep(response.clone()).catch(() => {}));
-    return (isStart && response.status >= 500 && (await caches.match(start))) || response;
+    // With a search it may come with something chosen, and the kept one is for any.
+    if (saved && !search && response.ok && !response.redirected) event.waitUntil(keep(response.clone(), page).catch(() => {}));
+    return (response.status >= 500 && saved) || response;
   } catch {
     clearTimeout(timer);
-    return (await caches.match(start)) ?? Response.error();
+    return saved ?? (await caches.match(start)) ?? Response.error();
   }
 }
 
@@ -59,6 +61,19 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') event.respondWith(open(event));
   // These files never change under the same name.
   else if (pathname.startsWith('/_next/static/') || pathname.startsWith('/brand/')) event.respondWith(caches.match(request).then((saved) => saved ?? fetch(request)));
+});
+
+// A screen says which ones must open without a signal. Each one is downloaded once for each version.
+self.addEventListener('message', (event) => {
+  const pages = (event.data?.keep ?? []).filter((page) => /^\/[a-z/]+$/.test(page) && !page.startsWith('/api/') && !page.startsWith('/cotizacion/'));
+  event.waitUntil((async () => {
+    const cache = await caches.open(shell);
+    for (const page of pages) {
+      if (await cache.match(page)) continue;
+      const response = await fetch(page).catch(() => undefined);
+      if (response?.ok && !response.redirected) await keep(response, page).catch(() => {});
+    }
+  })());
 });
 
 // Every notice must show something: a browser removes the permission of an app that receives in silence.

@@ -1,0 +1,18 @@
+import type { Organization } from './member';
+
+export type Me = { user_id: string; profile: { name: string } | null; organization: Organization | null };
+/** The screens that work without a signal. Each module adds its own. */
+export const offlinePages = ['/inicio', '/cotizaciones/nueva'];
+const place = 'cc_member';
+
+/** Who used the app last on this phone, or nobody after the session or the access ends. A browser that keeps nothing only loses this. */
+export function remember(me: Me | null): void {
+  try {
+    if (me) localStorage.setItem(place, JSON.stringify({ user_id: me.user_id, profile: me.profile && { name: me.profile.name }, organization: me.organization }));
+    else localStorage.removeItem(place);
+  } catch { /* private mode or no space */ }
+}
+
+export function recall(): Me | null {
+  try { return JSON.parse(localStorage.getItem(place) ?? 'null'); } catch { return null; }
+}
