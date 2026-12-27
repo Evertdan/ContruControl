@@ -14,6 +14,8 @@ export const expenseCategories = {
   other: 'Otros',
 } as const;
 export type ExpenseCategory = keyof typeof expenseCategories;
+export const incomeCategories = { advance: 'Anticipo', estimate: 'Estimación', settlement: 'Finiquito', rental: 'Renta', other: 'Otros' } as const;
+export type IncomeCategory = keyof typeof incomeCategories;
 
 export const paymentMethods = { cash: 'Efectivo', transfer: 'Transferencia', debit_card: 'Tarjeta de débito', credit_card: 'Tarjeta de crédito', check: 'Cheque' } as const;
 export type PaymentMethod = keyof typeof paymentMethods;

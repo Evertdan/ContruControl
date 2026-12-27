@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { splitTaxIncluded } from '@/core/shared/money';
-import { authorize, authorizeProject, reaches, type Role } from '@/core/shared/permissions';
+import { authorize, authorizeProject, permissions, reaches, type Role } from '@/core/shared/permissions';
 import { categories, categorySpending } from '@/db/budget';
 import { database, type Database } from '@/db/client';
 import { nextFolio } from '@/db/folios';
@@ -11,10 +11,10 @@ import { findProject, type SavedProject } from '@/db/projects';
 import { createRecord, findRecord, findRecords } from '@/db/records';
 import { lockOperation } from '@/db/sync';
 import { withOrganization, type Transaction } from '@/db/tenant';
-import { chargeProject, companyDays, expenses, listExpenses, spentOn, type Expense, type ExpenseFields } from '@/db/transactions';
+import { chargeProject, companyDays, expenses, incomes, listMovements, spentOn, type Expense, type ExpenseFields } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
-import { approverOf, expenseCategories, paymentMethods, type ExpenseCategory, type PaymentMethod } from '../domain/expense';
+import { approverOf, expenseCategories, incomeCategories, paymentMethods, type ExpenseCategory, type IncomeCategory, type PaymentMethod } from '../domain/expense';
 
 const invalid = 'Revisa los datos del gasto.';
 const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
@@ -35,18 +35,23 @@ export const expenseFields = z.strictObject({
   budget_category_id: optional(uuid).default(null),
 });
 const captured = expenseFields.extend({ id: uuid, type: z.literal('expense') });
+const capturedIncome = expenseFields.omit({ budget_category_id: true }).extend({
+  id: uuid, type: z.literal('income'), category: z.enum(keys<IncomeCategory>(incomeCategories), 'Elige una categoría.'),
+  total_cents: z.int('Escribe cuánto recibiste.').positive('Escribe un monto mayor a cero.').max(100_000_000_000_00, 'Revisa el monto: es demasiado grande.'),
+});
 type Captured = z.infer<typeof expenseFields>;
+type Capture = Omit<Captured, 'category' | 'budget_category_id'>;
 
 /** The VAT of the invoice, or the one that the rate of the company gives. */
-function amounts({ total_cents, has_invoice, tax_cents }: Captured, taxRate: string) {
-  if (!has_invoice && tax_cents) throw wrong('tax_cents', 'Un gasto sin factura no lleva IVA.');
+function amounts({ total_cents, has_invoice, tax_cents }: Capture, taxRate: string) {
+  if (!has_invoice && tax_cents) throw wrong('tax_cents', 'Sin factura no hay IVA.');
   const tax = !has_invoice ? 0 : (tax_cents ?? Number(splitTaxIncluded(BigInt(total_cents), taxRate).tax));
   if (tax >= total_cents) throw wrong('tax_cents', 'El IVA debe ser menor al total.');
   return { total_cents, tax_cents: tax, subtotal_cents: total_cents - tax };
 }
 
 /** The same capture that arrives again. Its VAT, approver and folio were decided the first time. */
-function isSame(saved: Expense, person: AuthContext, asked: z.infer<typeof captured>) {
+function isSame(saved: Expense, person: AuthContext, asked: z.infer<typeof captured> | z.infer<typeof capturedIncome>) {
   const { tax_cents, ...rest } = asked;
   return saved.created_by === person.userId && (tax_cents === undefined || saved.tax_cents === tax_cents) && (Object.keys(rest) as (keyof typeof rest)[]).every((name) => saved[name] === rest[name]);
 }
@@ -66,15 +71,20 @@ async function checkBudgetCategory(tx: Transaction, { project_id, budget_categor
 }
 
 type Author = { userId: string; role: Role | undefined };
-/** Checks what was captured, with its project already locked, and works out its amounts and who approves it. */
-export async function settle(tx: Transaction, organizationId: string, author: Author, asked: Captured, project: SavedProject | undefined, except?: string) {
+/** Checks when it happened and works out its amounts. */
+async function measure(tx: Transaction, organizationId: string, asked: Capture, project?: SavedProject) {
   const { today, stopped } = await companyDays(tx, organizationId, project?.status_changed_at ?? null);
   if (asked.occurred_on > today) throw wrong('occurred_on', 'La fecha no puede ser futura.');
+  const company = await findOrganization(tx, organizationId);
+  return { today, stopped, company, money: amounts(asked, company.tax_rate) };
+}
+
+/** Everything that the server decides about an expense, also who approves it. */
+export async function settle(tx: Transaction, organizationId: string, author: Author, asked: Captured, project: SavedProject | undefined, except?: string) {
+  const { today, stopped, company, money } = await measure(tx, organizationId, asked, project);
   // The capture keeps the day and not the hour, so the day of the change still counts.
   if (project && project.status !== 'active' && (!stopped || asked.occurred_on > stopped)) throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. Solo acepta gastos hasta el día en que se detuvo.');
   await checkBudgetCategory(tx, asked);
-  const company = await findOrganization(tx, organizationId);
-  const money = amounts(asked, company.tax_rate);
   const spent = await spentOn(tx, { userId: author.userId, projectId: asked.project_id, day: asked.occurred_on, except });
   const needed = approverOf(author.role, money.total_cents, spent, company);
   // A manager only reaches what belongs to a project.
@@ -108,7 +118,31 @@ export async function createExpense(person: AuthContext, input: unknown, db: Dat
   });
 }
 
-const isVisible = (person: AuthContext, one: Expense) => one.type === 'expense' && reaches(person, 'expense.read', { projectId: one.project_id, createdBy: one.created_by });
+/** Saves money that came in. Nobody has to approve it, and it changes no cost. A finished project still collects. */
+export async function createIncome(person: AuthContext, input: unknown, db: Database = database()): Promise<{ record: Expense; created: boolean }> {
+  const scope = authorize(person, 'income.create');
+  const asked = readFields(capturedIncome, input, 'Revisa los datos del ingreso.');
+  if (asked.project_id) authorizeProject(person, 'income.create', asked.project_id);
+  else if (scope !== 'organization') throw wrong('project_id', 'Elige una obra.');
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    await lockExpenses(tx, organizationId, userId, asked.project_id);
+    const [before] = (await findRecords(tx, incomes, [asked.id])) as unknown as Expense[];
+    if (before) {
+      if (!isSame(before, person, asked)) throw new AppError('IDEMPOTENCY_CONFLICT', incomes.messages.duplicate);
+      return { record: before, created: false };
+    }
+    const { today, money } = await measure(tx, organizationId, asked);
+    const folio = await nextFolio(tx, organizationId, 'transaction', today);
+    const { id, ...rest } = asked;
+    const fields: ExpenseFields = { ...rest, ...money, folio, budget_category_id: null, status: 'approved', required_approver: null, decision_reason: null, decided_by: null };
+    const { record, created } = await createRecord(tx, incomes, { organizationId, userId, projectId: asked.project_id ?? undefined }, id, fields, `Registró el ingreso ${folio}: ${asked.description}.`);
+    return { record: record as unknown as Expense, created };
+  });
+}
+
+const sees = (person: AuthContext, one: Expense) => reaches(person, `${one.type}.read`, { projectId: one.project_id, createdBy: one.created_by });
+const isVisible = (person: AuthContext, one: Expense) => one.type === 'expense' && sees(person, one);
 
 /** Which expenses this person can see. */
 export function visibleExpenses(person: AuthContext) {
@@ -127,21 +161,29 @@ export async function findExpense(tx: Transaction, person: AuthContext, id: stri
   return record;
 }
 
-/** With what its budget category has spent, for whoever can see costs and has to approve it. */
-export async function getExpense(person: AuthContext, id: string, db: Database = database()) {
+/** An expense or an income, with what its budget category has spent for whoever can see costs. */
+export async function getMovement(person: AuthContext, id: string, db: Database = database()) {
   authorize(person, 'expense.read');
   return withOrganization(db, person.organizationId, async (tx) => {
-    const record = await findExpense(tx, person, id);
+    const record = (await findRecord(tx, expenses, id)) as unknown as Expense;
+    if (!sees(person, record)) throw new AppError('NOT_FOUND', expenses.messages.missing);
     const seesCosts = reaches(person, 'project.read_costs', { projectId: record.project_id, createdBy: record.created_by });
     return seesCosts ? { ...record, budget_line: record.budget_category_id && (await categorySpending(tx, record.budget_category_id)) } : record;
   });
 }
 
-const filters = z.object({ project_id: uuid.optional(), status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional() });
+const cents = z.string().regex(/^\d{1,15}$/).transform(Number).optional();
+const day = z.iso.date().refine((one) => one >= '2000-01-01').optional();
+const filters = z.object({
+  type: z.enum(['expense', 'income']).optional(), status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional(), category: z.string().optional(),
+  project_id: uuid.optional(), budget_category_id: uuid.optional(), from: day, to: day, min_cents: cents, max_cents: cents,
+});
 
-export async function getExpenses(person: AuthContext, query: URLSearchParams, db: Database = database()) {
+/** Who cannot see incomes gets only expenses. The scope of both is the same for everyone else. */
+export async function getMovements(person: AuthContext, query: URLSearchParams, db: Database = database()) {
   const visible = visibleExpenses(person);
   const page = readPage(query);
-  const asked = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
-  return withOrganization(db, person.organizationId, async (tx) => toPage(await listExpenses(tx, page, { ...asked, ...visible }), page, ({ occurred_on }) => occurred_on));
+  const { type, ...asked } = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
+  const types = (['expense', 'income'] as const).filter((one) => (!type || one === type) && permissions[`${one}.read`][person.role]);
+  return withOrganization(db, person.organizationId, async (tx) => toPage(await listMovements(tx, page, { ...asked, ...visible, types }), page, ({ occurred_on }) => occurred_on));
 }
