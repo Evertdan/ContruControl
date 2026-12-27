@@ -22,3 +22,8 @@ export async function listConcepts(tx: Transaction, { after, limit }: Page, arch
     order by lower(name), id limit ${limit + 1}`);
   return rows;
 }
+
+export async function conceptNames(tx: Transaction): Promise<string[]> {
+  const { rows } = await tx.execute<{ name: string }>(sql`select name from concepts where archived_at is null`);
+  return rows.map(({ name }) => name);
+}

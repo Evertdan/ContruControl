@@ -16,6 +16,7 @@ const fields = {
   unit: text(20).min(1, 'Escribe la unidad.'),
   cost_cents: z.int('Escribe el costo.').nonnegative('Escribe un costo de cero o más.'),
 };
+export const conceptFields = z.strictObject(fields);
 const newConcept = z.strictObject({ id: z.uuid().toLowerCase(), ...fields });
 const conceptChanges = z.strictObject({ version: z.int().positive(), ...fields });
 const invalid = 'Revisa los datos del concepto.';
