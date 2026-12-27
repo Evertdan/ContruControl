@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { parsePhone } from '@/core/shared/contact';
 import { decimal, optional, parsed, requiredText, text } from '@/lib/server/fields';
-import { initialCategories, type WorkerKind } from '../domain/worker';
+import { initialCategories, workerStatuses, type WorkerKind, type WorkerStatus } from '../domain/worker';
 
 const keys = <Key extends string>(object: Record<Key, unknown>) => Object.keys(object) as [Key];
 const money = (missing: string) => z.int(missing).positive('Escribe un importe mayor a cero.').max(100_000_00, 'Revisa el importe: es demasiado grande.');
@@ -24,15 +24,20 @@ function checkTerms({ work_hours, lunch_hours, pays_overtime, overtime_rate_cent
   if (pays_overtime && overtime_rate_cents === null) say('overtime_rate_cents', 'Escribe cuánto pagas por hora extra.');
 }
 
+const projectIds = z.array(z.uuid().toLowerCase()).max(50);
 /** An unknown field is refused, so nobody can send a CURP, an NSS, a bank account or biometric data. */
 export const newEmployee = z.strictObject({
-  id: z.uuid().toLowerCase(), ...fields,
+  id: z.uuid().toLowerCase(), project_ids: projectIds.default([]), ...fields,
   kind: fields.kind.default('site'), work_hours: fields.work_hours.default('8'), lunch_hours: fields.lunch_hours.default('1'),
   pays_overtime: fields.pays_overtime.default(false), overtime_rate_cents: fields.overtime_rate_cents.default(null), phone: fields.phone.default(null),
 }).superRefine(checkTerms);
 
 /** Every field is required, so what is not sent is never erased. */
 export const employeeChanges = z.strictObject({ version: z.int().positive(), ...fields }).superRefine(checkTerms);
+
+/** Everybody who works in a project. */
+export const crewChanges = z.strictObject({ version: z.int().positive(), employees: z.array(z.uuid().toLowerCase()).max(500) });
+export const employeeStatus = z.strictObject({ status: z.enum(keys<WorkerStatus>(workerStatuses), 'Elige un estado.'), last_day: z.iso.date('Escribe el último día.').optional() });
 
 const invalid = 'No pudimos leer esta lista. Vuelve a abrirla.';
 export const employeeQuery = z.object({

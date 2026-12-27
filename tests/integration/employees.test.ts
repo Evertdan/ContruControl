@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET as getOne, PATCH } from '@/app/api/employees/[id]/route';
+import { POST as statusPost } from '@/app/api/employees/[id]/status/route';
 import { GET, POST } from '@/app/api/employees/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -34,6 +35,7 @@ const create = async (body: object = {}) => read(await POST(send('POST', { id: r
 const open = async (id: string) => read(await getOne(new Request('https://app.test/'), on(id)));
 const list = async (query = '') => (await read(await GET(new Request(`https://app.test/?${query}`)))).body;
 const edit = async (id: string, body: object) => read(await PATCH(send('PATCH', body), on(id)));
+const move = async (id: string, body: object) => read(await statusPost(send('POST', body), on(id)));
 const assign = (id: string, project = company.project) => run(sql`insert into employee_projects (id, organization_id, created_by, employee_id, project_id) values (${randomUUID()}, ${company.id}, 'user', ${id}, ${project})`);
 const attend = (id: string, day: string) => run(sql`insert into attendance (id, organization_id, created_by, employee_id, project_id, work_date, day_fraction, daily_wage_cents) values (${randomUUID()}, ${company.id}, 'user', ${id}, ${company.project}, ${day}, 1, 40000)`);
 
@@ -69,6 +71,25 @@ test('a new wage does not change the days already worked', async () => {
   expect(await edit(id, { ...fields, name: 'Tarde' })).toMatchObject({ status: 409, body: { error: { code: 'VERSION_CONFLICT', current: { daily_wage_cents: 450_00 } } } });
 });
 
+test('leaving needs the last day and keeps the history, and the worker can come back', async () => {
+  const { id } = (await create()).body;
+  await attend(id, '2026-01-20');
+  expect((await move(id, { status: 'terminated' })).body.error.fields.last_day).toBe('Escribe el último día.');
+  expect((await move(id, { status: 'terminated', last_day: '2999-01-01' })).body.error.fields.last_day).toBe('El último día no puede ser futuro.');
+  expect((await move(id, { status: 'terminated', last_day: '2026-01-19' })).body.error.fields.last_day).toBe('José Martínez tiene pase de lista después de ese día. Corrige la fecha o la lista.');
+  const gone = await move(id, { status: 'terminated', last_day: '2026-01-20' });
+  expect(gone.body).toMatchObject({ status: 'terminated', terminated_on: '2026-01-20' });
+  expect(await move(id, { status: 'terminated', last_day: '2026-01-20' })).toEqual(gone);
+  expect([(await list()).data, (await list('state=inactive')).data.length]).toEqual([[], 1]);
+  expect(await run(sql`select 1 as day from attendance`)).toHaveLength(1);
+  expect((await move(id, { status: 'active' })).body).toMatchObject({ status: 'active', terminated_on: null });
+  await move(id, { status: 'injured', last_day: '2026-01-20' });
+  expect((await open(id)).body).toMatchObject({ status: 'injured', terminated_on: null });
+  expect((await run(sql`select summary from audit_log order by created_at`)).map(({ summary }) => summary)).toEqual([
+    'Registró a José Martínez en el personal.', 'Dio de baja a José Martínez.', 'Reingresó a José Martínez.', 'Cambió a José Martínez de activo a lesionado.',
+  ]);
+});
+
 test('the list searches, separates site and office, and offers the categories in use', async () => {
   const worker = (await create()).body;
   await create({ name: 'Ana Ruiz', kind: 'office', category: 'Auxiliar  contable' });
@@ -98,7 +119,7 @@ test('a resident sees only who is in their projects, without wages, and changes 
     expect(Object.keys(shown).filter((name) => name.endsWith('_cents'))).toEqual([]);
   }
   expect((await open(other.id)).status).toBe(404);
-  expect([(await create()).status, (await edit(mine.id, {})).status]).toEqual([403, 403]);
+  expect([(await create()).status, (await edit(mine.id, {})).status, (await move(mine.id, { status: 'sick' })).status]).toEqual([403, 403, 403]);
   await as('accountant', []);
   expect((await open(other.id)).body.daily_wage_cents).toBe(400_00);
   expect((await create()).status).toBe(403);

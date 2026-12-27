@@ -153,7 +153,9 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
-| `CRUD /api/employees` | Trabajadores. Filtros `q`, `kind`, `project_id` y `state=active` o `inactive`; la lista incluye `counts` y las categorías en uso. El residente no recibe sueldos |
+| `GET, PUT /api/projects/:id/employees` | Personal de una obra, con sus días trabajados ahí. `PUT` recibe `version` y la lista completa en `employees`; quien puede cambiarla recibe también `available` |
+| `CRUD /api/employees` | Trabajadores; el alta acepta `project_ids`. Filtros `q`, `kind`, `project_id` y `state=active` o `inactive`; la lista incluye `counts` y las categorías en uso. El residente no recibe sueldos |
+| `POST /api/employees/:id/status` | Cambiar estado. Con `terminated` pide `last_day`; el trabajador nunca se borra |
 | `GET, PUT /api/attendance` | Lista del día; `PUT` recibe varios registros |
 | `CRUD /api/salary-advances` | Adelantos |
 | `POST /api/salary-advances/:id/cancel` | Cancelar si no tiene descuentos |
