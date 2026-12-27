@@ -8,7 +8,7 @@ import { nextFolio } from '@/db/folios';
 import { notify } from '@/db/notifications';
 import { findOrganization } from '@/db/organizations';
 import { withOrganization } from '@/db/tenant';
-import { cancelExpense, companyDays, copyToCorrect, expenses, replacementOf, type Expense } from '@/db/transactions';
+import { cancelExpense, companyDays, copyToCorrect, expenses, ownSources, replacementOf, type Expense } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { findExpense, lockExpenses } from './expenses';
 
@@ -36,7 +36,7 @@ export async function requestCorrection(person: AuthContext, id: string, input: 
     const copy = await replacementOf(tx, expense.id);
     if (copy) return findExpense(tx, person, copy);
     if (expense.status !== 'approved') throw new AppError('INVALID_TRANSITION', 'Solo se pide corregir un gasto autorizado.', undefined, expense);
-    if (expense.source_type !== 'direct') throw new AppError('INVALID_TRANSITION', 'Este movimiento viene de un pago. Corrígelo desde ese pago.');
+    if (!ownSources.includes(expense.source_type)) throw new AppError('INVALID_TRANSITION', 'Este movimiento viene de un pago. Corrígelo desde ese pago.');
     if (role !== 'admin' && expense.total_cents > (await findOrganization(tx, organizationId)).manager_approve_limit_cents) throw new AppError('FORBIDDEN', 'Este gasto pasa de tu límite. Lo pide un Admin.');
     if (expense.version !== version) throw new AppError('VERSION_CONFLICT', expenses.messages.changed, undefined, expense);
 

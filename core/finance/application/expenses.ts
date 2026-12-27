@@ -3,6 +3,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { splitTaxIncluded } from '@/core/shared/money';
 import { authorize, authorizeProject, permissions, reaches, type Role } from '@/core/shared/permissions';
+import { payments } from '@/db/advances';
 import { categories, categorySpending } from '@/db/budget';
 import { database, type Database } from '@/db/client';
 import { nextFolio } from '@/db/folios';
@@ -102,7 +103,7 @@ export async function createExpense(person: AuthContext, input: unknown, db: Dat
   authorize(person, 'expense.create');
   const asked = readFields(captured, input, invalid);
   authorizeExpense(person, 'expense.create', asked.project_id);
-  const { organizationId, userId, role } = person;
+  const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
     const project = await lockExpenses(tx, organizationId, userId, asked.project_id);
     const [before] = (await findRecords(tx, expenses, [asked.id])) as unknown as Expense[];
@@ -110,14 +111,21 @@ export async function createExpense(person: AuthContext, input: unknown, db: Dat
       if (!isSame(before, person, asked)) throw new AppError('IDEMPOTENCY_CONFLICT', expenses.messages.duplicate);
       return { record: before, created: false };
     }
-    const { id, type, ...rest } = asked;
-    const { today, fields: settled } = await settle(tx, organizationId, { userId, role }, rest, project);
-    const folio = await nextFolio(tx, organizationId, 'transaction', today);
-    const fields: ExpenseFields = { ...settled, type, folio, decision_reason: null, decided_by: null, status: settled.required_approver ? 'pending' : 'approved' };
-    const { record, created } = await createRecord(tx, expenses, { organizationId, userId, projectId: asked.project_id ?? undefined }, id, fields, `Registró el gasto ${folio}: ${asked.description}.`);
-    if (record.status === 'approved' && record.project_id) await chargeProject(tx, { organizationId, userId }, record);
-    return { record: record as unknown as Expense, created };
+    return { record: await addExpense(tx, person, asked, project), created: true };
   });
+}
+
+/** Saves an expense that is new, of its own or of the record that it comes from. `project` is already locked. */
+export async function addExpense(tx: Transaction, person: AuthContext, { id, type, ...asked }: z.infer<typeof captured>, project: SavedProject | undefined, source?: { source_type: string; source_id: string }): Promise<Expense> {
+  const { organizationId, userId, role } = person;
+  const { today, fields: settled } = await settle(tx, organizationId, { userId, role }, asked, project);
+  const folio = await nextFolio(tx, organizationId, 'transaction', today);
+  const fields: ExpenseFields = { ...settled, type, folio, decision_reason: null, decided_by: null, status: settled.required_approver ? 'pending' : 'approved' };
+  const author = { organizationId, userId, projectId: asked.project_id ?? undefined };
+  const summary = `Registró el gasto ${folio}: ${asked.description}.`;
+  const { record } = source ? await createRecord(tx, payments, author, id, { ...fields, ...source }, summary) : await createRecord(tx, expenses, author, id, fields, summary);
+  if (record.status === 'approved' && record.project_id) await chargeProject(tx, author, record);
+  return record as unknown as Expense;
 }
 
 /** Saves money that came in. Nobody has to approve it, and it changes no cost. A finished project still collects. */

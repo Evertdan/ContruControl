@@ -18,7 +18,7 @@ const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILE
 const uuid = z.uuid().toLowerCase();
 const cents = (message: string) => z.int(message).min(0, 'Escribe un monto de cero o más.').max(100_000_000_00, 'Revisa el monto: es demasiado grande.');
 /** `max` is what its column admits. */
-const amount = (decimals: number, max: number, message: string) => decimal(decimals, message).refine((value) => Number(value) <= max, 'Revisa este dato: es demasiado grande.');
+export const amount = (decimals: number, max: number, message: string) => decimal(decimals, message).refine((value) => Number(value) <= max, 'Revisa este dato: es demasiado grande.');
 const fields = {
   name: requiredText(200), ownership: z.enum(['owned', 'rented'], 'Elige si es propio o rentado.'),
   monthly_cost_cents: cents('Escribe el costo al mes.'), monthly_hours: amount(2, 744, 'Escribe las horas al mes, o 0 si no las sabes.'),
@@ -40,7 +40,7 @@ function shown(person: AuthContext, { wage_cents, work_hours, monthly_cost_cents
   return { ...one, monthly_cost_cents, fuel_price_cents, hourly_cost: { base_cents: number(base), operator_cents: number(operator), fuel_cents: Number(fuel), total_cents: number(total) } };
 }
 
-async function detailOf(tx: Transaction, person: AuthContext, id: string) {
+export async function detailOf(tx: Transaction, person: AuthContext, id: string) {
   const [one] = await listEquipment(tx, { limit: 1 }, { id, archived: false, q: '', projectIds: reachOf(person) });
   if (!one) throw new AppError('NOT_FOUND', equipment.messages.missing);
   return shown(person, one);

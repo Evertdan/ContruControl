@@ -2,6 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { listDay } from './attendance';
 import { collectedOfContract } from './progress';
 import type { Transaction } from './tenant';
+import { ownSources } from './transactions';
 
 /** `projectIds` limits it to those projects, and `projectId`, to one of them. */
 export type Reach = { projectIds?: string[]; projectId?: string };
@@ -43,8 +44,8 @@ export async function countEquipment(tx: Transaction, projectId?: string): Promi
 }
 
 export type Attention = {
-  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock' | 'low'; severity: 'critical' | 'warning';
-  /** Of the receivable, budget line, project, expense, purchase order or material. */
+  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock' | 'low' | 'failure'; severity: 'critical' | 'warning';
+  /** Of the receivable, budget line, project, expense, purchase order, material or equipment. */
   id: string; project_id: string | null; project_name: string | null; title: string; amount_cents: number | null; date: string | null;
 };
 /** Each kind has the projects that this person reaches in it; one that is missing is not for the role. */
@@ -56,7 +57,7 @@ const inPlaces = ({ projectIds, projectId }: Reach) => sql`${projectIds ? sql`an
 
 /** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
 export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched, limit: number | null = 10): Promise<{ count: number; items: Attention[] }> {
-  const { receivable, budget, attendance, approval, order, correction, stock, low } = watched;
+  const { receivable, budget, attendance, approval, order, correction, stock, low, failure } = watched;
   const parts = [
     receivable && sql`select 'receivable', case when r.due_date < today + 3 then 'critical' else 'warning' end, r.id, r.project_id, r.debtor_name, r.total_cents - r.paid_cents, r.due_date
       from receivables r, company where r.status in ('open', 'partial') and r.due_date < today + 7 ${within(sql`r.project_id`, receivable)}`,
@@ -86,6 +87,8 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
     low && sql`select 'low', 'warning', m.id, null::uuid, m.name || ' · ' || string_agg('quedan ' || trim_scale(coalesce(s.quantity, 0)) || ' ' || m.unit || ' en ' || coalesce(p.name, l.name) || ' (mínimo ' || trim_scale(n.minimum_quantity) || ')', ', ' order by l.kind, l.name, l.id), null::bigint, null::date
       from material_minimums n join materials m on m.id = n.material_id and m.archived_at is null left join material_stock s on s.material_id = n.material_id and s.location_id = n.location_id ${placeOfStock(sql`n.location_id`)}
       where coalesce(s.quantity, 0) <= n.minimum_quantity and l.archived_at is null and (p.id is null or p.status = 'active') ${inPlaces(low)} group by m.id`,
+    failure && sql`select 'failure', 'critical', e.id, e.project_id, e.name || ' · ' || string_agg(f.description, ', ' order by f.created_at, f.id), null::bigint, min(f.occurred_on)
+      from equipment e join equipment_events f on f.equipment_id = e.id and f.type = 'failure' and f.severity = 'critical' and f.resolved_at is null where e.archived_at is null ${within(sql`e.project_id`, failure)} group by e.id`,
   ].filter((part) => part !== undefined);
   if (parts.length === 0) return { count: 0, items: [] };
   const { rows } = await tx.execute<Attention & { count: number }>(sql`
@@ -117,7 +120,7 @@ export type OwnExpense = { id: string; project_id: string | null; description: s
 export async function ownExpenses(tx: Transaction, userId: string, { projectIds, projectId }: Reach): Promise<OwnExpense[]> {
   const { rows } = await tx.execute<OwnExpense>(sql`
     select id, project_id, description, total_cents::float8 as total_cents, status, occurred_on::text as occurred_on from transactions
-    where type = 'expense' and source_type = 'direct' and created_by = ${userId} ${projectIds ? sql`and (project_id is null or project_id = any(${sql.param(projectIds)}::uuid[]))` : sql``} ${projectId ? sql`and project_id = ${projectId}` : sql``}
+    where type = 'expense' and source_type = any(${sql.param(ownSources)}) and created_by = ${userId} ${projectIds ? sql`and (project_id is null or project_id = any(${sql.param(projectIds)}::uuid[]))` : sql``} ${projectId ? sql`and project_id = ${projectId}` : sql``}
     order by created_at desc, id desc limit 3`);
   return rows;
 }

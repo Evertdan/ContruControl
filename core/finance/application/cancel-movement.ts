@@ -5,7 +5,7 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { withOrganization } from '@/db/tenant';
-import { cancelExpense, type Expense } from '@/db/transactions';
+import { cancelExpense, ownSources, type Expense } from '@/db/transactions';
 import { readFields, text } from '@/lib/server/fields';
 import { findMovement, lockExpenses } from './expenses';
 
@@ -22,7 +22,7 @@ export async function cancelMovement(person: AuthContext, id: string, input: unk
     await lockExpenses(tx, organizationId, seen.created_by, seen.project_id);
     const movement = await findMovement(tx, person, id, true);
     if (movement.status === 'cancelled' && movement.decided_by === userId && movement.decision_reason === reason) return movement;
-    if (movement.source_type !== 'direct') throw new AppError('INVALID_TRANSITION', 'Este movimiento viene de un cobro o un pago. Cancélalo desde ahí.');
+    if (!ownSources.includes(movement.source_type)) throw new AppError('INVALID_TRANSITION', 'Este movimiento viene de un cobro o un pago. Cancélalo desde ahí.');
     if (movement.status !== 'approved') throw new AppError('INVALID_TRANSITION', movement.status === 'cancelled' ? 'Este movimiento ya está cancelado.' : 'Solo se cancela un gasto autorizado.', undefined, movement);
     if (movement.version !== version) throw new AppError('VERSION_CONFLICT', 'Alguien cambió este movimiento. Revisa los datos actuales.', undefined, movement);
     await cancelExpense(tx, { organizationId, userId }, movement.id, reason);
