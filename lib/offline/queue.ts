@@ -13,6 +13,9 @@ export type Queued = Operation & {
   current?: object;
 };
 
+/** It waits until the photos of its log arrive, because a closed log takes no more. */
+export const closing = 'daily_log.close';
+
 const all = (stores: Stores): Promise<Queued[]> => request(stores('outbox').getAll());
 const find = async (stores: Stores, id: string): Promise<Queued | undefined> => request(stores('outbox').index('id').get(id));
 
@@ -56,7 +59,7 @@ export function withDependents(queue: Queued[], id: string): Queued[] {
 
 type SavedLog = { id: string; type: string; log_date: string };
 /** The log of the server that a capture changes, as far as this phone knows. It can have another id if it joined the one of another person. */
-async function savedLogOf(stores: Stores, { payload, current }: Queued): Promise<string | undefined> {
+export async function savedLogOf(stores: Stores, { payload, current }: Queued): Promise<string | undefined> {
   if (current) return (current as SavedLog).id;
   const kept: { type: string; record: SavedLog }[] = await request(stores('records').index('project').getAll(payload.project_id as string));
   const found = kept.find(({ type, record }) => type === 'daily_log' && (record.id === payload.id || (payload.type === 'daily' && record.type === 'daily' && record.log_date === payload.log_date)));
@@ -69,6 +72,8 @@ export const discard = (store: LocalStore, id: string) =>
     const lost = withDependents(await all(stores), id);
     const records = new Set<string>();
     for (const one of lost) {
+      // The photos belong to the log, not to its closing.
+      if (one.type === closing) continue;
       // A log that the server already has keeps its photos: only a change to it is forgotten.
       const log = one.type === 'daily_log.upsert' ? await savedLogOf(stores, one) : undefined;
       if (!log) records.add(one.payload.id);
@@ -96,7 +101,10 @@ export const saveResults = (store: LocalStore, results: Result[]) =>
       if (!one) continue;
       if (result.status === 'applied') {
         await request(stores('outbox').delete(one.place));
-        if (one.type === 'daily_log.upsert' && result.record.id !== one.payload.id) await movePhotos(stores, one.payload.id, result.record.id);
+        if (one.type === 'daily_log.upsert' && result.record.id !== one.payload.id) {
+          await movePhotos(stores, one.payload.id, result.record.id);
+          for (const close of await all(stores)) if (close.type === closing && close.payload.id === one.payload.id) await request(stores('outbox').put({ ...close, payload: { ...close.payload, id: result.record.id } }));
+        }
       }
       if (result.status === 'rejected') await request(stores('outbox').put({ ...one, state: 'rejected', error: result.error }));
       if (result.status === 'conflict') await request(stores('outbox').put({ ...one, state: 'conflict', current: result.current, error: { code: 'VERSION_CONFLICT', message: result.message } }));

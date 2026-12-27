@@ -7,10 +7,10 @@ import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { findLog, insertNote, markClosed, type SavedLog } from '@/db/daily-logs';
 import { nextFolio } from '@/db/folios';
-import { withOrganization } from '@/db/tenant';
+import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields, text } from '@/lib/server/fields';
-import { closeProblem } from '../domain/daily-log';
+import { closeProblem, logTypes, type LogType } from '../domain/daily-log';
 import { findVisible } from './daily-logs';
 
 /** Closes a log for ever, with its folio and the time of the server. Closing it again changes nothing. */
@@ -32,6 +32,16 @@ export async function closeLog(person: AuthContext, id: string, db: Database = d
     return (await findLog(tx, { id: log.id }))!;
   });
 }
+
+const capturedLog = z.strictObject({ id: z.uuid().toLowerCase(), project_id: z.uuid().toLowerCase(), type: z.enum(Object.keys(logTypes) as [LogType]), log_date: z.iso.date() });
+type CapturedLog = z.infer<typeof capturedLog>;
+/** A phone without a signal does not know that its daily log joined the one of another person. */
+const idOnServer = (tx: Transaction, { id, project_id, type, log_date }: CapturedLog) =>
+  findLog(tx, { id }).then(async (own) => own?.id ?? (type === 'daily' ? (await findLog(tx, { projectId: project_id, date: log_date }))?.id : undefined) ?? id);
+
+/** What a phone closed without a signal. */
+export const closeCaptured = (person: AuthContext, input: unknown, db: Database) =>
+  withOrganization(db, person.organizationId, async (tx) => closeLog(person, await idOnServer(tx, readFields(capturedLog, input, 'Revisa la bitácora.')), tx as unknown as Database));
 
 const captured = z.strictObject({ id: z.uuid().toLowerCase(), body: text(2000).min(3, 'Escribe al menos 3 letras.') });
 
@@ -55,3 +65,9 @@ export async function addNote(person: AuthContext, logId: string, input: unknown
     return { record: (await findLog(tx, { id: log.id }))!, created: true };
   });
 }
+
+/** A note that a phone wrote without a signal. */
+export const noteCaptured = (person: AuthContext, input: unknown, db: Database) => {
+  const { log, ...note } = readFields(z.looseObject({ log: capturedLog }), input, 'Revisa la nota.');
+  return withOrganization(db, person.organizationId, async (tx) => addNote(person, await idOnServer(tx, log), note, tx as unknown as Database));
+};

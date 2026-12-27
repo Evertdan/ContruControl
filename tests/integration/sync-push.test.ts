@@ -177,3 +177,24 @@ test('the log of a day captured by two phones keeps the entries of both, and eac
   await run(sql`update daily_logs set status = 'closed', closed_at = now(), closed_by = 'user'`);
   expect((await push([log({ entries: [activity('Tarde')] })])).body.results[0]).toMatchObject({ status: 'rejected', error: { code: 'DAILY_LOG_CLOSED' } });
 });
+
+test('a log is closed and clarified by its day when it joined the one of another person', async () => {
+  const day = { project_id: company.project, type: 'daily', log_date: '2026-01-26' };
+  const activity = { id: randomUUID(), version: null, kind: 'activity', description: 'Colado', payload: { progress: null, location: null, result: 'advanced' } };
+  const log = (id: string, entries: object[]) => capture({ ...day, id, version: null, weather: 'sunny', workers_present: null, entries, removed: [] }, { type: 'daily_log.upsert' });
+  const [first, mine] = [randomUUID(), randomUUID()];
+  await push([log(first, [])]);
+  await as('admin');
+  const upsert = log(mine, [activity]);
+  const close = capture({ ...day, id: mine }, { type: 'daily_log.close', depends_on: [upsert.id] });
+  const note = capture({ id: randomUUID(), body: 'Llovió desde las 15:00.', log: { ...day, id: mine } }, { type: 'daily_log.note', depends_on: [close.id] });
+  const { results } = (await push([upsert, close, note])).body;
+  expect(results.map(({ status, record }: { status: string; record: { id: string } }) => [status, record.id])).toEqual([['applied', first], ['applied', first], ['applied', first]]);
+  expect(results[1].record.folio).toMatch(/^BIT-/);
+  expect((await push([close, note])).body.results).toEqual(results.slice(1));
+  expect(await run(sql`select l.status, n.body from daily_logs l join daily_log_notes n on n.daily_log_id = l.id`)).toEqual([{ status: 'closed', body: 'Llovió desde las 15:00.' }]);
+
+  await as('accountant');
+  const [refused] = (await push([capture({ id: randomUUID(), body: 'Sin permiso', log: { ...day, id: first } }, { type: 'daily_log.note' })])).body.results;
+  expect(refused).toMatchObject({ status: 'rejected', error: { code: 'FORBIDDEN' } });
+});
