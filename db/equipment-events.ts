@@ -9,6 +9,24 @@ export async function findFailure(tx: Transaction, id: string): Promise<Failure 
   return rows[0];
 }
 type Owner = { organizationId: string; userId: string };
+export type Use = { occurred_on: string; hours: string; meter_value: string; budget_category_id: string | null };
+type SavedEvent = Pick<Use, 'occurred_on' | 'budget_category_id'> & { id: string; type: string; equipment_id: string; project_id: string | null; created_by: string; hours: string | null; meter_value: string | null };
+export async function findEvent(tx: Transaction, id: string): Promise<SavedEvent | undefined> {
+  const { rows } = await tx.execute<SavedEvent>(sql`
+    select id, type, equipment_id, project_id, created_by, occurred_on::text as occurred_on, trim_scale(hours)::text as hours, trim_scale(meter_value)::text as meter_value, budget_category_id from equipment_events where id = ${id}`);
+  return rows[0];
+}
+/** Saves some hours of work with what they cost to the project. False when the id is taken. */
+export async function addUse(tx: Transaction, { organizationId, userId }: Owner, one: Use & { id: string; equipment_id: string; project_id: string | null }, cents: bigint): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
+    insert into equipment_events (id, organization_id, created_by, equipment_id, project_id, budget_category_id, type, occurred_on, meter_value, hours, cost_cents)
+    values (${one.id}, ${organizationId}, ${userId}, ${one.equipment_id}, ${one.project_id}, ${one.budget_category_id}, 'usage', ${one.occurred_on}, ${one.meter_value}, ${one.hours}, ${cents}) on conflict (id) do nothing`);
+  if (rowCount !== 1) return false;
+  if (one.project_id && cents > 0n) await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    values (gen_random_uuid(), ${organizationId}, ${userId}, ${one.project_id}, ${one.budget_category_id}, 'tools', ${one.occurred_on}, ${cents}, 'equipment_event', ${one.id})`);
+  return true;
+}
 /** False when the id is taken. */
 export async function addFailure(tx: Transaction, { organizationId, userId }: Owner, one: FailureFields & { id: string; equipment_id: string; project_id: string | null }): Promise<boolean> {
   const { rowCount } = await tx.execute(sql`

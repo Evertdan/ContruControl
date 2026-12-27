@@ -1,0 +1,94 @@
+import { z } from 'zod';
+import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { checkBudgetCategory } from '@/core/finance/application/expenses';
+import { AppError } from '@/core/shared/errors';
+import { dec, decimalText, hourlyCost, usageCharge } from '@/core/shared/money';
+import { authorize, authorizeProject } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
+import { database, type Database } from '@/db/client';
+import type { Equipment } from '@/db/equipment';
+import { addUse, findEvent, setMeter } from '@/db/equipment-events';
+import { findProject } from '@/db/projects';
+import { withOrganization, type Transaction } from '@/db/tenant';
+import { companyDays } from '@/db/transactions';
+import { optional, readFields } from '@/lib/server/fields';
+import { amount, detailOf } from './equipment';
+import { reachEquipment, reportFailure } from './failures';
+
+const invalid = 'Revisa los datos del uso.';
+const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
+const uuid = z.uuid().toLowerCase();
+const meter = (message: string) => amount(2, 100_000_000, message);
+const use = z.strictObject({
+  id: uuid, type: z.literal('usage'), meter_start: meter('Escribe lo que marcaba al empezar.'), meter_value: meter('Escribe lo que marca ahora.'),
+  // One that counts hours already says them.
+  hours: optional(amount(2, 100_000, 'Escribe cuántas horas trabajó.')).default(null), occurred_on: z.iso.date('Elige la fecha.').refine((day) => day >= '2000-01-01', 'Revisa la fecha.'),
+  project_id: uuid.nullable().optional(), budget_category_id: uuid.nullable().default(null),
+});
+
+/** Registers what happened to a machine. */
+export async function registerEvent(person: AuthContext, equipmentId: string, input: unknown, db: Database = database()) {
+  authorize(person, 'equipment.use');
+  return (input as { type?: unknown } | null)?.type === 'usage' ? registerUse(person, equipmentId, input, db) : reportFailure(person, equipmentId, input, db);
+}
+
+/** One that a phone captured without a signal. */
+export async function registerCaptured(person: AuthContext, { equipment_id, ...asked }: Record<string, unknown> & { id: string }, db: Database) {
+  await registerEvent(person, String(equipment_id), asked, db);
+  return { id: asked.id };
+}
+
+/** Where it worked: the project that was said, or the one where it is. It is locked before the machine, as in everything that costs money. */
+async function lockPlace(tx: Transaction, person: AuthContext, equipmentId: string, said: string | null | undefined) {
+  const projectId = said === undefined ? (await reachEquipment(tx, person, 'equipment.use', equipmentId)).project_id : said;
+  if (!projectId) return undefined;
+  authorizeProject(person, 'equipment.use', projectId);
+  return findProject(tx, projectId, true);
+}
+
+/** Nothing happens tomorrow, nor in a project after the day it stopped. */
+async function checkDay(tx: Transaction, organizationId: string, day: string, project: Awaited<ReturnType<typeof lockPlace>>) {
+  const { today, stopped } = await companyDays(tx, organizationId, project?.status_changed_at ?? null);
+  if (day > today) throw wrong('occurred_on', 'La fecha no puede ser futura.');
+  if (project && project.status !== 'active' && (!stopped || day > stopped)) throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. Solo acepta registros hasta el día en que se detuvo.');
+}
+
+/** The hours of this work. The meter never goes back, not even with captures that arrive late. */
+function hoursOf(one: Equipment, { meter_start, meter_value, hours }: Pick<z.infer<typeof use>, 'meter_start' | 'meter_value' | 'hours'>): string {
+  if (dec(meter_start) < dec(one.meter_value)) throw wrong('meter_start', `El contador ya marcaba ${one.meter_value}.`);
+  if (dec(meter_value) <= dec(meter_start)) throw wrong('meter_value', 'Debe marcar más que al empezar.');
+  if (one.meter_unit === 'hours') {
+    const worked = dec(meter_value) - dec(meter_start);
+    if (worked > dec('100000')) throw wrong('meter_value', 'Revisa el contador: son demasiadas horas.');
+    if (hours && dec(hours) !== worked) throw wrong('hours', 'No coincide con lo que avanzó el contador.');
+    return decimalText(worked);
+  }
+  if (!hours || dec(hours) === 0n) throw wrong('hours', 'Escribe cuántas horas trabajó.');
+  return hours;
+}
+
+/** Hours of work. The project pays only the base of one that belongs to the company: its operator and its fuel arrive by payroll and expenses. */
+async function registerUse(person: AuthContext, equipmentId: string, input: unknown, db: Database) {
+  const { type: _, meter_start, hours: said, ...asked } = readFields(use, input, invalid);
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    const project = await lockPlace(tx, person, equipmentId, asked.project_id);
+    const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true);
+    const before = await findEvent(tx, asked.id);
+    const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Ese uso ya se guardó con otros datos.');
+    if (before) {
+      const isSame = before.type === 'usage' && before.created_by === userId && before.equipment_id === one.id && (asked.project_id === undefined || before.project_id === asked.project_id)
+        && (['occurred_on', 'meter_value', 'budget_category_id'] as const).every((name) => before[name] === asked[name]) && before.hours === (one.meter_unit === 'hours' ? decimalText(dec(asked.meter_value) - dec(meter_start)) : said);
+      if (!isSame) throw taken();
+      return { record: await detailOf(tx, person, one.id), created: false };
+    }
+    await checkDay(tx, organizationId, asked.occurred_on, project);
+    const hours = hoursOf(one, { meter_start, meter_value: asked.meter_value, hours: said });
+    await checkBudgetCategory(tx, { project_id: project?.id ?? null, budget_category_id: asked.budget_category_id });
+    const { base } = hourlyCost({ monthlyCost: BigInt(one.monthly_cost_cents), monthlyHours: one.monthly_hours, litersPerHour: '0', fuelPrice: 0n, wage: 0n, workHours: '0' });
+    if (!(await addUse(tx, person, { ...asked, hours, equipment_id: one.id, project_id: project?.id ?? null }, usageCharge({ ownership: one.ownership, base }, hours)))) throw taken();
+    await setMeter(tx, one.id, asked.meter_value);
+    await recordChange(tx, { organizationId, userId, projectId: project?.id, action: 'equipment.use', entityType: 'equipment', entityId: one.id, summary: `Registró ${hours} horas de uso de ${one.name}.` });
+    return { record: await detailOf(tx, person, one.id), created: true };
+  });
+}

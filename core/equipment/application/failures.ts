@@ -7,7 +7,7 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { newEquipment, type Equipment } from '@/db/equipment';
-import { addFailure, endFailure, findFailure, findRepairExpense, hasCriticalFailure, setMeter, setStatus } from '@/db/equipment-events';
+import { addFailure, endFailure, findEvent, findFailure, findRepairExpense, hasCriticalFailure, setMeter, setStatus } from '@/db/equipment-events';
 import { linkPhoto } from '@/db/files';
 import { findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -29,7 +29,7 @@ const repair = z.strictObject({
 });
 
 /** One in a project of others does not exist for this person. */
-async function reachEquipment(tx: Transaction, person: AuthContext, action: 'equipment.use' | 'equipment.write', id: string, lock = false): Promise<Equipment> {
+export async function reachEquipment(tx: Transaction, person: AuthContext, action: 'equipment.use' | 'equipment.write', id: string, lock = false): Promise<Equipment> {
   const one = (await findRecord(tx, newEquipment, id, lock)) as Equipment;
   if (authorize(person, action) !== 'organization' && !(one.project_id && person.projectIds.includes(one.project_id))) throw new AppError('NOT_FOUND', newEquipment.messages.missing);
   if (one.archived_at) throw new AppError('INVALID_TRANSITION', 'Este equipo está archivado.');
@@ -99,20 +99,14 @@ export async function resolveFailure(person: AuthContext, equipmentId: string, f
   });
 }
 
-/** One that a phone reported without a signal. */
-export async function reportCaptured(person: AuthContext, { equipment_id, ...asked }: Record<string, unknown> & { id: string }, db: Database) {
-  await reportFailure(person, String(equipment_id), asked, db);
-  return { id: asked.id };
-}
-
-/** Links a photo that is being uploaded. Whoever reported the failure can add it even if the machine is elsewhere now. */
-export async function addFailurePhoto(tx: Transaction, person: AuthContext, fileId: string, failureId: string): Promise<void> {
+/** Links a photo that is being uploaded: of a failure or of the meter. Whoever captured it can add it even if the machine is elsewhere now. */
+export async function addEventPhoto(tx: Transaction, person: AuthContext, fileId: string, eventId: string): Promise<void> {
   authorize(person, 'equipment.use');
   const { organizationId, userId } = person;
-  const event = await findFailure(tx, failureId);
-  if (!event) throw new AppError('NOT_FOUND', 'No encontramos esta falla.');
+  const event = await findEvent(tx, eventId);
+  if (!event) throw new AppError('NOT_FOUND', 'No encontramos este registro.');
   if (event.created_by !== userId) await reachEquipment(tx, person, 'equipment.use', event.equipment_id);
   if (!(await linkPhoto(tx, { id: fileId, organizationId, createdBy: userId }, { type: 'equipment_event', id: event.id }, {}))) return;
   const { name, project_id } = (await findRecord(tx, newEquipment, event.equipment_id)) as Equipment;
-  await recordChange(tx, { organizationId, userId, projectId: project_id ?? undefined, action: 'equipment.use', entityType: 'equipment', entityId: event.equipment_id, summary: `Agregó una foto de la falla de ${name}.` });
+  await recordChange(tx, { organizationId, userId, projectId: project_id ?? undefined, action: 'equipment.use', entityType: 'equipment', entityId: event.equipment_id, summary: `Agregó una foto ${event.type === 'failure' ? 'de la falla' : 'del contador'} de ${name}.` });
 }
