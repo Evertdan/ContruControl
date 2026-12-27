@@ -182,3 +182,7 @@ export async function saveDecision(tx: Transaction, quoteId: string, { status, s
   await tx.execute(sql`
     update quotes set status = ${status}, sent_at = coalesce(sent_at, now()), decided_at = now(), decision_source = ${source}, decision_reason = ${reason} where id = ${quoteId}`);
 }
+
+export async function markCancelled(tx: Transaction, quoteId: string): Promise<void> {
+  await tx.execute(sql`update quotes set status = 'cancelled' where id = ${quoteId}`);
+}

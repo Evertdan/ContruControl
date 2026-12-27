@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as answer } from '@/app/api/public/quotes/[token]/decide/route';
 import { GET as view } from '@/app/api/public/quotes/[token]/route';
+import { POST as cancelRoute } from '@/app/api/quotes/[id]/cancel/route';
 import { POST as decide } from '@/app/api/quotes/[id]/decide/route';
 import { POST as revoke } from '@/app/api/quotes/[id]/revoke-link/route';
 import { PATCH } from '@/app/api/quotes/[id]/route';
@@ -297,4 +298,43 @@ test('people decide only what they may change', async () => {
   }
   await as('admin', await createCompany(db));
   expect((await mark(id, { decision: 'accepted' })).status).toBe(404);
+});
+
+const cancel = async (id: string, body: unknown = { reason: 'Cambió el proyecto' }) => {
+  const result = await cancelRoute(request('POST', body), on(id));
+  return { status: result.status, body: await result.json() };
+};
+
+test('cancelling asks for a reason, stops the link and also works on a draft without folio', async () => {
+  const draft = await create({ client_id: null });
+  expect((await cancel(draft, { reason: ' ' })).body.error.fields).toEqual({ reason: 'Escribe por qué la cancelas.' });
+  expect((await cancel(draft)).body).toMatchObject({ status: 'cancelled', folio: null });
+  const id = await create();
+  const { token, quote } = (await act(share, id)).body;
+  await act(send, id);
+  const done = await cancel(id);
+  expect(done).toMatchObject({ status: 200, body: { status: 'cancelled', folio: quote.folio } });
+  expect(await cancel(id, { reason: 'Otro motivo' })).toEqual(done);
+  expect((await open(token)).status).toBe(404);
+  expect((await links(id)).every(({ revoked }) => revoked)).toBe(true);
+  const { rows } = await run(sql`select summary, changes from audit_log where entity_id = ${id} and summary like 'Canceló%'`);
+  expect(rows).toEqual([{ summary: `Canceló la cotización ${quote.folio}.`, changes: { status: { from: 'sent', to: 'cancelled' }, reason: { from: null, to: 'Cambió el proyecto' } } }]);
+});
+
+test('an answered or ended quote cannot be cancelled, nor one of another person', async () => {
+  const id = await create();
+  await act(share, id);
+  for (const status of ['accepted', 'rejected', 'expired']) {
+    await run(sql`update quotes set status = ${status} where id = ${id}`);
+    expect([status, (await cancel(id)).status]).toEqual([status, 409]);
+  }
+  await run(sql`update quotes set status = 'sent', expires_on = current_date - 3 where id = ${id}`); // the server has not marked it yet
+  expect((await cancel(id)).status).toBe(409);
+  await run(sql`update quotes set status = 'draft' where id = ${id}`);
+  for (const role of ['manager', 'accountant', 'resident'] as const) {
+    await as(role);
+    expect([role, (await cancel(id)).status]).toEqual([role, 403]);
+  }
+  await as('admin', await createCompany(db));
+  expect((await cancel(id)).status).toBe(404);
 });
