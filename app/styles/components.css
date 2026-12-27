@@ -194,6 +194,27 @@ svg { flex: none; }
 
 @keyframes cc-spin { to { transform: rotate(360deg); } }
 @keyframes cc-pulse { 50% { opacity: 0.5; } }
+.cc-access { min-height: 100dvh; display: grid; }
+.cc-access aside { display: none; }
+.cc-access__main { display: flex; flex-direction: column; min-width: 0; }
+.cc-access__main--first { padding-top: 40px; background: var(--cc-surface) url('/brand/greca-estructural.svg') 0 4px / auto 40px repeat-x; }
+.cc-access__main--first .cc-access__body { margin: auto 0; padding: var(--cc-space-6) var(--cc-space-5); }
+.cc-access__bar { display: flex; align-items: center; gap: 0.375rem; min-height: 60px; padding: var(--cc-space-2) var(--cc-space-3) var(--cc-space-2) var(--cc-space-1); background: var(--cc-surface); border-bottom: 1px solid var(--cc-border); }
+.cc-access__bar h1 { font-size: 1.25rem; }
+.cc-access__body, .cc-access__form { display: grid; gap: var(--cc-space-4); }
+.cc-access__body { padding: var(--cc-space-4); }
+.cc-access__brand img { max-width: 100%; height: auto; }
+.cc-access__brand p, .cc-access__other, .cc-access__sent { color: var(--cc-text-secondary); }
+.cc-access__other { text-align: center; }
+.cc-access__other a { display: inline-block; padding: var(--cc-space-3) 0; font-weight: 600; }
+.cc-access__icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--cc-radius-control); background: var(--cc-primary); color: var(--cc-on-primary); }
+.cc-check { display: flex; align-items: center; gap: var(--cc-space-3); min-height: 48px; font-weight: 400; }
+.cc-check input { flex: none; width: 24px; height: 24px; accent-color: var(--cc-brand-graphite); }
+.cc-code { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--cc-space-2); }
+.cc-code input { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 1rem; outline: none; }
+.cc-code span { display: grid; place-items: center; height: 60px; border: 1px solid var(--cc-control-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); font-size: 1.5rem; font-weight: 700; }
+.cc-code input:focus ~ span[data-next] { outline: 3px solid var(--cc-focus); outline-offset: 1px; }
+
 .cc-quote-page { display: grid; gap: var(--cc-space-6); width: min(100%, 55rem); margin: 0 auto; padding: var(--cc-space-4); }
 .cc-quote { background: var(--cc-surface); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); box-shadow: var(--cc-shadow-card); overflow: hidden; }
 .cc-quote > * { padding: var(--cc-space-5); }
@@ -218,6 +239,14 @@ svg { flex: none; }
 @media (min-width: 640px) {
   .cc-sheet { width: min(30rem, calc(100vw - 2rem)); margin: auto; border-radius: var(--cc-radius-panel); }
   .cc-page { padding: var(--cc-space-6); }
+  .cc-access { grid-template-columns: 740fr 700fr; }
+  .cc-access aside { display: flex; flex-direction: column; justify-content: space-between; padding: var(--cc-space-12) 3.5rem 20rem; color: var(--cc-nav-text); background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') left bottom / auto 60px repeat-x; }
+  .cc-access__promise { max-width: 15em; margin-bottom: var(--cc-space-4); font-size: 2.5rem; font-weight: 700; line-height: 1.2; }
+  .cc-access__main, .cc-access__main--first { justify-content: center; width: min(100%, 25rem); margin: 0 auto; padding: var(--cc-space-6) 0; background: none; }
+  .cc-access__main--first .cc-access__body, .cc-access__body { margin: 0; padding: var(--cc-space-4) 0; }
+  .cc-access__brand, .cc-access__bar .cc-btn { display: none; }
+  .cc-access__bar { padding: 0; min-height: 0; background: none; border: 0; }
+  .cc-access__bar h1 { font-size: 1.75rem; }
   .cc-quote-page { padding: var(--cc-space-8) var(--cc-space-5) var(--cc-space-12); }
   .cc-quote__answer { display: flex; justify-content: flex-end; }
   .cc-quote > * { padding: 1.75rem var(--cc-space-8); }

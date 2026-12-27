@@ -1,0 +1,86 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+/** The server answers `status` and `body` to one step, and gives what it received. */
+async function answer(page: Page, action: string, status: number, body: object) {
+  const received: object[] = [];
+  await page.route(`**/api/auth/${action}`, (route) => {
+    received.push(route.request().postDataJSON());
+    return route.fulfill({ status, json: body });
+  });
+  return received;
+}
+const wrong = (fields: object) => ({ error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos marcados.', fields } });
+
+async function register(page: Page) {
+  await page.goto('/crear-cuenta');
+  await page.getByLabel('Nombre completo').fill('Persona de Prueba');
+  await page.getByLabel('Correo').fill('persona@ejemplo.test');
+  await page.getByLabel('Teléfono').fill('771 555 0100');
+  await page.getByLabel('Contraseña').fill('Obra segura 1');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+}
+
+test('the screens have no accessibility violations and fit in 320 px', async ({ page }) => {
+  await answer(page, 'sign-up', 200, { next: 'verify' });
+  for (const path of ['/entrar', '/crear-cuenta', '/verificar']) {
+    if (path === '/verificar') await register(page);
+    else await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    if (path === '/verificar') await expect(page.getByText('Lo enviamos a persona@ejemplo.test.')).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${path} ${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 320, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(320);
+    await page.setViewportSize(size);
+  }
+});
+
+test('registering leads to the code, and neither the email nor the password travel in the address', async ({ page }) => {
+  const sent = await answer(page, 'sign-up', 200, { next: 'verify' });
+  await register(page);
+  await expect(page.getByRole('heading', { name: 'Escribe el código de 6 dígitos' })).toBeVisible();
+  expect(sent).toEqual([{ name: 'Persona de Prueba', email: 'persona@ejemplo.test', phone: '771 555 0100', password: 'Obra segura 1', accept_terms: true }]);
+  expect(new URL(page.url()).search).toBe('');
+
+  const codes = await answer(page, 'verify', 422, wrong({ code: 'El código no es correcto o ya venció. Pide otro.' }));
+  const code = page.getByLabel('Código de 6 dígitos');
+  await code.fill('123 456');
+  await page.getByRole('button', { name: 'Verificar' }).click();
+  await expect(code).toHaveAccessibleDescription('El código no es correcto o ya venció. Pide otro.');
+  expect(codes).toEqual([{ email: 'persona@ejemplo.test', code: '123456' }]);
+
+  await answer(page, 'resend', 200, { next: 'verify' });
+  await page.getByRole('button', { name: 'Reenviar código' }).click();
+  await expect(page.getByRole('dialog', { name: 'Código reenviado' })).toContainText('Te enviamos otro código a persona@ejemplo.test.');
+  await page.getByRole('button', { name: 'Entendido' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('each wrong field says what to do, and what was written stays', async ({ page }) => {
+  await answer(page, 'sign-up', 422, wrong({ phone: 'Escribe los 10 dígitos del teléfono.', accept_terms: 'Acepta los términos y el aviso de privacidad para crear tu cuenta.' }));
+  await register(page);
+  await expect(page.getByLabel('Teléfono')).toHaveAccessibleDescription('Escribe los 10 dígitos del teléfono.');
+  await expect(page.getByRole('checkbox')).toHaveAccessibleDescription(/Acepta los términos/);
+  await expect(page.getByLabel('Nombre completo')).toHaveValue('Persona de Prueba');
+});
+
+test('entering says what failed: the password, the server or the signal', async ({ page, context }) => {
+  await page.goto('/entrar');
+  await page.getByLabel('Correo').fill('persona@ejemplo.test');
+  await page.getByLabel('Contraseña').fill('otra');
+  const enter = page.getByRole('button', { name: 'Entrar' });
+  const problem = page.locator('.cc-alert[role=alert]');
+  await answer(page, 'sign-in', 401, { error: { code: 'INVALID_CREDENTIALS', message: 'El correo o la contraseña no son correctos.' } });
+  await enter.click();
+  await expect(problem).toHaveText('El correo o la contraseña no son correctos.');
+  await page.unroute('**/api/auth/sign-in');
+  await page.route('**/api/auth/sign-in', (route) => route.fulfill({ status: 502, body: '<html>' }));
+  await enter.click();
+  await expect(problem).toHaveText('Algo falló de nuestro lado. Inténtalo de nuevo.');
+  await page.unroute('**/api/auth/sign-in');
+  await context.setOffline(true);
+  await enter.click();
+  await expect(problem).toHaveText('Sin conexión. Conéctate a internet e intenta de nuevo.');
+});
