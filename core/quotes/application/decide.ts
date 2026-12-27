@@ -34,6 +34,10 @@ async function save(tx: Transaction, organizationId: string, userId: string, quo
   });
 }
 
+/** Its last day passed, even if the server has not marked it yet. */
+export const hasEnded = async (tx: Transaction, organizationId: string, { status, expires_on }: Quote): Promise<boolean> =>
+  status === 'expired' || (status === 'sent' && expires_on! < (await todayOf(tx, organizationId)));
+
 /** What the client said by another way. The first answer stays: repeating it changes nothing. */
 export async function decideQuote(person: AuthContext, quoteId: string, input: unknown, db: Database = database()) {
   authorize(person, 'quote.update');
@@ -41,7 +45,7 @@ export async function decideQuote(person: AuthContext, quoteId: string, input: u
   return withOrganization(db, person.organizationId, async (tx) => {
     const quote = await ownQuote(tx, person, quoteId);
     if (quote.status === answer.decision) return complete(tx, quote);
-    const late = quote.status === 'expired' || (quote.status === 'sent' && quote.expires_on! < (await todayOf(tx, person.organizationId)));
+    const late = await hasEnded(tx, person.organizationId, quote);
     if (late && answer.decision === 'rejected') throw new AppError('INVALID_TRANSITION', 'Esta cotización ya venció. Solo se puede marcar como aceptada.');
     if (quote.status !== 'sent' && !late) throw new AppError('INVALID_TRANSITION', quote.status === 'draft' ? 'Confirma primero que la enviaste.' : 'Esta cotización ya tiene una respuesta o se canceló.');
     const reason = answer.decision === 'rejected' ? [reasons[answer.reason], answer.note].filter(Boolean).join(': ') : null;
