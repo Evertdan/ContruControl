@@ -1,0 +1,101 @@
+import { z } from 'zod';
+import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { AppError } from '@/core/shared/errors';
+import { authorize } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
+import { advances, cancelAdvanceRow, findAdvance, listAdvances, payments, pendingAdvances, type Advance } from '@/db/advances';
+import { database, type Database } from '@/db/client';
+import { employees, type Employee, type EmployeeReach } from '@/db/employees';
+import { nextFolio } from '@/db/folios';
+import { createRecord, findRecord } from '@/db/records';
+import { withOrganization, type Transaction } from '@/db/tenant';
+import { cancelExpense, companyDays } from '@/db/transactions';
+import { optional, readFields, text } from '@/lib/server/fields';
+import { readPage, toPage } from '@/lib/server/page';
+
+const invalid = 'Revisa los datos del adelanto.';
+const uuid = z.uuid().toLowerCase();
+const newAdvance = z.strictObject({
+  id: uuid,
+  employee_id: z.uuid('Elige a un trabajador.').toLowerCase(),
+  amount_cents: z.int('Escribe cuánto le diste.').positive('Escribe un monto mayor a cero.').max(100_000_000_00, 'Revisa el monto: es demasiado grande.'),
+  given_on: z.iso.date('Elige la fecha.').refine((day) => day >= '2000-01-01', 'Revisa la fecha.'),
+  payment_method: z.enum(['cash', 'transfer'], 'Elige cómo se lo diste.'),
+  notes: optional(text(500)).default(null),
+});
+const cancellation = z.strictObject({ version: z.int().positive(), reason: text(500).min(3, 'Escribe el motivo, de al menos 3 letras.') });
+const filters = z.object({ employee_id: uuid.optional(), state: z.enum(['open', 'all']).default('all') });
+
+/** A manager sees only the advances of who works in their projects. */
+function reachOf(person: AuthContext): EmployeeReach {
+  return authorize(person, 'payroll.read') === 'organization' ? { assignedOnly: false } : { assignedOnly: true, projectIds: person.projectIds };
+}
+async function read(tx: Transaction, person: AuthContext, id: string): Promise<Advance> {
+  const found = z.uuid().safeParse(id).success ? await findAdvance(tx, id, reachOf(person)) : undefined;
+  if (!found) throw new AppError('NOT_FOUND', advances.messages.missing);
+  return found;
+}
+
+/** Gives money to a worker, who owes it until their pay returns it. It goes out once, and it is no cost of a project: the days worked are. */
+export async function createAdvance(person: AuthContext, input: unknown, db: Database = database()): Promise<{ record: Advance; created: boolean }> {
+  authorize(person, 'payroll.write');
+  const { id, payment_method, ...fields } = readFields(newAdvance, input, invalid);
+  const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
+  const { organizationId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    // One at a time for each worker, also with their pay.
+    const { name, status, terminated_on } = (await findRecord(tx, employees, fields.employee_id, true)) as unknown as Employee;
+    const { created } = await createRecord(tx, advances, person, id, fields, `Registró un adelanto a ${name}.`);
+    if (!created) {
+      const record = await read(tx, person, id);
+      if (record.payment_method !== payment_method) throw new AppError('IDEMPOTENCY_CONFLICT', advances.messages.duplicate);
+      return { record, created };
+    }
+    const { today } = await companyDays(tx, organizationId, null);
+    if (fields.given_on > today) throw wrong('given_on', 'La fecha no puede ser futura.');
+    if (status === 'terminated' && fields.given_on > terminated_on!) throw wrong('employee_id', `${name} ya no trabaja en la empresa. No habría pago del cual descontarlo.`);
+    const folio = await nextFolio(tx, organizationId, 'transaction', today);
+    await createRecord(tx, payments, person, crypto.randomUUID(), {
+      type: 'expense', folio, project_id: null, budget_category_id: null, category: 'labor', description: `Adelanto a ${name}`, occurred_on: fields.given_on, subtotal_cents: fields.amount_cents, tax_cents: 0, total_cents: fields.amount_cents,
+      payment_method, has_invoice: false, status: 'approved', required_approver: null, decision_reason: null, decided_by: null, source_type: 'salary_advance', source_id: id,
+    }, `Registró la salida ${folio}: adelanto a ${name}.`);
+    return { record: await read(tx, person, id), created };
+  });
+}
+
+export async function getAdvance(person: AuthContext, id: string, db: Database = database()): Promise<Advance> {
+  authorize(person, 'payroll.read');
+  return withOrganization(db, person.organizationId, (tx) => read(tx, person, id));
+}
+
+/** `pending_cents` is what is still owed in all the pages: the balance of the worker when the list is of one. */
+export async function getAdvances(person: AuthContext, query: URLSearchParams, db: Database = database()) {
+  const reach = reachOf(person);
+  const page = readPage(query);
+  const filter = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
+  return withOrganization(db, person.organizationId, async (tx) => ({
+    ...toPage(await listAdvances(tx, page, filter, reach), page, ({ given_on }) => given_on), pending_cents: await pendingAdvances(tx, filter, reach),
+  }));
+}
+
+/** Cancels an advance and the money that went out for it, while no pay has returned any of it. Repeating it changes nothing. */
+export async function cancelAdvance(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Advance> {
+  authorize(person, 'payroll.write');
+  const { version, reason } = readFields(cancellation, input, 'Revisa la cancelación.');
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    // First the worker, in the same order as a new advance.
+    await findRecord(tx, employees, (await read(tx, person, id)).employee_id, true);
+    const advance = await read(tx, person, id);
+    if (advance.cancelled_at && advance.cancelled_by === userId && advance.cancel_reason === reason) return advance;
+    if (advance.cancelled_at) throw new AppError('INVALID_TRANSITION', 'Este adelanto ya está cancelado.', undefined, advance);
+    if (advance.recovered_cents > 0) throw new AppError('INVALID_TRANSITION', 'Este adelanto ya tiene descuentos en la prenómina. No se puede cancelar.', undefined, advance);
+    if (advance.version !== version) throw new AppError('VERSION_CONFLICT', advances.messages.changed, undefined, advance);
+    await cancelAdvanceRow(tx, advance.id);
+    await cancelExpense(tx, { organizationId, userId }, advance.transaction_id, reason);
+    const change = { organizationId, userId, before: { status: 'approved' }, after: { status: 'cancelled', reason } };
+    await recordChange(tx, { ...change, action: 'payroll.write', entityType: 'salary_advance', entityId: advance.id, summary: `Canceló un adelanto a ${advance.employee_name}.` });
+    await recordChange(tx, { ...change, action: 'expense.update', entityType: 'expense', entityId: advance.transaction_id, summary: `Canceló la salida ${advance.folio}: adelanto a ${advance.employee_name}.` });
+    return read(tx, person, advance.id);
+  });
+}

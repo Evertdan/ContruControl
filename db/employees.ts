@@ -69,7 +69,7 @@ export type ListedEmployee = Employee & { projects: { id: string; name: string }
 const projectsOf = ({ projectIds }: EmployeeReach) => sql`(
   select coalesce(json_agg(json_build_object('id', p.id, 'name', p.name) order by p.name, p.id), '[]') from employee_projects a join projects p on p.id = a.project_id
   where a.employee_id = employees.id and a.removed_at is null ${projectIds ? sql`and p.id = any(${sql.param(projectIds)}::uuid[])` : sql``})`;
-const isReached = ({ projectIds, assignedOnly }: EmployeeReach) =>
+export const isReached = ({ projectIds, assignedOnly }: EmployeeReach) =>
   assignedOnly ? sql`exists (select 1 from employee_projects a where a.employee_id = employees.id and a.removed_at is null and a.project_id = any(${sql.param(projectIds ?? [])}::uuid[]))` : sql`true`;
 
 export async function findEmployee(tx: Transaction, id: string, reach: EmployeeReach): Promise<ListedEmployee | undefined> {
