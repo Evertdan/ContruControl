@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import type { Role } from '@/core/shared/permissions';
 import type { Database } from '@/db/client';
 import { withOrganization, type Transaction } from '@/db/tenant';
 
@@ -13,6 +14,16 @@ export async function createCompany(app: Database) {
     await tx.execute(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) values (${project}, ${id}, 'user', ${client}, 'Casa de prueba', 'Puebla', 100, 0.16, '2026-01-05', 30)`);
   });
   return { id, project, run };
+}
+
+/** The session of a new person of the company with this role. */
+export async function signIn(company: Awaited<ReturnType<typeof createCompany>>, role: Role, projects: string[] = []) {
+  const [member, userId] = [randomUUID(), randomUUID()];
+  await company.run(async (tx) => {
+    await tx.execute(sql`insert into team_members (id, organization_id, created_by, user_id, email, role, status) values (${member}, ${company.id}, 'user', ${userId}, ${`${userId}@ejemplo.test`}, ${role}, 'active')`);
+    for (const project of projects) await tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) values (${randomUUID()}, ${company.id}, 'user', ${project}, ${member})`);
+  });
+  return { userId, clerkOrganizationId: company.id };
 }
 
 /** Message of a query that must fail; 'none' when it does not. */

@@ -103,6 +103,7 @@ CREATE TABLE organizations (
   closure_requested_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  version integer NOT NULL DEFAULT 1,
   CHECK (auto_approve_limit_cents >= 0 AND manager_approve_limit_cents >= auto_approve_limit_cents)
 );
 
@@ -1008,7 +1009,7 @@ BEGIN
   FOR t IN
     SELECT c.table_name FROM information_schema.columns c
     JOIN information_schema.tables x USING (table_schema, table_name)
-    WHERE c.table_schema = 'public' AND c.column_name = 'version' AND x.table_type = 'BASE TABLE'
+    WHERE c.table_schema = 'public' AND c.column_name = 'version' AND x.table_type = 'BASE TABLE' AND c.table_name <> 'organizations'
   LOOP
     EXECUTE format('ALTER TABLE %I ADD FOREIGN KEY (organization_id) REFERENCES organizations(id)', t);
     IF t IN ('audit_log','cost_entries','stock_movements','daily_log_notes','product_prices','asset_events','sync_operations') THEN
@@ -1017,6 +1018,8 @@ BEGIN
       EXECUTE format('CREATE TRIGGER touch BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION touch_row()', t);
     END IF;
   END LOOP;
+
+  CREATE TRIGGER touch BEFORE UPDATE ON organizations FOR EACH ROW EXECUTE FUNCTION touch_row();
 
   -- Aislamiento por empresa en toda tabla que tenga organization_id.
   FOR t IN

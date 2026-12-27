@@ -1,0 +1,17 @@
+import { z } from 'zod';
+import { AppError } from '@/core/shared/errors';
+
+/** The input with its final format, or an error that says what to do in each field. */
+export function readFields<T extends z.ZodType>(schema: T, input: unknown, message: string): z.infer<T> {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) throw new AppError('VALIDATION_FAILED', message, Object.fromEntries(parsed.error.issues.map(({ path, message: help }) => [path.join('.'), help])));
+  return parsed.data;
+}
+
+/** A text that a function of the core turns into its final format. */
+export const parsed = (parse: (text: string) => string | undefined, message: string) =>
+  z.string(message).transform((text, context) => parse(text) ?? (context.addIssue({ code: 'custom', message }), z.NEVER));
+/** An empty optional field of a form is no value. */
+export const optional = <T extends z.ZodType>(schema: T) => z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? null : value), schema.nullable());
+export const text = (max: number) => z.string().trim().max(max, `Máximo ${max} caracteres.`);
+export const requiredText = (max: number) => z.string('Escribe este dato.').trim().min(2, 'Escribe al menos 2 letras.').max(max, `Máximo ${max} caracteres.`);
