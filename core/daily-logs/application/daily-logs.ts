@@ -1,0 +1,137 @@
+import { z } from 'zod';
+import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { formatDay } from '@/core/shared/dates';
+import { AppError } from '@/core/shared/errors';
+import { authorize, authorizeProject, reaches } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
+import { database, type Database } from '@/db/client';
+import { countPresent, deleteEntry, findLog, insertEntry, insertLog, namesOf, updateEntry, updateLog, type EntryFields, type SavedLog } from '@/db/daily-logs';
+import { findProject } from '@/db/projects';
+import { withOrganization, type Transaction } from '@/db/tenant';
+import { companyDays } from '@/db/transactions';
+import { decimal, optional, readFields, text } from '@/lib/server/fields';
+import { incidentTypes, isSameEntry, isSamePerson, logTypes, maxEntries, results, weathers } from '../domain/daily-log';
+
+const invalid = 'Revisa la bitácora.';
+const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esta captura ya se guardó con otros datos.');
+const uuid = z.uuid().toLowerCase();
+const keys = <Key extends string>(options: Record<Key, string>) => Object.keys(options) as [Key, ...Key[]];
+const version = z.int().positive().nullable().default(null);
+const description = text(2000).min(3, 'Escribe al menos 3 letras.');
+
+const entry = z.discriminatedUnion('kind', [
+  z.strictObject({ id: uuid, version, kind: z.literal('activity'), description, payload: z.strictObject({
+    progress: optional(decimal(4, 'Escribe el avance, de 0 a 100 %.').refine((part) => Number(part) <= 1, 'El avance máximo es 100 %.')).default(null),
+    location: optional(text(200)).default(null), result: z.enum(keys(results), 'Elige el resultado.').default('advanced'),
+  }) }),
+  z.strictObject({ id: uuid, version, kind: z.literal('material'), description, payload: z.strictObject({
+    quantity: decimal(4, 'Escribe la cantidad.').refine((amount) => Number(amount) > 0, 'Escribe una cantidad mayor a cero.'),
+    unit: text(30).min(1, 'Escribe la unidad.'), material_id: optional(uuid).default(null),
+  }) }),
+  z.strictObject({ id: uuid, version, kind: z.literal('incident'), description, payload: z.strictObject({
+    type: z.enum(keys(incidentTypes), 'Elige el tipo de incidente.'), resolved: z.boolean().default(false), resolution: optional(text(2000)).default(null),
+  }) }),
+  z.strictObject({ id: uuid, version, kind: z.literal('decision'), description, payload: z.strictObject({}).default({}) }),
+  // The name comes from the worker, not from who captures.
+  z.strictObject({ id: uuid, version, kind: z.literal('person'), description: z.string().optional(), payload: z.strictObject({ employee_id: uuid }) }),
+]);
+const isUnique = (all: { id: string }[]) => new Set(all.map(({ id }) => id)).size === all.length;
+const changes = z.strictObject({
+  /** The version of the general data that the person saw, or nothing if it is new for them. */
+  version,
+  /** Nothing leaves the weather and the people as they are. In a new log, the people come from the list of the day. */
+  weather: z.enum(keys(weathers), 'Elige el clima.').nullable().default(null),
+  workers_present: z.int().nonnegative().max(10_000).nullable().default(null),
+  entries: z.array(entry).max(maxEntries, `Máximo ${maxEntries} registros.`).refine(isUnique, 'Hay un registro repetido.').default([]),
+  removed: z.array(z.strictObject({ id: uuid, version: z.int().positive() })).max(maxEntries).refine(isUnique).default([]),
+});
+const captured = changes.extend({
+  id: uuid, project_id: z.uuid('Elige una obra.').toLowerCase(), type: z.enum(keys(logTypes), 'Elige el tipo de bitácora.').default('daily'),
+  log_date: z.iso.date('Elige la fecha.').refine((day) => day >= '2000-01-01', 'Revisa la fecha.'),
+});
+type Changes = z.infer<typeof changes>;
+
+/** The entries as they are saved, with the workers and materials that really exist here. */
+async function complete(tx: Transaction, entries: Changes['entries']): Promise<(EntryFields & { version: number | null })[]> {
+  const asked = entries.map((one) => ({ one, reference: one.kind === 'person' ? one.payload.employee_id : one.kind === 'material' ? one.payload.material_id : null }));
+  const names = await namesOf(tx, asked.flatMap(({ reference }) => reference ?? []));
+  return asked.map(({ one, reference }) => {
+    if (reference && !names.has(reference)) throw new AppError('VALIDATION_FAILED', invalid, { [one.id]: one.kind === 'person' ? 'No encontramos a este trabajador.' : 'No encontramos este material.' });
+    return { ...one, description: one.kind === 'person' ? names.get(reference!)! : one.description };
+  });
+}
+
+const textOf = ({ kind, description: words, payload }: EntryFields) => JSON.stringify([kind, words, payload]);
+
+/**
+ * Adds to a log what this person captured. Entries of others stay. Only the same data changed by two
+ * people is a conflict, and then nothing is saved: the capture waits in its phone until someone chooses.
+ */
+async function apply(tx: Transaction, { organizationId, userId }: AuthContext, log: SavedLog, asked: Changes, isNew = false): Promise<SavedLog> {
+  const saved = new Map(log.entries.map((one) => [one.id, one]));
+  const entries = await complete(tx, asked.entries);
+  const changed = entries.filter((one) => saved.has(one.id) && !isSameEntry(one, saved.get(one.id)!));
+  const removed = asked.removed.filter(({ id }) => saved.has(id));
+  const kept = log.entries.filter(({ id }) => !removed.some((one) => one.id === id));
+  const added = entries.filter((one) => !saved.has(one.id) && !kept.some((other) => isSamePerson(one, other)));
+  const weather = asked.weather ?? log.weather;
+  const present = asked.workers_present ?? log.workers_present;
+  const isGeneral = weather !== log.weather || present !== log.workers_present;
+  if (!isNew && !isGeneral && added.length + changed.length + removed.length === 0) return log;
+  if (log.status === 'closed') throw new AppError('DAILY_LOG_CLOSED', 'Esta bitácora ya se cerró. Agrega lo que falta como nota aclaratoria.', undefined, log);
+  if ((isGeneral && asked.version !== log.version) || [...changed, ...removed].some((one) => saved.get(one.id)!.version !== one.version)) throw new AppError('VERSION_CONFLICT', 'Alguien más cambió esta bitácora. Elige qué datos se quedan.', undefined, log);
+  if (changed.some((one) => one.kind !== saved.get(one.id)!.kind)) throw taken();
+  if (kept.length + added.length > maxEntries) throw new AppError('VALIDATION_FAILED', invalid, { entries: `Máximo ${maxEntries} registros.` });
+
+  if (isGeneral) await updateLog(tx, log.id, { weather, workers_present: present });
+  for (const one of added) if (!(await insertEntry(tx, { organizationId, userId }, log.id, one))) throw taken();
+  for (const one of changed) await updateEntry(tx, one);
+  for (const { id } of removed) await deleteEntry(tx, id);
+  const count = [[added.length, 'agregó'], [changed.length, 'cambió'], [removed.length, 'quitó']].filter(([many]) => many).map(([many, did]) => `${did} ${many}`);
+  await recordChange(tx, {
+    organizationId, userId, projectId: log.project_id, action: 'daily_log.create', entityType: 'daily_log', entityId: log.id,
+    summary: `${isNew ? 'Abrió' : 'Actualizó'} la bitácora del ${formatDay(log.log_date)}${count.length > 0 ? `. Registros: ${count.join(', ')}` : ''}.`,
+    before: isNew ? undefined : { weather: log.weather, workers_present: log.workers_present, ...Object.fromEntries([...changed, ...removed].map(({ id }) => [`entry ${id}`, textOf(saved.get(id)!)])) },
+    after: { weather, workers_present: present, ...Object.fromEntries([...added, ...changed].map((one) => [`entry ${one.id}`, textOf(one)])) },
+  });
+  return (await findLog(tx, { id: log.id }))!;
+}
+
+/** Saves a capture. The second daily log of the same project and day joins the first one. */
+export async function saveLog(person: AuthContext, input: unknown, db: Database = database()): Promise<{ record: SavedLog; created: boolean }> {
+  const { id, project_id, type, log_date, ...asked } = readFields(captured, input, invalid);
+  authorizeProject(person, 'daily_log.create', project_id);
+  return withOrganization(db, person.organizationId, async (tx) => {
+    // Two first captures of the same day wait for each other here.
+    const project = await findProject(tx, project_id, true);
+    const before = (await findLog(tx, { id }, true)) ?? (type === 'daily' ? await findLog(tx, { projectId: project_id, date: log_date }, true) : undefined);
+    if (before) {
+      if (before.project_id !== project_id || before.log_date !== log_date || before.type !== type) throw taken();
+      return { record: await apply(tx, person, before, asked), created: false };
+    }
+    const { today, stopped } = await companyDays(tx, person.organizationId, project.status_changed_at);
+    if (log_date > today) throw new AppError('VALIDATION_FAILED', invalid, { log_date: 'La fecha no puede ser futura.' });
+    if (project.status !== 'active' && (!stopped || log_date > stopped)) throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. Solo acepta bitácoras hasta el día en que se detuvo.');
+    if (!asked.weather) throw new AppError('VALIDATION_FAILED', invalid, { weather: 'Elige el clima.' });
+    const fields = { project_id, type, log_date, weather: asked.weather, workers_present: asked.workers_present ?? (await countPresent(tx, project_id, log_date)) };
+    if (!(await insertLog(tx, person, id, fields))) throw taken();
+    return { record: await apply(tx, person, (await findLog(tx, { id }))!, { ...asked, version: 1 }, true), created: true };
+  });
+}
+
+async function findVisible(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<SavedLog> {
+  const log = z.uuid().safeParse(id).success ? await findLog(tx, { id }, lock) : undefined;
+  if (!log || !reaches(person, 'daily_log.read', { projectId: log.project_id, createdBy: log.created_by })) throw new AppError('NOT_FOUND', 'No encontramos esta bitácora.');
+  return log;
+}
+
+export async function editLog(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<SavedLog> {
+  authorize(person, 'daily_log.create');
+  const asked = readFields(changes, input, invalid);
+  return withOrganization(db, person.organizationId, async (tx) => apply(tx, person, await findVisible(tx, person, id, true), asked));
+}
+
+export async function getLog(person: AuthContext, id: string, db: Database = database()): Promise<SavedLog> {
+  authorize(person, 'daily_log.read');
+  return withOrganization(db, person.organizationId, (tx) => findVisible(tx, person, id));
+}
