@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
-import type { Action } from '@/core/shared/permissions';
+import type { Action, EntityType } from '@/core/shared/permissions';
 import { recordChange } from './activity';
 import type { Transaction } from './tenant';
 
@@ -9,7 +9,7 @@ export type Saved<Fields> = Fields & { id: string; version: number; archived_at:
 /** A table that people edit field by field: clients, concepts, suppliers... */
 export type Kind<Fields extends Values> = {
   table: string;
-  entityType: string;
+  entityType: EntityType;
   /** The permission to write; the caller already checked it. */
   action: Action;
   fields: (keyof Fields & string)[];

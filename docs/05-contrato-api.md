@@ -62,7 +62,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/settings/subscription` | Plan, uso y vencimiento |
 | `POST /api/settings/subscription/checkout` | Contratar o cambiar plan |
 | `POST /api/settings/subscription/cancel` | Cancelar al fin del periodo |
-| `GET /api/audit` | Actividad, con filtro por usuario y proyecto |
+| `GET /api/audit` | Actividad, de lo más reciente a lo más antiguo, con filtro por `user_id` y `project_id`. Solo trae registros que la persona puede consultar, y no incluye los valores cambiados |
 | `GET /api/notifications` | Avisos propios |
 | `POST /api/notifications/:id/read` | Marcar leído |
 | `POST /api/push-subscriptions`, `DELETE /api/push-subscriptions/:id` | Activar o quitar avisos en este dispositivo |

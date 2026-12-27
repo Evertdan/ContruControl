@@ -68,7 +68,9 @@ test('quotes are listed by status with the totals of the company', async () => {
     .toEqual([['Casa residencial'], ['Patio'], ['Remodelación'], ['Casa residencial'], ['Barda'], []]);
   const first = await list('?limit=3');
   const second = await list(`?limit=3&cursor=${first.next_cursor}`);
-  expect([...first.data, ...second.data]).toEqual(all.data);
+  // The test of the hourly task shares this database and can expire the late one meanwhile, which changes its version.
+  const steady = (rows: { version: number }[]) => rows.map(({ version: _, ...rest }) => rest);
+  expect(steady([...first.data, ...second.data])).toEqual(steady(all.data));
   expect([second.next_cursor, 'totals' in second]).toEqual([null, false]);
   const forged = Buffer.from(JSON.stringify(['x', sent])).toString('base64url');
   for (const query of ['?status=x', `?cursor=${forged}`]) expect((await GET(request('GET', undefined, query))).status).toBe(422);

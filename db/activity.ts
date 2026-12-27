@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
-import type { Action } from '@/core/shared/permissions';
+import type { Action, EntityType } from '@/core/shared/permissions';
+import { AppError } from '@/core/shared/errors';
+import type { Page } from '@/lib/server/page';
 import type { Transaction } from './tenant';
 
 type Fields = Record<string, string | number | boolean | null | undefined>;
@@ -7,7 +9,7 @@ export type Change = {
   organizationId: string;
   userId: string;
   action: Action;
-  entityType: string;
+  entityType: EntityType;
   entityId: string;
   projectId?: string;
   /** One sentence in Spanish. People who can open the record read it, so it never has costs or wages. */
@@ -37,4 +39,25 @@ export async function recordChange(tx: Transaction, change: Change): Promise<voi
   await tx.execute(sql`
     insert into change_log (organization_id, project_id, entity_type, entity_id, operation)
     values (${organizationId}, ${projectId}, ${entityType}, ${entityId}, ${operation})`);
+}
+
+export type Activity = {
+  id: string; at: string; author_id: string; author: string | null; action: string; entity_type: EntityType; entity_id: string; project_id: string | null; summary: string;
+};
+/** `everywhere` lists the kinds that the person reads in the whole company; `assigned`, only in their projects. */
+export type ActivityFilter = { everywhere: EntityType[]; assigned: EntityType[]; projectIds: string[]; userId?: string; projectId?: string };
+
+/** The latest first. It leaves out the changed values, because they may have costs that the person cannot see. */
+export async function listActivity(tx: Transaction, { after, limit }: Page, filter: ActivityFilter): Promise<(Activity & { place: string })[]> {
+  if (after && !/^\d{1,18}$/.test(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
+  const place = sql`(extract(epoch from a.created_at) * 1000000)::bigint`;
+  const text = (values: string[]) => sql`(select value from jsonb_array_elements_text(${JSON.stringify(values)}::jsonb))`;
+  const { rows } = await tx.execute<Activity & { place: string }>(sql`
+    select a.id, to_char(a.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, a.created_by as author_id, m.name as author, a.action, a.entity_type, a.entity_id, a.project_id, a.summary, ${place}::text as place
+    from audit_log a left join team_members m on m.organization_id = a.organization_id and m.user_id = a.created_by
+    where (a.entity_type in ${text(filter.everywhere)} or (a.entity_type in ${text(filter.assigned)} and a.project_id::text in ${text(filter.projectIds)}))
+      ${filter.userId ? sql`and a.created_by = ${filter.userId}` : sql``} ${filter.projectId ? sql`and a.project_id = ${filter.projectId}` : sql``}
+      ${after ? sql`and (a.created_at, a.id) < (to_timestamp(0) + ${after[0]}::bigint * interval '1 microsecond', ${after[1]}::uuid)` : sql``}
+    order by a.created_at desc, a.id desc limit ${limit + 1}`);
+  return rows;
 }
