@@ -187,9 +187,9 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/purchase-orders/:id/duplicate` | Repetir: nuevo borrador con los precios de hoy. `left_out` nombra los materiales que ya no están en el catálogo |
 | `POST /api/purchase-orders/:id/submit` | Enviar con `version`. Le pone folio; queda `approved` dentro del límite y `pending_approval` si lo supera. Para el límite, cada material cuenta con el precio escrito o el del catálogo, el mayor |
 | `POST /api/purchase-orders/:id/decide` | Aprobar o rechazar con `version` y `decision`: `approved` o `rejected` con `reason` |
-| `POST /api/purchase-orders/:id/reopen` | De rechazado, o aprobado sin recepciones, a borrador |
+| `POST /api/purchase-orders/:id/reopen` | De rechazado, o aprobado sin recepciones, a borrador, con `version`. Conserva el folio y pide otra vez la autorización |
 | `POST /api/purchase-orders/:id/close` | Cerrar con faltantes |
-| `POST /api/purchase-orders/:id/cancel` | Cancelar sin recepciones |
+| `POST /api/purchase-orders/:id/cancel` | Cancelar sin recepciones, con `version` y `reason` |
 | `POST /api/purchase-orders/:id/receptions` | Recibir |
 | `CRUD /api/inventory/locations` | Bodegas y obras. Se crean y editan bodegas; el lugar de cada obra nace con ella y lleva su nombre. Una bodega con existencias, herramienta o pedidos por recibir no se archiva |
 | `CRUD /api/materials` | Materiales; busca con `?q=`. Al crear, `start` lleva `location_id`, `quantity`, `unit_cost_cents` y `minimum_quantity`; la existencia inicial queda como ajuste |

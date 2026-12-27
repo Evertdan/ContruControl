@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as CANCEL } from '@/app/api/purchase-orders/[id]/cancel/route';
 import { POST as DECIDE } from '@/app/api/purchase-orders/[id]/decide/route';
+import { POST as REOPEN } from '@/app/api/purchase-orders/[id]/reopen/route';
 import { GET as READ, PATCH as EDIT } from '@/app/api/purchase-orders/[id]/route';
 import { POST as SUBMIT } from '@/app/api/purchase-orders/[id]/submit/route';
 import { watchAll } from '@/core/notifications/application/watch';
@@ -54,6 +56,7 @@ async function draft(total: number, place = site) {
   await add('purchase_order_items', { order_id: id, product_id: cement, budget_category_id: project && part, product_name: 'Cemento', unit: 'bulto', quantity: 1, unit_price_cents: total, total_cents: total });
   return id;
 }
+const draftOf = async (session: Awaited<ReturnType<typeof as>>) => { const id = await draft(1); await run(sql`update purchase_orders set created_by = ${session.userId}, version = 1 where id = ${id}`); return id; };
 async function ask(route: typeof SUBMIT | typeof READ, id: string, body?: object) {
   const answer = await route(new Request('https://app.test/', body && { method: 'POST', body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
   return { status: answer.status, body: await answer.json() };
@@ -169,4 +172,54 @@ test('who can approve is told while it waits', async () => {
   back(manager);
   await decide(small.id, small.version);
   expect(await told(manager.userId)).toEqual([]);
+});
+
+test('editing an approved order starts its approval again', async () => {
+  const resident = await as('resident');
+  const order = await send(5_000_00);
+  expect((await ask(REOPEN, order.id, { version: order.version })).body.error.code).toBe('INVALID_TRANSITION');
+  await as('manager');
+  const { body: approved } = await decide(order.id, order.version);
+  back(resident);
+  expect((await ask(REOPEN, order.id, { version: approved.version })).status).toBe(403);
+  await as('admin');
+  const { body: open } = await ask(REOPEN, order.id, { version: approved.version });
+  expect(open).toMatchObject({ status: 'draft', folio: order.folio, required_approver: null, approved_at: null, approver: null, submitted_by: null });
+  expect((await ask(REOPEN, order.id, { version: approved.version })).body).toEqual(open);
+  back(resident);
+  const again = await submit(order.id, open.version);
+  expect(again).toMatchObject({ status: 'pending_approval', folio: order.folio });
+  await as('manager');
+  const { body: refused } = await decide(order.id, again.version, { decision: 'rejected', reason: 'Falta la grava' });
+  back(resident);
+  expect((await ask(REOPEN, order.id, { version: refused.version })).body).toMatchObject({ status: 'draft', status_reason: null });
+});
+
+test('an order is cancelled with a reason, by who made it until it is approved', async () => {
+  const resident = await as('resident');
+  const [waiting, approved] = [await send(5_000_00), await send(6_000_00)];
+  expect((await ask(CANCEL, waiting.id, { version: waiting.version, reason: '' })).status).toBe(422);
+  const { body } = await ask(CANCEL, waiting.id, { version: waiting.version, reason: 'Ya no hace falta' });
+  expect(body).toMatchObject({ status: 'cancelled', status_reason: 'Ya no hace falta' });
+  expect((await ask(CANCEL, waiting.id, { version: waiting.version, reason: 'Ya no hace falta' })).body).toEqual(body);
+  expect((await ask(REOPEN, waiting.id, { version: body.version })).body.error.code).toBe('INVALID_TRANSITION');
+  // One that was never sent has no folio.
+  expect((await ask(CANCEL, await draft(1), { version: 1, reason: 'Lo hice dos veces' })).body).toMatchObject({ status: 'cancelled', folio: null });
+  for (const [route, extra] of [[CANCEL, { reason: 'Tarde' }], [REOPEN, {}]] as const) expect((await ask(route, approved.id, { version: approved.version + 1, ...extra })).body.error.code).toBe('VERSION_CONFLICT');
+  await as('manager');
+  const { version } = (await decide(approved.id, approved.version)).body;
+  back(resident);
+  expect((await ask(CANCEL, approved.id, { version, reason: 'Me equivoqué' })).status).toBe(403);
+  await as('resident');
+  expect((await ask(CANCEL, await draftOf(resident), { version: 1, reason: 'No es mío' })).status).toBe(403);
+  await as('manager');
+  expect((await ask(CANCEL, approved.id, { version, reason: 'Cambió el proveedor' })).body.status).toBe('cancelled');
+  expect(await run(sql`select title, body from notifications where user_id = ${resident.userId} and title = 'Pedido cancelado'`)).toEqual([{ title: 'Pedido cancelado', body: `${approved.folio}: Cambió el proveedor` }]);
+});
+
+test('what was already received is neither edited nor cancelled', async () => {
+  await as('admin');
+  const order = await send(5_000_00);
+  await add('receptions', { order_id: order.id, received_at: '2026-01-30T16:00:00Z', received_by: 'user' });
+  for (const route of [REOPEN, CANCEL]) expect((await ask(route, order.id, { version: order.version, ...(route === CANCEL && { reason: 'Tarde' }) })).body.error.code).toBe('INVALID_TRANSITION');
 });
