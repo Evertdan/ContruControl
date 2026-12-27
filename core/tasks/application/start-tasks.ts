@@ -1,5 +1,6 @@
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
+import { makeQuotePdf } from '@/core/quotes/application/quote-pdf';
 import { database } from '@/db/client';
 import { reportError } from '@/lib/server/monitor';
 import { runTasks, type TaskHandlers } from './run-tasks';
@@ -7,6 +8,7 @@ import { runTasks, type TaskHandlers } from './run-tasks';
 // Each story adds here the work of its tasks.
 const handlers: TaskHandlers = {
   'file.thumbnail': (data, save) => makeThumbnail(data, save),
+  'quote.pdf': (data) => makeQuotePdf(data),
 };
 
 const HOUR = 3_600_000;

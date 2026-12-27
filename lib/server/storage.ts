@@ -51,6 +51,7 @@ export function createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }
       }
       return response && content.slice(0, length);
     },
+    has: async (key: string) => (await request('HEAD', key)) !== undefined,
     write: async (key: string, body: Uint8Array<ArrayBuffer>, type: string) => void (await request('PUT', key, { body, headers: { 'content-type': type } })),
     remove: async (key: string) => void (await request('DELETE', key)),
   };

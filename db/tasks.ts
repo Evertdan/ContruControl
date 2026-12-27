@@ -5,18 +5,24 @@ import type { Transaction } from './tenant';
 /** What each background task needs. Ids only: the task reads the rest when it runs. */
 export type Tasks = {
   'file.thumbnail': { organizationId: string; fileId: string };
+  'quote.pdf': { organizationId: string; quoteId: string };
 };
 export type TaskName = keyof Tasks;
 
 // Waits 30 s, 1, 2, 4 and 8 min, more or less, before each of the 5 retries.
 const retries = { retryLimit: 5, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 };
-const names: Record<TaskName, true> = { 'file.thumbnail': true };
+const names: Record<TaskName, true> = { 'file.thumbnail': true, 'quote.pdf': true };
 
 /** Saves a task in the transaction of the data that needs it: both are saved or neither is. */
 export async function addTask<Name extends TaskName>(tx: Transaction, name: Name, data: Tasks[Name]): Promise<string> {
   const id = await new PgBoss({ db: fromDrizzle(tx, sql) }).send(name, data);
   if (!id) throw new Error(`Task ${name} was not saved`);
   return id;
+}
+
+/** Saves the task unless the one with this key was asked in the last 30 seconds: whoever waits asks many times. Doing it twice must be harmless. */
+export async function addTaskOnce<Name extends TaskName>(tx: Transaction, name: Name, data: Tasks[Name], key: string): Promise<void> {
+  await new PgBoss({ db: fromDrizzle(tx, sql) }).send(name, data, { singletonKey: key, singletonSeconds: 30 });
 }
 
 /** Creates or updates the queue. It needs the admin role; the app can only use the queue. */
