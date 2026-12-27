@@ -798,6 +798,9 @@ ruta	CRUD /api/products	CC-1102	1	planeado	Productos.
 ruta	POST /api/products/:id/prices	CC-1102	1	planeado	Precio nuevo.
 ruta	GET /api/materials/:id/prices	CC-1102	2	planeado	Comparación.
 ruta	CRUD /api/purchase-orders	CC-1103	2	planeado	Pedidos.
+ruta	GET /api/purchase-orders/:id/pdf	CC-1103	4	planeado	Orden de compra en PDF, desde que se autoriza.
+ruta	POST /api/purchase-orders/:id/share	CC-1103	4	planeado	Mensaje listo para WhatsApp o correo.
+ruta	POST /api/purchase-orders/:id/duplicate	CC-1103	4	planeado	Repetir.
 ruta	POST /api/purchase-orders/:id/submit	CC-1104	1	planeado	Enviar a aprobación.
 ruta	POST /api/purchase-orders/:id/decide	CC-1104	1	planeado	Aprobar o rechazar.
 ruta	POST /api/purchase-orders/:id/reopen	CC-1104	2	planeado	Reabrir.
