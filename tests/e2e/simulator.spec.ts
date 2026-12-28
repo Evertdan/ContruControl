@@ -1,0 +1,84 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const items = [{ description: 'Mano de obra', unit: 'jornal', quantity: '2', unit_cost_cents: 400_00 }, { description: 'Block', unit: 'pza', quantity: '150', unit_cost_cents: 12_00 }, { description: 'Cemento', unit: 'bulto', quantity: '8', unit_cost_cents: 180_00 }, { description: 'Flete', unit: 'viaje', quantity: '1', unit_cost_cents: 200_00 }];
+const grill = { id: 's1', version: 2, name: 'Parrilla de block', description: null, price_cents: 5_000_00, cost_cents: 4_240_00, target_margin: '0.25', quote_id: null, items };
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+async function open(page: Page, path: string, role = 'admin') {
+  const server = { sent: [] as { method: string; path: string; body: Record<string, unknown> | null }[] };
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
+  await page.route(/\/api\/simulations/, (route) => {
+    const [request, { pathname, search }] = [route.request(), new URL(route.request().url())];
+    if (request.method() !== 'GET') {
+      server.sent.push({ method: request.method(), path: pathname + search, body: request.postDataJSON() });
+      return request.method() === 'DELETE' ? route.fulfill({ status: 204 }) : route.fulfill({ status: 201, json: grill });
+    }
+    if (pathname !== '/api/simulations') return route.fulfill({ json: { ...grill, result: { reaches_target: false } } });
+    return route.fulfill({ json: { data: [{ ...grill, margin_bp: 1520 }, { ...grill, id: 's2', name: 'Losa de concreto', price_cents: 12_500_00, cost_cents: 9_375_00, margin_bp: 2500 }], next_cursor: null } });
+  });
+  await page.goto(path);
+  return server;
+}
+
+test('the list says which prices reach their goal', async ({ page }) => {
+  await open(page, '/simulador');
+  const list = page.getByRole('list', { name: 'Simulaciones' });
+  await expect(list.getByRole('listitem').filter({ hasText: 'Parrilla' })).toContainText('Abajo de 25 %');
+  await expect(list.getByRole('listitem').filter({ hasText: 'Losa' })).toContainText('En meta');
+  await expect(list.getByText('15.2 %')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a price of $5,000 that costs $4,240 leaves 15.2 %, and asks for $5,653.34 to reach 25 %', async ({ page }) => {
+  const server = await open(page, '/simulador/s1');
+  const result = page.getByRole('region', { name: 'Tu margen sobre venta' });
+  await expect(result.getByText('15.2 %')).toBeVisible();
+  await expect(result.getByText('$760.00')).toBeVisible();
+  await expect(result.getByText('Para 25 % cobra al menos $5,653.34, o baja tu costo a $3,750.00.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('Precio de venta').fill('5,653.34');
+  await expect(result.getByText('Alcanzas el margen que buscas.')).toBeVisible();
+  await page.getByLabel('Precio de venta').fill('');
+  await expect(result).toHaveCount(0);
+  await page.getByLabel('Precio de venta').fill('4000');
+  await expect(result.getByText('Pierdes').first()).toBeVisible();
+  await page.getByLabel('Precio de venta').fill('5700');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Guardar simulación' }).getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => server.sent[0]).toEqual({ method: 'PATCH', path: '/api/simulations/s1', body: { name: 'Parrilla de block', description: '', price_cents: 5_700_00, target_margin: '0.25', items, version: 2 } });
+});
+
+test('a new one is written cost by cost, and says what is missing', async ({ page }) => {
+  const server = await open(page, '/simulador/nueva');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Escribe el precio de venta.')).toBeVisible();
+  await page.getByLabel('Precio de venta').fill('1,000');
+  await page.getByRole('button', { name: 'Agregar costo' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Agregar costo' });
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
+  await expect(sheet.getByText('Escribe el concepto.')).toBeVisible();
+  await sheet.getByLabel('Concepto').fill('Flete');
+  await sheet.getByRole('button', { name: 'viaje' }).click();
+  await sheet.getByLabel('Cantidad').fill('2');
+  await sheet.getByLabel('Costo unitario').fill('250');
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
+  await expect(page.getByText('50.0 %')).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  const save = page.getByRole('dialog', { name: 'Guardar simulación' });
+  await save.getByLabel('Nombre').fill('Un flete');
+  await save.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page).toHaveURL(/\/simulador\/[0-9a-f-]{36}$/);
+  expect(server.sent[0]!.body).toEqual({ id: expect.any(String), name: 'Un flete', description: '', price_cents: 1_000_00, target_margin: '0.25', items: [{ description: 'Flete', unit: 'viaje', quantity: '2', unit_cost_cents: 250_00 }] });
+});
+
+test('it is deleted after asking, and only the office uses it', async ({ page }) => {
+  const server = await open(page, '/simulador/s1');
+  await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Eliminar simulación' }).getByRole('button', { name: 'Eliminar' }).click();
+  await expect(page).toHaveURL(/\/simulador$/);
+  expect(server.sent).toEqual([{ method: 'DELETE', path: '/api/simulations/s1?version=2', body: null }]);
+  await open(page, '/simulador', 'accountant');
+  await expect(page.getByText('No tienes acceso a esta sección')).toBeVisible();
+});
