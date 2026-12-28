@@ -1,0 +1,74 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
+const nave = { id: '30000000-0000-4000-8000-000000000002', name: 'Nave Sur', status: 'suspended' };
+const walls = { id: '40000000-0000-4000-8000-000000000001', name: 'Albañilería' };
+const company = { id: 'a', tax_rate: '0.16', auto_approve_limit_cents: 2_000_00, manager_approve_limit_cents: 20_000_00 };
+
+/** A phone with its data downloaded. `isOffline` cuts what is sent and `answer` is what the server says of each expense. */
+async function open(page: Page, role = 'resident') {
+  const phone = { isOffline: false, sent: [] as Record<string, unknown>[], answer: { status: 'applied' } as object };
+  const records = [['company', company], ['project', garcia], ['project', nave], ['budget', { id: garcia.id, categories: [walls], items: [] }]] as const;
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [garcia.id, nave.id], limits: company } } }));
+  await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id, nave.id], is_first: true } })));
+  await page.route('**/api/sync/push', (route) => {
+    if (phone.isOffline) return route.abort();
+    const { operations } = route.request().postDataJSON() as { operations: { id: string; payload: Record<string, unknown> }[] };
+    phone.sent.push(...operations.map(({ payload }) => payload));
+    return route.fulfill({ json: { results: operations.map(({ id, payload }) => ({ id, record: { id: payload.id, version: 1 }, ...phone.answer })) } });
+  });
+  await page.goto('/finanzas/gasto');
+  await expect(page.getByLabel('¿Cuánto pagaste?')).toBeVisible();
+  return phone;
+}
+const save = (page: Page) => page.getByRole('button', { name: 'Guardar gasto' }).filter({ visible: true }).click();
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+test('an expense is saved without a signal, says who approves it and leaves when it comes back', async ({ page }) => {
+  const phone = await open(page);
+  phone.isOffline = true;
+  // Nothing passes the edge of the screen: a phone would shrink the page and move its buttons.
+  expect(await page.evaluate(() => [...document.querySelectorAll('body *')].filter((one) => one.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map((one) => `${one.tagName}.${one.className}`))).toEqual([]);
+  // The only active project is already chosen.
+  await expect(page.getByLabel('Obra', { exact: true })).toHaveValue(garcia.id);
+  await save(page);
+  for (const text of ['Escribe cuánto pagaste, por ejemplo 1,250.00.', 'Elige una categoría.', 'Escribe al menos 3 letras.']) await expect(page.getByText(text)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('¿Cuánto pagaste?').fill('3,480.00');
+  await expect(page.getByText('Pasa de $2,000. Lo autoriza tu gerente.')).toBeVisible();
+  await page.getByRole('radio', { name: 'Renta de maquinaria' }).check();
+  await page.getByLabel('Descripción').fill('Renta de revolvedora');
+  await page.getByLabel('Forma de pago').selectOption('Transferencia');
+  await page.getByLabel('Partida (opcional)').selectOption('Albañilería');
+  await page.getByLabel('¿Tienes factura?').selectOption('Sí, IVA $480.00');
+  await save(page);
+  await expect(page.getByText('Guardado en este dispositivo')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  expect(phone.sent).toEqual([]);
+
+  await page.getByRole('button', { name: 'Registrar otro gasto' }).click();
+  await expect(page.getByLabel('Forma de pago')).toHaveValue('transfer');
+  await expect(page.getByLabel('¿Cuánto pagaste?')).toHaveValue('');
+  // What waits in the phone also counts for the limit of the day.
+  await page.getByLabel('¿Cuánto pagaste?').fill('100');
+  await expect(page.getByText('Con lo que ya registraste ese día, pasa de $2,000. Lo autoriza tu gerente.')).toBeVisible();
+
+  phone.isOffline = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => phone.sent.length).toBe(1);
+  expect(phone.sent[0]).toMatchObject({ type: 'expense', total_cents: 3_480_00, has_invoice: true, category: 'machinery_rental', payment_method: 'transfer', description: 'Renta de revolvedora', project_id: garcia.id, budget_category_id: walls.id });
+});
+
+test('what the server refuses stays in the phone with its reason', async ({ page }) => {
+  const phone = await open(page, 'admin');
+  phone.answer = { status: 'rejected', error: { code: 'INVALID_TRANSITION', message: 'Esta obra está detenida.' } };
+  await expect(page.getByText('Como administrador, queda aprobado al guardar.')).toBeVisible();
+  await page.getByLabel('Obra', { exact: true }).selectOption('Nave Sur (suspendida)');
+  await page.getByLabel('¿Cuánto pagaste?').fill('860');
+  await page.getByRole('radio', { name: 'Materiales' }).check();
+  await page.getByLabel('Descripción').fill('Clavo y alambre');
+  await save(page);
+  await expect(page.getByText('El servidor no aceptó este gasto')).toBeVisible();
+  await expect(page.getByText('Esta obra está detenida. Sigue guardado en este dispositivo.')).toBeVisible();
+});
