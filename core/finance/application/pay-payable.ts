@@ -1,0 +1,93 @@
+import { z } from 'zod';
+import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { AppError } from '@/core/shared/errors';
+import { splitPayment } from '@/core/shared/money';
+import { authorize } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
+import { payments } from '@/db/advances';
+import { database, type Database } from '@/db/client';
+import { nextFolio } from '@/db/folios';
+import { cancelOutgoing, outgoing, updateOwed, validPayments, type Payable } from '@/db/payables';
+import { findProject } from '@/db/projects';
+import { createRecord, findRecords } from '@/db/records';
+import { withOrganization, type Transaction } from '@/db/tenant';
+import { companyDays } from '@/db/transactions';
+import { readFields, text } from '@/lib/server/fields';
+import { paymentMethods, type PaymentMethod } from '../domain/expense';
+import { reachPayable, withPayments } from './payables';
+
+const invalid = 'Revisa los datos del pago.';
+const newPayment = z.strictObject({
+  id: z.uuid().toLowerCase(),
+  amount_cents: z.int('Escribe cuánto pagaste.').positive('Escribe un monto mayor a cero.'),
+  paid_on: z.iso.date('Elige la fecha del pago.').refine((day) => day >= '2000-01-01', 'Revisa la fecha del pago.'),
+  payment_method: z.enum(Object.keys(paymentMethods) as [PaymentMethod, ...PaymentMethod[]], 'Elige la forma de pago.'),
+});
+const cancellation = z.strictObject({ version: z.int().positive(), reason: text(500).min(3, 'Escribe el motivo, de al menos 3 letras.') });
+
+/** The project, the account and the folio: the same order as everything else that moves money. */
+async function lockPayable(tx: Transaction, id: string): Promise<Payable> {
+  const { project_id } = await reachPayable(tx, id);
+  if (project_id) await findProject(tx, project_id, true);
+  return reachPayable(tx, id, true);
+}
+const nameOf = ({ order_folio, supplier }: Payable) => (order_folio ? `${order_folio} de ${supplier}` : supplier);
+
+/** Saves what was paid to a supplier, all or a part. It is money that goes out, not a cost: the project was charged when the material arrived. */
+export async function payPayable(person: AuthContext, id: string, input: unknown, db: Database = database()) {
+  authorize(person, 'order.pay');
+  const asked = readFields(newPayment, input, invalid);
+  const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    const account = await lockPayable(tx, id);
+    const [before] = await findRecords(tx, outgoing, [asked.id]);
+    if (before) {
+      const isSame = before.payable_id === account.id && before.amount_cents === asked.amount_cents && before.paid_on === asked.paid_on && before.payment_method === asked.payment_method;
+      if (!isSame) throw new AppError('IDEMPOTENCY_CONFLICT', outgoing.messages.duplicate);
+      return { record: await withPayments(tx, account.id), created: false };
+    }
+    if (account.status === 'cancelled') throw new AppError('INVALID_TRANSITION', 'Esta cuenta está cancelada.', undefined, account);
+    if (account.status === 'paid') throw new AppError('INVALID_TRANSITION', 'Esta cuenta ya está pagada.', undefined, account);
+    const { today } = await companyDays(tx, organizationId, null);
+    if (asked.paid_on > today) throw wrong('paid_on', 'La fecha no puede ser futura.');
+    if (asked.amount_cents > account.pending_cents) throw wrong('amount_cents', 'El monto es mayor a lo que falta por pagar.');
+    const { project_id } = account;
+    const { subtotal, tax } = splitPayment(BigInt(asked.amount_cents), { subtotal: BigInt(account.subtotal_cents), total: BigInt(account.total_cents) }, await validPayments(tx, account.id));
+    const money = { subtotal_cents: Number(subtotal), tax_cents: Number(tax) };
+    const author = { organizationId, userId, ...(project_id && { projectId: project_id }) };
+    await createRecord(tx, outgoing, author, asked.id, { payable_id: account.id, paid_on: asked.paid_on, amount_cents: asked.amount_cents, payment_method: asked.payment_method, ...money }, `Registró un pago de ${nameOf(account)}.`);
+    const folio = await nextFolio(tx, organizationId, 'transaction', today);
+    await createRecord(tx, payments, author, crypto.randomUUID(), {
+      type: 'expense', folio, project_id, budget_category_id: null, category: 'materials', description: `Pago de ${nameOf(account)}`, occurred_on: asked.paid_on, ...money, total_cents: asked.amount_cents,
+      payment_method: asked.payment_method, has_invoice: false, status: 'approved', required_approver: null, decision_reason: null, decided_by: null, source_type: 'payable_payment', source_id: asked.id,
+    }, `Registró la salida ${folio}: pago de ${nameOf(account)}.`);
+    await updateOwed(tx, account.id);
+    return { record: await withPayments(tx, account.id), created: true };
+  });
+}
+
+/** A payment that did not go through. The money comes back, and the company owes it again. */
+export async function cancelPayablePayment(person: AuthContext, id: string, paymentId: string, input: unknown, db: Database = database()) {
+  authorize(person, 'order.pay');
+  const asked = readFields(cancellation, input, 'Revisa la cancelación.');
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    const account = await lockPayable(tx, id);
+    const seen = await withPayments(tx, account.id);
+    const payment = seen.payments.find((one) => one.id === paymentId.toLowerCase());
+    if (!payment) throw new AppError('NOT_FOUND', outgoing.messages.missing);
+    if (payment.cancelled_at) {
+      if (payment.cancel_reason === asked.reason) return seen;
+      throw new AppError('INVALID_TRANSITION', 'Este pago ya está cancelado.', undefined, seen);
+    }
+    if (payment.version !== asked.version) throw new AppError('VERSION_CONFLICT', outgoing.messages.changed, undefined, seen);
+    await cancelOutgoing(tx, userId, payment.id, asked.reason);
+    await updateOwed(tx, account.id);
+    await recordChange(tx, {
+      organizationId, userId, projectId: account.project_id ?? undefined, action: 'order.pay', entityType: 'payable', entityId: account.id,
+      summary: `Canceló un pago de ${nameOf(account)}.`, before: { paid_cents: account.paid_cents, reason: null }, after: { paid_cents: account.paid_cents - payment.amount_cents, reason: asked.reason },
+    });
+    return withPayments(tx, account.id);
+  });
+}

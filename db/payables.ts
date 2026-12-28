@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
 import type { receivableViews } from './receivables';
+import type { Kind } from './records';
 import type { Transaction } from './tenant';
 
 /** What the company owes to a supplier for something that it received. What is overdue is not a status: the date says it. */
@@ -51,4 +52,33 @@ export async function paymentsOfPayable(tx: Transaction, id: string): Promise<Ou
     select m.id, m.version, m.paid_on::text as paid_on, m.amount_cents::float8 as amount_cents, m.payment_method, t.id as transaction_id, to_char(m.cancelled_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as cancelled_at, m.cancel_reason
     from payable_payments m left join transactions t on t.source_type = 'payable_payment' and t.source_id = m.id where m.payable_id = ${id} order by m.paid_on desc, m.created_at desc`);
   return rows;
+}
+
+export type PaymentFields = { payable_id: string; paid_on: string; amount_cents: number; subtotal_cents: number; tax_cents: number; payment_method: string };
+export const outgoing: Kind<PaymentFields> = {
+  table: 'payable_payments',
+  entityType: 'payable',
+  action: 'order.pay',
+  fields: ['payable_id', 'paid_on', 'amount_cents', 'subtotal_cents', 'tax_cents', 'payment_method'],
+  columns: sql`id, version, payable_id, paid_on::text as paid_on, amount_cents::float8 as amount_cents, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, payment_method`,
+  messages: { missing: 'No encontramos este pago.', duplicate: 'Ese pago ya existe con otros datos.', changed: 'Alguien cambió este pago. Revisa los datos actuales.' },
+};
+
+/** The payments that count, each one with its part without VAT. */
+export async function validPayments(tx: Transaction, id: string): Promise<{ amount: bigint; subtotal: bigint }[]> {
+  const { rows } = await tx.execute<{ amount: string; subtotal: string }>(sql`select amount_cents as amount, subtotal_cents as subtotal from payable_payments where payable_id = ${id} and cancelled_at is null`);
+  return rows.map(({ amount, subtotal }) => ({ amount: BigInt(amount), subtotal: BigInt(subtotal) }));
+}
+
+/** The status is always what the valid payments add up to; a cancelled account stays so. */
+export async function updateOwed(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`
+    update payables a set paid_cents = p.paid, status = case when a.status = 'cancelled' then a.status when p.paid = 0 then 'open' when p.paid < a.total_cents then 'partial' else 'paid' end
+    from (select coalesce(sum(amount_cents), 0) as paid from payable_payments where payable_id = ${id} and cancelled_at is null) p where a.id = ${id}`);
+}
+
+/** The payment and the money that went out stay, each one with the reason. */
+export async function cancelOutgoing(tx: Transaction, userId: string, id: string, reason: string): Promise<void> {
+  await tx.execute(sql`update payable_payments set cancelled_at = now(), cancel_reason = ${reason} where id = ${id}`);
+  await tx.execute(sql`update transactions set status = 'cancelled', decision_reason = ${reason}, decided_by = ${userId}, decided_at = now() where source_type = 'payable_payment' and source_id = ${id}`);
 }
