@@ -123,6 +123,14 @@ async function register(page, device, photograph) {
     await press('Verificar');
     await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
     await photograph('/llegada');
+    await page.getByRole('link', { name: 'Crear mi empresa' }).click();
+    await page.getByLabel('Nombre de la empresa').fill('Constructora de Prueba');
+    await page.locator('input[type=file]').setInputFiles('app/icon.svg');
+    await photograph('/crear-empresa');
+    await press('Crear empresa');
+    await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
+    await page.getByText('Constructora de Prueba').waitFor();
+    await photograph('/inicio con empresa');
     await press('Cerrar sesión');
     await page.getByRole('heading', { name: 'Entra a tu cuenta' }).waitFor();
     await setTimeout(60_000); // one code each minute

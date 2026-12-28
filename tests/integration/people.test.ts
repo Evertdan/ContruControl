@@ -34,7 +34,7 @@ test('our base keeps the person and the session, and neither the password nor th
   expect(await currentIdentity()).toBeNull();
   const { headers } = await auth().api.verifyEmailOTP({ body: { email, otp: code }, returnHeaders: true });
   seen.headers = new Headers({ cookie: headers.getSetCookie().map((cookie) => cookie.split(';')[0]).join('; ') });
-  expect(await currentIdentity()).toEqual({ userId: user.id, organizationId: null });
+  expect(await currentIdentity()).toEqual({ userId: user.id, organizationId: null, sessionId: expect.any(String) });
   await db.execute(sql`delete from auth_sessions where user_id = ${user.id}`);
   expect(await currentIdentity()).toBeNull();
 });

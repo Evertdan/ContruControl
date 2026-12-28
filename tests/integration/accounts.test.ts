@@ -63,7 +63,7 @@ test('a person registers, verifies the email with a code and is inside for 7 day
   expect(session).toMatch(/HttpOnly/i);
   expect(session).toMatch(/Secure/i);
   const identity = await who();
-  expect(identity).toEqual({ userId: expect.any(String), organizationId: null });
+  expect(identity).toEqual({ userId: expect.any(String), organizationId: null, sessionId: expect.any(String) });
   const { rows } = await db.execute(sql`select s.name, s.phone, u.terms_version, u.terms_accepted_at is not null as accepted from user_settings s join auth_users u on u.id = s.user_id where u.id = ${identity!.userId}`);
   expect(rows).toEqual([{ name: 'Persona de Prueba', phone: '7715550100', terms_version: '2026-12', accepted: true }]);
   vi.useFakeTimers({ now: Date.now() + 7 * 86_400_000 + 1000, toFake: ['Date'] });

@@ -6,7 +6,7 @@ import { database, type Database } from '@/db/client';
 import { identify } from '@/lib/server/log';
 
 /** What the session says: who is asking and in which company. It never says the role. */
-export type Identity = { userId: string; organizationId: string | null };
+export type Identity = { userId: string; organizationId: string | null; sessionId?: string };
 export type AuthContext = Person & { userId: string; organizationId: string; memberId: string };
 
 /** Reads the membership on every request, so a revoked person loses access on the next one. `account` is the one whose data a phone keeps. */
