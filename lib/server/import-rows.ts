@@ -1,19 +1,10 @@
 import { AppError } from '@/core/shared/errors';
-import { mul } from '@/core/shared/money';
 import { readTable } from './read-table';
 
 const maxRows = 1000;
 const plain = (text: string) => text.toLocaleLowerCase('es-MX').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
 /** Two names that a person reads as the same one. */
 export const same = (name: string) => name.normalize('NFC').toLocaleLowerCase('es-MX').replace(/\s+/g, ' ').trim();
-
-/** `$1,150.50` or `1150.5`, in cents. */
-export function readCents(text: string): number | undefined {
-  const amount = text.replace(/^\$|MXN$/gi, '').trim();
-  if (!/^(\d{1,3}(,\d{3})+|\d{1,12})(\.\d+)?$/.test(amount)) return undefined;
-  const [whole, decimals = ''] = amount.replaceAll(',', '').split('.');
-  return Number(mul(100n, `${whole}.${decimals.slice(0, 6) || '0'}`));
-}
 
 const wrongFile = (message: string) => new AppError('VALIDATION_FAILED', message, { file: message });
 

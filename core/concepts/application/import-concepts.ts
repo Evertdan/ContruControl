@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { centsOf } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { conceptNames, concepts, type ConceptFields } from '@/db/concepts';
 import { findOrganization } from '@/db/organizations';
 import { createRecord } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
-import { readCents, readRows, same } from '@/lib/server/import-rows';
+import { readRows, same } from '@/lib/server/import-rows';
 import { conceptFields } from './concepts';
 
 const columns = ['concepto', 'partida', 'unidad', 'costo'] as const;
@@ -15,7 +16,7 @@ type Problem = { row: number; name: string; cost: string; problem: string };
 
 function readRow(cells: Cells): ConceptFields | string {
   for (const column of columns) if (!cells[column]) return `Sin ${column}`;
-  const cost_cents = readCents(cells.costo);
+  const cost_cents = centsOf(cells.costo);
   if (cost_cents === undefined) return 'Costo no válido';
   const { data, error } = conceptFields.safeParse({ name: cells.concepto, category: cells.partida, unit: cells.unidad, cost_cents });
   return data ?? error!.issues[0]!.message;

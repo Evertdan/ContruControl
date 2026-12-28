@@ -30,6 +30,14 @@ export function formatMxn(cents: bigint): string {
   return `${cents < 0n ? '-' : ''}$${pesos}.${digits.slice(-2)}`;
 }
 
+/** `$1,150.50` or `1150.5`, in cents. */
+export function centsOf(text: string): number | undefined {
+  const amount = text.trim().replace(/^\$|MXN$/gi, '').trim();
+  if (!/^(\d{1,3}(,\d{3})+|\d{1,12})(\.\d+)?$/.test(amount)) return undefined;
+  const [whole, decimals = ''] = amount.replaceAll(',', '').split('.');
+  return Number(mul(100n, `${whole}.${decimals.slice(0, 6) || '0'}`));
+}
+
 // ---------- Quote
 export type TemplateRule = { fixed_quantity: string; per_m2: string; per_level: string };
 
