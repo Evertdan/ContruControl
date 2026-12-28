@@ -94,3 +94,32 @@ test('each person sees their own expenses, also the ones that wait in the phone'
   await expect(page.getByText('Por subir')).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Clavo y alambre' })).toContainText('$860.00');
 });
+
+test('a receipt is reviewed, travels after its expense and a wrong file says why', async ({ page, isMobile }) => {
+  const phone = await open(page);
+  const uploads: Record<string, unknown>[] = [];
+  await page.route('**/api/files', (route) => { uploads.push(route.request().postDataJSON()); return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_ERROR', message: 'No' } } }); });
+  const receipts = page.getByRole('region', { name: 'Comprobantes' });
+  const photo = { name: 'ticket.png', mimeType: 'image/png', buffer: await page.screenshot() };
+  const pick = (name: string, file: typeof photo) => receipts.getByLabel(name).setInputFiles(file);
+  await pick('Elegir archivo', { name: 'notas.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') });
+  await expect(page.getByText('Usa una foto, un PDF o un XML.')).toBeVisible();
+  await pick(isMobile ? 'Tomar foto' : 'Elegir archivo', photo);
+  await expect(page.getByAltText('Vista previa del comprobante')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Repetir' }).click();
+  await expect(receipts.getByRole('listitem')).toHaveCount(0);
+  await pick('Elegir archivo', photo);
+  await page.getByRole('button', { name: 'Usar foto' }).click();
+  await pick('Elegir archivo', { name: 'factura.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 factura') });
+  await expect(receipts.getByRole('listitem')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Quitar factura.pdf' }).click();
+  await expect(receipts.getByRole('listitem')).toHaveText(/ticket\.jpg/);
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('¿Cuánto pagaste?').fill('860');
+  await page.getByRole('radio', { name: 'Materiales' }).check();
+  await page.getByLabel('Descripción').fill('Clavo y alambre');
+  await save(page);
+  await expect.poll(() => uploads.length).toBeGreaterThan(0);
+  expect(uploads[0]).toMatchObject({ transaction_id: phone.sent[0]!.id, name: 'ticket.jpg', type: 'image/jpeg' });
+});
