@@ -195,7 +195,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/purchase-orders/:id/pdf` | Orden de compra en PDF, desde que se autoriza. `202` mientras se genera |
 | `POST /api/purchase-orders/:id/share` | Mensaje listo para WhatsApp o correo; registra quién lo compartió y con `channel`: `whatsapp`, `email` u `other` |
 | `POST /api/purchase-orders/:id/duplicate` | Repetir: nuevo borrador con los precios de hoy. `left_out` nombra los materiales que ya no están en el catálogo |
-| `POST /api/purchase-orders/:id/submit` | Enviar con `version`. Le pone folio; queda `approved` dentro del límite y `pending_approval` si lo supera. Para el límite, cada material cuenta con el precio escrito o el del catálogo, el mayor |
+| `POST /api/purchase-orders/:id/submit` | Enviar con `version`. Le pone folio; queda `approved` dentro del límite y `pending_approval` si lo supera. Para el límite, cada material cuenta con el mayor de tres precios: el escrito, el del catálogo y el último que registró otra persona |
 | `POST /api/purchase-orders/:id/decide` | Aprobar o rechazar con `version` y `decision`: `approved` o `rejected` con `reason` |
 | `POST /api/purchase-orders/:id/reopen` | De rechazado, o aprobado sin recepciones, a borrador, con `version`. Conserva el folio y pide otra vez la autorización |
 | `POST /api/purchase-orders/:id/close` | Cerrar con faltantes uno recibido en parte, con `version` y, si se quiere, `reason` |

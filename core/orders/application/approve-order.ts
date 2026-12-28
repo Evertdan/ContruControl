@@ -47,7 +47,7 @@ export async function submitOrder(person: AuthContext, id: string, input: unknow
     if (order.status !== 'draft') throw new AppError('INVALID_TRANSITION', 'Este pedido ya se envió.', undefined, await complete(tx, order));
     if ((await orderItems(tx, id)).length === 0) throw new AppError('VALIDATION_FAILED', 'Revisa los datos del pedido.', { items: 'Agrega al menos un material.' });
     const today = await todayOf(tx, organizationId);
-    const needed = approverOf(role, await worthOf(tx, id), await orderedOn(tx, { userId, projectId, day: today }), await findOrganization(tx, organizationId));
+    const needed = approverOf(role, await worthOf(tx, id, userId), await orderedOn(tx, { userId, projectId, day: today }), await findOrganization(tx, organizationId));
     // As with an expense, a manager only approves what belongs to a project.
     const required_approver = needed && !projectId ? 'admin' : needed;
     const folio = order.folio ?? (await nextFolio(tx, organizationId, 'purchaseOrder', today));
