@@ -7,6 +7,7 @@ import { type Action, permissions } from '@/core/shared/permissions';
 const tabs: { label: string; path: string; needs: Action }[] = [
   { label: 'Resumen', path: '', needs: 'project.read' },
   { label: 'Presupuesto', path: '/presupuesto', needs: 'project.read_costs' },
+  { label: 'Gastos', path: '/gastos', needs: 'expense.read' },
   { label: 'Estimaciones', path: '/estimaciones', needs: 'estimate.read' },
   { label: 'Personal', path: '/personal', needs: 'worker.read' },
   { label: 'Bitácora', path: '/bitacora', needs: 'daily_log.read' },
