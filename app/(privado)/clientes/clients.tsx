@@ -46,10 +46,13 @@ export function Clients() {
           <div className="cc-only-phone">
             <ul className="cc-links" aria-label="Clientes">
               {rows.map((one) => (
-                <li key={one.id} className="cc-member">
-                  <span className="cc-avatar" aria-hidden="true">{initials(one.name)}</span>
-                  <span className="cc-grow"><strong>{one.name}</strong><span className="cc-note cc-block">{works(one)} · {formatPhone(one.phone)}</span></span>
-                  <strong>{money(one.balance_cents)}</strong>
+                <li key={one.id}>
+                  <Link href={`/clientes/${one.id}`}>
+                    <span className="cc-avatar" aria-hidden="true">{initials(one.name)}</span>
+                    <span><strong>{one.name}</strong><span className="cc-note cc-block">{works(one)} · {formatPhone(one.phone)}</span></span>
+                    <strong>{money(one.balance_cents)}</strong>
+                    <Icon name="chevron" />
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -60,7 +63,7 @@ export function Clients() {
               <DataTable
                 caption="Directorio" rows={rows} rowKey={(one) => one.id} empty={null}
                 columns={[
-                  { key: 'name', header: 'Cliente', total: 'Total', cell: (one) => <><strong>{one.name}</strong><span className="cc-note cc-block">{one.contact_name}</span></> },
+                  { key: 'name', header: 'Cliente', total: 'Total', cell: (one) => <><Link href={`/clientes/${one.id}`}>{one.name}</Link><span className="cc-note cc-block">{one.contact_name}</span></> },
                   { key: 'phone', header: 'Teléfono', cell: (one) => formatPhone(one.phone) },
                   { key: 'works', header: 'Obras', cell: works },
                   { key: 'contract', header: 'Contratado sin IVA', numeric: true, total: money(totals!.contract_cents), cell: (one) => money(one.contract_cents) },

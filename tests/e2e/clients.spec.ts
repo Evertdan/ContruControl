@@ -91,3 +91,41 @@ test('who cannot write only consults, a resident has no access and a failure can
   await page.reload();
   await expect(page.getByText('No tienes acceso a esta sección')).toBeVisible();
 });
+
+test('a client is edited, archived when it has no active projects, and restored', async ({ page }) => {
+  await enter(page);
+  let client: object = { ...garcia, notes: 'Prefiere llamadas por la tarde' };
+  let answer: { status: number; json: object } = { status: 409, json: { error: { code: 'CLIENT_HAS_ACTIVE_PROJECTS', message: 'Familia García tiene 1 obra activa. Termínala o cancélala antes de archivarlo.' } } };
+  await page.route('**/api/clients?*', (route) => route.fulfill({ json: { data: [garcia], next_cursor: null, totals } }));
+  const sent: object[] = [];
+  await page.route(`**/api/clients/${garcia.id}`, (route) => {
+    if (route.request().method() === 'PATCH') { sent.push(route.request().postDataJSON()); client = { ...client, name: 'Familia García Ruiz', version: 2 }; }
+    return route.fulfill({ json: client });
+  });
+  await page.route(`**/api/clients/${garcia.id}/archive`, (route) => { if (answer.status === 200) client = { ...client, archived_at: '2026-01-10T00:00:00Z' }; return route.fulfill(answer); });
+  await page.route(`**/api/clients/${garcia.id}/unarchive`, (route) => { client = { ...client, archived_at: null }; return route.fulfill({ json: client }); });
+
+  await page.goto('/clientes');
+  await page.getByRole('link', { name: /Familia García/ }).filter({ visible: true }).click();
+  await expect(page.getByText('Prefiere llamadas por la tarde')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('link', { name: 'Editar cliente' }).click();
+  await expect(page.getByRole('textbox', { name: 'Teléfono' })).toHaveValue('771 555 0101');
+  await page.getByLabel('Nombre o razón social').fill('Familia García Ruiz');
+  await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
+  await expect(page.getByRole('heading', { name: 'Familia García Ruiz' })).toBeVisible();
+  expect(sent).toMatchObject([{ version: 1, name: 'Familia García Ruiz', notes: 'Prefiere llamadas por la tarde' }]);
+
+  const archive = async () => {
+    await page.getByRole('button', { name: 'Archivar' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Archivar' }).click();
+  };
+  await archive();
+  await expect(page.getByText('tiene 1 obra activa')).toBeVisible();
+  answer = { status: 200, json: client };
+  await archive();
+  await expect(page.getByText('Este cliente está archivado.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Editar cliente' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Restaurar' }).click();
+  await expect(page.getByRole('link', { name: 'Editar cliente' })).toBeVisible();
+});
