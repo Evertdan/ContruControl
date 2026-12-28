@@ -1,0 +1,100 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import { PdfSheet } from '@/components/files/pdf-sheet';
+import { Screen } from '@/components/navigation/screen';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/table';
+import { SelectField } from '@/components/ui/field';
+import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { useList } from '@/components/use-list';
+import { useLoad } from '@/components/use-load';
+import { expenseCategories, incomeCategories } from '@/core/finance/domain/expense';
+import { monthPeriod, type Period } from '@/core/finance/domain/period';
+import { todayIn } from '@/core/shared/dates';
+import { ChoosePeriod, periodTitle } from '../../finanzas/period';
+import { money } from '../../finanzas/movement-status';
+
+type Part = { category: string; total_cents: number };
+type Result = { id: string; name: string; contract_cents: number; cost_cents: number; estimated_profit_cents: number; margin: string };
+type Report = Period & { cash_in_cents: number; cash_out_cents: number; flow_cents: number; advances_cents: number; collected: Part[]; spent: Part[]; projects: Result[] };
+
+/** Money that came in and went out. It is never called profit: that is the result of each project, below. */
+export function Flow() {
+  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const [period, setPeriod] = useState<Period>(() => monthPeriod(today));
+  const [project, setProject] = useState('');
+  const [open, setOpen] = useState<'period' | 'pdf'>();
+  const projects = useList<{ id: string; name: string }>('/api/projects', { limit: '100' });
+  const { from, to } = period;
+  const query = new URLSearchParams({ from, to, ...(project && { project_id: project }) });
+  const { status, data, reload } = useLoad<Report>(`/api/reports/flow?${query}`);
+  const share = { variant: 'secondary', disabled: !data, onClick: () => setOpen('pdf'), children: 'Compartir PDF' } as const;
+  return (
+    <Screen title="Flujo del periodo" subtitle={periodTitle(period)} back="/reportes" needs="project.read_costs" footer={<Button {...share} />} action={<Button {...share} />}>
+      <div className="cc-row">
+        <Button variant="secondary" onClick={() => setOpen('period')}>Elegir periodo</Button>
+        <SelectField label="Obra" value={project} onChange={(event) => setProject(event.target.value)}>
+          <option value="">Todas las obras</option>
+          {projects.rows?.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+        </SelectField>
+      </div>
+      {open === 'period' && <ChoosePeriod period={period} today={today} onChange={(one) => { setPeriod(one); setOpen(undefined); }} onClose={() => setOpen(undefined)} />}
+      {open === 'pdf' && <PdfSheet title="Reporte en PDF" address="/api/reports" ask={JSON.stringify({ kind: 'flow', from, to, ...(project && { project_id: project }) })} gone="No encontramos esta obra." name={`Flujo ${periodTitle(period)}`} onClose={() => setOpen(undefined)} />}
+      {status === undefined && !data && <LoadingList label="Cargando el reporte" />}
+      {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar el reporte" onRetry={reload} />}
+      {data && <Amounts report={data} />}
+    </Screen>
+  );
+}
+
+function Amounts({ report }: { report: Report }) {
+  const { cash_in_cents, cash_out_cents, flow_cents, advances_cents, collected, spent, projects } = report;
+  return (
+    <>
+      <dl className="cc-figures">
+        {([['Cobrado', cash_in_cents, 'Con IVA'], ['Gastado', cash_out_cents, 'Con IVA'], ['Flujo', flow_cents, 'No es utilidad']] as const).map(([label, cents, detail]) => <div key={label} className="cc-card"><dt>{label}</dt><dd>{money(cents)}<small className="cc-note cc-block">{detail}</small></dd></div>)}
+      </dl>
+      {advances_cents > 0 && <Alert tone="warning">Incluye {money(advances_cents)} de anticipos. No los tomes como utilidad: son de trabajo por hacer.</Alert>}
+      {collected.length + spent.length === 0 ? <Message title="No hay movimientos en este periodo" detail="Elige otro periodo u otra obra." /> : (
+        <div className="cc-columns">
+          <Parts id="spent" title="En qué se gastó" names={expenseCategories} parts={spent} total={cash_out_cents} empty="Sin gastos en este periodo." />
+          <Parts id="collected" title="Qué se cobró" names={incomeCategories} parts={collected} total={cash_in_cents} empty="Sin cobros en este periodo." />
+        </div>
+      )}
+      <section className="cc-section" aria-labelledby="results">
+        <h2 id="results">Resultado por obra</h2>
+        <p className="cc-note">De las obras activas, sin IVA. No depende del periodo.</p>
+        <DataTable
+          caption="Resultado por obra" rows={projects} rowKey={({ id }) => id} empty={<Message title="No hay obras activas" detail="Aquí verás la utilidad estimada de cada una." />}
+          columns={[
+            { key: 'name', header: 'Obra', cell: ({ id, name }) => <Link href={`/proyectos/${id}`}>{name}</Link> },
+            { key: 'contract', header: 'Contrato', numeric: true, cell: (one) => money(one.contract_cents) },
+            { key: 'cost', header: 'Costo estimado', numeric: true, cell: (one) => money(one.cost_cents) },
+            { key: 'profit', header: 'Utilidad estimada', numeric: true, cell: (one) => money(one.estimated_profit_cents) },
+            { key: 'margin', header: 'Margen', numeric: true, cell: (one) => `${(Number(one.margin) * 100).toFixed(1)}%` },
+          ]}
+        />
+      </section>
+    </>
+  );
+}
+
+function Parts({ id, title, names, parts, total, empty }: { id: string; title: string; names: Record<string, string>; parts: Part[]; total: number; empty: string }) {
+  return (
+    <section className="cc-card cc-section" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {parts.length === 0 && <p className="cc-note">{empty}</p>}
+      {parts.map(({ category, total_cents }) => {
+        const [name, share] = [names[category] ?? 'Otros', Math.round((total_cents / total) * 100)];
+        return (
+          <div key={category} className="cc-progress">
+            <span className="cc-split"><span>{name}</span><span>{money(total_cents)} · {share}%</span></span>
+            <progress aria-label={name} aria-valuetext={`${share}%`} max={100} value={Math.max(0, share)} />
+          </div>
+        );
+      })}
+    </section>
+  );
+}
