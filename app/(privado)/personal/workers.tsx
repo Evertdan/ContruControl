@@ -35,6 +35,7 @@ export function Workers() {
     <Screen title="Personal" subtitle={active === undefined ? undefined : active === 1 ? '1 persona activa' : `${active} personas activas`} needs="worker.read">
       <div className="cc-row">
         {permissions['attendance.write'][role] && <Link className="cc-btn cc-btn--primary" href="/personal/lista"><Icon name="check" />Pasar lista</Link>}
+        <Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Asistencia</Link>
         <div className="cc-only-desktop">{add}</div>
       </div>
       <TextField label="Buscar por nombre o puesto" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
