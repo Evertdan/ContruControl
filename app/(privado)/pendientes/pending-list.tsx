@@ -13,6 +13,7 @@ import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { listDrafts } from '@/lib/offline/drafts';
 import { forget, lostWith, type Pending, retry } from '@/lib/offline/pending';
 import { type as expense } from '@/lib/offline/expenses';
+import { type as order } from '@/lib/offline/orders';
 import type { SyncState } from '@/lib/offline/sync';
 import { describe, momentName } from '@/components/offline/describe';
 import { KeptQuotes, type KeptQuote } from './kept-quotes';
@@ -87,6 +88,7 @@ export function PendingList() {
                         {one.operation?.type === expense && one.operation.state === 'rejected' && <Link className="cc-btn cc-btn--secondary" href={`/pendientes/gasto?id=${one.operation.payload.id}`} aria-label={`Corregir: ${title}`}>Corregir gasto</Link>}
                         {one.operation?.type === 'attendance.upsert' && one.operation.state === 'conflict' && <Link className="cc-btn cc-btn--secondary" href={`/personal/lista/comparar?id=${one.id}`} aria-label={`Comparar: ${title}`}>Comparar listas</Link>}
                         {one.operation?.type === 'daily_log.upsert' && one.operation.state === 'conflict' && <Link className="cc-btn cc-btn--secondary" href={`/bitacoras/comparar?id=${one.id}`} aria-label={`Comparar: ${title}`}>Comparar</Link>}
+                        {one.operation?.type === order && <Link className="cc-btn cc-btn--secondary" href={`/pedidos/nuevo?id=${one.operation.payload.id}`} aria-label={`Revisar: ${title}`}>Revisar pedido</Link>}
                         {isLate(one) && <Button variant="secondary" aria-label={`Enviar como nota: ${title}`} onClick={() => setClarifying(one)}>Enviar como nota</Button>}
                         {one.operation?.state !== 'conflict' && !isLate(one) && <Button variant="secondary" aria-label={`Intentar de nuevo: ${title}`} onClick={() => void change(async () => { await retry(store!, one); syncNow(); }, true)}>Intentar de nuevo</Button>}
                         <Button variant="tertiary" aria-label={`Descartar: ${title}`} onClick={() => setDiscarding(one)}>Descartar</Button>
