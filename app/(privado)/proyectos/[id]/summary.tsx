@@ -4,9 +4,10 @@ import { Progress } from '@/components/ui/progress';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { formatMxn } from '@/core/shared/money';
+import { StatusBadge } from '../project-status';
 
 type Money = {
-  physical_progress: string | null; financial_progress: string; pending_expenses: { count: number; total_cents: number }; cash: { in_cents: number; out_cents: number; flow_cents: number };
+  is_out_of_step: boolean; physical_progress: string | null; financial_progress: string; pending_expenses: { count: number; total_cents: number }; cash: { in_cents: number; out_cents: number; flow_cents: number };
 } & Record<'contract_cents' | 'budget_cents' | 'spent_cents' | 'committed_cents' | 'available_cents' | 'estimated_profit_cents', number>;
 
 const money = (cents: number) => formatMxn(BigInt(cents));
@@ -24,9 +25,11 @@ export function Summary({ id }: { id: string }) {
     <div className="cc-grid">
       <section className="cc-card cc-section" aria-labelledby="progress">
         <h2 id="progress">Avance</h2>
+        {data.is_out_of_step && <p><StatusBadge status="active" isOutOfStep /></p>}
         <Progress label="Ejecutado" tone="done" value={data.physical_progress} />
         <Progress label="Cobrado" tone="collected" value={data.financial_progress} />
         {points > 0 && <Alert tone="warning">Cobraste {points} {points === 1 ? 'punto' : 'puntos'} más de lo ejecutado. Ese dinero aún no es utilidad.</Alert>}
+        {data.is_out_of_step && points < 0 && <Alert tone="warning">Ejecutaste {-points} puntos más de lo cobrado. Revisa qué falta por estimar o cobrar.</Alert>}
       </section>
       <section className="cc-card cc-section" aria-labelledby="money">
         <h2 id="money">Dinero, sin IVA</h2>

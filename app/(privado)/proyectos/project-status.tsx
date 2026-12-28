@@ -9,7 +9,9 @@ const shown: Record<ProjectStatus, { label: string; tone: Tone; icon: IconName }
   cancelled: { label: 'Cancelada', tone: 'neutral', icon: 'close' },
 };
 
-export function StatusBadge({ status }: { status: ProjectStatus }) {
+/** `Desfasada`: what was done and what was collected differ more than the company accepts. */
+export function StatusBadge({ status, isOutOfStep = false }: { status: ProjectStatus; isOutOfStep?: boolean | undefined }) {
+  if (isOutOfStep) return <Badge tone="warning" icon="clock">Desfasada</Badge>;
   const { label, tone, icon } = shown[status];
   return <Badge tone={tone} icon={icon}>{label}</Badge>;
 }

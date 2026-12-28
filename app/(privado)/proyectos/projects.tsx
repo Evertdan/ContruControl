@@ -16,7 +16,7 @@ import { Filters, noFilter, states } from './filters';
 import { type ProjectStatus, StatusBadge } from './project-status';
 
 /** A resident does not receive how much was done nor any amount. */
-type Listed = { id: string; name: string; client_name: string; location: string; status: ProjectStatus; physical_progress?: string | null; financial_progress?: string; contract_cents?: number; estimated_profit_cents?: number };
+type Listed = { id: string; name: string; client_name: string; location: string; status: ProjectStatus; physical_progress?: string | null; financial_progress?: string; is_out_of_step?: boolean; contract_cents?: number; estimated_profit_cents?: number };
 type Counts = Record<ProjectStatus, number>;
 
 const money = (cents = 0) => formatMxn(BigInt(cents));
@@ -57,7 +57,7 @@ export function Projects() {
           <ul className="cc-stack cc-only-phone" aria-label="Obras">
             {rows.map((one) => (
               <li key={one.id} className="cc-card">
-                <div className="cc-split"><h2><Link className="cc-card__link" href={`/proyectos/${one.id}`}>{one.name}</Link></h2><StatusBadge status={one.status} /></div>
+                <div className="cc-split"><h2><Link className="cc-card__link" href={`/proyectos/${one.id}`}>{one.name}</Link></h2><StatusBadge status={one.status} isOutOfStep={one.is_out_of_step} /></div>
                 <p className="cc-note">{one.client_name} · {one.location}</p>
                 {seesMoney && <><Progress label="Ejecutado" tone="done" value={one.physical_progress ?? null} /><Progress label="Cobrado" tone="collected" value={one.financial_progress ?? '0'} /></>}
               </li>
@@ -69,7 +69,7 @@ export function Projects() {
               columns={[
                 { key: 'name', header: 'Obra', cell: (one) => <><Link href={`/proyectos/${one.id}`}>{one.name}</Link><span className="cc-note cc-block">{one.client_name}</span></> },
                 ...(seesMoney ? amounts : [{ key: 'location', header: 'Ubicación', cell: (one: Listed) => one.location }]),
-                { key: 'status', header: 'Estado', cell: (one) => <StatusBadge status={one.status} /> },
+                { key: 'status', header: 'Estado', cell: (one) => <StatusBadge status={one.status} isOutOfStep={one.is_out_of_step} /> },
               ]}
             />
           </section>

@@ -51,14 +51,14 @@ async function progress() {
   const summary = await (await SUMMARY(new Request('https://app.test/'), { params: Promise.resolve({ id: company.project }) })).json();
   const listed = (await (await LIST(new Request('https://app.test/'))).json()).data[0];
   const start = (await (await DASHBOARD(new Request('https://app.test/'))).json()).projects.latest[0].money;
-  const both = [summary, listed, start].map((one) => [one.physical_progress, one.financial_progress]);
+  const both = [summary, listed, start].map((one) => [one.physical_progress, one.financial_progress, one.is_out_of_step]);
   expect(both).toEqual([both[0], both[0], both[0]]);
   return both[0];
 }
 
 test('the physical one counts what the client approved, and the financial one what was collected without VAT', async () => {
   await budget();
-  expect(await progress()).toEqual(['0', '0']);
+  expect(await progress()).toEqual(['0', '0', false]);
   await estimate('approved', walls, 40, 5000);
   await estimate('paid', slab, 10, 10000);
   for (const status of ['draft', 'sent', 'rejected', 'cancelled']) await estimate(status, walls, 10, 5000);
@@ -66,11 +66,12 @@ test('the physical one counts what the client approved, and the financial one wh
   await collected('estimate', 200_000);
   await collected('settlement', 100_000, 'cancelled');
   await collected('other', 100_000);
-  expect(await progress()).toEqual(['0.3', '0.5']);
+  expect(await progress()).toEqual(['0.3', '0.5', true]);
 });
 
 test('without a budget there is nothing to compare, and it is not zero', async () => {
-  expect(await progress()).toEqual([null, '0']);
+  await collected('advance', 500_000);
+  expect(await progress()).toEqual([null, '0.5', false]);
 });
 
 test('a resident does not get them', async () => {
@@ -86,4 +87,26 @@ test('an advance that is owed is collected in its account, not written again as 
   expect([await income('advance'), await income('settlement')]).toEqual([422, 201]);
   await run(sql`update receivables set status = 'paid', paid_cents = total_cents`);
   expect(await income('advance')).toBe(201);
+});
+
+test('it is out of step above the limit of the company, in both directions and only while it is active', async () => {
+  const told = async (role: Role) => {
+    await as(role);
+    return (await (await DASHBOARD(new Request('https://app.test/'))).json()).attention.items.filter(({ kind }: { kind: string }) => kind === 'progress');
+  };
+  await budget();
+  await collected('advance', 100_000);
+  expect(await progress()).toEqual(['0', '0.1', false]); // exactly the limit
+  await collected('advance', 10_000);
+  expect(await progress()).toEqual(['0', '0.11', true]);
+  for (const role of ['admin', 'manager'] as const) expect(await told(role)).toMatchObject([{ severity: 'warning', id: company.project, title: 'Ejecutado 0% · Cobrado 11%' }]);
+  for (const role of ['resident', 'accountant'] as const) expect(await told(role)).toEqual([]);
+  await as('admin');
+  await run(sql`update organizations set progress_gap_alert = 0.2 where id = ${company.id}`);
+  expect((await progress())![2]).toBe(false);
+  await estimate('approved', walls, 80, 5000);
+  expect(await progress()).toEqual(['0.4', '0.11', true]);
+  await run(sql`update projects set status = 'suspended', status_reason = 'Lluvia' where id = ${company.project}`);
+  const listed = (await (await LIST(new Request('https://app.test/'))).json()).data[0];
+  expect(listed.is_out_of_step).toBe(false);
 });
