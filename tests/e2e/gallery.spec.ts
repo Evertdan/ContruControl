@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import sharp from 'sharp';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const categories = [{ id: '40000000-0000-4000-8000-000000000001', name: 'Estructura' }, { id: '40000000-0000-4000-8000-000000000002', name: 'Muros' }];
@@ -60,4 +61,24 @@ test('a photo says when, who, where and which log', async ({ page }) => {
   expect(await violations(page)).toEqual([]);
   await sheet.getByRole('button', { name: 'Compartir' }).click();
   expect(await page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['Cimbra de losa 2026-01-25.jpg']);
+});
+
+test('photos of the gallery of the phone are uploaded with what they show', async ({ page }) => {
+  const asked: Record<string, unknown>[] = [];
+  await open(page);
+  await page.route('**/api/files', (route) => { asked.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: { upload: null } }); });
+  await page.getByRole('button', { name: 'Subir fotos' }).filter({ visible: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Subir fotos' });
+  await sheet.getByRole('button', { name: 'Subir' }).click();
+  await expect(sheet.getByText('Elige al menos una foto.')).toBeVisible();
+  const buffer = await sharp({ create: { width: 50, height: 40, channels: 3, background: 'orange' } }).jpeg().toBuffer();
+  await sheet.getByLabel('Elegir fotos').setInputFiles([1, 2].map((one) => ({ name: `IMG_${one}.jpg`, mimeType: 'image/jpeg', buffer })));
+  await expect(sheet.getByRole('img', { name: 'Foto 2' })).toBeVisible();
+  await sheet.getByLabel('Descripción').fill('Muro norte');
+  await sheet.getByLabel('Partida').selectOption('Muros');
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Subir' }).click();
+  await expect(page.getByText('2 fotos guardadas en este dispositivo.')).toBeVisible();
+  await expect.poll(() => asked.length).toBe(2);
+  expect(asked[0]).toMatchObject({ project_id: garcia.id, description: 'Muro norte', budget_category_id: categories[1]!.id });
 });

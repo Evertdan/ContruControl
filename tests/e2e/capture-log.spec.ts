@@ -122,7 +122,7 @@ test('photos are chosen together and go up after the log, also when nothing else
   await photos.getByLabel('Elegir fotos').setInputFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
   await expect(photos.getByText('Aquí solo se admiten fotos.')).toBeVisible();
   await photos.getByLabel('Elegir fotos').setInputFiles(await Promise.all(Array.from({ length: 20 }, (_, one) => picture(`${one}.png`))));
-  await expect(photos.getByText('Una bitácora admite hasta 20 fotos.')).toBeVisible();
+  await expect(photos.getByText('Se admiten hasta 20 fotos.')).toBeVisible();
   await save(page);
   await expect(page.getByText('Fotos guardadas en este dispositivo')).toBeVisible();
   await expect.poll(() => uploaded[0]).toBe(saved.id);

@@ -1,6 +1,9 @@
 'use client';
 import { useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { TextField } from '@/components/ui/field';
 import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
@@ -9,6 +12,7 @@ import { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
 import { ProjectTabs } from '../project-tabs';
 import { type Photo, PhotoDetail } from './photo-detail';
+import { UploadPhotos } from './upload-photos';
 
 type Category = { id: string; name: string };
 const noFilter = { budget_category_id: '', from: '', to: '' };
@@ -18,6 +22,8 @@ export function Gallery({ id }: { id: string }) {
   const project = useLoad<{ name: string }>(`/api/projects/${id}`).data;
   const [filter, setFilter] = useState(noFilter);
   const [open, setOpen] = useState<Photo>();
+  const [isUploading, setIsUploading] = useState(false);
+  const [saved, setSaved] = useState(0);
   const { status, rows, first, reload, next } = useList<Photo, undefined, { categories: Category[] }>(`/api/projects/${id}/photos`, filter);
   // The lines stay while another filter loads.
   const [categories, setCategories] = useState<Category[]>([]);
@@ -26,8 +32,9 @@ export function Gallery({ id }: { id: string }) {
   const days = [...new Set(rows?.map(({ day }) => day))];
   const pill = (value: string, label: string) => <button key={value} type="button" className="cc-pill" aria-pressed={value === filter.budget_category_id} onClick={() => setFilter({ ...filter, budget_category_id: value })}>{label}</button>;
   return (
-    <Screen title="Fotos" subtitle={project?.name} back={`/proyectos/${id}`} needs="daily_log.read">
+    <Screen title="Fotos" subtitle={project?.name} back={`/proyectos/${id}`} needs="daily_log.read" footer={<Button onClick={() => setIsUploading(true)}>Subir fotos</Button>} action={<Button onClick={() => setIsUploading(true)}><Icon name="upload" />Subir fotos</Button>}>
       <ProjectTabs id={id} />
+      {saved > 0 && <Alert tone="info" action={<Button variant="tertiary" onClick={() => { setSaved(0); reload(); }}>Actualizar</Button>}>{saved === 1 ? '1 foto guardada en este dispositivo. Aparecerá aquí cuando se suba.' : `${saved} fotos guardadas en este dispositivo. Aparecerán aquí cuando se suban.`}</Alert>}
       {categories.length > 0 && <div className="cc-pills" role="group" aria-label="Partida">{pill('', 'Todas')}{categories.map((one) => pill(one.id, one.name))}</div>}
       <div className="cc-pair">
         <TextField label="Desde" type="date" value={filter.from} max={filter.to || undefined} onChange={(event) => setFilter({ ...filter, from: event.target.value })} />
@@ -53,6 +60,7 @@ export function Gallery({ id }: { id: string }) {
         </section>
       ))}
       <LoadMore {...next} />
+      {isUploading && <UploadPhotos projectId={id} categories={categories} onClose={() => setIsUploading(false)} onSaved={(count) => { setSaved(saved + count); setIsUploading(false); }} />}
       {open && <PhotoDetail photo={open} onClose={() => setOpen(undefined)} />}
     </Screen>
   );
