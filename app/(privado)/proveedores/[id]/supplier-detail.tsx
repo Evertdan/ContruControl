@@ -45,6 +45,7 @@ export function SupplierDetail({ id }: { id: string }) {
           {supplier.archived_at && <Alert tone="info" action={canArchive && <Button variant="tertiary" busy={busy} onClick={() => void archive('unarchive')}>Restaurar</Button>}>Este proveedor está archivado. Sus pedidos y cuentas conservan su nombre.</Alert>}
           <Contact client={supplier} title="Mensaje al proveedor" text={supplier.price_request.message} />
           {supplier.money && <Owed money={supplier.money} />}
+          {supplier.money && supplier.money.owed_cents > 0 && permissions['payable.read'][role] && <Link href={`/finanzas/pagar?proveedor=${id}`}>Ver lo que le debes</Link>}
           <section className="cc-card" aria-labelledby="data">
             <h2 id="data">Datos</h2>
             <dl className="cc-facts">{facts!.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
