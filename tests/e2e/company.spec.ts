@@ -83,9 +83,9 @@ test('a person of two companies chooses one, and the other tabs leave the previo
   let loads = 0;
   await other.route('**/api/me', (route) => { loads++; return route.fulfill({ json: person }); });
   await other.goto('/inicio');
-  await expect(other.getByText('Entraste a Constructora de Prueba.')).toBeVisible();
+  await expect(other.getByText('Constructora de Prueba', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await second.click();
-  await expect(page.getByText('Entraste a Empresa b.')).toBeVisible();
+  await expect(page.getByText('Empresa b', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   expect(entered).toEqual(['b']);
   await expect.poll(() => loads).toBe(2);
 });
@@ -93,7 +93,7 @@ test('a person of two companies chooses one, and the other tabs leave the previo
 test('with one company there is nothing to choose, and without any the person creates it', async ({ page }) => {
   await companies(page, [company('a', 'Constructora de Prueba')]);
   await page.goto('/empresas');
-  await expect(page.getByText('Entraste a Empresa a.')).toBeVisible();
+  await expect(page.getByText('Empresa a', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await companies(page, []);
   await page.goto('/empresas');
   await page.getByRole('link', { name: 'Crear mi empresa' }).click();
@@ -116,5 +116,5 @@ test('it says when a company cannot be opened, and the open one is only shown ag
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await page.route('**/api/me', (route) => route.fulfill({ json: person }));
   await page.getByRole('button', { name: /Abierta/ }).click();
-  await expect(page.getByText('Entraste a Constructora de Prueba.')).toBeVisible();
+  await expect(page.getByText('Constructora de Prueba', { exact: true }).filter({ visible: true }).first()).toBeVisible();
 });

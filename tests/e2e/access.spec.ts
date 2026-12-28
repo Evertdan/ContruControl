@@ -103,6 +103,7 @@ test('from the first screen a person can enter, and nobody arrives at the start 
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByRole('heading', { name: 'Hola, Persona de Prueba' })).toBeVisible();
   await answer(page, 'sign-out', 200, { next: 'sign-in' });
+  await page.getByRole('button', { name: /^Mi cuenta/ }).click();
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page).toHaveURL('/entrar');
   await page.goto('/');

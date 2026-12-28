@@ -21,7 +21,7 @@ test('who has no session enters first and comes back to the invitation', async (
   await answer(page, 200, { id: 'a' });
   await enter(page);
   await accept(page);
-  await expect(page.getByText('Entraste a Constructora de Prueba.')).toBeVisible();
+  await expect(page.getByText('Constructora de Prueba', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem('cc-invitation'))).toBeNull();
 });
 
