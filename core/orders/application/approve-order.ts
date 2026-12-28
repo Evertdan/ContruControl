@@ -24,7 +24,7 @@ const decision = z.discriminatedUnion('decision', [
 ], 'Elige si lo autorizas o lo rechazas.');
 
 export const changed = async (tx: Transaction, order: Order) => new AppError('VERSION_CONFLICT', orders.messages.changed, undefined, await complete(tx, order));
-export const log = (tx: Transaction, { organizationId, userId }: AuthContext, before: Order, action: 'order.create' | 'order.approve', summary: string, after: { status: string; status_reason: string | null }) =>
+export const log = (tx: Transaction, { organizationId, userId }: AuthContext, before: Order, action: 'order.create' | 'order.approve' | 'order.receive', summary: string, after: { status: string; status_reason: string | null }) =>
   recordChange(tx, { organizationId, userId, ...(before.project_id && { projectId: before.project_id }), action, entityType: 'purchase_order', entityId: before.id, summary, before: { status: before.status, status_reason: before.status_reason }, after });
 
 /** Sends a draft. Within the limit of the company it is approved at once; over it, it waits for someone else. */

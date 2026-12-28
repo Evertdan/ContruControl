@@ -1,5 +1,6 @@
 import { getAuthContext } from '@/core/access/application/get-auth-context';
-import { editOrder, getOrder } from '@/core/orders/application/orders';
+import { editOrder } from '@/core/orders/application/orders';
+import { getOrderWithReceptions } from '@/core/orders/application/receive-order';
 import { observed } from '@/lib/server/observed';
 import { readJson } from '@/lib/server/read-json';
 import { currentIdentity } from '@/lib/server/session';
@@ -9,7 +10,7 @@ const headers = { 'cache-control': 'no-store' };
 
 export const GET = observed('/api/purchase-orders/[id]', async (_request, { params }: Context) => {
   const person = await getAuthContext(await currentIdentity());
-  return Response.json(await getOrder(person, (await params).id), { headers });
+  return Response.json(await getOrderWithReceptions(person, (await params).id), { headers });
 });
 
 export const PATCH = observed('/api/purchase-orders/[id]', async (request, { params }: Context) => {

@@ -88,3 +88,6 @@ test('template: fixed part, surface and levels', () => {
   expect(m.templateQuantity({ ...rule, per_m2: '0.12345' }, '1', 0)).toBe('2.1235');
   expect(m.templateQuantity({ fixed_quantity: '0', per_m2: '1', per_level: '0' }, '0', 3)).toBe('0');
 });
+test('a decimal comes back as it was written', () => {
+  for (const value of ['0', '100', '0.5', '12.0001', '50']) expect(m.decimalText(m.dec(value))).toBe(value);
+});
