@@ -8,6 +8,7 @@ import { listDrafts } from '@/lib/offline/drafts';
 import { countWaiting } from '@/lib/offline/pending';
 import { eraseAccount, LocalStore, type Account } from '@/lib/offline/store';
 import { recall, remember } from './remembered';
+import { stopRinging } from './this-device';
 
 /** Who is using this phone. Also outside the private screens, where nothing else knows it. */
 function thisAccount(): Account | undefined {
@@ -36,6 +37,7 @@ export function SignOut() {
     remember(null); // before erasing: the sync tells by this that nobody lost their access
     // Another person cannot see it anyway, so a phone that does not erase it does not keep the session open.
     if (account) await eraseAccount(account).catch(() => {});
+    await stopRinging().catch(() => {}); // the next person must not see the notices of this one
     window.location.replace('/entrar');
   }
   async function ask() {

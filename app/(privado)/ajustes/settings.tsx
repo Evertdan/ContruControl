@@ -14,6 +14,7 @@ const sections: { label: string; detail: string; href: string; icon: IconName; i
   { label: 'Límites de autorización', detail: 'Desde qué monto se autoriza un gasto', href: '/ajustes/limites', icon: 'check' },
   { label: 'Actividad', detail: 'Quién hizo qué', href: '/ajustes/actividad', icon: 'clock', isForAll: true },
   { label: 'Mi perfil', detail: 'Datos, foto y firma', href: '/ajustes/perfil', icon: 'user', isForAll: true },
+  { label: 'Notificaciones', detail: 'Qué avisos recibes y dónde', href: '/ajustes/avisos', icon: 'bell', isForAll: true },
   { label: 'Seguridad', detail: 'Contraseña y sesiones', href: '/ajustes/seguridad', icon: 'shield', isForAll: true },
 ];
 

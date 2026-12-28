@@ -32,6 +32,14 @@ chown -R contrucontrol:contrucontrol "$dir"
 # The secret of the sessions is born in the server and never leaves it.
 grep -q '^BETTER_AUTH_SECRET=.' /etc/contrucontrol/env || echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> /etc/contrucontrol/env
 
+# So are the keys that let a phone receive notices.
+grep -q '^VAPID_PRIVATE_KEY=.' /etc/contrucontrol/env || node -e '
+  const { publicKey, privateKey } = require("node:crypto").generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+  const { x, y } = publicKey.export({ format: "jwk" });
+  const point = Buffer.concat([Buffer.from([4]), Buffer.from(x, "base64url"), Buffer.from(y, "base64url")]).toString("base64url");
+  console.log(`NEXT_PUBLIC_VAPID_PUBLIC_KEY=${point}\nVAPID_PRIVATE_KEY=${privateKey.export({ format: "jwk" }).d}`);
+' >> /etc/contrucontrol/env
+
 # The database owner cannot read past row security, so the copy uses the system account.
 backups=/var/backups/contrucontrol
 install -d -m 700 -o postgres -g postgres "$backups"

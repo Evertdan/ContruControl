@@ -29,6 +29,8 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
   const [step, setStep] = useState<Step>();
   const [reason, setReason] = useState('');
   const [isMissing, setIsMissing] = useState(false);
+  // Until the new state arrives, these steps are those of the old one.
+  const [isOld, setIsOld] = useState(false);
   const { id, version, receivable_id, status, project_id, created_by, signatures, signed_pdf_file_id } = estimate;
   const person = { userId, role: organization.role, projectIds: organization.project_ids };
   const canManage = Boolean(permissions['estimate.send'][organization.role]);
@@ -40,7 +42,10 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
     if (chosen in reasons && why.length < 3) return setIsMissing(true);
     const body = { send: { version }, approve: { version, decision: 'approved' }, reject: { version, decision: 'rejected', reason: why }, reopen: { version }, cancel: { version, reason: why } }[chosen];
     const done = await send('POST', `/api/estimates/${id}/${chosen === 'approve' || chosen === 'reject' ? 'decide' : chosen}`, body);
-    if (done) onChange();
+    if (done) {
+      setIsOld(true);
+      onChange();
+    }
     if (done || !(chosen in reasons)) close();
   }
   const ask = step && step in asks ? (step as keyof typeof asks) : undefined;
@@ -51,14 +56,14 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
     <>
       {problem && !why && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' ? <Button variant="tertiary" onClick={onChange}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
       <div className="cc-row">
-        {canManage && status === 'draft' && <Button onClick={() => setStep('send')}>Enviar a firma</Button>}
-        {canManage && status === 'sent' && isSigned && <Button onClick={() => setStep('approve')}>Aprobada</Button>}
+        {canManage && status === 'draft' && <Button disabled={isOld} onClick={() => setStep('send')}>Enviar a firma</Button>}
+        {canManage && status === 'sent' && isSigned && <Button disabled={isOld} onClick={() => setStep('approve')}>Aprobada</Button>}
         {canManage && status === 'sent' && !isSigned && <Link className="cc-btn cc-btn--primary" href={`/estimaciones/${id}/firmar`}>Firmar</Link>}
         {canCollect && <Link className="cc-btn cc-btn--primary" href={`/finanzas/cobro/${receivable_id}/registrar`}>Registrar cobro</Link>}
         {canEdit && <Link className="cc-btn cc-btn--secondary" href={`/estimaciones/${id}/editar`}>Editar</Link>}
-        {canManage && status === 'sent' && <Button variant="secondary" onClick={() => setStep('reject')}>Rechazada</Button>}
-        {canManage && (status === 'sent' || status === 'rejected') && <Button variant="secondary" onClick={() => setStep('reopen')}>Corregir</Button>}
-        {canManage && status !== 'cancelled' && <Button variant="tertiary" onClick={() => setStep('cancel')}>Cancelar estimación</Button>}
+        {canManage && status === 'sent' && <Button variant="secondary" disabled={isOld} onClick={() => setStep('reject')}>Rechazada</Button>}
+        {canManage && (status === 'sent' || status === 'rejected') && <Button variant="secondary" disabled={isOld} onClick={() => setStep('reopen')}>Corregir</Button>}
+        {canManage && status !== 'cancelled' && <Button variant="tertiary" disabled={isOld} onClick={() => setStep('cancel')}>Cancelar estimación</Button>}
       </div>
       <ConfirmDialog open={Boolean(ask)} title={ask ? asks[ask].title : ''} confirm={ask ? asks[ask].confirm : ''} danger={false} busy={busy} onConfirm={() => { if (ask) void run(ask); }} onClose={close}>
         <p>{ask && asks[ask].detail}</p>

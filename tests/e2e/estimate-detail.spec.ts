@@ -13,8 +13,12 @@ async function open(page: Page, more: object = {}, role = 'manager') {
   const server = { estimate: { ...base, ...more }, refuse: '', sent: [] as { path: string; body: object }[] };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
   await page.route('**/api/projects/p1', (route) => route.fulfill({ json: { id: 'p1', name: 'Casa García' } }));
-  await page.route(/\/api\/estimates\/e1/, (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: server.estimate });
+  await page.route(/\/api\/estimates\/e1/, async (route) => {
+    if (route.request().method() === 'GET') {
+      // After a change, the new state takes a moment to arrive.
+      if (server.sent.length > 0) await new Promise((done) => setTimeout(done, 700));
+      return route.fulfill({ json: server.estimate });
+    }
     const path = new URL(route.request().url()).pathname.split('/').at(-1)!;
     server.sent.push({ path, body: route.request().postDataJSON() });
     if (server.refuse) return route.fulfill({ status: 409, json: { error: { code: 'INVALID_TRANSITION', message: server.refuse } } });
