@@ -35,13 +35,14 @@ export async function readFleet(store: LocalStore): Promise<{ equipment: Machine
   return { waiting, equipment: saved.filter((one) => !one.archived_at).map((one) => pending.reduce(after, one)) };
 }
 
+/** Answers with the operation, so that the screen can say when it arrives. */
 async function keep(store: LocalStore, kind: 'failure' | 'usage', event: Report | Use, files: Prepared[]): Promise<string> {
-  const id = crypto.randomUUID();
+  const [operation, id] = [crypto.randomUUID(), crypto.randomUUID()];
   await store.write(['outbox', 'blobs'], async (stores) => {
-    await request(stores('outbox').add({ id: crypto.randomUUID(), type, created_at: new Date().toISOString(), depends_on: [], payload: { ...event, id, type: kind }, state: 'pending' } satisfies Omit<Queued, 'place'>));
+    await request(stores('outbox').add({ id: operation, type, created_at: new Date().toISOString(), depends_on: [], payload: { ...event, id, type: kind }, state: 'pending' } satisfies Omit<Queued, 'place'>));
     await addPhotos(stores, { equipment_event_id: id }, files);
   });
-  return id;
+  return operation;
 }
 
 /** Saves a failure in the phone, with its photos, which go after it. */
