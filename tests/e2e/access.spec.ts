@@ -22,10 +22,19 @@ async function register(page: Page) {
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
 }
 
+async function askCode(page: Page) {
+  await page.goto('/recuperar');
+  await page.getByLabel('Correo').fill('persona@ejemplo.test');
+  await page.getByRole('button', { name: 'Enviar código' }).click();
+  await expect(page.getByRole('heading', { name: 'Nueva contraseña' })).toBeVisible();
+}
+
 test('the screens have no accessibility violations and fit in 320 px', async ({ page }) => {
   await answer(page, 'sign-up', 200, { next: 'verify' });
-  for (const path of ['/entrar', '/crear-cuenta', '/verificar']) {
+  await answer(page, 'recover', 200, { next: 'reset' });
+  for (const path of ['/entrar', '/crear-cuenta', '/verificar', '/recuperar', '/recuperar/codigo']) {
     if (path === '/verificar') await register(page);
+    else if (path === '/recuperar/codigo') await askCode(page);
     else await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     if (path === '/verificar') await expect(page.getByText('Lo enviamos a persona@ejemplo.test.')).toBeVisible();
@@ -101,4 +110,40 @@ test('from the first screen a person can enter, and nobody arrives at the start 
   await page.goto('/');
   await page.getByRole('link', { name: 'Entrar' }).click();
   await expect(page.getByRole('heading', { name: 'Entra a tu cuenta' })).toBeVisible();
+});
+
+test('a forgotten password is changed with a code, written twice', async ({ page }) => {
+  await answer(page, 'recover', 200, { next: 'reset' });
+  const sent = await answer(page, 'reset', 200, { next: 'sign-in' });
+  await askCode(page);
+  await page.getByLabel('Código de 6 dígitos').fill('123456');
+  await page.getByLabel('Contraseña nueva').fill('Obra segura 2');
+  const again = page.getByLabel('Repite la contraseña');
+  await again.fill('Obra segura 3');
+  const save = page.getByRole('button', { name: 'Guardar contraseña' });
+  await save.click();
+  await expect(again).toHaveAccessibleDescription('Las contraseñas no son iguales.');
+  expect(sent).toEqual([]);
+  await again.fill('Obra segura 2');
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Guardamos tu contraseña nueva. Entra con ella.' })).toBeVisible();
+  expect(sent).toEqual([{ email: 'persona@ejemplo.test', code: '123456', password: 'Obra segura 2' }]);
+});
+
+test('a wrong code keeps the person in the screen, and says it', async ({ page }) => {
+  await answer(page, 'recover', 200, { next: 'reset' });
+  await answer(page, 'reset', 422, wrong({ code: 'El código no es correcto o ya venció. Pide otro.' }));
+  await askCode(page);
+  await page.getByLabel('Código de 6 dígitos').fill('123456');
+  await page.getByLabel('Contraseña nueva').fill('Obra segura 2');
+  await page.getByLabel('Repite la contraseña').fill('Obra segura 2');
+  await page.getByRole('button', { name: 'Guardar contraseña' }).click();
+  await expect(page.getByLabel('Código de 6 dígitos')).toHaveAccessibleDescription(/ya venció/);
+  await expect(page).toHaveURL('/recuperar/codigo');
+});
+
+test('without a requested code, the new password says where to ask for it', async ({ page }) => {
+  await page.goto('/recuperar/codigo');
+  await page.getByRole('link', { name: 'Pedir otro código' }).click();
+  await expect(page.getByRole('heading', { name: 'Recupera tu acceso' })).toBeVisible();
 });

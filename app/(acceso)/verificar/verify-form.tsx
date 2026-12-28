@@ -1,19 +1,17 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type FormEvent, useState, useSyncExternalStore } from 'react';
+import { type FormEvent, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { CodeField } from '@/components/ui/code-field';
 import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
-import { rememberedEmail, useAccess } from '../use-access';
-
-const never = () => () => {};
+import { useAccess, useRememberedEmail } from '../use-access';
 
 export function VerifyForm() {
   const router = useRouter();
-  const email = useSyncExternalStore(never, rememberedEmail, () => undefined);
+  const email = useRememberedEmail();
   const verify = useAccess('verify');
   const resend = useAccess('resend');
   const [sent, setSent] = useState(false);

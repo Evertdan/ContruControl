@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { Alert } from '@/components/ui/alert';
@@ -20,6 +21,7 @@ export function SignInForm() {
       {problem && <Alert tone="error">{problem.message}</Alert>}
       <TextField label="Correo" name="email" type="email" autoComplete="email" placeholder="nombre@empresa.com" error={problem?.fields.email} />
       <TextField label="Contraseña" name="password" type="password" autoComplete="current-password" error={problem?.fields.password} />
+      <p><Link href="/recuperar" className="cc-access__forgot">Olvidé mi contraseña</Link></p>
       <Button type="submit" busy={busy}>Entrar</Button>
     </form>
   );

@@ -209,6 +209,7 @@ svg { flex: none; }
 .cc-access__brand p, .cc-access__other, .cc-access__sent { color: var(--cc-text-secondary); }
 .cc-access__other { text-align: center; }
 .cc-access__other a { display: inline-block; padding: var(--cc-space-3) 0; font-weight: 600; }
+.cc-access__forgot { display: inline-block; padding: var(--cc-space-3) 0; font-weight: 600; }
 .cc-access__icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--cc-radius-control); background: var(--cc-primary); color: var(--cc-on-primary); }
 .cc-check { display: flex; align-items: center; gap: var(--cc-space-3); min-height: 48px; font-weight: 400; }
 .cc-check input { flex: none; width: 24px; height: 24px; accent-color: var(--cc-brand-graphite); }
