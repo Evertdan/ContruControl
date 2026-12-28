@@ -42,7 +42,8 @@ export function ClientDetail({ id }: { id: string }) {
       )}
       {client && canWrite && !client.archived_at && (
         <div className="cc-row">
-          <Link className="cc-btn cc-btn--primary" href={`/clientes/${id}/editar`}>Editar cliente</Link>
+          <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/nueva?cliente=${id}`}>Nueva cotización</Link>
+          <Link className="cc-btn cc-btn--secondary" href={`/clientes/${id}/editar`}>Editar cliente</Link>
           <Button variant="tertiary" onClick={() => { forget(); setIsArchiving(true); }}>Archivar</Button>
         </div>
       )}

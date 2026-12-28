@@ -24,8 +24,9 @@ export function TemplateDetail({ id }: { id: string }) {
   async function archive(action: 'archive' | 'unarchive') {
     if (await send('POST', `/api/quote-templates/${id}/${action}`)) reload();
   }
+  const quote = template && canWrite && !template.archived_at && <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/nueva?plantilla=${id}`}>Cotizar con esta plantilla</Link>;
   return (
-    <Screen title={template?.name ?? 'Plantilla'} subtitle="Precios de costo, sin utilidad" back="/cotizaciones/plantillas" needs="concept.read">
+    <Screen title={template?.name ?? 'Plantilla'} subtitle="Precios de costo, sin utilidad" back="/cotizaciones/plantillas" needs="concept.read" footer={quote} action={quote}>
       {problem && <Alert tone="error">{problem.message}</Alert>}
       {status === undefined && <LoadingList label="Cargando la plantilla" />}
       {status === 404 && <Message title="No encontramos esta plantilla" detail="Vuelve a la lista para elegir otra." />}
