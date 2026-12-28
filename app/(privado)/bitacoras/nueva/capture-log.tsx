@@ -43,7 +43,7 @@ export function CaptureLog() {
   const canSave = !saved && shown && !isClosed;
   const title = type === 'daily' && date === today ? 'Bitácora de hoy' : 'Bitácora';
   return (
-    <Screen title={title} subtitle={name && date && `${name} · ${formatDay(date)}`} back="/inicio" needs="daily_log.create" footer={canSave && <div className="cc-row"><SaveButtons /></div>}>
+    <Screen title={title} subtitle={name && date && `${name} · ${formatDay(date)}`} back="/bitacoras" needs="daily_log.create" footer={canSave && <div className="cc-row"><SaveButtons /></div>}>
       {isUnavailable ? <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />
         : !store || !projects ? <LoadingList label="Preparando la bitácora" />
         : projects.length === 0 ? <Message title="No tienes obras en curso" detail="Cuando te asignen una, aquí llevarás su bitácora." />
@@ -85,6 +85,7 @@ function Done({ saved: { id, photos }, where, onEdit }: { saved: Saved; where: s
       {state === 'conflict' ? <Link className="cc-btn cc-btn--primary" href={`/bitacoras/comparar?id=${id}`}>Comparar</Link>
         : isWrong ? <Link className="cc-btn cc-btn--primary" href="/pendientes">Ver lo que falta por subir</Link> : <Link className="cc-btn cc-btn--primary" href="/inicio">Volver al inicio</Link>}
       <Button variant="secondary" onClick={onEdit}>Seguir editando</Button>
+      <Link className="cc-btn cc-btn--tertiary" href="/bitacoras">Ver bitácoras</Link>
     </StatePanel>
   );
 }
