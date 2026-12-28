@@ -472,3 +472,14 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 .cc-progress--over progress::-webkit-progress-value { background: var(--cc-error-text); }
 .cc-progress--over progress::-moz-progress-bar { background: var(--cc-error-text); }
 .cc-negative { color: var(--cc-error-text); }
+.cc-days { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); }
+.cc-day { display: grid; gap: var(--cc-space-2); padding: var(--cc-space-3) var(--cc-space-4); }
+.cc-day + .cc-day { border-top: 1px solid var(--cc-border); }
+.cc-day__name { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--cc-space-2); }
+.cc-day__count { font-size: 1.5rem; }
+.cc-day__choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--cc-space-2); }
+.cc-day__choices button { min-height: 48px; border: 1px solid var(--cc-control-border); border-radius: var(--cc-radius-control); font: inherit; font-weight: 600; cursor: pointer; }
+.cc-day__choices button:not([class]) { background: var(--cc-surface); color: var(--cc-text); }
+.cc-day__choices button[aria-pressed=true] { border-color: currentcolor; }
+.cc-day__choices button:disabled { cursor: not-allowed; }
+.cc-day summary { min-height: 48px; padding: 0.75rem 0; color: var(--cc-link); font-weight: 600; cursor: pointer; }

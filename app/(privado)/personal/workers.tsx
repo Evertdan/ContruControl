@@ -30,10 +30,13 @@ export function Workers() {
   const active = first?.counts.active;
   const canWrite = Boolean(permissions['worker.write'][role]);
   const seesWage = Boolean(permissions['worker.read_wage'][role]);
-  const add = canWrite && <Link className="cc-btn cc-btn--primary" href="/personal/nuevo"><Icon name="add" />Agregar trabajador</Link>;
+  const add = canWrite && <Link className="cc-btn cc-btn--secondary" href="/personal/nuevo"><Icon name="add" />Agregar trabajador</Link>;
   return (
     <Screen title="Personal" subtitle={active === undefined ? undefined : active === 1 ? '1 persona activa' : `${active} personas activas`} needs="worker.read">
-      <div className="cc-only-desktop">{add}</div>
+      <div className="cc-row">
+        {permissions['attendance.write'][role] && <Link className="cc-btn cc-btn--primary" href="/personal/lista"><Icon name="check" />Pasar lista</Link>}
+        <div className="cc-only-desktop">{add}</div>
+      </div>
       <TextField label="Buscar por nombre o puesto" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
       <div className="cc-tabs" role="group" aria-label="Estado">
         {states.map(([value, label]) => <button key={value} type="button" className="cc-pill" aria-pressed={value === state} onClick={() => setState(value)}>{label}</button>)}

@@ -1,0 +1,90 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
+const walls = { id: '40000000-0000-4000-8000-000000000001', name: 'Albañilería' };
+const person = (last: number, name: string, category: string, pays_overtime = false) => ({ employee_id: `20000000-0000-4000-8000-00000000000${last}`, name, category, pays_overtime });
+const [jose, miguel, raul] = [person(1, 'José Martínez', 'Oficial albañil', true), person(2, 'Miguel Torres', 'Ayudante'), person(3, 'Raúl Gómez', 'Ayudante')];
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+const save = (page: Page) => page.getByRole('button', { name: 'Guardar lista' }).filter({ visible: true }).click();
+const day = (page: Page, name: string, label: string) => page.getByRole('group', { name }).getByRole('button', { name: label });
+
+/** A resident with the crew downloaded. `saved` are the days that the server already has. */
+async function open(page: Page, saved: object[] = []) {
+  const phone = { isOffline: false, sent: [] as { date: string; reason: string | null; entries: Record<string, unknown>[] }[], answer: { status: 'applied' } as object };
+  const records = [['project', garcia], ['budget', { id: garcia.id, categories: [walls], items: [] }], ['crew', { id: garcia.id, employees: [jose, miguel, raul] }], ...saved.map((one) => ['attendance', one])] as [string, { id: string }][];
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
+  await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } })));
+  await page.route('**/api/sync/push', (route) => {
+    if (phone.isOffline) return route.abort();
+    const { operations } = route.request().postDataJSON();
+    phone.sent.push(...operations.map(({ payload }: { payload: object }) => payload));
+    return route.fulfill({ json: { results: operations.map(({ id, payload }: { id: string; payload: { id: string } }) => ({ id, record: { id: payload.id, version: 1 }, ...phone.answer })) } });
+  });
+  await page.goto('/personal/lista');
+  await expect(page.getByRole('group', { name: 'José Martínez' })).toBeVisible();
+  return phone;
+}
+
+test('one touch marks everybody, and the list waits in the phone until there is a signal', async ({ page }) => {
+  const phone = await open(page);
+  await expect(page.getByRole('status').filter({ hasText: 'presentes' })).toHaveText('0 de 3 presentes');
+  phone.isOffline = true;
+  await page.getByRole('button', { name: 'Todos completos' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'presentes' })).toHaveText('3 de 3 presentes');
+  await day(page, 'Raúl Gómez', 'Falta').click();
+  await day(page, 'Miguel Torres', 'Medio').click();
+  await expect(page.getByText(/\$/)).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  await save(page);
+  await expect(page.getByText('Guardada en este dispositivo')).toBeVisible();
+  await page.getByRole('button', { name: 'Ver la lista' }).click();
+  await expect(day(page, 'Raúl Gómez', 'Falta')).toHaveAttribute('aria-pressed', 'true');
+  phone.isOffline = false;
+  await day(page, 'Raúl Gómez', 'Medio').click();
+  await save(page);
+  await expect(page.getByText('Lista guardada')).toBeVisible();
+  // The second list took the place of the first one, so the server only gets one.
+  expect(phone.sent).toHaveLength(1);
+  expect(phone.sent[0]!.entries.map(({ day_fraction }) => day_fraction).sort()).toEqual(['0.5', '0.5', '1']);
+});
+
+test('extra hours and a category are optional, and only for who has them', async ({ page }) => {
+  const phone = await open(page);
+  await save(page);
+  await expect(page.getByText('Marca al menos a una persona antes de guardar.')).toBeVisible();
+  await day(page, 'José Martínez', 'Completo').click();
+  await expect(page.getByText('Falta marcar a 2 personas. Puedes guardar y completarla después.')).toBeVisible();
+  await page.getByText('Horas extra y partida').click();
+  await page.getByLabel('Horas extra', { exact: true }).fill('20');
+  await save(page);
+  await expect(page.getByText('Escribe las horas extra, hasta 16.')).toBeVisible();
+  await page.getByLabel('Horas extra', { exact: true }).fill('2,5');
+  await page.getByLabel('Partida (opcional)').selectOption('Albañilería');
+  await day(page, 'Miguel Torres', 'Completo').click();
+  await expect(page.getByLabel('Horas extra', { exact: true })).toHaveCount(1);
+  await save(page);
+  await expect(page.getByText('Lista guardada')).toBeVisible();
+  expect(phone.sent[0]!.entries).toEqual([
+    { employee_id: jose.employee_id, version: null, day_fraction: '1', overtime_hours: '2.5', entry_time: null, exit_time: null, budget_category_id: walls.id },
+    { employee_id: miguel.employee_id, version: null, day_fraction: '1', overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null },
+  ]);
+});
+
+test('correcting a day that is over asks why, and a paid day does not change', async ({ page }) => {
+  const entry = { project_id: garcia.id, work_date: '2026-01-24', version: 3, day_fraction: '1', overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null };
+  const phone = await open(page, [{ id: 'd1', ...jose, ...entry, is_paid: true }, { id: 'd2', ...miguel, ...entry, is_paid: false }]);
+  await page.getByLabel('Fecha').fill('2026-01-24');
+  await expect(day(page, 'José Martínez', 'Falta')).toBeDisabled();
+  await expect(page.getByText('Ya está pagado')).toBeVisible();
+  await day(page, 'Raúl Gómez', 'Completo').click();
+  await expect(page.getByLabel('Motivo de la corrección')).toHaveCount(0);
+  await day(page, 'Miguel Torres', 'Falta').click();
+  await save(page);
+  await expect(page.getByText('Escribe por qué corriges ese día.')).toBeVisible();
+  await page.getByLabel('Motivo de la corrección').fill('Se fue temprano');
+  await save(page);
+  await expect(page.getByText('Lista guardada')).toBeVisible();
+  expect(phone.sent[0]).toMatchObject({ date: '2026-01-24', reason: 'Se fue temprano' });
+  expect(phone.sent[0]!.entries.map(({ version }) => version).sort()).toEqual([3, null]);
+});
