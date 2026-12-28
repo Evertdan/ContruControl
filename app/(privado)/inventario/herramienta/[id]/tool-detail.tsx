@@ -11,6 +11,7 @@ import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../../finanzas/movement-status';
 import { AddPhotos, PhotoList } from '../../photos';
+import { Actions } from './actions';
 import { pathOf, stateOf, titleOf, type ToolEvent, whereIs, type WholeTool } from '../tool';
 
 /** Where a piece is, who has it, and everything that happened to it. */
@@ -37,7 +38,8 @@ export function ToolDetail({ id }: { id: string }) {
             </dl>
             {tool.rental?.receivable_id && <Link href={`/finanzas/cobro/${tool.rental.receivable_id}`}>{tool.rental.pending_cents ? `Ver su cuenta: faltan ${money(tool.rental.pending_cents)}` : 'Ver su cuenta por cobrar'}</Link>}
           </section>
-          {isKept && canEdit && <div className="cc-row"><Link className="cc-btn cc-btn--secondary" href={`/inventario/herramienta/${id}/editar`}>Editar</Link></div>}
+          <Actions key={tool.version} tool={tool} onChange={reload} />
+          {isKept && canEdit && <Link href={`/inventario/herramienta/${id}/editar`}>Editar datos</Link>}
           {(tool.photos.length > 0 || (isKept && canEdit)) && (
             <section className="cc-card cc-section">
               <h2>Fotos</h2>
