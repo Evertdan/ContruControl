@@ -1,0 +1,58 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const digger = {
+  id: 'q1', version: 1, archived_at: null, name: 'Retroexcavadora CAT 320', kind: 'machinery', ownership: 'owned', status: 'active', meter_unit: 'hours', meter_value: '2500', next_maintenance_meter: '3000', monthly_hours: '160', maintenance_interval: '500', fuel_liters_per_hour: '7',
+  operator_employee_id: 'e1', operator: 'Luis Hernández', project_id: 'p1', project: 'Casa García', failures: [] as object[], monthly_cost_cents: 40_000_00, fuel_price_cents: 25_00, hourly_cost: { base_cents: 250_00, operator_cents: 62_50, fuel_cents: 175_00, total_cents: 487_50 } as object | undefined,
+};
+const truck = { ...digger, id: 'q2', name: 'Camioneta Ford F-150', kind: 'vehicle', status: 'failure', meter_unit: 'km', meter_value: '91000', next_maintenance_meter: '90000', monthly_hours: '0', operator: null, project: null, hourly_cost: { base_cents: null, operator_cents: 0, fuel_cents: 0, total_cents: null },
+  failures: [{ id: 'f1', failure_type: 'mechanical', severity: 'critical', description: 'Fuga de agua', reported_at: '2026-01-26T23:20:00Z', reported_by: 'Luis Hernández', photos: [] }] };
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+async function open(page: Page, path: string, role = 'manager') {
+  const asked: string[] = [];
+  const { hourly_cost: _, monthly_cost_cents: _cost, fuel_price_cents: _price, ...withoutCosts } = digger;
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
+  await page.route(/\/api\/equipment/, (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    if (pathname !== '/api/equipment') return route.fulfill({ json: pathname.endsWith('q2') ? truck : role === 'resident' ? withoutCosts : digger });
+    asked.push(search);
+    return route.fulfill({ json: { data: role === 'resident' ? [withoutCosts] : [truck, digger], next_cursor: null, totals: { active: 1, failure: 1, maintenance: 0, inactive: 0, in_transit: 0 } } });
+  });
+  await page.goto(path);
+  return asked;
+}
+
+test('the fleet says how many work, what each hour costs and what is wrong', async ({ page }) => {
+  const asked = await open(page, '/equipos');
+  await expect(page.getByText('1 operando · 1 con falla').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/\$487\.50/).filter({ visible: true })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Con falla' }).click();
+  await expect.poll(() => asked.at(-1)).toBe('?status=failure');
+  await page.getByLabel('Ver archivados').check();
+  await expect.poll(() => asked.at(-1)).toBe('?status=failure&archived=true');
+});
+
+test('the cost of an hour adds its parts, and the next service says what is left', async ({ page }) => {
+  await open(page, '/equipos/q1');
+  const cost = page.getByRole('region', { name: 'Costo por hora' });
+  for (const part of ['$250.00', '$62.50', '$175.00', '$487.50']) await expect(cost.getByText(part)).toBeVisible();
+  await expect(page.getByText('Faltan 500 h.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+test('without hours there is no cost, which is not zero; a serious failure stops it', async ({ page }) => {
+  await open(page, '/equipos/q2');
+  await expect(page.getByText('Faltan las horas de trabajo al mes para calcularlo.')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Costo por hora' }).getByText('Sin datos')).toHaveCount(2);
+  await expect(page.getByText('No se puede usar.')).toBeVisible();
+  await expect(page.getByText('Se pasó por 1,000 km.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a resident sees where it is and its meter, without costs', async ({ page }) => {
+  await open(page, '/equipos/q1', 'resident');
+  await expect(page.getByText('2,500 h')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Costo por hora' })).toHaveCount(0);
+});
