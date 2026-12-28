@@ -44,7 +44,6 @@ SQL
   umask 027
   cat >"$ENV_FILE" <<ENV
 NODE_ENV=production
-HOSTNAME=127.0.0.1
 PORT=3000
 APP_URL=https://$IP
 DATABASE_URL=postgresql://cc_app:$app_pw@127.0.0.1:5432/contrucontrol

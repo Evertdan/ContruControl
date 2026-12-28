@@ -70,14 +70,15 @@ Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
 | `STORAGE_ENDPOINT`, `STORAGE_BUCKET` | Archivos | No |
 | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | Archivos | Sí |
 | `BILLING_SECRET_KEY`, `BILLING_WEBHOOK_SECRET` | Suscripciones | Sí |
-| `EMAIL_API_KEY` | Correos | Sí |
+| `SMTP_URL` | Servidor que envía los correos. Sin él no llegan los códigos de acceso | Sí |
+| `MAIL_FROM` | Remitente de los correos | No |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Avisos en el teléfono | No |
 | `VAPID_PRIVATE_KEY` | Avisos en el teléfono | Sí |
 | `ERROR_MONITOR_DSN` | Errores | No |
 | `ERASE_CLOSED_ACCOUNTS` | `on` borra las empresas 30 días después de pedir su cierre. Apagado hasta la revisión legal | No |
 | `APP_URL` | Enlaces en correos y PDF | No |
 
-La app valida las variables al arrancar y se detiene si falta una que ya usa. Hoy son `DATABASE_URL` y `APP_URL`; cada historia agrega las suyas en `lib/server/env.ts` cuando empieza a usarlas. `.env.example` lleva todos los nombres sin valores.
+La app valida las variables al arrancar y se detiene si falta una que ya usa. Hoy son `DATABASE_URL`, `APP_URL` y `BETTER_AUTH_SECRET`; cada historia agrega las suyas en `lib/server/env.ts` cuando empieza a usarlas. `.env.example` lleva todos los nombres sin valores.
 
 Las dos claves VAPID se crean una vez con `npx web-push generate-vapid-keys` y no se cambian: con otras, cada teléfono debe volver a activar los avisos.
 

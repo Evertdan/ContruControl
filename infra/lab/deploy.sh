@@ -29,6 +29,9 @@ previous=$(readlink -f "$current" || true)
 trap '[[ $(readlink -f "$current") == "$dir" ]] || rm -rf "$dir"' EXIT
 chown -R contrucontrol:contrucontrol "$dir"
 
+# The secret of the sessions is born in the server and never leaves it.
+grep -q '^BETTER_AUTH_SECRET=.' /etc/contrucontrol/env || echo "BETTER_AUTH_SECRET=$(openssl rand -hex 32)" >> /etc/contrucontrol/env
+
 # The database owner cannot read past row security, so the copy uses the system account.
 backups=/var/backups/contrucontrol
 install -d -m 700 -o postgres -g postgres "$backups"

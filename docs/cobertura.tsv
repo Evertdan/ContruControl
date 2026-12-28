@@ -634,6 +634,10 @@ modulo	00:Botones grandes y uso en obra	CC-1404	2	planeado
 modulo	00:Comunicación por Telegram	-	-	fuera	Guía 01 excluye el bot de Telegram
 tabla	organizations	CC-003	1	planeado	Incluida en el esquema de la guía 03.
 tabla	user_settings	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	auth_users	CC-101	1	planeado	Personas que pueden entrar.
+tabla	auth_sessions	CC-101	1	planeado	Sesiones abiertas.
+tabla	auth_accounts	CC-101	1	planeado	Contraseñas cifradas.
+tabla	auth_verifications	CC-101	1	planeado	Códigos vigentes, cifrados.
 tabla	push_subscriptions	CC-003	1	planeado	Incluida en el esquema de la guía 03.
 tabla	webhook_events	CC-003	1	planeado	Incluida en el esquema de la guía 03.
 tabla	team_members	CC-003	1	planeado	Incluida en el esquema de la guía 03.

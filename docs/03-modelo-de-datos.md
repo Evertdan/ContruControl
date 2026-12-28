@@ -106,6 +106,59 @@ CREATE TABLE organizations (
   CHECK (auto_approve_limit_cents >= 0 AND manager_approve_limit_cents >= auto_approve_limit_cents)
 );
 
+-- Acceso propio con Better Auth. Una persona no pertenece a una empresa: sin protección por filas.
+CREATE TABLE auth_users (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  email text NOT NULL UNIQUE CHECK (email = lower(email)),
+  email_verified boolean NOT NULL DEFAULT false,
+  image text,
+  phone text NOT NULL,
+  terms_version text NOT NULL,
+  terms_accepted_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE auth_sessions (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES auth_users ON DELETE CASCADE,
+  token text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  active_organization_id uuid REFERENCES organizations ON DELETE SET NULL,
+  ip_address text,
+  user_agent text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX auth_sessions_user_idx ON auth_sessions (user_id);
+CREATE INDEX auth_sessions_organization_idx ON auth_sessions (active_organization_id);
+CREATE TABLE auth_accounts (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES auth_users ON DELETE CASCADE,
+  account_id text NOT NULL,
+  provider_id text NOT NULL,
+  password text,
+  access_token text,
+  refresh_token text,
+  id_token text,
+  access_token_expires_at timestamptz,
+  refresh_token_expires_at timestamptz,
+  scope text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (provider_id, account_id)
+);
+CREATE INDEX auth_accounts_user_idx ON auth_accounts (user_id);
+CREATE TABLE auth_verifications (
+  id text PRIMARY KEY,
+  identifier text NOT NULL,
+  value text NOT NULL,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX auth_verifications_identifier_idx ON auth_verifications (identifier);
+
 -- Preferencias personales: no pertenecen a una empresa.
 CREATE TABLE user_settings (
   user_id text PRIMARY KEY,
@@ -1254,7 +1307,7 @@ SELECT set_config('app.organization_id', '00000000-0000-0000-0000-000000000001',
 COMMIT;
 ```
 
-Sin ese valor, las consultas devuelven cero filas. `organizations`, `user_settings`, `push_subscriptions` y `webhook_events` no tienen esta protección, porque se consultan antes de conocer la empresa o no pertenecen a una: solo se leen desde el módulo de acceso y el de avisos externos.
+Sin ese valor, las consultas devuelven cero filas. `organizations`, las tablas `auth_`, `user_settings`, `push_subscriptions` y `webhook_events` no tienen esta protección, porque se consultan antes de conocer la empresa o no pertenecen a una: solo se leen desde el módulo de acceso y el de avisos externos.
 
 **Webhook de cobros.** Al contratar, el servidor guarda `organization_id` en los metadatos de la suscripción del proveedor. El webhook verifica la firma, registra el evento en `webhook_events`, toma la empresa de esos metadatos, fija `app.organization_id` y comprueba que `provider_customer_id` coincida. Si no coincide, no aplica el cambio y genera una alerta.
 
