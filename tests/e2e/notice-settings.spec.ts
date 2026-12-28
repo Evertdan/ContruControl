@@ -37,6 +37,9 @@ test('each kind of notice is chosen with a touch, and one that is not saved goes
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await page.getByLabel('Material por acabarse').click();
   await expect.poll(() => server.sent).toEqual([{ path: '/api/settings/notifications', body: { types: ['receivables'] } }]);
+  await page.getByLabel('Por correo').click();
+  await expect.poll(() => server.sent.at(-1)).toEqual({ path: '/api/settings/notifications', body: { email: false } });
+  await expect(page.getByLabel('Por correo')).not.toBeChecked();
   server.refuse = true;
   await page.getByLabel('Cobros por vencer').click();
   await expect(page.getByText('Algo falló de nuestro lado. Inténtalo de nuevo.')).toBeVisible();

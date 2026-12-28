@@ -24,10 +24,11 @@ export async function removeDevice({ organizationId, userId }: AuthContext, id: 
   await withOrganization(db, organizationId, (tx) => forgetDevice(tx, userId, id));
 }
 
+export const titleOf = (notices: { title: string }[]): string => (notices.length === 1 ? notices[0]!.title : `${notices.length} avisos nuevos`);
 /** Several at once are a single sound. */
 function messageOf(notices: { id: string; title: string; body: string | null }[]): PushMessage {
   const [{ id, title, body }] = notices as [(typeof notices)[number]];
-  return notices.length === 1 ? { id, title, body: body ?? '' } : { id, title: `${notices.length} avisos nuevos`, body: [...new Set(notices.map((one) => one.title))].slice(0, 3).join(' · ') };
+  return notices.length === 1 ? { id, title, body: body ?? '' } : { id, title: titleOf(notices), body: [...new Set(notices.map((one) => one.title))].slice(0, 3).join(' · ') };
 }
 
 /** Sends to one phone what is still unread. Each phone has its own task, so one that fails never repeats a notice in the others. */

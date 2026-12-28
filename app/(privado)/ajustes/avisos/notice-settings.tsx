@@ -9,7 +9,7 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { SettingsTabs } from '../tabs';
 
-type Preferences = { types: string[]; push: boolean; /** Without it the server cannot call any phone. */ push_key: string | null };
+type Preferences = { types: string[]; push: boolean; email: boolean; /** Without it the server cannot call any phone. */ push_key: string | null };
 const kinds = [
   ['receivables', 'Cobros por vencer', ''], ['approvals', 'Autorizaciones', 'Gastos, pedidos y respuestas de tus clientes'], ['projects', 'Obras fuera de presupuesto', 'También el avance desfasado'],
   ['stock', 'Material por acabarse', ''], ['attendance', 'Lista sin pasar', 'Días laborables, a las 10:00'], ['equipment', 'Fallas de equipo', 'También el mantenimiento pendiente'],
@@ -54,9 +54,10 @@ function Choices({ saved }: { saved: Preferences }) {
   );
 }
 
-function ThisDevice({ saved: { push, push_key } }: { saved: Preferences }) {
-  const { problem, send } = useSend();
+function ThisDevice({ saved: { push, push_key, email } }: { saved: Preferences }) {
+  const { busy, problem, send } = useSend();
   const [state, setState] = useState<'loading' | 'missing' | 'off' | 'on' | 'busy'>('loading');
+  const [isWritten, setIsWritten] = useState(email);
   const [trouble, setTrouble] = useState<string>();
   useEffect(() => {
     let isCurrent = true;
@@ -78,6 +79,10 @@ function ThisDevice({ saved: { push, push_key } }: { saved: Preferences }) {
     }
     setState('off');
   }
+  async function write() {
+    setIsWritten(!isWritten);
+    if (!(await send('PATCH', '/api/settings/notifications', { email: !isWritten }))) setIsWritten(isWritten);
+  }
   async function stop() {
     setState('busy');
     setTrouble(undefined);
@@ -91,6 +96,7 @@ function ThisDevice({ saved: { push, push_key } }: { saved: Preferences }) {
       {state === 'missing' && <Alert tone="info">{push_key ? 'Este navegador no puede avisarte. En un iPhone, primero instala ContruControl en tu pantalla de inicio.' : 'Los avisos en el teléfono todavía no están disponibles.'}</Alert>}
       {(state === 'off' || state === 'busy') && <Button busy={state === 'busy'} onClick={() => void start()}>Avisarme en este dispositivo</Button>}
       {state === 'on' && <Button variant="secondary" onClick={() => void stop()}>Dejar de avisar aquí</Button>}
+      <label className="cc-check"><input type="checkbox" checked={isWritten} disabled={busy} onChange={() => void write()} />Por correo</label>
     </section>
   );
 }

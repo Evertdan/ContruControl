@@ -37,11 +37,18 @@ export type Notice = {
   period: string;
 };
 
-/** Asks for the sound in their phones, if they have any. */
+/** Asks for the sound in their phones, if they have any, and for the email. */
 async function ring(tx: Transaction, organizationId: string, userId: string, noticeIds: string[]): Promise<void> {
   if (noticeIds.length === 0) return;
   const { rows } = await tx.execute<{ id: string }>(sql`select id from push_subscriptions where user_id = ${userId}`);
   for (const { id } of rows) await addTask(tx, 'notification.push', { organizationId, userId, deviceId: id, noticeIds });
+  if ((await preferencesOf(tx, userId)).email) await addTask(tx, 'notification.mail', { organizationId, userId, noticeIds });
+}
+
+/** Where to write to somebody who still works here and wants the emails. */
+export async function mailboxOf(tx: Transaction, userId: string): Promise<{ email: string; company: string } | undefined> {
+  if (!(await preferencesOf(tx, userId)).email) return undefined;
+  return (await tx.execute<{ email: string; company: string }>(sql`select m.email, o.name as company from team_members m join organizations o on o.id = m.organization_id where m.user_id = ${userId} and m.status = 'active'`)).rows[0];
 }
 
 /** Of these, the ones that the person has not read and that did not end. */

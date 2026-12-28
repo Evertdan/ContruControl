@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { DELETE } from '@/app/api/push-subscriptions/[id]/route';
 import { POST } from '@/app/api/push-subscriptions/route';
+import { sendNoticeMail } from '@/core/notifications/application/mail';
 import { sendPush } from '@/core/notifications/application/push';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -128,4 +129,32 @@ test('nothing rings for who turned it off or no longer works here', async () => 
   expect(await deliver(task!)).toHaveLength(1);
   await run(sql`update team_members set status = 'revoked' where user_id = ${userId}`);
   expect(await deliver(task!)).toEqual([]);
+});
+
+test('the unread ones are written in one email, unless the person does not want it or has left', async () => {
+  vi.stubEnv('APP_URL', 'https://app.test');
+  for (const title of ['Uno', 'Dos', 'Tres']) await tell(title);
+  const all = (await run(sql`select data from pgboss.job where name = 'notification.mail' and data ->> 'userId' = ${userId} order by created_on`)).map(({ data }) => data as Tasks['notification.mail']);
+  expect(all).toHaveLength(3);
+  const task = { ...all[0]!, noticeIds: all.flatMap(({ noticeIds }) => noticeIds) };
+  const written = async () => {
+    const got: { to: string; subject: string; text: string }[] = [];
+    await sendNoticeMail(task, db, async (mail) => { got.push(mail); });
+    return got;
+  };
+  await run(sql`update notifications set read_at = now() where title = 'Uno'`);
+  const [{ to, subject, text }] = (await written()) as [{ to: string; subject: string; text: string }];
+  expect(to).toBe((await run(sql`select email from team_members where user_id = ${userId}`))[0]!.email);
+  expect(subject).toMatch(/^2 avisos nuevos · /);
+  expect(text).toContain('Dos\nRenta');
+  expect(text).not.toContain('Uno');
+  expect(text).toContain('https://app.test/avisos');
+  await run(sql`insert into user_settings (user_id, name, email_notifications) values (${userId}, 'Persona ficticia', false)`);
+  expect(await written()).toEqual([]);
+  await tell('Cuatro');
+  expect(await run(sql`select 1 from pgboss.job where name = 'notification.mail' and data ->> 'userId' = ${userId}`)).toHaveLength(3);
+  await run(sql`update user_settings set email_notifications = true where user_id = ${userId}`);
+  expect(await written()).toHaveLength(1);
+  await run(sql`update team_members set status = 'revoked' where user_id = ${userId}`);
+  expect(await written()).toEqual([]);
 });
