@@ -1,3 +1,4 @@
+import { makeAccountPart } from '@/core/account/application/export-account';
 import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeEstimatePdf } from '@/core/estimates/application/estimate-pdf';
 import { makeCollectionPdf } from '@/core/finance/application/collection-pdf';
@@ -27,6 +28,7 @@ const handlers: TaskHandlers = {
   'notification.push': (data) => sendPush(data),
   'report.pdf': (data) => makeReport(data),
   'export.pdf': (data) => makeExport(data),
+  'account.export': (data, save) => makeAccountPart(data, save),
 };
 
 const [HOUR, QUARTER] = [3_600_000, 900_000];

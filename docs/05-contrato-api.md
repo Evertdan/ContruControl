@@ -76,7 +76,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/files` | Pedir URL de subida: tipo, tamaño y hash. Con `transaction_id` o `daily_log_id`, el archivo queda como comprobante de ese movimiento, que lo muestra en `files` aunque siga pendiente. Con `estimate_id`, la foto muestra el avance de esa estimación en borrador. Con `material_id`, es la foto de ese material; con `asset_id`, de esa herramienta; con `equipment_event_id`, de esa falla. Con `reception_id`, es una foto o la remisión de esa entrega. Con `project_id`, la foto va directo a la galería de la obra. Una foto admite `description`, `place` y `budget_category_id` |
 | `POST /api/files/:id/complete` | Confirmar subida; el servidor verifica |
 | `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado. Con `?size=thumbnail`, a la miniatura |
-| `POST /api/account/export` | Exportar datos de la empresa |
+| `POST /api/account/export` | Copia de todos los datos y archivos: `{ "id" }`. Responde `202` mientras se prepara; con el mismo `id`, al terminar trae `parts`, con el nombre y la dirección temporal de cada ZIP. Solo Admin, también sin plan vigente |
 | `POST /api/account/close` | Solicitar cierre; guarda la fecha en `closure_requested_at` |
 | `POST /api/account/close/cancel` | Arrepentirse dentro de los 30 días |
 | `POST /api/webhooks/clerk` | Altas y bajas; firma obligatoria |

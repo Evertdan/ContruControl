@@ -1,0 +1,62 @@
+import { sql } from 'drizzle-orm';
+import type { Column, Table } from '@/lib/server/spreadsheet';
+import type { Transaction } from './tenant';
+
+/** What a company takes with it, with the name of each file. A test fails if a new table is in neither list. */
+export const exported = {
+  organizations: 'Empresa', team_members: 'Equipo', subscriptions: 'Suscripción', files: 'Archivos', file_links: 'Archivos por registro', audit_log: 'Actividad', notifications: 'Avisos',
+  clients: 'Clientes', concepts: 'Conceptos', quote_templates: 'Plantillas', quote_template_items: 'Conceptos de plantillas', quotes: 'Cotizaciones', quote_items: 'Conceptos de cotizaciones', quote_share_links: 'Enlaces de cotizaciones',
+  projects: 'Obras', project_members: 'Personas por obra', budget_categories: 'Partidas', budget_items: 'Conceptos de presupuesto', daily_logs: 'Bitácoras', daily_log_entries: 'Renglones de bitácora', daily_log_notes: 'Notas de bitácora',
+  estimates: 'Estimaciones', estimate_items: 'Conceptos de estimaciones', estimate_signatures: 'Firmas de estimaciones', transactions: 'Gastos e ingresos', cost_entries: 'Costos por obra', receivables: 'Por cobrar', receivable_payments: 'Cobros',
+  employees: 'Trabajadores', employee_projects: 'Trabajadores por obra', payroll_periods: 'Periodos de raya', payroll_items: 'Recibos', attendance: 'Asistencia', salary_advances: 'Adelantos', salary_advance_deductions: 'Descuentos de adelantos',
+  materials: 'Materiales', suppliers: 'Proveedores', products: 'Productos', product_prices: 'Precios', inventory_locations: 'Bodegas y obras', purchase_orders: 'Pedidos', purchase_order_items: 'Materiales de pedidos', receptions: 'Entregas', reception_items: 'Materiales de entregas',
+  payables: 'Por pagar', payable_payments: 'Pagos a proveedores', stock_movements: 'Movimientos de material', material_minimums: 'Mínimos', assets: 'Herramienta', asset_events: 'Movimientos de herramienta', asset_rentals: 'Rentas de herramienta',
+  equipment: 'Equipo y vehículos', equipment_events: 'Eventos de equipo', cost_simulations: 'Simulaciones', cost_simulation_items: 'Conceptos de simulaciones',
+} as const;
+export type ExportedTable = keyof typeof exported;
+/** How the app works inside: they repeat what the others already say. */
+export const internal = ['folio_counters', 'sync_operations', 'change_log'];
+/** Keys that open something, or places that mean nothing outside. */
+const hidden = ['token_hash', 'storage_key', 'thumbnail_key', 'organization_id', 'clerk_org_id', 'provider_customer_id', 'provider_subscription_id'];
+
+const batch = 5_000;
+/** A table whole, with its amounts in pesos. Every value is read as text, so none loses digits. */
+export async function readTable(tx: Transaction, organizationId: string, name: ExportedTable): Promise<Table> {
+  const { rows: found } = await tx.execute<{ name: string; type: string }>(sql`
+    select column_name as name, data_type as type from information_schema.columns where table_schema = 'public' and table_name = ${name} order by ordinal_position`);
+  const shown = found.filter((one) => !hidden.includes(one.name));
+  const columns = shown.map(({ name: title, type }): Column => {
+    if (title.endsWith('_cents')) return { title: title.slice(0, -'_cents'.length), kind: 'money' };
+    return { title, kind: ['integer', 'bigint', 'numeric'].includes(type) ? 'number' : 'text' };
+  });
+  const values = sql.join(shown.map((one) => sql`${sql.identifier(one.name)}::text`), sql`, `);
+  // The table of companies has no row security: its id is what limits it.
+  const own = name === 'organizations' ? sql`id = ${organizationId}` : sql`organization_id = ${organizationId}`;
+  const rows: Table['rows'] = [];
+  for (let after: string | undefined; ; ) {
+    const { rows: page } = await tx.execute<{ id: string; cells: (string | null)[] }>(sql`
+      select id, array[${values}] as cells from ${sql.identifier(name)} where ${own} ${after ? sql`and id > ${after}` : sql``} order by id limit ${batch}`);
+    for (const { cells } of page) rows.push(cells);
+    if (page.length < batch) return { name: exported[name], columns, rows };
+    after = page.at(-1)!.id;
+  }
+}
+
+export type FileToExport = { id: string; key: string; name: string; size: number };
+/** The next files that fit in `maxBytes`; always one at least, whatever its size. */
+export async function filesAfter(tx: Transaction, after: string | null, maxBytes: number): Promise<FileToExport[]> {
+  const { rows } = await tx.execute<FileToExport>(sql`
+    select id, key, name, size from (
+      select id, storage_key as key, original_name as name, size_bytes::int as size, sum(size_bytes) over (order by id) - size_bytes as before
+      from (select * from files where status = 'ready' ${after ? sql`and id > ${after}` : sql``} order by id limit 500) few) sized
+    where before = 0 or before + size <= ${maxBytes} order by id`);
+  return rows;
+}
+
+/** One request at a time in each company. Whether this one was already made, and how many there were in a day. */
+export async function lockExports(tx: Transaction, organizationId: string, id: string): Promise<{ isAsked: boolean; recent: number }> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`export:${organizationId}`}, 0))`);
+  const { rows } = await tx.execute<{ isAsked: boolean; recent: number }>(sql`
+    select coalesce(bool_or(entity_id = ${id}), false) as "isAsked", (count(*) filter (where created_at > now() - interval '1 day'))::int as recent from audit_log where action = 'organization.export'`);
+  return rows[0]!;
+}
