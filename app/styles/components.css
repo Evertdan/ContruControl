@@ -138,6 +138,15 @@ svg { flex: none; }
 .cc-member { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.8125rem var(--cc-space-4); }
 .cc-avatar { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 99px; background: var(--cc-neutral-bg); font-size: 0.9375rem; font-weight: 700; }
 
+.cc-form { display: grid; gap: var(--cc-space-4); max-width: 40rem; }
+.cc-choices { display: grid; gap: var(--cc-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.cc-choices legend { margin-bottom: var(--cc-space-2); font-size: 0.9375rem; font-weight: 600; }
+.cc-choice { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.75rem 0.875rem; border: 2px solid var(--cc-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); cursor: pointer; }
+.cc-choice:has(:checked) { border-color: var(--cc-primary); }
+.cc-choice input { flex: none; width: 22px; height: 22px; accent-color: var(--cc-brand-graphite); }
+.cc-btn.cc-desktop-action { justify-self: end; }
+@media (max-width: 1023px) { .cc-btn.cc-desktop-action { display: none; } }
+
 /* The same data as a list for the thumb or as a table. */
 .cc-only-phone, .cc-only-desktop { display: grid; gap: var(--cc-space-4); }
 @media (max-width: 1023px) { .cc-only-desktop { display: none; } }

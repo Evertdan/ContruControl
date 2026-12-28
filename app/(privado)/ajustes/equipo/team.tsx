@@ -8,12 +8,14 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { Sheet } from '@/components/ui/sheet';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { lastAccess, sentAgo } from '@/core/access/domain/last-access';
 import { permissions, type Role } from '@/core/shared/permissions';
 import { Invitation } from './invitation';
+import { InviteForm } from './invite-form';
 import { RoleTable } from './role-table';
 
 export type TeamMember = { id: string; name: string | null; email: string; role: Role; status: 'pending' | 'active'; last_access_at: string | null; invited_at: string; expires_at: string | null; is_me: boolean };
@@ -28,7 +30,9 @@ export function Team() {
   const [clock] = useState(() => ({ now: new Date(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
   const [invited, setInvited] = useState<TeamMember>();
   const [notice, setNotice] = useState<Notice>();
+  const [isInviting, setIsInviting] = useState(false);
   const canManage = Boolean(permissions['team.manage'][organization.role]);
+  const done = (one: Notice) => { setInvited(undefined); setIsInviting(false); setNotice(one); reload(); };
   const items = data?.items ?? [];
   const people = items.filter((one) => one.status === 'active');
   const waiting = items.filter((one) => one.status === 'pending');
@@ -42,7 +46,8 @@ export function Team() {
     </>
   );
   return (
-    <Screen title="Equipo y permisos" subtitle={data && count(items.length)} back="/inicio" needs="organization.read">
+    <Screen title="Equipo y permisos" subtitle={data && count(items.length)} back="/inicio" needs="organization.read" footer={canManage && <Link className="cc-btn cc-btn--primary" href="/ajustes/equipo/invitar"><Icon name="add" />Invitar persona</Link>}>
+      {canManage && <Button className="cc-desktop-action" onClick={() => setIsInviting(true)}><Icon name="add" />Invitar persona</Button>}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar tu equipo" onRetry={reload} />}
       {status === undefined && <LoadingList label="Cargando tu equipo" />}
@@ -84,7 +89,17 @@ export function Team() {
           </div>
         </>
       )}
-      <Invitation key={invited?.id} member={invited} onClose={() => setInvited(undefined)} onDone={(done) => { setInvited(undefined); setNotice(done); reload(); }} />
+      <Invitation key={invited?.id} member={invited} onClose={() => setInvited(undefined)} onDone={done} />
+      {isInviting && (
+        <Sheet open title="Invitar persona" onClose={() => setIsInviting(false)}>
+          <InviteForm id="invite" onDone={done} actions={(busy) => (
+            <div className="cc-row">
+              <Button variant="secondary" onClick={() => setIsInviting(false)}>Cancelar</Button>
+              <Button type="submit" busy={busy}>Invitar</Button>
+            </div>
+          )} />
+        </Sheet>
+      )}
     </Screen>
   );
 }

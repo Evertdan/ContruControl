@@ -75,3 +75,37 @@ test('a manager only consults, a resident has no access and a failure can be tri
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(seen(page, 'María Pérez')).toBeVisible();
 });
+
+test('inviting asks for the email, the role and the projects', async ({ page }, { project }) => {
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [{ id: 'garcia', name: 'Casa García' }, { id: 'norte', name: 'Bodega Norte' }], next_cursor: null } }));
+  await open(page, people);
+  await page.locator('a, button').filter({ hasText: 'Invitar persona', visible: true }).click();
+  const sent: object[] = [];
+  let answer: { status: number; json: object } = { status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos de la invitación.', fields: { email: 'Esta persona ya está en tu equipo.' } } } };
+  await page.route('**/api/settings/team', (route) => (route.request().method() === 'POST' ? (sent.push(route.request().postDataJSON()), route.fulfill(answer)) : route.fallback()));
+  const submit = page.getByRole('button', { name: project.name === 'desktop' ? 'Invitar' : 'Enviar invitación', exact: true });
+  await expect(page.getByText('Un residente no ve contratos, costos, utilidad ni sueldos.')).toBeVisible();
+  await page.getByLabel('Correo').fill('maria@ejemplo.test');
+  await page.getByLabel('Casa García').check();
+  await submit.click();
+  await expect(page.getByLabel('Correo')).toHaveAccessibleDescription(/ya está en tu equipo/);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  answer = { status: 201, json: { email_sent: true } };
+  await page.getByLabel('Correo').fill('nuevo@constructora.test');
+  await submit.click();
+  await expect(page.getByText('Enviamos la invitación a nuevo@constructora.test.')).toBeVisible();
+  expect(sent.at(-1)).toEqual({ email: 'nuevo@constructora.test', role: 'resident', project_ids: ['garcia'] });
+});
+
+test('who sees every project is not asked for them, and only an Admin invites', async ({ page }) => {
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
+  await open(page, people);
+  await page.goto('/ajustes/equipo/invitar');
+  await expect(page.getByText('Todavía no hay obras activas.')).toBeVisible();
+  await page.getByRole('radio', { name: /Contador/ }).check();
+  await expect(page.getByText('Verá todas las obras de la empresa.')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Obras que verá' })).toHaveCount(0);
+  await open(page, people, 'manager');
+  await page.goto('/ajustes/equipo/invitar');
+  await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
+});
