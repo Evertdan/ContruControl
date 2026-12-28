@@ -118,3 +118,25 @@ test('a manager asks for a correction of an approved one', async ({ page }) => {
   await open(page, 'manager', { movement: { total_cents: 20_000_01 } });
   await expect(page.getByRole('button', { name: 'Pedir corrección' })).toHaveCount(0);
 });
+
+test('whoever captured a rejected expense corrects it and sends it again', async ({ page }) => {
+  const project = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
+  const saved: { movement: Shown } = { movement: { status: 'rejected', created_by: 'yo', project_id: project.id, budget_category_id: null, decision_reason: 'Importe: No coincide con el ticket' } };
+  await page.route('**/api/sync/pull**', (route) => route.fulfill({ json: { changes: [{ type: 'project', id: project.id, operation: 'upsert', record: project }], next_cursor: 'c1', has_more: false, project_ids: [project.id], is_first: true } }));
+  let asked: unknown;
+  await page.route(`**/api/transactions/${id}/resubmit`, (route) => {
+    asked = route.request().postDataJSON();
+    saved.movement = { ...saved.movement, status: 'pending', required_approver: 'manager', decision_reason: null, total_cents: 8_120_00 };
+    return route.fulfill({ json: {} });
+  });
+  await open(page, 'resident', saved);
+  await page.getByRole('link', { name: 'Corregir y reenviar' }).click();
+  await expect(page.getByLabel('¿Cuánto pagaste?')).toHaveValue('9,250.00');
+  await expect(page.getByLabel('Obra', { exact: true })).toHaveValue(project.id);
+  await expect(page.getByText('Motivo: Importe: No coincide con el ticket')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('¿Cuánto pagaste?').fill('8,120');
+  await page.getByRole('button', { name: 'Enviar a autorizar' }).filter({ visible: true }).click();
+  await expect(page.getByText('Lo autoriza el gerente de la obra o un administrador.')).toBeVisible();
+  expect(asked).toEqual({ version: 3, total_cents: 8_120_00, has_invoice: true, category: 'materials', payment_method: 'transfer', description: 'Cemento, 50 bultos', occurred_on: '2026-01-18', project_id: project.id, budget_category_id: null });
+});

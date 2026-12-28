@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { TextAreaField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
-import type { Role } from '@/core/shared/permissions';
+import { permissions, type Role } from '@/core/shared/permissions';
 import { money } from '../movement-status';
 import type { Detail } from './movement-detail';
 
@@ -105,3 +105,11 @@ export function RequestCorrection({ movement: { id, version, names }, onClose, o
 /** Only what this person can ask: over their limit, a manager leaves it to an Admin. */
 export const canAskCorrection = ({ type, status, total_cents, project_id }: Detail, role: Role, limit: number): boolean =>
   type === 'expense' && status === 'approved' && (role === 'admin' || (role === 'manager' && project_id !== null && total_cents <= limit));
+
+/** A rejected one goes back through whoever captured it. One that still waits is only edited by who keeps the books. */
+export function correctionOf({ type, status, created_by, source_type }: Detail, { userId, role }: { userId: string; role: Role }): 'resubmit' | 'edit' | undefined {
+  if (type !== 'expense' || source_type !== 'direct') return undefined;
+  const scope = permissions['expense.resubmit'][role];
+  if (status === 'rejected' && (scope === 'organization' || (scope === 'own' && created_by === userId))) return 'resubmit';
+  return status === 'pending' && permissions['expense.update'][role] ? 'edit' : undefined;
+}
