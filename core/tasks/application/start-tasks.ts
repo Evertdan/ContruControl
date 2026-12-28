@@ -7,6 +7,7 @@ import { makeReport } from '@/core/finance/application/report-pdf';
 import { sendPush } from '@/core/notifications/application/push';
 import { watchAll } from '@/core/notifications/application/watch';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
+import { makeOrderPdf } from '@/core/orders/application/share-order';
 import { makeReceiptPdf } from '@/core/people/application/receipt-pdf';
 import { makeQuotePdf } from '@/core/quotes/application/quote-pdf';
 import { forgetOldChanges } from '@/core/sync/application/pull';
@@ -22,6 +23,7 @@ const handlers: TaskHandlers = {
   'receipt.pdf': (data) => makeReceiptPdf(data),
   'estimate.pdf': (data) => makeEstimatePdf(data),
   'collection.pdf': (data) => makeCollectionPdf(data),
+  'order.pdf': (data) => makeOrderPdf(data),
   'notification.push': (data) => sendPush(data),
   'report.pdf': (data) => makeReport(data),
   'export.pdf': (data) => makeExport(data),

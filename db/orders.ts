@@ -1,7 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
+import type { Letterhead } from '@/lib/server/pdf';
 import { plain } from './clients';
+import { letterhead } from './quotes';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
@@ -92,4 +94,27 @@ export async function versionLeftByPhone(tx: Transaction, id: string, { userId, 
     select o.version from purchase_orders o cross join lateral (select created_by, created_at from audit_log where entity_type = 'purchase_order' and entity_id = o.id and action = 'order.update' order by created_at desc limit 1) a
     where o.id = ${id} and a.created_by = ${userId} and exists (select 1 from sync_operations s where s.user_id = ${userId} and s.device_id = ${deviceId} and s.created_at = a.created_at)`);
   return rows[0]?.version;
+}
+
+export type PrintedOrder = Pick<OrderFields, 'required_date' | 'notes' | 'tax_rate' | 'subtotal_cents' | 'tax_cents' | 'total_cents'> & {
+  folio: string; approved_on: string | null; supplier: string; contact_name: string | null; place_name: string; address: string | null; company: Letterhead; items: Pick<OrderItem, 'product_name' | 'unit' | 'quantity' | 'unit_price_cents' | 'total_cents'>[];
+};
+/** Only what the paper shows, so nothing else draws it again. A supplier only gets an order that was approved. */
+export async function findPrintedOrder(tx: Transaction, id: string): Promise<PrintedOrder | undefined> {
+  const { rows } = await tx.execute<PrintedOrder>(sql`
+    select d.folio, (d.approved_at at time zone o.timezone)::date::text as approved_on, s.name as supplier, s.contact_name, coalesce(p.name, l.name) as place_name, p.location as address, ${letterhead} as company, d.required_date::text as required_date, d.notes,
+      trim_scale(d.tax_rate)::text as tax_rate, d.subtotal_cents::float8 as subtotal_cents, d.tax_cents::float8 as tax_cents, d.total_cents::float8 as total_cents,
+      (select json_agg(json_build_object('product_name', i.product_name, 'unit', i.unit, 'quantity', trim_scale(i.quantity)::text, 'unit_price_cents', i.unit_price_cents, 'total_cents', i.total_cents) order by i.position, i.id) from purchase_order_items i where i.order_id = d.id) as items
+    from purchase_orders d join suppliers s on s.id = d.supplier_id join inventory_locations l on l.id = d.location_id left join projects p on p.id = d.project_id join organizations o on o.id = d.organization_id
+    where d.id = ${id} and d.status in ('approved', 'partial', 'received', 'closed')`);
+  return rows[0];
+}
+
+export type Shared = { at: string; by: string | null; channel: string };
+/** The last time that somebody sent it to the supplier. */
+export async function lastShared(tx: Transaction, id: string): Promise<Shared | null> {
+  const { rows } = await tx.execute<Shared>(sql`
+    select to_char(a.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at, (select name from team_members m where m.user_id = a.created_by limit 1) as by, a.changes->'channel'->>'to' as channel
+    from audit_log a where a.entity_type = 'purchase_order' and a.entity_id = ${id} and a.action = 'order.share' order by a.created_at desc limit 1`);
+  return rows[0] ?? null;
 }

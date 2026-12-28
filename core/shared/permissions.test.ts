@@ -82,6 +82,7 @@ const reviewed = `
   order.read                    A a a A
   order.create                  A a a -
   order.update                  A a o -
+  order.share                   A a a -
   order.approve                 A a - -
   order.receive                 A - a -
   order.pay                     A - - A

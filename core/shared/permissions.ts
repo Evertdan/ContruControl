@@ -79,6 +79,7 @@ const matrix = {
   'order.read': everyone,
   'order.create': site,
   'order.update': { ...site, resident: 'own' },
+  'order.share': site,
   'order.approve': managed,
   'order.receive': field,
   'order.pay': books,

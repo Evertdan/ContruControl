@@ -6,7 +6,7 @@ import { mul } from '@/core/shared/money';
 import { authorize, authorizeProject, reaches, type Action } from '@/core/shared/permissions';
 import { categories } from '@/db/budget';
 import { database, type Database } from '@/db/client';
-import { countOrders, listOrders, orderDetails, orderGroups, orderItems, orders, replaceOrderItems, versionLeftByPhone, type Order, type OrderFilter, type OrderItem } from '@/db/orders';
+import { countOrders, lastShared, listOrders, orderDetails, orderGroups, orderItems, orders, replaceOrderItems, versionLeftByPhone, type Order, type OrderFilter, type OrderItem } from '@/db/orders';
 import { findOrganization } from '@/db/organizations';
 import { products } from '@/db/products';
 import { findProject } from '@/db/projects';
@@ -43,7 +43,7 @@ export async function findOrder(tx: Transaction, person: AuthContext, id: string
 }
 
 export async function complete(tx: Transaction, order: Order) {
-  return { ...order, ...(await orderDetails(tx, order.id)), items: await orderItems(tx, order.id) };
+  return { ...order, ...(await orderDetails(tx, order.id)), shared: await lastShared(tx, order.id), items: await orderItems(tx, order.id) };
 }
 
 /** Everything a line says. A new one takes it from the catalog; one that was already there keeps its name, its unit and its price. The person can write another price. */
@@ -142,6 +142,25 @@ export async function editOrder(person: AuthContext, id: string, input: unknown,
     const { lines, amounts } = await settle(tx, asked, projectId, draft.tax_rate, await orderItems(tx, id));
     const { items: _, ...rest } = asked;
     return complete(tx, (await editRecord(tx, orders, author, draft.id, version, { ...rest, project_id: projectId, ...amounts }, `Editó ${summary}.`, linesOf(tx, person, draft.id, lines))) as unknown as SavedOrder);
+  });
+}
+
+/** A new draft with the same materials, at the prices of today. It says which ones the supplier no longer sells. */
+export async function duplicateOrder(person: AuthContext, asked: string, input: unknown, db: Database = database()) {
+  authorize(person, 'order.create');
+  const { id } = readFields(z.strictObject({ id: uuid }), input, invalid);
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const order = await findOrder(tx, person, asked);
+    const [before] = (await findRecords(tx, orders, [id])) as unknown as SavedOrder[];
+    if (before && (before.id === order.id || before.created_by !== person.userId || before.supplier_id !== order.supplier_id)) throw new AppError('IDEMPOTENCY_CONFLICT', orders.messages.duplicate);
+    const lines = await orderItems(tx, order.id);
+    const sold = new Set((await findRecords(tx, products, lines.map(({ product_id }) => product_id))).filter(({ archived_at }) => !archived_at).map((one) => one.id));
+    // What the copy does not have, so the second answer says the same as the first.
+    const answer = (record: Awaited<ReturnType<typeof complete>>) => ({ ...record, left_out: lines.filter(({ product_id }) => !record.items.some((one) => one.product_id === product_id)).map(({ product_name }) => product_name) });
+    if (before) return { record: answer(await complete(tx, before)), created: false };
+    const items = lines.filter(({ product_id }) => sold.has(product_id)).map(({ product_id, budget_category_id, quantity }) => ({ id: crypto.randomUUID(), product_id, budget_category_id, quantity }));
+    const { record, created } = await createOrder(person, { id, supplier_id: order.supplier_id, location_id: order.location_id, notes: order.notes, items }, tx as unknown as Database);
+    return { record: answer(record), created };
   });
 }
 
