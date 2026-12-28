@@ -1,4 +1,5 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { stayWithinPlan } from '@/core/billing/application/subscription';
 import { AppError } from '@/core/shared/errors';
 import { authorizeProject } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -31,6 +32,7 @@ export async function changeStatus(person: AuthContext, id: string, input: unkno
     if (!verb) throw new AppError('INVALID_TRANSITION', `Una obra ${names[project.status]} no puede pasar a ${names[status]}.`);
     if (project.status === 'completed' && role !== 'admin') throw new AppError('FORBIDDEN', 'Solo un Admin puede reabrir una obra terminada.');
     await setProjectStatus(tx, projectId, status, reason);
+    if (status === 'active') await stayWithinPlan(tx, organizationId, 'projects');
     await recordChange(tx, {
       organizationId, userId, projectId, action: 'project.update', entityType: 'project', entityId: projectId, summary: `${verb} la obra ${project.name}.`,
       before: { status: project.status, status_reason: project.status_reason }, after: { status, status_reason: reason },

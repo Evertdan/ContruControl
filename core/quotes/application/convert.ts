@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { stayWithinPlan } from '@/core/billing/application/subscription';
 import { AppError } from '@/core/shared/errors';
 import { mul } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
@@ -48,6 +49,7 @@ export async function convertQuote(person: AuthContext, quoteId: string, input: 
       client_id: quote.client_id!, quote_id: quote.id, name: projectName, location: fields.location, start_date: fields.start_date, execution_days: fields.execution_days,
       contract_cents: quote.subtotal_cents, rounding_cents: quote.rounding_cents, tax_rate: quote.tax_rate, advance_rate: quote.advance_rate, payment_terms: quote.payment_terms,
     });
+    await stayWithinPlan(tx, organizationId, 'projects');
     await addMembers(tx, owner, members);
     const items = (await quoteItems(tx, quote.id)).map((item): BudgetItem => ({
       category: item.category ?? 'General', name: item.name, unit: item.unit, quantity: item.quantity, unit_cost_cents: item.unit_cost_cents, unit_price_cents: item.unit_price_cents,
