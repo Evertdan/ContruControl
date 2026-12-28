@@ -234,6 +234,7 @@ Detalle en [06](06-sincronizacion-offline.md).
   "id": "7b0c4a52-6a0e-4f0e-9a57-1f4b9d1c2e10",
   "client_id": "10000000-0000-4000-8000-000000000001",
   "project_name": "Casa residencial García",
+  "location": "Pachuca, Hidalgo",
   "surface_m2": "120",
   "levels": 2,
   "validity_days": 30,

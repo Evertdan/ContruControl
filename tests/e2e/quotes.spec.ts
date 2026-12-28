@@ -197,7 +197,7 @@ test('an accepted quote becomes a project, with its place and manager', async ({
   await openQuote(page, 'sent');
   let state = 'sent';
   const sentBodies: object[] = [];
-  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, status: state, client_id: garcia.id, folio: 'COT-2026-0025' } }));
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, status: state, client_id: garcia.id, folio: 'COT-2026-0025', location: 'Tulancingo, Hidalgo' } }));
   await page.route(`**/api/quotes/${quote.id}/decide`, (route) => { sentBodies.push(route.request().postDataJSON()); state = 'accepted'; return route.fulfill({ json: quote }); });
   await page.route('**/api/settings/team', (route) => route.fulfill({ json: { items: [{ id: 'm2', name: 'María Pérez', email: 'm@ejemplo.test', role: 'manager', status: 'active', is_me: false }, { id: 'm3', name: 'Residente', email: 'r@ejemplo.test', role: 'resident', status: 'active', is_me: false }] } }));
   await page.route(`**/api/quotes/${quote.id}/convert`, (route) => {
@@ -210,6 +210,8 @@ test('an accepted quote becomes a project, with its place and manager', async ({
   await expect(page.getByText('Marcamos la cotización como aceptada')).toBeVisible();
   await page.getByRole('button', { name: 'Crear la obra' }).click();
   await expect(page.getByLabel('Nombre de la obra')).toHaveValue('Casa residencial');
+  await expect(page.getByLabel('Ubicación')).toHaveValue('Tulancingo, Hidalgo');
+  await page.getByLabel('Ubicación').fill('');
   expect(await violations(page)).toEqual([]);
   await page.getByLabel('Inicio').fill('2026-02-09');
   await page.getByLabel('Días').fill('60');

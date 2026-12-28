@@ -62,7 +62,7 @@ test('the conditions travel as the server reads them', () => {
 });
 
 test('a saved quote opens as it was, and saving it again changes nothing', () => {
-  const body = { client_id: 'c', project_name: 'Casa', surface_m2: '120.5', levels: 2, validity_days: 15, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.255', notes: 'Sin mobiliario' };
+  const body = { client_id: 'c', project_name: 'Casa', location: 'Pachuca, Hidalgo', surface_m2: '120.5', levels: 2, validity_days: 15, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.255', notes: 'Sin mobiliario' };
   const item = { id: 'one', concept_id: null, name: 'Muro', category: 'Albañilería', unit: 'm²', quantity: '2.5', quantity_is_manual: false, unit_cost_cents: 420_00 };
   const draft = draftOf({ ...body, id: 'q', version: 3, items: [{ ...item, total_cents: 1 }] }, { id: 'c', name: 'García' });
   expect([bodyOf(draft), draft.version]).toEqual([{ ...body, items: [item] }, 3]);

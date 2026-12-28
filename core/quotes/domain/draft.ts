@@ -24,6 +24,7 @@ export type Draft = {
   client?: { id: string; name: string };
   template?: { id: string; name: string };
   project_name: string;
+  location: string;
   surface_m2: string;
   levels: string;
   lines: Line[];
@@ -37,14 +38,14 @@ export type Draft = {
 
 /** A quote as the API gives it. */
 export type SavedQuote = {
-  id: string; version: number; client_id: string | null; project_name: string; surface_m2: string | null; levels: number | null; validity_days: number;
+  id: string; version: number; client_id: string | null; project_name: string; location: string | null; surface_m2: string | null; levels: number | null; validity_days: number;
   payment_terms: string | null; advance_rate: string; markup_rate: string; notes: string | null;
   items: { id: string; concept_id: string | null; name: string; category: string | null; unit: string; quantity: string; quantity_is_manual: boolean; unit_cost_cents: number; total_cents: number }[];
 };
 
 /** To go on with a saved quote. It does not keep the rules of its template: its quantities stay until somebody writes them or chooses a template. */
 export const draftOf = (quote: SavedQuote, client?: Draft['client']): Draft => ({
-  id: quote.id, version: quote.version, client, project_name: quote.project_name, surface_m2: quote.surface_m2 ?? '', levels: String(quote.levels ?? ''),
+  id: quote.id, version: quote.version, client, project_name: quote.project_name, location: quote.location ?? '', surface_m2: quote.surface_m2 ?? '', levels: String(quote.levels ?? ''),
   lines: quote.items.map(({ id, concept_id, name, category, unit, unit_cost_cents, quantity, quantity_is_manual }) => ({ id, concept_id, name, category: category ?? '', unit, unit_cost_cents, quantity, isManual: quantity_is_manual })),
   markup: toPercent(quote.markup_rate), advance: quote.advance_rate === '0' ? '' : toPercent(quote.advance_rate), payment_terms: quote.payment_terms ?? '', validity_days: String(quote.validity_days), notes: quote.notes ?? '',
 });
@@ -52,7 +53,7 @@ export const draftOf = (quote: SavedQuote, client?: Draft['client']): Draft => (
 /** Another quote with the same content: the one in the server stays as somebody else left it. */
 export const asCopy = ({ version: _, ...draft }: Draft, newId: () => string): Draft => ({ ...draft, id: newId(), project_name: `${draft.project_name} (copia)`.slice(-200), lines: draft.lines.map((line) => ({ ...line, id: newId() })) });
 
-export const newDraft = (id: string): Draft => ({ id, project_name: '', surface_m2: '', levels: '1', lines: [], markup: '', advance: '', payment_terms: '', validity_days: '', notes: '' });
+export const newDraft = (id: string): Draft => ({ id, project_name: '', location: '', surface_m2: '', levels: '1', lines: [], markup: '', advance: '', payment_terms: '', validity_days: '', notes: '' });
 
 /** `1,200.50` as the server reads it, or nothing when it is empty. */
 const amount = (text: string) => text.replace(/[,\s]/g, '') || null;
@@ -105,7 +106,7 @@ export function priceOf({ lines, markup }: Draft, taxRate: string) {
 }
 
 export const bodyOf = (draft: Draft) => ({
-  client_id: draft.client?.id ?? null, project_name: draft.project_name, surface_m2: amount(draft.surface_m2), levels: whole(draft.levels),
+  client_id: draft.client?.id ?? null, project_name: draft.project_name, location: draft.location, surface_m2: amount(draft.surface_m2), levels: whole(draft.levels),
   payment_terms: draft.payment_terms, notes: draft.notes, validity_days: whole(draft.validity_days) ?? undefined,
   advance_rate: toRate(amount(draft.advance) ?? '0'), markup_rate: toRate(amount(draft.markup) ?? ''),
   items: draft.lines.map(({ rule: _, isManual, quantity, ...line }) => ({ ...line, quantity: amount(quantity) ?? '0', quantity_is_manual: isManual })),

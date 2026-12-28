@@ -74,7 +74,7 @@ test('a refusal keeps its reason, and stops only what depends on it', async () =
 
 test('a conflict shows the current record and is not saved', async () => {
   const payload = draft();
-  const edit = { ...payload, client_id: null, surface_m2: null, levels: null, validity_days: 30, payment_terms: null, notes: null, items: [{ ...payload.items[0], concept_id: null, category: null, quantity_is_manual: true }] };
+  const edit = { ...payload, client_id: null, location: null, surface_m2: null, levels: null, validity_days: 30, payment_terms: null, notes: null, items: [{ ...payload.items[0], concept_id: null, category: null, quantity_is_manual: true }] };
   expect(await statuses([capture(payload), capture({ ...edit, version: 1, project_name: 'Primera' })])).toEqual(['applied', 'applied']);
   const late = capture({ ...edit, version: 1, project_name: 'Segunda' });
   expect((await push([late])).body.results).toEqual([{ id: late.id, status: 'conflict', message: expect.any(String), current: expect.objectContaining({ project_name: 'Primera', version: 2 }) }]);

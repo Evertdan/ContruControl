@@ -8,14 +8,14 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 
 type Person = { id: string; name: string | null; email: string; role: string; status: string; is_me: boolean };
-type Props = { id: string; name: string; onClose: () => void; onDone: (name: string) => void };
+type Props = { id: string; name: string; location: string; onClose: () => void; onDone: (name: string) => void };
 
 /** The accepted quote becomes a project with its budget and its advance. The server does it only once. */
-export function Convert({ id, name, onClose, onDone }: Props) {
+export function Convert({ id, name, location, onClose, onDone }: Props) {
   const { busy, problem, send } = useSend();
   const team = useLoad<{ items: Person[] }>('/api/settings/team');
   const managers = (team.data?.items ?? []).filter((one) => one.role === 'manager' && one.status === 'active' && !one.is_me);
-  const [work, setWork] = useState({ name, location: '', start_date: '', execution_days: '' });
+  const [work, setWork] = useState({ name, location, start_date: '', execution_days: '' });
   const [manager, setManager] = useState('');
   const text = (field: keyof typeof work) => ({ value: work[field], error: problem?.fields[field], onChange: (event: { target: { value: string } }) => setWork({ ...work, [field]: event.target.value }) });
   async function convert() {

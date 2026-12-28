@@ -40,7 +40,7 @@ const as = async (role: Role, where = company) => vi.mocked(currentIdentity).moc
 const on = (id: string) => ({ params: Promise.resolve({ id }) });
 const request = (method: string, body?: unknown) => new Request('https://app.test/', { method, body: body === undefined ? undefined : JSON.stringify(body) });
 const data = (changes = {}) => ({
-  client_id: client, project_name: 'Casa', surface_m2: null, levels: null, validity_days: 30, payment_terms: null, advance_rate: '0', markup_rate: '0.25', notes: null,
+  client_id: client, project_name: 'Casa', location: null, surface_m2: null, levels: null, validity_days: 30, payment_terms: null, advance_rate: '0', markup_rate: '0.25', notes: null,
   items: [{ id: randomUUID(), concept_id: null, name: 'Obra', category: null, unit: 'lote', quantity: '1', quantity_is_manual: true, unit_cost_cents: 100 }], ...changes,
 });
 async function create(changes = {}) {

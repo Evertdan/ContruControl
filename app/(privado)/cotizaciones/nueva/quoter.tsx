@@ -23,7 +23,7 @@ type Named = { id: string; name: string };
 type Company = { tax_rate: string; quote_validity_days: number };
 type Saved = { version: number; total_cents: number };
 /** The step where each thing is corrected. */
-const stepOf = (field: string) => (field === 'client_id' ? 0 : field.startsWith('items') ? 2 : ['project_name', 'surface_m2', 'levels'].includes(field) ? 1 : 3);
+const stepOf = (field: string) => (field === 'client_id' ? 0 : field.startsWith('items') ? 2 : ['project_name', 'location', 'surface_m2', 'levels'].includes(field) ? 1 : 3);
 
 type Start = { clientId?: string; templateId?: string };
 /** The one that was being written on this phone goes first, also without a signal. */

@@ -90,7 +90,7 @@ export function QuoteDetail({ id }: { id: string }) {
           </div>
           {open === 'copy' && <Duplicate id={id} client={quote.client_id && client.data ? client.data : undefined} onClose={close} />}
           {open === 'reject' && <Reject id={id} onClose={close} onDone={() => done('Marcamos la cotización como rechazada.')} />}
-          {open === 'convert' && <Convert id={id} name={quote.project_name} onClose={close} onDone={(name) => done(`Creamos la obra ${name} con su presupuesto.`)} />}
+          {open === 'convert' && <Convert id={id} name={quote.project_name} location={quote.location ?? ''} onClose={close} onDone={(name) => done(`Creamos la obra ${name} con su presupuesto.`)} />}
           <ConfirmDialog open={open === 'accept'} title="¿El cliente la aceptó?" confirm="Sí, la aceptó" danger={false} busy={busy} onConfirm={() => void accept()} onClose={close}>
             <p>La cotización queda aceptada y ya no cambia. Después puedes crear la obra.</p>
           </ConfirmDialog>
