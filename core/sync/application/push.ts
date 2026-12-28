@@ -5,6 +5,7 @@ import { closeCaptured, noteCaptured } from '@/core/daily-logs/application/close
 import { saveLog } from '@/core/daily-logs/application/daily-logs';
 import { createExpense } from '@/core/finance/application/expenses';
 import { saveCapturedOrder } from '@/core/orders/application/orders';
+import { receiveCaptured } from '@/core/orders/application/receive-order';
 import { saveDay } from '@/core/people/application/attendance';
 import { createQuote, editQuote } from '@/core/quotes/application/quotes';
 import { AppError } from '@/core/shared/errors';
@@ -37,6 +38,7 @@ const operations: Record<string, (person: AuthContext, payload: Payload, db: Dat
   'daily_log.close': closeCaptured,
   'daily_log.note': async (person, payload, db) => (await noteCaptured(person, payload, db)).record,
   'purchase_order.upsert': saveCapturedOrder,
+  'reception.create': receiveCaptured,
   'transaction.create': async (person, payload, db) => (await createExpense(person, payload, db)).record,
 };
 

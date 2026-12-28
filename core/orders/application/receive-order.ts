@@ -133,3 +133,9 @@ export async function addReceptionFile(tx: Transaction, person: AuthContext, fil
     await recordChange(tx, { organizationId, userId, ...(order.project_id && { projectId: order.project_id }), action: 'order.receive', entityType: 'purchase_order', entityId: order.id, summary: `Agregó una foto o remisión a una entrega del pedido ${order.folio}.` });
   }
 }
+
+/** The phone could not know what others had received: it is saved even if it is too much, and somebody reviews it. */
+export async function receiveCaptured(person: AuthContext, { order_id, ...delivery }: Record<string, unknown>, db: Database) {
+  const { reception } = (await receiveOrder(person, String(order_id), { ...delivery, accepts_excess: true }, db)).record;
+  return { id: reception.id };
+}

@@ -1,4 +1,5 @@
 import type { Refusal, Result } from '@/core/sync/domain/protocol';
+import { dec, decimalText } from '../../core/shared/money.ts';
 import { addPhotos, movePhotos, ownerOf, type Photo, type Prepared } from './photos.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
@@ -93,14 +94,25 @@ export function sendable(queue: Queued[]): Queued[] {
   return queue.filter(({ id }) => !waiting.has(id));
 }
 
+type Ordered = { record: { items: { id: string; received_quantity: string }[] } };
+/** Until the order comes down again, the phone knows that this has already arrived: nobody captures it twice. */
+async function countReceived(stores: Stores, { payload }: Queued) {
+  const kept: Ordered | undefined = await request(stores('records').get(['purchase_order', payload.order_id as string]));
+  if (!kept) return;
+  const arrived = new Map((payload.items as { order_item_id: string; ok_quantity: string }[]).map((one) => [one.order_item_id, one.ok_quantity]));
+  const items = kept.record.items.map((line) => ({ ...line, received_quantity: decimalText(dec(line.received_quantity) + dec(arrived.get(line.id) ?? '0')) }));
+  await request(stores('records').put({ ...kept, record: { ...kept.record, items } }));
+}
+
 /** Keeps what the server said. A capture leaves the queue only when the server has it. */
 export const saveResults = (store: LocalStore, results: Result[]) =>
-  store.write(['outbox', 'blobs'], async (stores) => {
+  store.write(['records', 'outbox', 'blobs'], async (stores) => {
     for (const result of results) {
       const one = await find(stores, result.id);
       if (!one) continue;
       if (result.status === 'applied') {
         await request(stores('outbox').delete(one.place));
+        if (one.type === 'reception.create') await countReceived(stores, one);
         if (one.type === 'daily_log.upsert' && result.record.id !== one.payload.id) {
           await movePhotos(stores, one.payload.id, result.record.id);
           for (const close of await all(stores)) if (close.type === closing && close.payload.id === one.payload.id) await request(stores('outbox').put({ ...close, payload: { ...close.payload, id: result.record.id } }));
