@@ -196,6 +196,8 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-appbar > :first-child, .cc-appbar > p { flex: 1; min-width: 0; }
 .cc-appbar img { display: block; }
 .cc-account { position: relative; min-width: 48px; min-height: 48px; padding: 0; border: 0; border-radius: var(--cc-radius-control); background: none; color: var(--cc-text); font: 400 0.9375rem/1.4 var(--cc-font); cursor: pointer; }
+.cc-person { display: flex; align-items: center; gap: var(--cc-space-3); }
+.cc-person p { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .cc-account .cc-avatar { background: var(--cc-nav-bg); color: var(--cc-nav-text); }
 .cc-tabbar {
   position: fixed; z-index: 1; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; padding-bottom: env(safe-area-inset-bottom);
@@ -317,6 +319,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 
 @media (min-width: 640px) {
   .cc-sheet { width: min(30rem, calc(100vw - 2rem)); margin: auto; border-radius: var(--cc-radius-panel); }
+  .cc-sheet--side { height: 100dvh; max-height: none; margin: 0 0 0 auto; border-radius: 0; }
   .cc-page { padding: var(--cc-space-6); }
   .cc-access { grid-template-columns: 740fr 700fr; }
   .cc-access aside { display: flex; flex-direction: column; justify-content: space-between; padding: var(--cc-space-12) 3.5rem 20rem; color: var(--cc-nav-text); background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') left bottom / auto 60px repeat-x; }
