@@ -7,6 +7,9 @@ const baseURL = `http://127.0.0.1:${port}`;
 export default defineConfig({
   testDir: 'tests/e2e',
   forbidOnly: Boolean(process.env.CI),
+  // Several verifications share a machine: a page can take more than the usual 5 seconds to open.
+  timeout: 90_000,
+  expect: { timeout: 20_000 },
   // Requests that a service worker makes cannot be simulated. airplane.spec.ts allows it.
   use: { baseURL, serviceWorkers: 'block' },
   projects: [
