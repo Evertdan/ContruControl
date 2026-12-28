@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 const base = {
   id: 'o1', version: 3, folio: 'PED-2026-0045' as string | null, status: 'pending_approval', status_reason: null as string | null, created_by: 'ana', submitted_by: 'ana' as string | null, required_approver: 'manager' as string | null, supplier_id: 's1', project_id: 'p1' as string | null, place_name: 'Casa García', required_date: null, notes: null,
   tax_rate: '0.16', subtotal_cents: 9_250_00, tax_cents: 1_480_00, total_cents: 10_730_00, supplier: { name: 'Materiales del Centro', contact_name: null, phone: null, email: null, credit_days: 0 },
-  created_at: '2026-01-25T17:00:00Z', author: 'Ana', approved_at: null, approver: null, shared: null,
+  created_at: '2026-01-25T17:00:00Z', author: 'Ana', approved_at: null, approver: null, shared: null, receptions: [],
   items: [{ id: 'i1', product_id: 'p1', product_name: 'Cemento gris', unit: 'bulto', quantity: '50', received_quantity: '0', unit_price_cents: 185_00, total_cents: 9_250_00, budget_category: 'Obra negra' }],
 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -65,7 +65,7 @@ test('an approved order goes back to draft or is cancelled, until something arri
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar pedido' }).click();
   await expect(page.getByText('Motivo: Ya no hace falta')).toBeVisible();
   await expect(button(page, 'Cancelar pedido')).toHaveCount(0);
-  await open(page, { status: 'approved', items: [{ ...base.items[0], received_quantity: '5' }] });
+  await open(page, { status: 'approved', receptions: [{ id: 'r1', received_at: '2026-01-26T17:00:00Z', receiver: null, needs_review: false, notes: null, files: [], items: [] }] });
   for (const name of ['Editar', 'Cancelar pedido']) await expect(button(page, name)).toHaveCount(0);
 });
 

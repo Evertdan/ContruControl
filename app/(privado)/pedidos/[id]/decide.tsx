@@ -32,11 +32,11 @@ export function Decide({ order, onChange }: { order: Order; onChange: () => void
   const [step, setStep] = useState<Step>();
   const [reason, setReason] = useState('');
   const [isMissing, setIsMissing] = useState(false);
-  const { id, version, status, created_by, submitted_by, required_approver, items } = order;
+  const { id, version, status, created_by, submitted_by, required_approver, items, receptions } = order;
   const { role } = member.organization;
   const isMine = [created_by, submitted_by].includes(member.userId);
   const canApprove = status === 'pending_approval' && canDo(member, 'order.approve', order) && (role === 'admin' || (!isMine && required_approver !== 'admin'));
-  const isUntouched = items.every(({ received_quantity }) => Number(received_quantity) === 0);
+  const isUntouched = receptions.length === 0;
   // Once it is approved, only whoever approves orders changes it.
   const canChange = canDo(member, 'order.update', order) && (status !== 'approved' || (isUntouched && Boolean(permissions['order.approve'][role])));
   const close = () => { setStep(undefined); setReason(''); setIsMissing(false); };
