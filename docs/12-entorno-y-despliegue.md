@@ -21,7 +21,7 @@ El ambiente de pruebas vive en un contenedor propio del laboratorio Proxmox: `co
 | Dirección | Interna y asignada por DHCP; conviene reservarla en el router. No se publica aquí |
 | Programas | Node 24, PostgreSQL 16 y Caddy |
 | Bases | `contrucontrol` para la app y `contrucontrol_integration` para pruebas automáticas |
-| Usuarios de base | `cc_admin` migra; `cc_app` atiende la app y no puede saltarse RLS |
+| Usuarios de base | `cc_admin` migra; `cc_app` atiende la app y no puede saltarse RLS ni crear tablas temporales |
 | Secretos | Solo en `/etc/contrucontrol/env` del contenedor |
 
 ```bash
@@ -76,6 +76,7 @@ Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Avisos en el teléfono | No |
 | `VAPID_PRIVATE_KEY` | Avisos en el teléfono | Sí |
 | `ERROR_MONITOR_DSN` | Errores | No |
+| `ERASE_CLOSED_ACCOUNTS` | `on` borra las empresas 30 días después de pedir su cierre. Apagado hasta la revisión legal | No |
 | `APP_URL` | Enlaces en correos y PDF | No |
 
 La app valida las variables al arrancar y se detiene si falta una que ya usa. Hoy son `DATABASE_URL` y `APP_URL`; cada historia agrega las suyas en `lib/server/env.ts` cuando empieza a usarlas. `.env.example` lleva todos los nombres sin valores.

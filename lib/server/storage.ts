@@ -54,6 +54,28 @@ export function createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }
     has: async (key: string) => (await request('HEAD', key)) !== undefined,
     write: async (key: string, body: Uint8Array<ArrayBuffer>, type: string) => void (await request('PUT', key, { body, headers: { 'content-type': type } })),
     remove: async (key: string) => void (await request('DELETE', key)),
+    /** Everything of a company, also the versions that the bucket keeps. Each kind of file has its folder, and inside, one for each company. */
+    async eraseAll(organizationId: string): Promise<void> {
+      if (!/^[0-9a-f-]{36}$/.test(organizationId)) throw new Error('Not a company');
+      for (const name of [bucket, `${bucket}-uploads`]) {
+        const place = `${endpoint.replace(/\/$/, '')}/${name}`;
+        const call = async (method: string, url: string) => {
+          const response = await client.fetch(url, { method, signal: AbortSignal.timeout(30_000) });
+          if (!response.ok) throw new Error(`Storage answered ${response.status} to ${method}`);
+          return response.text();
+        };
+        const folders = [...(await call('GET', `${place}?versions=&delimiter=%2F`)).matchAll(/<CommonPrefixes><Prefix>([\w-]+)\/<\/Prefix>/g)].map(([, folder]) => folder!);
+        for (const folder of folders) {
+          for (;;) {
+            // What was already deleted is not listed again, so each turn asks from the start.
+            const page = await call('GET', `${place}?versions=&prefix=${folder}%2F${organizationId}%2F`);
+            const found = [...page.matchAll(/<(Version|DeleteMarker)>(.*?)<\/\1>/gs)].map(([, , one]) => [/<Key>(.*?)<\/Key>/.exec(one!)![1]!, /<VersionId>(.*?)<\/VersionId>/.exec(one!)?.[1]] as const);
+            if (found.length === 0) break;
+            for (const [key, version] of found) await call('DELETE', `${place}/${key}${version ? `?versionId=${encodeURIComponent(version)}` : ''}`);
+          }
+        }
+      }
+    },
   };
 }
 

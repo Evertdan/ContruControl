@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Column, Table } from '@/lib/server/spreadsheet';
+import type { Database } from './client';
 import type { Transaction } from './tenant';
 
 /** What a company takes with it, with the name of each file. A test fails if a new table is in neither list. */
@@ -59,4 +60,32 @@ export async function lockExports(tx: Transaction, organizationId: string, id: s
   const { rows } = await tx.execute<{ isAsked: boolean; recent: number }>(sql`
     select coalesce(bool_or(entity_id = ${id}), false) as "isAsked", (count(*) filter (where created_at > now() - interval '1 day'))::int as recent from audit_log where action = 'organization.export'`);
   return rows[0]!;
+}
+
+/** Days to change one's mind. The database checks them again before it erases. */
+export const closingDays = 30;
+const closesAt = sql`to_char((closure_requested_at + interval '30 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+export type Closing = { name: string; closes_at: string | null; is_due: boolean };
+
+/** When the company will be erased, if someone asked for it. */
+export async function findClosing(tx: Transaction, id: string, lock = false): Promise<Closing> {
+  const { rows } = await tx.execute<Closing>(sql`
+    select name, ${closesAt} as closes_at, coalesce(closure_requested_at <= now() - interval '30 days', false) as is_due from organizations where id = ${id} ${lock ? sql`for update` : sql``}`);
+  return rows[0]!;
+}
+
+export async function setClosing(tx: Transaction, id: string, isClosing: boolean): Promise<void> {
+  await tx.execute(sql`update organizations set closure_requested_at = ${isClosing ? sql`now()` : sql`null`} where id = ${id}`);
+}
+
+/** The companies whose time to change their mind ended. */
+export async function dueToErase(db: Database): Promise<string[]> {
+  const { rows } = await db.execute<{ id: string }>(sql`select id from organizations where closure_requested_at <= now() - interval '30 days' order by closure_requested_at`);
+  return rows.map(({ id }) => id);
+}
+
+/** Everything of the company and its pending tasks. There is no way back. */
+export async function eraseOrganization(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`delete from pgboss.job where data ->> 'organizationId' = ${id}`);
+  await tx.execute(sql`select erase_organization(${id})`);
 }

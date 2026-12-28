@@ -1,4 +1,5 @@
 import { makeAccountPart } from '@/core/account/application/export-account';
+import { eraseClosedAccounts } from '@/core/account/application/close-account';
 import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeEstimatePdf } from '@/core/estimates/application/estimate-pdf';
 import { makeCollectionPdf } from '@/core/finance/application/collection-pdf';
@@ -45,6 +46,7 @@ export async function watchEveryQuarter() {
 async function expire() {
   await expireAllQuotes(database()).catch(reportError);
   await forgetOldChanges(database()).catch(reportError);
+  await eraseClosedAccounts().catch(reportError);
 }
 
 /**

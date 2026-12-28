@@ -1,6 +1,7 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
+import { findClosing } from '@/db/account';
 import { database, type Database } from '@/db/client';
 import { findSubscription, lockPlan, planUsage } from '@/db/subscriptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -14,7 +15,7 @@ export async function getSubscription(person: AuthContext, db: Database = databa
     const read_only_since = readOnlySince(subscription, now) ?? null;
     const status = read_only_since && subscription.status !== 'cancelled' ? 'read_only' : subscription.status;
     return {
-      ...subscription, status, read_only_since, trial_days_left: status === 'trialing' ? daysLeft(subscription.trial_ends_at, now) : null,
+      ...subscription, status, read_only_since, closes_at: (await findClosing(tx, person.organizationId)).closes_at, trial_days_left: status === 'trialing' ? daysLeft(subscription.trial_ends_at, now) : null,
       limits: limitsOf(subscription.plan), usage: await planUsage(tx), plans: Object.entries(plans).map(([id, plan]) => ({ id, ...plan })),
     };
   });

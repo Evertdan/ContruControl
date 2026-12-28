@@ -169,6 +169,13 @@
       "when": 1798391488103,
       "tag": "0023_service_type",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798391489103,
+      "tag": "0024_erase_organization",
+      "breakpoints": true
     }
   ]
 }
