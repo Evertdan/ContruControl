@@ -4,7 +4,7 @@ import type { Action, EntityType } from '@/core/shared/permissions';
 import { recordChange } from './activity';
 import type { Transaction } from './tenant';
 
-type Values = Record<string, string | number | boolean | null>;
+type Values = Record<string, string | number | boolean | null | string[]>;
 export type Saved<Fields> = Fields & { id: string; version: number; archived_at: string | null };
 /** A table that people edit field by field: clients, concepts, suppliers... */
 export type Kind<Fields extends Values> = {
@@ -33,7 +33,9 @@ type Author = { organizationId: string; userId: string; projectId?: string };
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const pick = <Fields extends Values>({ fields }: Kind<Fields>, record: Fields): Values => Object.fromEntries(fields.map((name) => [name, record[name]!]));
-const isSame = <Fields extends Values>({ fields }: Kind<Fields>, one: Fields, other: Fields) => fields.every((name) => one[name] === other[name]);
+const isSame = <Fields extends Values>({ fields }: Kind<Fields>, one: Fields, other: Fields) => fields.every((name) => JSON.stringify(one[name]) === JSON.stringify(other[name]));
+/** A list is one value and not one for each of its texts. */
+const param = (value: Values[string]) => (Array.isArray(value) ? sql`${sql.param(value)}` : sql`${value}`);
 const changeOf = <Fields extends Values>({ action, entityType }: Kind<Fields>, { organizationId, userId, projectId }: Author, entityId: string) => ({ organizationId, userId, projectId, action, entityType, entityId });
 
 /** With `lock`, nobody else can change it until the transaction ends. */
@@ -55,7 +57,7 @@ export async function createRecord<Fields extends Values>(tx: Transaction, kind:
   const values = Object.entries({ id, organization_id: author.organizationId, created_by: author.userId, ...pick(kind, fields) });
   const { rowCount } = await tx.execute(sql`
     insert into ${sql.identifier(kind.table)} (${sql.join(values.map(([name]) => sql.identifier(name)), sql`, `)})
-    values (${sql.join(values.map(([, value]) => sql`${value}`), sql`, `)}) on conflict (id) do nothing`);
+    values (${sql.join(values.map(([, value]) => param(value!)), sql`, `)}) on conflict (id) do nothing`);
   const created = rowCount === 1;
   // A record of another company is not visible: the id is taken all the same.
   const duplicate = () => new AppError('IDEMPOTENCY_CONFLICT', kind.messages.duplicate);
@@ -74,7 +76,7 @@ export async function editRecord<Fields extends Values>(tx: Transaction, kind: K
   if (before.version !== version) throw new AppError('VERSION_CONFLICT', kind.messages.changed, undefined, lines ? await lines.attach(before) : before);
   const saved = await lines?.read();
   if (isSame(kind, before, fields) && saved === lines?.value) return before;
-  const columns = sql.join(kind.fields.map((name) => sql`${sql.identifier(name)} = ${fields[name]}`), sql`, `);
+  const columns = sql.join(kind.fields.map((name) => sql`${sql.identifier(name)} = ${param(fields[name]!)}`), sql`, `);
   await tx.execute(sql`update ${sql.identifier(kind.table)} set ${columns} where id = ${id}`);
   if (saved !== lines?.value) await lines?.save();
   await recordChange(tx, { ...changeOf(kind, author, before.id), summary, before: { ...pick(kind, before), lines: saved }, after: { ...pick(kind, fields), lines: lines?.value } });
