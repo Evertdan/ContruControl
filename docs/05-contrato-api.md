@@ -152,7 +152,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/payables/:id/payments/:payment_id/cancel` | Cancelar pago con motivo |
 | `GET /api/reports/flow` | Flujo de un periodo por categoría, con IVA, y resultado estimado de cada obra activa, sin IVA. Filtros `from`, `to` y `project_id`; sin fechas, este mes |
 | `GET /api/reports/clients` | Contratado, cobrado y saldo por cliente, con IVA |
-| `POST /api/reports` | Generar PDF mensual, por proyecto o por cliente |
+| `POST /api/reports` | PDF por `kind`: `flow` (`from`, `to`, `project_id`), `project` (`project_id`, `note`, `with_collected`, `with_costs`) o `client` (`client_id`, `note`; nunca lleva costos). Responde 202 mientras se genera |
 
 ### Personal
 
