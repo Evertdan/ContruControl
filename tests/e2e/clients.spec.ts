@@ -129,3 +129,37 @@ test('a client is edited, archived when it has no active projects, and restored'
   await page.getByRole('button', { name: 'Restaurar' }).click();
   await expect(page.getByRole('link', { name: 'Editar cliente' })).toBeVisible();
 });
+
+test('the list is filtered and ordered, and goes back to the start', async ({ page }) => {
+  await enter(page);
+  const asked: string[] = [];
+  await page.route('**/api/clients?*', (route) => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: { data: [garcia], next_cursor: null, totals } }); });
+  await page.goto('/clientes');
+  await page.getByRole('button', { name: 'Filtrar' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Filtrar clientes' });
+  await sheet.getByText('Con saldo').click();
+  await sheet.getByText('Archivados').click();
+  await sheet.getByLabel('Ordenar por').selectOption('balance');
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Aplicar' }).click();
+  await expect.poll(() => asked.at(-1)).toBe('?balance=owed&archived=true&order=balance');
+  await page.getByRole('button', { name: 'Filtrar (2)' }).click();
+  await expect(sheet.getByRole('radio', { name: 'Con saldo' })).toBeChecked();
+  await sheet.getByRole('button', { name: 'Limpiar' }).click();
+  await expect.poll(() => asked.at(-1)).toBe('');
+});
+
+test('a client is called, written to or emailed in one touch', async ({ page }) => {
+  await enter(page);
+  await page.route(`**/api/clients/${garcia.id}`, (route) => route.fulfill({ json: { ...garcia, email: 'juan@ejemplo.test' } }));
+  await page.goto(`/clientes/${garcia.id}`);
+  await expect(page.getByRole('link', { name: 'Correo' })).toHaveAttribute('href', 'mailto:juan%40ejemplo.test');
+  await page.getByRole('button', { name: 'Llamar' }).click();
+  await expect(page.getByRole('link', { name: 'Llamar ahora' })).toHaveAttribute('href', 'tel:+527715550101');
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'WhatsApp' }).click();
+  await expect(page.getByRole('textbox', { name: 'Mensaje' })).toHaveValue('Hola, Juan. ');
+  await page.getByRole('textbox', { name: 'Mensaje' }).fill('Hola, Juan. ¿Nos vemos hoy?');
+  expect(await violations(page)).toEqual([]);
+  await expect(page.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', `https://wa.me/527715550101?text=${encodeURIComponent('Hola, Juan. ¿Nos vemos hoy?')}`);
+});

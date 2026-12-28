@@ -12,6 +12,7 @@ import { useSend } from '@/components/use-send';
 import { formatPhone } from '@/core/shared/contact';
 import { permissions } from '@/core/shared/permissions';
 import type { Client } from '../client-form';
+import { Contact } from './contact';
 
 export function ClientDetail({ id }: { id: string }) {
   const { organization } = useMember();
@@ -32,6 +33,7 @@ export function ClientDetail({ id }: { id: string }) {
       {status === 404 && <Message title="No encontramos este cliente" detail="Vuelve a la lista para elegir otro." />}
       {status !== undefined && status !== 404 && !client && <LoadProblem status={status} title="No pudimos cargar a este cliente" onRetry={reload} />}
       {client?.archived_at && <Alert tone="info" action={canWrite && <Button variant="tertiary" busy={busy} onClick={() => archive('unarchive')}>Restaurar</Button>}>Este cliente está archivado. Sus cotizaciones y obras conservan su nombre.</Alert>}
+      {client && canWrite && <Contact client={client} />}
       {facts && (
         <section className="cc-card" aria-labelledby="contact">
           <h2 id="contact">Datos de contacto</h2>
