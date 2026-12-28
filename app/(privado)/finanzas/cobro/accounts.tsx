@@ -1,0 +1,80 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import { Screen } from '@/components/navigation/screen';
+import { Badge } from '@/components/ui/badge';
+import { TextField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
+import { LoadMore } from '@/components/ui/load-more';
+import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { DataTable } from '@/components/ui/table';
+import { useList, useSettled } from '@/components/use-list';
+import { formatDay } from '@/core/shared/dates';
+import { money } from '../movement-status';
+import { type ListedAccount, stateOf } from './account';
+
+type Totals = Record<'pending' | 'overdue' | 'soon', { count: number; cents: number }>;
+const views = [['pending', 'Todas'], ['overdue', 'Vencidas'], ['upcoming', 'Próximas'], ['paid', 'Pagadas'], ['cancelled', 'Canceladas']] as const;
+const accounts = (count: number) => (count === 1 ? '1 cuenta' : `${count} cuentas`);
+const isOwed = ({ status }: ListedAccount) => status === 'open' || status === 'partial';
+const dueText = (one: ListedAccount) => (isOwed(one) ? `${one.due === 'overdue' ? 'venció' : 'vence'} el ${formatDay(one.due_date)}` : formatDay(one.due_date));
+/** What is left while it is owed; afterwards, what it was. */
+const amount = (one: ListedAccount) => money(isOwed(one) ? one.pending_cents : one.total_cents);
+
+/** What the clients owe, the first to be due on top. */
+export function Accounts() {
+  const [search, setSearch] = useState('');
+  const q = useSettled(search.trim());
+  const [view, setView] = useState<string>('pending');
+  const { status, rows, totals, reload, next } = useList<ListedAccount, Totals>('/api/receivables', { q, view });
+  const figures = totals && ([['Total', totals.pending, ''], ['Vencido', totals.overdue, 'cc-only-desktop'], ['Vence en 7 días', totals.soon, 'cc-only-desktop']] as const);
+  return (
+    <Screen title="Por cobrar" subtitle={totals && accounts(totals.pending.count)} back="/finanzas" needs="income.read">
+      {figures && (
+        <dl className="cc-figures">
+          {figures.map(([label, { count, cents }, only]) => (
+            <div key={label} className={`cc-card ${only}`}>
+              <dt>{label}</dt>
+              <dd><strong>{money(cents)}</strong><span className="cc-note cc-block">{accounts(count)}</span>{!only && totals.overdue.cents > 0 && <span className="cc-block cc-only-phone"><Badge tone="error" icon="warning">{money(totals.overdue.cents)} ya vencidos</Badge></span>}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <TextField label="Buscar por cuenta, cliente u obra" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
+      <div className="cc-pills" role="group" aria-label="Cuentas">
+        {views.map(([value, label]) => <button key={value} type="button" className="cc-pill" aria-pressed={value === view} onClick={() => setView(value)}>{label}</button>)}
+      </div>
+      {status === undefined && <LoadingList label="Cargando las cuentas" />}
+      {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar las cuentas" onRetry={reload} />}
+      {rows?.length === 0 && (q || view !== 'pending' ? <Message title="Ninguna cuenta coincide" detail="Prueba con otra búsqueda o elige otras cuentas." /> : <Message title="Nadie te debe" detail="Una estimación aprobada o un anticipo aparecen aquí." />)}
+      {rows && rows.length > 0 && (
+        <>
+          <ul className="cc-links cc-only-phone" aria-label="Cuentas por cobrar">
+            {rows.map((one) => (
+              <li key={one.id}>
+                <Link href={`/finanzas/cobro/${one.id}`}>
+                  <span><strong>{one.description}</strong><span className="cc-note cc-block">{one.project_name ?? one.debtor_name} · {dueText(one)}</span><Badge {...stateOf(one)}>{stateOf(one).label}</Badge></span>
+                  <strong>{amount(one)}</strong>
+                  <Icon name="chevron" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <section className="cc-card cc-only-desktop">
+            <DataTable
+              caption="Cuentas" rows={rows} rowKey={(one) => one.id} empty={null}
+              columns={[
+                { key: 'account', header: 'Cuenta', cell: (one) => <><Link href={`/finanzas/cobro/${one.id}`}>{one.description}</Link>{one.project_name && <span className="cc-note cc-block">{one.project_name}</span>}</> },
+                { key: 'debtor', header: 'Cliente', cell: (one) => one.debtor_name },
+                { key: 'due', header: 'Vence', cell: (one) => formatDay(one.due_date) },
+                { key: 'pending', header: 'Saldo', numeric: true, cell: amount },
+                { key: 'status', header: 'Estado', cell: (one) => <Badge {...stateOf(one)}>{stateOf(one).label}</Badge> },
+              ]}
+            />
+          </section>
+          <LoadMore {...next} />
+        </>
+      )}
+    </Screen>
+  );
+}

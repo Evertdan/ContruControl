@@ -72,19 +72,20 @@ function Flow({ summary: { current, previous } }: { summary: Summary }) {
 function Amounts({ summary: { receivable, payable } }: { summary: Summary }) {
   return (
     <div className="cc-stack">
-      <Owes id="receivable" title="Por cobrar" owed={receivable} />
+      <Owes id="receivable" title="Por cobrar" owed={receivable} href="/finanzas/cobro" />
       <Owes id="payable" title="Por pagar" owed={payable} />
     </div>
   );
 }
 
-function Owes({ id, title, owed }: { id: string; title: string; owed: Owed }) {
+function Owes({ id, title, owed, href }: { id: string; title: string; owed: Owed; href?: string }) {
   return (
     <section className="cc-card cc-section" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
       <strong className="cc-amount">{money(owed.total_cents)}</strong>
       {owed.overdue_cents > 0 && <Alert tone="error">{money(owed.overdue_cents)} ya vencidos</Alert>}
       {owed.next_due_date && <p className="cc-note">Lo más próximo vence el {formatDay(owed.next_due_date)}.</p>}
+      {href && <Link href={href}>Ver las cuentas</Link>}
     </section>
   );
 }
