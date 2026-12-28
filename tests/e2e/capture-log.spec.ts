@@ -47,11 +47,25 @@ test('a day is captured without a signal, with the people of the list', async ({
   expect(await violations(page)).toEqual([]);
   await sheet.getByRole('button', { name: 'Agregar' }).click();
   await expect(page.getByText('60 % · Segundo nivel · Avanzó')).toBeVisible();
+  await page.getByRole('button', { name: 'Agregar material' }).click();
+  await sheet.getByRole('textbox', { name: 'Material' }).fill('Cemento');
+  await sheet.getByLabel('Cantidad').fill('12,5');
+  await sheet.getByLabel('Unidad').fill('bulto');
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
+  await page.getByRole('button', { name: 'Agregar incidente' }).click();
+  await sheet.getByLabel('Tipo de incidente').selectOption('delay');
+  await sheet.getByLabel('Qué pasó').fill('Llegó tarde la olla');
+  await sheet.getByLabel('Ya se resolvió').check();
+  await sheet.getByLabel('Cómo se resolvió (opcional)').fill('Se coló en la tarde');
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
+  await page.getByRole('button', { name: 'Agregar decisión' }).click();
+  await sheet.getByLabel('Qué se decidió').fill('Colar el lunes');
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
   expect(await violations(page)).toEqual([]);
   await save(page);
   await expect(page.getByText('Guardada en este dispositivo')).toBeVisible();
   await page.getByRole('button', { name: 'Seguir editando' }).click();
-  await expect(page.getByText('60 % · Segundo nivel · Avanzó')).toBeVisible();
+  await expect(page.getByText('12.5 bulto')).toBeVisible();
   phone.isOffline = false;
   await page.getByLabel('Personas en obra').fill('6');
   await expect(page.getByText('El pase de lista dice 2.')).toBeVisible();
@@ -60,7 +74,10 @@ test('a day is captured without a signal, with the people of the list', async ({
   // Everything went up together.
   expect(phone.sent).toHaveLength(1);
   expect(phone.sent[0]).toMatchObject({ version: null, weather: 'extreme', workers_present: 6, type: 'daily' });
-  expect(phone.sent[0]!.entries.map(({ payload }) => payload)).toEqual([{ progress: '0.6', location: 'Segundo nivel', result: 'advanced' }]);
+  expect(phone.sent[0]!.entries.map(({ payload }) => payload)).toEqual([
+    { progress: '0.6', location: 'Segundo nivel', result: 'advanced' }, { quantity: '12.5', unit: 'bulto', material_id: null },
+    { type: 'delay', resolved: true, resolution: 'Se coló en la tarde' }, {},
+  ]);
 });
 
 test('what others wrote is seen, and only the change is sent', async ({ page }) => {
@@ -77,8 +94,15 @@ test('what others wrote is seen, and only the change is sent', async ({ page }) 
   expect(phone.sent[0]).toMatchObject({ weather: null, workers_present: null, removed: [], entries: [{ version: 2, payload: { progress: '0.5', location: 'Eje A', result: 'finished' } }] });
 });
 
-test('a closed day is not changed', async ({ page }) => {
-  void open(page, [{ ...saved, status: 'closed' }]).catch(() => {});
+test('a closed day is not changed, and another type of log starts empty', async ({ page }) => {
+  const opened = open(page, [{ ...saved, status: 'closed' }]);
   await expect(page.getByText('Esta bitácora ya está cerrada')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
+  await page.getByLabel('Tipo de bitácora').selectOption('visit');
+  const phone = await opened;
+  await expect(page.getByText('Colado de zapatas')).toHaveCount(0);
+  await page.getByLabel('Soleado').check();
+  await save(page);
+  await expect(page.getByText('Bitácora guardada')).toBeVisible();
+  expect(phone.sent[0]).toMatchObject({ type: 'visit', version: null, weather: 'sunny' });
 });
