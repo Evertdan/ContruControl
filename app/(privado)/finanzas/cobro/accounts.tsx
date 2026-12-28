@@ -33,6 +33,7 @@ export function Accounts() {
   const figures = totals && ([['Total', totals.pending, ''], ['Vencido', totals.overdue, 'cc-only-desktop'], ['Vence en 7 días', totals.soon, 'cc-only-desktop']] as const);
   return (
     <Screen title="Por cobrar" subtitle={totals && accounts(totals.pending.count)} back="/finanzas" needs="income.read">
+      {canCollect && <Link className="cc-btn cc-btn--secondary" href="/finanzas/cobro/nueva">Nueva cuenta</Link>}
       {figures && (
         <dl className="cc-figures">
           {figures.map(([label, { count, cents }, only]) => (

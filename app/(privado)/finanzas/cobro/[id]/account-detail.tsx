@@ -16,6 +16,7 @@ import { permissions } from '@/core/shared/permissions';
 import { money } from '../../movement-status';
 import { type Payment, stateOf, type WholeAccount } from '../account';
 import { Cancel } from './cancel';
+import { EditAccount } from './edit-account';
 
 /** What is owed of one account, and each payment that already came in. */
 export function AccountDetail({ id }: { id: string }) {
@@ -26,6 +27,7 @@ export function AccountDetail({ id }: { id: string }) {
   const [isReminding, setIsReminding] = useState(false);
   /** The account itself, or one of its payments. */
   const [cancelling, setCancelling] = useState<{ payment?: Payment }>();
+  const [isEditing, setIsEditing] = useState(false);
   const [printing, setPrinting] = useState<Payment>();
   const state = account && stateOf({ status: account.status, due: account.due_date < today ? 'overdue' : account.due_date <= addDays(today, 7) ? 'soon' : 'later' });
   return (
@@ -48,6 +50,7 @@ export function AccountDetail({ id }: { id: string }) {
           <div className="cc-row">
             {canCollect && account.pending_cents > 0 && <Link className="cc-btn cc-btn--primary" href={`/finanzas/cobro/${id}/registrar`}>Registrar cobro</Link>}
             {account.reminder && <Button variant="secondary" onClick={() => setIsReminding(true)}>Recordar por WhatsApp</Button>}
+            {canCancel && ['advance', 'other'].includes(account.source_type) && account.pending_cents > 0 && <Button variant="secondary" onClick={() => setIsEditing(true)}>Editar</Button>}
             {canCancel && account.source_type !== 'estimate' && account.status === 'open' && <Button variant="tertiary" onClick={() => setCancelling({})}>Cancelar cuenta</Button>}
           </div>
           <section className="cc-card cc-section" aria-labelledby="payments">
@@ -55,6 +58,7 @@ export function AccountDetail({ id }: { id: string }) {
             {account.payments.length === 0 && <p className="cc-note">Aún no hay cobros.</p>}
             <ul className="cc-divided">{account.payments.map((one) => <li key={one.id}><Received payment={one} onPrint={() => setPrinting(one)} {...(canCancel && !one.cancelled_at && { onCancel: () => setCancelling({ payment: one }) })} /></li>)}</ul>
           </section>
+          {isEditing && <EditAccount account={account} onClose={() => setIsEditing(false)} onDone={() => { setIsEditing(false); reload(); }} />}
           {cancelling && <Cancel account={account} {...cancelling} onClose={() => setCancelling(undefined)} onDone={() => { setCancelling(undefined); reload(); }} />}
           {printing && <PdfSheet title="Recibo de cobro" address={`/api/receivables/${id}/payments/${printing.id}/pdf`} gone="No encontramos este cobro." name={`Recibo ${account.description} ${printing.paid_on}`} onClose={() => setPrinting(undefined)} />}
           {isReminding && account.reminder && <Remind reminder={account.reminder} name={account.debtor_name} onClose={() => setIsReminding(false)} />}
