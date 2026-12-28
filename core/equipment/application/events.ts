@@ -12,6 +12,7 @@ import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { optional, readFields } from '@/lib/server/fields';
+import { assignEquipment } from './assign';
 import { amount, detailOf } from './equipment';
 import { reachEquipment, reportFailure } from './failures';
 
@@ -34,13 +35,16 @@ const load = z.strictObject({
 
 /** Registers what happened to a machine. */
 export async function registerEvent(person: AuthContext, equipmentId: string, input: unknown, db: Database = database()) {
+  const kind = String((input as { type?: unknown } | null)?.type);
+  if (kind === 'assignment') return assignEquipment(person, equipmentId, input, db);
   authorize(person, 'equipment.use');
-  const register = { usage: registerUse, fuel: registerFuel }[String((input as { type?: unknown } | null)?.type)] ?? reportFailure;
+  const register = kind === 'usage' ? registerUse : kind === 'fuel' ? registerFuel : reportFailure;
   return register(person, equipmentId, input, db);
 }
 
 /** One that a phone captured without a signal. */
 export async function registerCaptured(person: AuthContext, { equipment_id, ...asked }: Record<string, unknown> & { id: string }, db: Database) {
+  if (asked.type === 'assignment') throw wrong('type', 'Asignar un equipo necesita conexión.');
   await registerEvent(person, String(equipment_id), asked, db);
   return { id: asked.id };
 }

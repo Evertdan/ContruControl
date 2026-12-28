@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { EquipmentStatus } from './equipment';
 import type { Transaction } from './tenant';
 
 export type FailureFields = { failure_type: 'mechanical' | 'electrical' | 'hydraulic' | 'other'; severity: 'minor' | 'medium' | 'critical'; description: string; occurred_on: string };
@@ -11,10 +12,10 @@ export async function findFailure(tx: Transaction, id: string): Promise<Failure 
 type Owner = { organizationId: string; userId: string };
 export type Use = { occurred_on: string; hours: string; meter_value: string; budget_category_id: string | null };
 export type Fuel = { occurred_on: string; liters: string; cost_cents: number; meter_value: string | null; budget_category_id: string | null };
-type SavedEvent = Pick<Use, 'occurred_on' | 'budget_category_id'> & { id: string; type: string; equipment_id: string; project_id: string | null; created_by: string; hours: string | null; liters: string | null; cost_cents: number; meter_value: string | null };
+type SavedEvent = Pick<Use, 'occurred_on' | 'budget_category_id'> & { until_on: string | null; id: string; type: string; equipment_id: string; project_id: string | null; created_by: string; hours: string | null; liters: string | null; cost_cents: number; meter_value: string | null };
 export async function findEvent(tx: Transaction, id: string): Promise<SavedEvent | undefined> {
   const { rows } = await tx.execute<SavedEvent>(sql`
-    select id, type, equipment_id, project_id, created_by, occurred_on::text as occurred_on, trim_scale(hours)::text as hours, trim_scale(liters)::text as liters, cost_cents::float8 as cost_cents, trim_scale(meter_value)::text as meter_value, budget_category_id from equipment_events where id = ${id}`);
+    select id, type, equipment_id, project_id, created_by, occurred_on::text as occurred_on, until_on::text as until_on, trim_scale(hours)::text as hours, trim_scale(liters)::text as liters, cost_cents::float8 as cost_cents, trim_scale(meter_value)::text as meter_value, budget_category_id from equipment_events where id = ${id}`);
   return rows[0];
 }
 /** Saves some hours of work with what they cost to the project. False when the id is taken. */
@@ -47,7 +48,7 @@ export async function endFailure(tx: Transaction, id: string, { resolution, cost
 }
 export const hasCriticalFailure = async (tx: Transaction, equipmentId: string): Promise<boolean> =>
   (await tx.execute(sql`select 1 from equipment_events where equipment_id = ${equipmentId} and type = 'failure' and severity = 'critical' and resolved_at is null limit 1`)).rowCount === 1;
-export const setStatus = async (tx: Transaction, id: string, status: 'active' | 'failure'): Promise<void> => void (await tx.execute(sql`update equipment set status = ${status} where id = ${id}`));
+export const setStatus = async (tx: Transaction, id: string, status: EquipmentStatus): Promise<void> => void (await tx.execute(sql`update equipment set status = ${status} where id = ${id}`));
 export const setMeter = async (tx: Transaction, id: string, value: string): Promise<void> => void (await tx.execute(sql`update equipment set meter_value = ${value} where id = ${id}`));
 
 export type RepairExpense = { payment_method: string | null; has_invoice: boolean; occurred_on: string; project_id: string | null; budget_category_id: string | null };

@@ -50,9 +50,12 @@ export async function countFleet(tx: Transaction, places: Pick<EquipmentFilter, 
   return { active: 0, failure: 0, maintenance: 0, inactive: 0, in_transit: 0, ...Object.fromEntries(rows.map(({ status, count }) => [status, count])) };
 }
 
-/** The first line of its history: where it began. */
-export async function addAssignment(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: { equipment_id: string; project_id: string | null; day: string; meter_value: string }): Promise<void> {
-  await tx.execute(sql`insert into equipment_events (id, organization_id, created_by, equipment_id, project_id, type, occurred_on, meter_value) values (gen_random_uuid(), ${organizationId}, ${userId}, ${one.equipment_id}, ${one.project_id}, 'assignment', ${one.day}, ${one.meter_value})`);
+/** A line of its history: where it began, or where it went. False when the id is taken. */
+export async function addAssignment(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: { id?: string; equipment_id: string; project_id: string | null; day: string; until?: string | null; meter_value: string }): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
+    insert into equipment_events (id, organization_id, created_by, equipment_id, project_id, type, occurred_on, until_on, meter_value)
+    values (${one.id ?? crypto.randomUUID()}, ${organizationId}, ${userId}, ${one.equipment_id}, ${one.project_id}, 'assignment', ${one.day}, ${one.until ?? null}, ${one.meter_value}) on conflict (id) do nothing`);
+  return rowCount === 1;
 }
 
 export async function equipmentAfter(tx: Transaction, after: string, limit: number, projectIds?: string[]): Promise<string[]> {
@@ -63,3 +66,4 @@ export async function equipmentOfProjects(tx: Transaction, projectIds: string[])
   const { rows } = await tx.execute<{ id: string }>(sql`select e.id from equipment e where e.archived_at is null ${reached({ projectIds })}`);
   return rows.map(({ id }) => id);
 }
+export const placeAt = async (tx: Transaction, id: string, projectId: string | null): Promise<void> => void (await tx.execute(sql`update equipment set project_id = ${projectId} where id = ${id}`));
