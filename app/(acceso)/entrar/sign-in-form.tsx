@@ -12,7 +12,7 @@ export function SignInForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (await send(Object.fromEntries(new FormData(event.currentTarget)))) router.push('/');
+    if (await send(Object.fromEntries(new FormData(event.currentTarget)))) router.push('/inicio');
   }
   return (
     // Without JavaScript the browser must not write the password in the address.

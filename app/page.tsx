@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { InstallApp } from '@/components/install-app';
 import { OpenOffline } from '@/components/open-offline';
 
@@ -10,6 +11,7 @@ export default function HomePage() {
         <img src="/brand/logo-vertical-inverse.svg" alt="ContruControl" width={220} />
       </h1>
       <p>Tu obra, bajo control.</p>
+      <Link className="cc-btn cc-btn--primary" href="/entrar">Entrar</Link>
       <InstallApp />
       <OpenOffline />
     </main>

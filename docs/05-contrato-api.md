@@ -55,7 +55,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | --- | --- |
 | `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at` |
 | `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue. Solo acepta peticiones de su propio sitio |
-| `GET /api/me` | Perfil, empresa activa, rol, proyectos y límites |
+| `GET /api/me` | `profile` y `organization`: empresa activa, rol, proyectos, límites y desde cuándo es de solo lectura. Sin empresa elegida, `organization` es nulo |
 | `PATCH /api/settings/profile` | Perfil y preferencias propias |
 | `GET, PATCH /api/settings/notifications` | Qué avisos recibe la persona (`types`) y dónde (`push`, `email`) |
 | `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites |
