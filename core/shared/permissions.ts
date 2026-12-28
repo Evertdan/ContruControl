@@ -83,6 +83,7 @@ const matrix = {
   'order.approve': managed,
   'order.receive': field,
   'order.pay': books,
+  'payable.read': books,
   // The catalog of materials is of the whole company; the stock goes by place.
   'material.read': { ...everywhere, resident: all },
   'material.write': office,
@@ -106,7 +107,7 @@ export const permissions: Record<Action, Rule> = matrix;
 
 /** What a person needs to read each kind of record, and so its activity. A new kind must be added here. */
 export const readers = {
-  attendance: 'attendance.read', budget_category: 'project.read_costs', budget_item: 'project.read_costs', client: 'client.read', concept: 'concept.read', daily_log: 'daily_log.read', employee: 'worker.read', estimate: 'project.read_costs', expense: 'expense.read', income: 'income.read', material: 'material.read', organization: 'organization.read', product: 'product.read', purchase_order: 'order.read', project: 'project.read', quote: 'quote.read', quote_template: 'concept.read', receivable: 'income.read', salary_advance: 'payroll.read', supplier: 'supplier.read', warehouse: 'inventory.read', payroll_item: 'payroll.read', payroll_period: 'payroll.read',
+  attendance: 'attendance.read', budget_category: 'project.read_costs', budget_item: 'project.read_costs', client: 'client.read', concept: 'concept.read', daily_log: 'daily_log.read', employee: 'worker.read', estimate: 'project.read_costs', expense: 'expense.read', income: 'income.read', material: 'material.read', organization: 'organization.read', payable: 'payable.read', product: 'product.read', purchase_order: 'order.read', project: 'project.read', quote: 'quote.read', quote_template: 'concept.read', receivable: 'income.read', salary_advance: 'payroll.read', supplier: 'supplier.read', warehouse: 'inventory.read', payroll_item: 'payroll.read', payroll_period: 'payroll.read',
 } as const satisfies Record<string, Action>;
 export type EntityType = keyof typeof readers;
 

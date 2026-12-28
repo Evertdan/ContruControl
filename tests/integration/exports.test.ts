@@ -97,7 +97,7 @@ test('each role exports only the lists it can see, with what it sees in them', a
   expect(await lines('receivables')).toHaveLength(2);
   expect(await pdf('receivables')).not.toContain('De la empresa');
   await as('resident');
-  for (const type of ['clients', 'receivables', 'flow', 'client_balances', 'payroll']) for (const format of ['csv', 'pdf']) expect((await ask(type, format)).status).toBe(403);
+  for (const type of ['clients', 'receivables', 'payables', 'flow', 'client_balances', 'payroll']) for (const format of ['csv', 'pdf']) expect((await ask(type, format)).status).toBe(403);
   await as('admin');
   for (const [type, format, filters] of [['otra', 'csv', {}], ['clients', 'doc', {}], ['clients', 'csv', { limit: '1' }], ['client_balances', 'csv', { q: 'García' }], ['payroll', 'csv', { period_id: randomUUID(), q: 'José' }], ['clients', 'csv', { balance: 'x' }]] as const) expect((await ask(type, format, filters)).status).toBe(422);
   expect((await ask('payroll', 'csv', { period_id: randomUUID() })).status).toBe(404);
