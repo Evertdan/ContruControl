@@ -12,7 +12,7 @@ vi.mock('@/db/organizations', async (original) => {
   const real = await original<typeof import('@/db/organizations')>();
   return { ...real, organizationIds: vi.fn(real.organizationIds) };
 });
-/** The other files leave hundreds of companies in this database: only the first test walks them all. */
+/** The other files leave hundreds of companies in this database, and walking them all takes too long. */
 const onlyThese = (...companies: Company[]) => vi.mocked(organizationIds).mockResolvedValue(companies.map(({ id }) => id));
 
 const url = process.env.INTEGRATION_DATABASE_URL!;
@@ -39,6 +39,8 @@ test('only a sent quote whose last day ended expires, once, in every company', a
   const cases = [['sent', -1, 'expired'], ['sent', 0, 'sent'], ['draft', -1, 'draft'], ['accepted', -1, 'accepted'], ['rejected', -1, 'rejected'], ['cancelled', -1, 'cancelled']] as const;
   const ids = await Promise.all(cases.map(([status, days]) => add(one, status, days)));
   const other = await add(two, 'sent', -1);
+  expect(await organizationIds(db)).toEqual(expect.arrayContaining([one.id, two.id]));
+  onlyThese(one, two);
   await expireAllQuotes(db);
   await expireAllQuotes(db);
   expect(await Promise.all(ids.map((id) => statusOf(one, id)))).toEqual(cases.map(([, , expected]) => expected));

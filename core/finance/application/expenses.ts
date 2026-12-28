@@ -67,7 +67,7 @@ export function authorizeExpense(person: AuthContext, action: 'expense.create' |
   else if (scope !== 'organization') throw wrong('project_id', 'Elige una obra.');
 }
 
-async function checkBudgetCategory(tx: Transaction, { project_id, budget_category_id }: Captured) {
+export async function checkBudgetCategory(tx: Transaction, { project_id, budget_category_id }: Pick<Captured, 'project_id' | 'budget_category_id'>) {
   if (!budget_category_id) return;
   const [line] = await findRecords(tx, categories, [budget_category_id]);
   if (!project_id || line?.project_id !== project_id) throw wrong('budget_category_id', 'Elige una partida de esta obra.');

@@ -10,7 +10,7 @@ import { requestUpload } from '@/core/files/application/files';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
-import { captureFailure, readFleet, type Report } from '@/lib/offline/equipment';
+import { captureFailure, captureUse, readFleet, type Report } from '@/lib/offline/equipment';
 import { listPhotos } from '@/lib/offline/photos';
 import { listQueue } from '@/lib/offline/queue';
 import { LocalStore } from '@/lib/offline/store';
@@ -46,7 +46,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   company = await createCompany(db);
   sent = [];
-  digger = await add('equipment', { name: 'Retroexcavadora CAT 320', kind: 'machinery', ownership: 'owned', monthly_cost_cents: 1, monthly_hours: 160, meter_unit: 'hours', meter_value: 0, maintenance_interval: 250, project_id: company.project });
+  digger = await add('equipment', { name: 'Retroexcavadora CAT 320', kind: 'machinery', ownership: 'owned', monthly_cost_cents: 1, monthly_hours: 160, maintenance_interval: 250, meter_unit: 'hours', meter_value: '2500', project_id: company.project });
   const session = await signIn(company, 'resident', [company.project]);
   vi.mocked(currentIdentity).mockResolvedValue(session);
   store = await LocalStore.open({ userId: session.userId, organizationId: company.id });
@@ -120,4 +120,30 @@ test('the photo of a failure is added by whoever reported it, and seen by whoeve
   await expect(upload(await person('resident', []))).rejects.toMatchObject({ code: 'NOT_FOUND' });
   await expect(upload(await person('accountant', []))).rejects.toMatchObject({ code: 'FORBIDDEN' });
   expect((await getEquipment(await person('manager', [company.project]), digger, db)).failures).toMatchObject([{ id, photos: [{ id: file, status: 'pending' }] }]);
+});
+
+test('hours of work without a signal arrive once, and the meter never goes back', async () => {
+  const shift = { equipment_id: digger, meter_start: '2500', meter_value: '2508', occurred_on: '2026-01-26' };
+  const id = await captureUse(store, shift, [photo]);
+  // The project of that day, even if the machine moves before this is sent.
+  expect((await readFleet(store)).waiting[0]!.payload).toMatchObject({ project_id: company.project });
+  await expect(captureUse(store, { ...shift, meter_start: '2507.5', meter_value: '2510' })).rejects.toThrow('The meter already showed 2508');
+  await captureUse(store, { ...shift, meter_start: '2508', meter_value: '2510' });
+  loses = true;
+  await synchronize();
+  isCut = true;
+  await synchronize();
+  isCut = false;
+  const meter = async () => (await readFleet(store)).equipment[0]!.meter_value;
+  expect(await meter()).toBe('2510');
+  await synchronize(); // the photo goes last, once the download ends
+  expect([await meter(), sent]).toEqual(['2510', [id]]);
+  // Somebody else moved it on without this phone knowing.
+  await run(sql`update equipment set meter_value = 2520 where id = ${digger}`);
+  await captureUse(store, { ...shift, meter_start: '2510', meter_value: '2515' });
+  isCut = true;
+  await synchronize();
+  isCut = false;
+  expect((await readFleet(store)).waiting).toMatchObject([{ state: 'rejected', error: { fields: { meter_start: 'El contador ya marcaba 2520.' } } }]);
+  expect([await meter(), await run(sql`select sum(hours)::float8 as hours from equipment_events`)]).toEqual(['2510', [{ hours: 10 }]]);
 });
