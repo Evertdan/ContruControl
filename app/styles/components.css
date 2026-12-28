@@ -502,3 +502,5 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-flow .cc-figures { margin-top: var(--cc-space-3); padding-top: var(--cc-space-3); border-top: 1px solid var(--cc-text-secondary); }
 .cc-divided > li { display: grid; gap: var(--cc-space-2); padding: var(--cc-space-3) 0; border-top: 1px solid var(--cc-border); }
 .cc-list__head { align-items: center; padding-right: var(--cc-space-4); }
+.cc-bell { position: relative; display: inline-flex; }
+.cc-bell__count { position: absolute; inset: 4px 2px auto auto; min-width: 1.25rem; padding: 0 0.25rem; border-radius: 999px; background: #b91c1c; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1.25rem; text-align: center; pointer-events: none; }

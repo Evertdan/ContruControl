@@ -81,7 +81,7 @@ export async function saveWatched(tx: Transaction, { organizationId, userId }: {
 }
 
 export const inboxViews = ['all', 'critical', 'to_approve'] as const;
-export type InboxNotice = { id: string; type: NoticeType; severity: Notice['severity']; title: string; body: string | null; entity_type: EntityType | null; entity_id: string | null; is_read: boolean; created_at: string };
+export type InboxNotice = { id: string; type: NoticeType; severity: Notice['severity']; title: string; body: string | null; entity_type: EntityType | null; entity_id: string | null; /** Of a budget category, whose screen is inside its project. */ project_id: string | null; is_read: boolean; created_at: string };
 const isOpen = (userId: string) => sql`user_id = ${userId} and resolved_at is null`;
 const at = sql`to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const isTime = (text: string) => /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(text) && !Number.isNaN(Date.parse(text));
@@ -91,7 +91,7 @@ export async function listNotices(tx: Transaction, userId: string, { after, limi
   if (after && !isTime(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
   const views = { all: sql`true`, critical: sql`severity = 'critical'`, to_approve: sql`type = 'approvals' and dedupe_key like 'watch:%'` };
   const { rows } = await tx.execute<InboxNotice>(sql`
-    select id, type, severity, title, body, entity_type, entity_id, read_at is not null as is_read, ${at} as created_at from notifications
+    select id, type, severity, title, body, entity_type, entity_id, case when entity_type = 'budget_category' then (select c.project_id from budget_categories c where c.id = entity_id) end as project_id, read_at is not null as is_read, ${at} as created_at from notifications
     where ${isOpen(userId)} and ${views[view]} ${after ? sql`and (notifications.created_at, id) < (${after[0]}::timestamptz, ${after[1]}::uuid)` : sql``}
     order by notifications.created_at desc, id desc limit ${limit + 1}`);
   return rows;

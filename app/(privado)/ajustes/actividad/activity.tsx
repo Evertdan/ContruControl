@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
+import { placeOf } from '@/components/navigation/places';
 import { Screen } from '@/components/navigation/screen';
 import { SelectField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
@@ -14,8 +15,6 @@ import { permissions } from '@/core/shared/permissions';
 
 type Event = { id: string; at: string; author_id: string; author: string | null; entity_type: string; entity_id: string; project_id: string | null; summary: string };
 type Person = { user_id: string | null; name: string | null; email: string };
-/** The records with a screen of their own. Each module adds its own. */
-const places: Record<string, string> = { quote: '/cotizaciones', client: '/clientes' };
 
 /** Who did what, the latest first. The server only sends what this person can open. */
 export function Activity({ who: asked }: { who: string }) {
@@ -59,11 +58,11 @@ export function Activity({ who: asked }: { who: string }) {
           <h2>{day === today ? 'Hoy' : formatDay(day)}</h2>
           <ul className="cc-links">
             {events.map((one) => {
-              const place = places[one.entity_type];
+              const place = placeOf(one.entity_type, one.entity_id, one.project_id);
               const text = (
                 <span><strong>{one.summary}</strong><span className="cc-note cc-block">{[one.author ?? 'Alguien del equipo', nameOf(one.project_id), clock.format(new Date(one.at))].filter(Boolean).join(' · ')}</span></span>
               );
-              return <li key={one.id}>{place ? <Link href={`${place}/${one.entity_id}`}>{text}<Icon name="chevron" /></Link> : <div className="cc-member">{text}</div>}</li>;
+              return <li key={one.id}>{place ? <Link href={place}>{text}<Icon name="chevron" /></Link> : <div className="cc-member">{text}</div>}</li>;
             })}
           </ul>
         </section>
