@@ -14,7 +14,7 @@ import { lockOperation } from '@/db/sync';
 import { filesOf } from '@/db/files';
 import { hasOpenAccount } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
-import { chargeProject, companyDays, expenses, incomes, listMovements, spentOn, type Expense, type ExpenseFields } from '@/db/transactions';
+import { chargeProject, companyDays, type Expense, type ExpenseFields, expenses, incomes, listMovements, movementNames, spentOn } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { approverOf, expenseCategories, incomeCategories, paymentMethods, type ExpenseCategory, type IncomeCategory, type PaymentMethod } from '../domain/expense';
@@ -180,11 +180,11 @@ export async function findMovement(tx: Transaction, person: AuthContext, id: str
   return record;
 }
 
-/** An expense or an income with its receipts, and with what its budget category has spent for whoever can see costs. */
+/** An expense or an income with its receipts and names, and with what its budget category has spent for whoever can see costs. */
 export async function getMovement(person: AuthContext, id: string, db: Database = database()) {
   authorize(person, 'expense.read');
   return withOrganization(db, person.organizationId, async (tx) => {
-    const record = { ...(await findMovement(tx, person, id)), files: (await filesOf(tx, 'transaction', id)).map(({ id: fileId, name, type, size, status, width, height }) => ({ id: fileId, name, type, size, status, width, height })) };
+    const record = { ...(await findMovement(tx, person, id)), files: (await filesOf(tx, 'transaction', id)).map(({ id: fileId, name, type, size, status, width, height }) => ({ id: fileId, name, type, size, status, width, height })), names: await movementNames(tx, id) };
     const seesCosts = reaches(person, 'project.read_costs', { projectId: record.project_id, createdBy: record.created_by });
     return seesCosts ? { ...record, budget_line: record.budget_category_id && (await categorySpending(tx, record.budget_category_id)) } : record;
   });
