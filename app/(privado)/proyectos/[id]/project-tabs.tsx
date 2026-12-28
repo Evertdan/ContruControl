@@ -10,6 +10,7 @@ const tabs: { label: string; path: string; needs: Action }[] = [
   { label: 'Estimaciones', path: '/estimaciones', needs: 'estimate.read' },
   { label: 'Personal', path: '/personal', needs: 'worker.read' },
   { label: 'Bitácora', path: '/bitacora', needs: 'daily_log.read' },
+  { label: 'Pedidos', path: '/pedidos', needs: 'order.read' },
   { label: 'Fotos', path: '/fotos', needs: 'daily_log.read' },
 ];
 
