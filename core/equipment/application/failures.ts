@@ -8,6 +8,7 @@ import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { newEquipment, type Equipment } from '@/db/equipment';
 import { addFailure, endFailure, findFailure, findRepairExpense, hasCriticalFailure, setMeter, setStatus } from '@/db/equipment-events';
+import { linkPhoto } from '@/db/files';
 import { findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
@@ -96,4 +97,22 @@ export async function resolveFailure(person: AuthContext, equipmentId: string, f
     // The invoice is uploaded as the receipt of this expense.
     return { ...(await detailOf(tx, person, one.id)), expense: expense ? { id: expense.id, folio: expense.folio, status: expense.status } : null };
   });
+}
+
+/** One that a phone reported without a signal. */
+export async function reportCaptured(person: AuthContext, { equipment_id, ...asked }: Record<string, unknown> & { id: string }, db: Database) {
+  await reportFailure(person, String(equipment_id), asked, db);
+  return { id: asked.id };
+}
+
+/** Links a photo that is being uploaded. Whoever reported the failure can add it even if the machine is elsewhere now. */
+export async function addFailurePhoto(tx: Transaction, person: AuthContext, fileId: string, failureId: string): Promise<void> {
+  authorize(person, 'equipment.use');
+  const { organizationId, userId } = person;
+  const event = await findFailure(tx, failureId);
+  if (!event) throw new AppError('NOT_FOUND', 'No encontramos esta falla.');
+  if (event.created_by !== userId) await reachEquipment(tx, person, 'equipment.use', event.equipment_id);
+  if (!(await linkPhoto(tx, { id: fileId, organizationId, createdBy: userId }, { type: 'equipment_event', id: event.id }, {}))) return;
+  const { name, project_id } = (await findRecord(tx, newEquipment, event.equipment_id)) as Equipment;
+  await recordChange(tx, { organizationId, userId, projectId: project_id ?? undefined, action: 'equipment.use', entityType: 'equipment', entityId: event.equipment_id, summary: `Agregó una foto de la falla de ${name}.` });
 }

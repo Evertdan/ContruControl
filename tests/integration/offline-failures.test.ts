@@ -1,0 +1,123 @@
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { GET as PULL } from '@/app/api/sync/pull/route';
+import { POST as PUSH } from '@/app/api/sync/push/route';
+import { getAuthContext } from '@/core/access/application/get-auth-context';
+import { getEquipment } from '@/core/equipment/application/equipment';
+import { requestUpload } from '@/core/files/application/files';
+import type { Role } from '@/core/shared/permissions';
+import { applyMigrations } from '@/db/apply-migrations';
+import { createDatabase } from '@/db/client';
+import { captureFailure, readFleet, type Report } from '@/lib/offline/equipment';
+import { listPhotos } from '@/lib/offline/photos';
+import { listQueue } from '@/lib/offline/queue';
+import { LocalStore } from '@/lib/offline/store';
+import { startSync, type SyncState } from '@/lib/offline/sync';
+import type { Storage } from '@/lib/server/storage';
+import { currentIdentity } from '@/lib/server/session';
+import { createCompany, signIn } from './fixtures';
+
+vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+
+const url = process.env.INTEGRATION_DATABASE_URL!;
+const db = createDatabase(url);
+let [company, store, digger] = [] as unknown as [Awaited<ReturnType<typeof createCompany>>, LocalStore, string];
+/** The server saves what it gets, and its next answer is lost. */
+let loses = false;
+/** The failures whose photo went up. */
+let sent: string[] = [];
+/** The signal goes after sending and before downloading. */
+let isCut = false;
+beforeAll(async () => {
+  await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+  for (const [name, value] of Object.entries({ indexedDB: new IDBFactory(), IDBKeyRange, window: new EventTarget(), document: Object.assign(new EventTarget(), { visibilityState: 'visible' }) })) vi.stubGlobal(name, value);
+  vi.stubEnv('DATABASE_URL', url);
+  vi.stubGlobal('fetch', async (place: string, init?: RequestInit) => {
+    if (place === '/api/files') sent.push(JSON.parse(init!.body as string).equipment_event_id);
+    if (isCut && place.startsWith('/api/sync/pull')) throw new TypeError('Failed to fetch');
+    if (place.startsWith('/api/files')) return Response.json({});
+    const answer = await (place === '/api/sync/push' ? PUSH : PULL)(new Request(`https://app.test${place}`, init));
+    if (place === '/api/sync/push' && loses) { loses = false; throw new TypeError('Failed to fetch'); }
+    return answer;
+  });
+});
+beforeEach(async () => {
+  company = await createCompany(db);
+  sent = [];
+  digger = await add('equipment', { name: 'Retroexcavadora CAT 320', kind: 'machinery', ownership: 'owned', monthly_cost_cents: 1, monthly_hours: 160, meter_unit: 'hours', meter_value: 0, maintenance_interval: 250, project_id: company.project });
+  const session = await signIn(company, 'resident', [company.project]);
+  vi.mocked(currentIdentity).mockResolvedValue(session);
+  store = await LocalStore.open({ userId: session.userId, organizationId: company.id });
+  await synchronize();
+});
+afterAll(async () => { vi.unstubAllGlobals(); await db.$client.end(); });
+
+const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
+async function add(table: string, fields: Record<string, unknown>) {
+  const id = randomUUID();
+  const all = Object.entries({ id, organization_id: company.id, created_by: 'user', ...fields });
+  await run(sql`insert into ${sql.identifier(table)} (${sql.join(all.map(([name]) => sql.identifier(name)), sql`, `)}) values (${sql.join(all.map(([, value]) => sql`${value}`), sql`, `)})`);
+  return id;
+}
+/** Opens the app until it has nothing else to send or to download, or the signal goes. */
+const synchronize = () => new Promise<void>((resolve, reject) => {
+  const syncing = startSync(store, (state: SyncState) => {
+    if (state === 'syncing') return;
+    syncing.stop();
+    if (state === 'synced' || state === 'offline') resolve(); else reject(new Error(state));
+  });
+});
+const leak = (more = {}): Report => ({ equipment_id: digger, failure_type: 'hydraulic', severity: 'critical', description: 'Fuga de aceite', occurred_on: '2026-01-26', ...more });
+const photo = { name: 'fuga.jpg', type: 'image/jpeg' as const, bytes: new ArrayBuffer(10) };
+/** What the phone says of the machine. */
+async function known() {
+  const { equipment, waiting } = await readFleet(store);
+  return { machines: equipment.map(({ status, failures }) => [status, failures.map(({ description }) => description)]), waiting: waiting.map(({ state }) => state) };
+}
+const events = () => run(sql`select id, severity, project_id from equipment_events`);
+
+test('a failure reported without a signal arrives once, stops the machine from the start, and its photo goes after it', async () => {
+  expect(await known()).toEqual({ machines: [['active', []]], waiting: [] });
+  expect(JSON.stringify(await readFleet(store))).not.toContain('cost');
+  const id = await captureFailure(store, leak(), [photo]);
+  expect(await known()).toEqual({ machines: [['failure', ['Fuga de aceite']]], waiting: ['pending'] });
+  loses = true;
+  await synchronize();
+  isCut = true;
+  await synchronize();
+  isCut = false;
+  expect(await known()).toEqual({ machines: [['failure', ['Fuga de aceite']]], waiting: [] });
+  await synchronize(); // the photo goes last, once the download ends
+  expect([await events(), await listQueue(store), sent]).toEqual([[{ id, severity: 'critical', project_id: company.project }], [], [id]]);
+});
+
+test('a minor one leaves it working, and one of a machine that is no longer here is refused with its reason', async () => {
+  await captureFailure(store, leak({ severity: 'minor', description: 'Foco fundido' }));
+  expect((await known()).machines).toEqual([['active', ['Foco fundido']]]);
+  await synchronize();
+  await captureFailure(store, leak(), [photo]);
+  await run(sql`update equipment set project_id = null where id = ${digger}`);
+  isCut = true;
+  await synchronize();
+  isCut = false;
+  expect(await known()).toEqual({ machines: [['active', ['Foco fundido']]], waiting: ['rejected'] });
+  expect([(await events()).length, (await listPhotos(store)).length, sent]).toEqual([1, 1, []]);
+});
+
+test('the photo of a failure is added by whoever reported it, and seen by whoever sees the machine', async () => {
+  const id = await captureFailure(store, leak());
+  await synchronize();
+  const storage = { uploadLink: async () => 'https://storage.test/upload' } as unknown as Storage;
+  const person = async (role: Role, projects: string[]) => getAuthContext(await signIn(company, role, projects));
+  const upload = async (one: Awaited<ReturnType<typeof person>>) => {
+    const file = randomUUID();
+    await requestUpload({ db, storage }, one, { id: file, name: 'fuga.jpg', type: 'image/jpeg', size: 10, sha256: 'a'.repeat(64), equipment_event_id: id });
+    return file;
+  };
+  const file = await upload(await getAuthContext((await currentIdentity())!));
+  await expect(upload(await person('resident', []))).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  await expect(upload(await person('accountant', []))).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  expect((await getEquipment(await person('manager', [company.project]), digger, db)).failures).toMatchObject([{ id, photos: [{ id: file, status: 'pending' }] }]);
+});

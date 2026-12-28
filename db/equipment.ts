@@ -26,11 +26,11 @@ export const equipment: Kind<EquipmentFields> = {
 export const newEquipment: Kind<EquipmentFields & FirstFields> = { ...equipment, fields: [...equipment.fields, 'meter_unit', 'meter_value', 'last_maintenance_meter', 'project_id'] };
 
 export type OpenFailure = { id: string; failure_type: string; severity: 'minor' | 'medium' | 'critical'; description: string; reported_at: string; reported_by: string | null };
-export type EquipmentFilter = { projectIds?: string[] | undefined; id?: string; project_id?: string | undefined; status?: EquipmentStatus | undefined; archived: boolean; q: string };
+export type EquipmentFilter = { projectIds?: string[] | undefined; id?: string; ids?: string[]; project_id?: string | undefined; status?: EquipmentStatus | undefined; archived: boolean; q: string };
 export type ListedEquipment = Equipment & { project: string | null; operator: string | null; next_maintenance_meter: string; /** The open ones, the most serious first. */ failures: OpenFailure[]; /** What the operator earns in a day of so many hours. */ wage_cents: number; work_hours: string };
 const reached = ({ projectIds, project_id }: Pick<EquipmentFilter, 'projectIds' | 'project_id'>) => sql`${projectIds ? sql`and e.project_id = any(${sql.param(projectIds)}::uuid[])` : sql``} ${project_id ? sql`and e.project_id = ${project_id}` : sql``}`;
 
-export async function listEquipment(tx: Transaction, { after, limit }: Page, { id, status, archived, q, ...places }: EquipmentFilter): Promise<ListedEquipment[]> {
+export async function listEquipment(tx: Transaction, { after, limit }: Page, { id, ids, status, archived, q, ...places }: EquipmentFilter): Promise<ListedEquipment[]> {
   const { rows } = await tx.execute<ListedEquipment>(sql`
     select e.*, p.name as project, w.name as operator, trim_scale(e.last_maintenance_meter::numeric + e.maintenance_interval::numeric)::text as next_maintenance_meter,
       (select coalesce(json_agg(json_build_object('id', f.id, 'failure_type', f.failure_type, 'severity', f.severity, 'description', f.description, 'reported_at', to_char(f.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
@@ -38,7 +38,7 @@ export async function listEquipment(tx: Transaction, { after, limit }: Page, { i
         from equipment_events f where f.equipment_id = e.id and f.type = 'failure' and f.resolved_at is null) as failures,
       coalesce(w.daily_wage_cents, 0)::float8 as wage_cents, trim_scale(coalesce(w.work_hours, 8))::text as work_hours
     from (select ${equipment.columns} from equipment) e left join projects p on p.id = e.project_id left join employees w on w.id = e.operator_employee_id
-    where ${id ? sql`e.id = ${id}` : sql`(e.archived_at is not null) = ${archived}`} ${reached(places)} ${status ? sql`and e.status = ${status}` : sql``}
+    where ${id ? sql`e.id = ${id}` : ids ? sql`e.id = any(${sql.param(ids)}::uuid[])` : sql`(e.archived_at is not null) = ${archived}`} ${reached(places)} ${status ? sql`and e.status = ${status}` : sql``}
       ${q ? sql`and position(${plain(sql`${q}::text`)} in ${plain(sql`e.name`)}) > 0` : sql``} ${after ? sql`and (lower(e.name), e.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``}
     order by lower(e.name), e.id limit ${limit + 1}`);
   return rows;
@@ -53,4 +53,13 @@ export async function countFleet(tx: Transaction, places: Pick<EquipmentFilter, 
 /** The first line of its history: where it began. */
 export async function addAssignment(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: { equipment_id: string; project_id: string | null; day: string; meter_value: string }): Promise<void> {
   await tx.execute(sql`insert into equipment_events (id, organization_id, created_by, equipment_id, project_id, type, occurred_on, meter_value) values (gen_random_uuid(), ${organizationId}, ${userId}, ${one.equipment_id}, ${one.project_id}, 'assignment', ${one.day}, ${one.meter_value})`);
+}
+
+export async function equipmentAfter(tx: Transaction, after: string, limit: number, projectIds?: string[]): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`select e.id from equipment e where e.id > ${after}::uuid and e.archived_at is null ${reached({ projectIds })} order by e.id limit ${limit}`);
+  return rows.map(({ id }) => id);
+}
+export async function equipmentOfProjects(tx: Transaction, projectIds: string[]): Promise<string[]> {
+  const { rows } = await tx.execute<{ id: string }>(sql`select e.id from equipment e where e.archived_at is null ${reached({ projectIds })}`);
+  return rows.map(({ id }) => id);
 }
