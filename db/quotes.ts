@@ -119,14 +119,14 @@ const seen = sql`
   from quotes q join organizations o on o.id = q.organization_id left join clients c on c.id = q.client_id`;
 
 /** The newest first. */
-export async function listQuotes(tx: Transaction, { after, limit }: Page, status: string, search: string): Promise<(ListedQuote & { place: string })[]> {
+export async function listQuotes(tx: Transaction, { after, limit }: Page, status: string, search: string, clientId?: string): Promise<(ListedQuote & { place: string })[]> {
   if (after && !/^\d{1,18}$/.test(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
   const found = ['folio', 'client_name', 'project_name'].map((name) => sql`position(${plain(sql`${search}::text`)} in ${plain(sql`coalesce(${sql.identifier(name)}, '')`)}) > 0`);
   const { rows } = await tx.execute<ListedQuote & { place: string }>(sql`
     select id, folio, shown_status as status, client_id, client_name, project_name, issued_on::text as issued_on, expires_on::text as expires_on,
       total_cents::float8 as total_cents, version, place::text as place
     from (${seen}) list
-    where ${status === 'all' ? sql`true` : sql`shown_status = ${status}`} ${search ? sql`and (${sql.join(found, sql` or `)})` : sql``}
+    where ${status === 'all' ? sql`true` : sql`shown_status = ${status}`} ${search ? sql`and (${sql.join(found, sql` or `)})` : sql``} ${clientId ? sql`and client_id = ${clientId}` : sql``}
       ${after ? sql`and (place, id) < (${after[0]}::bigint, ${after[1]}::uuid)` : sql``}
     order by place desc, id desc limit ${limit + 1}`);
   return rows;
