@@ -57,6 +57,9 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue. Solo acepta peticiones de su propio sitio |
 | `GET /api/me` | `profile` y `organization`: empresa activa, rol, proyectos, límites y desde cuándo es de solo lectura. Sin empresa elegida, `organization` es nulo |
 | `PATCH /api/settings/profile` | Perfil y preferencias propias |
+| `GET /api/settings/security/sessions` | Sesiones abiertas de la persona: dispositivo, cuándo entró y cuál es la actual |
+| `DELETE /api/settings/security/sessions/:id` | Cerrar otra sesión propia. No cierra la actual |
+| `POST /api/settings/security/password` | Cambiar la contraseña con `current_password` y `password`. Cierra las demás sesiones |
 | `GET, PATCH /api/settings/notifications` | Qué avisos recibe la persona (`types`) y dónde (`push`, `email`) |
 | `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites |
 | `PUT, DELETE /api/settings/organization/logo?version=N` | Logo. El cuerpo es la imagen: PNG, JPG o SVG de hasta 2 MB. Se guarda siempre como PNG. Con `organization_id`, solo si es la empresa abierta |

@@ -57,3 +57,16 @@ export async function findCompany(db: Database, organizationId: string): Promise
     select name, auto_approve_limit_cents::float8 as auto_approve_limit_cents, manager_approve_limit_cents::float8 as manager_approve_limit_cents from organizations where id = ${organizationId}`);
   return rows[0]!;
 }
+
+export type OpenSession = { id: string; user_agent: string | null; created_at: string };
+
+/** The newest first. These tables have no row security: every query needs the person. */
+export async function openSessions(db: Database, userId: string): Promise<OpenSession[]> {
+  const { rows } = await db.execute<OpenSession>(sql`select id, user_agent, created_at from auth_sessions where user_id = ${userId} and expires_at > now() order by created_at desc, id`);
+  return rows;
+}
+
+/** Closes one, or every other when `id` is not given. Never the one that is asking. */
+export async function closeSessions(db: Database, userId: string, current: string, id?: string): Promise<void> {
+  await db.execute(sql`delete from auth_sessions where user_id = ${userId} and id <> ${current} ${id === undefined ? sql`` : sql`and id = ${id}`}`);
+}

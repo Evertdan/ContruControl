@@ -2,6 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST } from '@/app/api/auth/[action]/route';
+import { DELETE as closeOne } from '@/app/api/settings/security/sessions/[id]/route';
+import { GET as listOpen } from '@/app/api/settings/security/sessions/route';
+import { POST as changePassword } from '@/app/api/settings/security/password/route';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { sendMail } from '@/lib/server/mail';
@@ -188,4 +191,58 @@ test('one place cannot try with every account', async () => {
 test('another site cannot use the access, and an unknown action does not exist', async () => {
   for (const origin of ['https://otro.test', 'null', '']) expect((await call('sign-in', { email, password }, { origin })).status).toBe(403);
   for (const action of ['get-session', 'constructor']) expect((await call(action, {})).status).toBe(404);
+});
+
+/** What a browser asks about its own account. */
+async function ask(handler: (request: Request, context: never) => Promise<Response>, { cookies = jar, body, id = '' }: { cookies?: Map<string, string>; body?: object; id?: string } = {}) {
+  await who(cookies);
+  const answer = await handler(new Request('https://app.test/', { method: 'POST', headers: seen.headers, ...(body && { body: JSON.stringify(body) }) }), { params: Promise.resolve({ id }) } as never);
+  return { status: answer.status, body: answer.status === 204 ? undefined : await answer.json() };
+}
+
+test('a session that is closed from another device is refused in its next request', async () => {
+  await register();
+  const phone = new Map<string, string>();
+  await call('sign-in', { email, password }, { cookies: phone });
+  const { items } = (await ask(listOpen)).body;
+  expect(items.map(({ is_this }: { is_this: boolean }) => is_this)).toEqual([false, true]);
+  expect(JSON.stringify(items)).not.toContain('token');
+  const mine = items[1].id;
+  // Nobody closes the one in use here, nor the one of another person.
+  expect((await ask(closeOne, { id: mine })).status).toBe(422);
+  const mailbox = email;
+  email = `${randomUUID()}@ejemplo.test`;
+  const stranger = jar = new Map();
+  await register();
+  await ask(closeOne, { cookies: stranger, id: items[0].id });
+  expect(await who(phone)).not.toBeNull();
+  await call('sign-in', { email: mailbox, password }, { cookies: jar = new Map() });
+  expect([(await ask(closeOne, { id: items[0].id })).status, (await ask(closeOne, { id: items[0].id })).status]).toEqual([204, 204]);
+  expect(await who(phone)).toBeNull();
+  expect((await ask(listOpen, { cookies: phone })).status).toBe(401);
+});
+
+test('changing the password needs the current one, and closes every other session', async () => {
+  await register();
+  const phone = new Map<string, string>();
+  await call('sign-in', { email, password }, { cookies: phone });
+  const next = 'Otra segura 2';
+  expect(await ask(changePassword, { body: { current_password: 'No es 1', password: next } })).toMatchObject({ status: 422, body: { error: { fields: { current_password: expect.any(String) } } } });
+  expect(await ask(changePassword, { body: { current_password: password, password } })).toMatchObject({ status: 422, body: { error: { fields: { password: expect.any(String) } } } });
+  expect(await ask(changePassword, { body: { current_password: password, password: 'debil' } })).toMatchObject({ status: 422, body: { error: { fields: { password: expect.any(String) } } } });
+  expect(await who(phone)).not.toBeNull();
+  const before = await who();
+  expect((await ask(changePassword, { body: { current_password: password, password: next } })).status).toBe(204);
+  expect(await who()).toEqual(before);
+  expect(await who(phone)).toBeNull();
+  expect((await call('sign-in', { email, password }, { cookies: phone })).status).toBe(401);
+  expect((await call('sign-in', { email, password: next }, { cookies: phone })).status).toBe(200);
+});
+
+test('who finds an open session cannot guess the password without end', async () => {
+  await register();
+  const guess = async () => (await ask(changePassword, { body: { current_password: `Intento ${randomUUID()}`, password: 'Otra segura 2' } })).status;
+  const answers = [];
+  for (let time = 0; time < 11; time += 1) answers.push(await guess());
+  expect(answers).toEqual([...Array(10).fill(422), 429]);
 });
