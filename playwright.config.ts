@@ -10,8 +10,9 @@ export default defineConfig({
   // Several verifications share a machine: a page can take more than the usual 5 seconds to open.
   timeout: 90_000,
   expect: { timeout: 20_000 },
+  // The welcome was already seen; welcome.spec.ts starts without it.
   // Requests that a service worker makes cannot be simulated. airplane.spec.ts allows it.
-  use: { baseURL, serviceWorkers: 'block' },
+  use: { baseURL, serviceWorkers: 'block', storageState: { cookies: [], origins: [{ origin: baseURL, localStorage: [{ name: 'cc_welcome', value: '1' }] }] } },
   projects: [
     { name: 'phone', use: { ...devices['Pixel 7'] } },
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
