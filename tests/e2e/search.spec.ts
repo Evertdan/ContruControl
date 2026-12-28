@@ -1,0 +1,45 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const none = { data: [], has_more: false };
+const garcia = {
+  projects: { data: [{ id: 'p1', name: 'Casa García', client_name: 'Familia García', status: 'active' }], has_more: false }, clients: { data: [{ id: 'c1', name: 'Familia García', phone: '7715550101' }], has_more: true },
+  quotes: { data: [{ id: 'q1', folio: 'COT-2026-0025', project_name: 'Casa residencial', client_name: 'Familia García', status: 'sent', total_cents: 616_250_00 }], has_more: false },
+  estimates: { data: [{ id: 'e1', folio: 'EST-2026-0003', project_name: 'Casa García', status: 'approved', is_overdue: false }], has_more: false }, orders: none, suppliers: none,
+};
+
+async function open(page: Page) {
+  const asked: string[] = [];
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'admin', project_ids: [], limits: {} } } }));
+  await page.route('**/api/search?*', (route) => {
+    const q = new URL(route.request().url()).searchParams.get('q')!;
+    asked.push(q);
+    return route.fulfill({ json: q === 'garcía' ? garcia : { projects: none, clients: none, quotes: none, estimates: none, orders: none, suppliers: none } });
+  });
+  await page.goto('/buscar');
+  return asked;
+}
+
+test('one search finds projects, clients and documents, and each one opens', async ({ page }) => {
+  const asked = await open(page);
+  await page.getByRole('searchbox').fill('garcía');
+  await expect(page.getByRole('link', { name: /EST-2026-0003/ })).toHaveAttribute('href', '/estimaciones/e1');
+  await expect(page.getByRole('link', { name: /COT-2026-0025/ })).toContainText('$616,250.00');
+  await expect(page.getByText('Hay más. Escribe algo más preciso para encontrarlo.')).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await page.getByRole('button', { name: 'Obras', exact: true }).click();
+  await expect(page.getByRole('link', { name: /Casa García/ })).toHaveAttribute('href', '/proyectos/p1');
+  await expect(page.getByRole('link', { name: /EST-2026-0003/ })).toHaveCount(0);
+  expect(asked).toEqual(['garcía']);
+});
+
+test('without results it says what to try, and one letter is not searched', async ({ page }) => {
+  const asked = await open(page);
+  const field = page.getByRole('searchbox');
+  await field.fill('zzz');
+  await expect(page.getByText('Revisa cómo está escrito o busca por folio.')).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await field.fill('z');
+  await expect(page.getByText('Sin resultados')).toHaveCount(0);
+  expect(asked).toEqual(['zzz']);
+});

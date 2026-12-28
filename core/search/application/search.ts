@@ -3,6 +3,8 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { permissions, type Action } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { listClients } from '@/db/clients';
+import { listEstimates } from '@/db/estimates';
+import { listOrders } from '@/db/orders';
 import { listProjects } from '@/db/projects';
 import { listQuotes } from '@/db/quotes';
 import { findSuppliers } from '@/db/suppliers';
@@ -22,11 +24,15 @@ export async function searchAll(person: AuthContext, query: URLSearchParams, db:
     return { data: rows.slice(0, page.limit).map(show), has_more: rows.length > page.limit };
   };
   const projectIds = can('project.read') === 'organization' ? undefined : person.projectIds;
+  // Whoever does not see the costs of a project does not see what its estimates add up to.
+  const seesMoney = can('project.read_costs');
   // One after the other: they share the connection of the transaction.
   return withOrganization(db, person.organizationId, async (tx) => ({
     projects: await group(can('project.read'), () => listProjects(tx, page, { projectIds, search, status: 'all', order: 'recent' }), ({ id, name, client_name, status }) => ({ id, name, client_name, status })),
     clients: await group(can('client.read'), () => listClients(tx, page, { search, archived: false, balance: 'all', projects: 'all', order: 'name' }), ({ id, name, phone }) => ({ id, name, phone })),
     quotes: await group(can('quote.read'), () => listQuotes(tx, page, 'all', search), ({ id, folio, project_name, client_name, status, total_cents }) => ({ id, folio, project_name, client_name, status, total_cents })),
     suppliers: await group(can('supplier.read'), () => findSuppliers(tx, search, page.limit), (one) => one),
+    estimates: await group(can('estimate.read'), () => listEstimates(tx, page, { projectIds, status: 'all', q: search }), ({ id, folio, project_name, status, is_overdue, total_cents }) => ({ id, folio, project_name, status, is_overdue, ...(seesMoney && { total_cents }) })),
+    orders: await group(can('order.read'), () => listOrders(tx, page, { projectIds, status: 'all', q: search }), ({ id, folio, supplier, place_name, status, total_cents }) => ({ id, folio, supplier, place_name, status, total_cents })),
   }));
 }
