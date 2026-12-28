@@ -33,7 +33,7 @@ export async function cancelReceivable(person: AuthContext, id: string, input: u
       if (account.version === asked.version + 1) return complete(tx, account.id);
       throw new AppError('INVALID_TRANSITION', 'Esta cuenta ya está cancelada.', undefined, account);
     }
-    if (account.source_type !== 'advance' && account.source_type !== 'other') throw new AppError('INVALID_TRANSITION', 'Esta cuenta viene de otro documento. Cancélala desde ahí.');
+    if (!['advance', 'asset_rental', 'other'].includes(account.source_type)) throw new AppError('INVALID_TRANSITION', 'Esta cuenta viene de otro documento. Cancélala desde ahí.');
     if (account.paid_cents > 0) throw new AppError('INVALID_TRANSITION', 'Esta cuenta tiene cobros. Cancélalos primero.', undefined, account);
     if (account.version !== asked.version) throw new AppError('VERSION_CONFLICT', 'Alguien cambió esta cuenta. Revisa los datos actuales.', undefined, account);
     await cancelAccount(tx, account.id);
