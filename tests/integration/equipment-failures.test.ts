@@ -152,3 +152,25 @@ test('a critical failure tells the admin and the manager, until it is repaired',
   await watchAll(db, [company.id]);
   expect((await told()).every(({ ended }) => ended)).toBe(true);
 });
+
+test('the service is announced by hours or by kilometers, and never before', async () => {
+  const [admin, manager, resident] = [await as('admin'), await as('manager'), await as('resident')];
+  await as('admin');
+  const { body: digger } = await create({ meter_value: '2500' });
+  const { body: truck } = await create({ name: 'Camioneta', kind: 'vehicle', meter_unit: 'km', meter_value: '40000', maintenance_interval: '8500', project_id: null });
+  await run(sql`update equipment set meter_value = case id when ${digger.id} then 2999.99 else 48500 end`);
+  const told = () => run(sql`select user_id, severity, title, body, resolved_at is not null as ended from notifications where type = 'equipment' and user_id in (${admin.userId}, ${manager.userId}, ${resident.userId}) order by body, user_id`);
+  await watchAll(db, [company.id]);
+  const one = { severity: 'info', title: 'Mantenimiento pendiente', ended: false };
+  const both = (body: string) => [admin.userId, manager.userId].sort().map((user_id) => ({ ...one, user_id, body }));
+  const ofTruck = both('Camioneta · marca 48500 km y le toca a 48500');
+  expect(await told()).toEqual(ofTruck);
+  await run(sql`update equipment set meter_value = 3000 where id = ${digger.id}`);
+  await watchAll(db, [company.id]);
+  await watchAll(db, [company.id]);
+  const body = 'Retroexcavadora CAT 320 · marca 3000 horas y le toca a 3000 · Casa de prueba';
+  expect(await told()).toEqual([...ofTruck, ...both(body)]);
+  await run(sql`update equipment set status = 'maintenance' where id = any(${sql.param([digger.id, truck.id])}::uuid[])`);
+  await watchAll(db, [company.id]);
+  expect((await told()).map(({ ended }) => ended)).toEqual([true, true, true, true]);
+});
