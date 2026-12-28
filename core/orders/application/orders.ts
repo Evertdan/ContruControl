@@ -6,7 +6,7 @@ import { mul } from '@/core/shared/money';
 import { authorize, authorizeProject, reaches, type Action } from '@/core/shared/permissions';
 import { categories } from '@/db/budget';
 import { database, type Database } from '@/db/client';
-import { countOrders, listOrders, orderDetails, orderGroups, orderItems, orders, replaceOrderItems, type Order, type OrderFilter, type OrderItem } from '@/db/orders';
+import { countOrders, listOrders, orderDetails, orderGroups, orderItems, orders, replaceOrderItems, versionLeftByPhone, type Order, type OrderFilter, type OrderItem } from '@/db/orders';
 import { findOrganization } from '@/db/organizations';
 import { products } from '@/db/products';
 import { findProject } from '@/db/projects';
@@ -143,4 +143,28 @@ export async function editOrder(person: AuthContext, id: string, input: unknown,
     const { items: _, ...rest } = asked;
     return complete(tx, (await editRecord(tx, orders, author, draft.id, version, { ...rest, project_id: projectId, ...amounts }, `Editó ${summary}.`, linesOf(tx, person, draft.id, lines))) as unknown as SavedOrder);
   });
+}
+
+/** The ones of these that this person can see, whole, for the phone. */
+export async function readOrders(tx: Transaction, person: AuthContext, ids: string[]) {
+  const found = (await findRecords(tx, orders, ids)) as unknown as SavedOrder[];
+  const shown = [];
+  for (const order of found) if (reachesOrder(person, 'order.read', order)) shown.push(await complete(tx, order));
+  return shown;
+}
+
+/**
+ * Saves a draft that a phone captured without a signal. The phone can change it again before it knows that
+ * the one before had arrived: that is not a conflict, because nobody else wrote in between.
+ */
+export async function saveCapturedOrder(person: AuthContext, { id, version, ...draft }: { id: string; version?: unknown }, db: Database, deviceId: string) {
+  try {
+    return await (version === undefined ? createOrder(person, { id, ...draft }, db).then(({ record }) => record) : editOrder(person, id, { ...draft, version }, db));
+  } catch (error) {
+    if (!(error instanceof AppError) || !['IDEMPOTENCY_CONFLICT', 'VERSION_CONFLICT'].includes(error.code)) throw error;
+    const current = await withOrganization(db, person.organizationId, (tx) => versionLeftByPhone(tx, id, { userId: person.userId, deviceId }));
+    if (current !== undefined) return editOrder(person, id, { ...draft, version: current }, db);
+    if (version === undefined) return editOrder(person, id, { ...draft, version: 1 }, db);
+    throw error;
+  }
 }

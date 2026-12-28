@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { readLogs } from '@/core/daily-logs/application/daily-logs';
 import { readExpenses, visibleExpenses } from '@/core/finance/application/expenses';
+import { readOrders } from '@/core/orders/application/orders';
 import { budgetOf } from '@/core/projects/application/budget';
 import { shownProject } from '@/core/projects/application/projects';
 import { complete } from '@/core/quotes/application/quotes';
@@ -14,10 +15,14 @@ import { clients } from '@/db/clients';
 import { concepts } from '@/db/concepts';
 import { logsAfter } from '@/db/daily-logs';
 import { findOrganization, organizationIds } from '@/db/organizations';
+import { ordersAfter } from '@/db/orders';
+import { placesAfter, placesOfProjects, readPlaces } from '@/db/places';
+import { products } from '@/db/products';
 import { projects, type SavedProject } from '@/db/projects';
 import { quotes, type Quote } from '@/db/quotes';
 import { findRecords } from '@/db/records';
 import { forgetChanges, idsAfter, listChanges, logEnd } from '@/db/sync';
+import { suppliers } from '@/db/suppliers';
 import { templates } from '@/db/templates';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { expensesAfter, expensesOfOthers } from '@/db/transactions';
@@ -66,11 +71,16 @@ const sources = {
   attendance: { action: 'attendance.read', table: 'attendance', next: (tx, person, after, limit) => daysAfter(tx, after, limit, operationalDays, projectsOf(person)), read: (tx, person, ids) => readDays(tx, ids, projectsOf(person)) },
   daily_log: { action: 'daily_log.read', table: 'daily_logs', batch: 50, next: (tx, person, after, limit) => logsAfter(tx, after, limit, operationalDays, projectsOf(person)), read: readLogs },
   expense: { action: 'expense.read', table: 'transactions', next: (tx, person, after, limit) => expensesAfter(tx, after, limit, operationalDays, visibleExpenses(person)), read: readExpenses },
+  supplier: { action: 'supplier.read', table: 'suppliers', read: (tx, _, ids) => findRecords(tx, suppliers, ids) },
+  product: { action: 'product.read', table: 'products', read: (tx, _, ids) => findRecords(tx, products, ids) },
+  // Where something can be delivered: the warehouses and the projects.
+  place: { action: 'inventory.read', table: 'inventory_locations', next: (tx, person, after, limit) => placesAfter(tx, after, limit, projectsOf(person)), read: (tx, person, ids) => readPlaces(tx, ids, projectsOf(person)) },
+  purchase_order: { action: 'order.read', table: 'purchase_orders', batch: 50, next: (tx, person, after, limit) => ordersAfter(tx, after, limit, operationalDays, projectsOf(person)), read: readOrders },
 } as const satisfies Record<string, Source>;
 type Type = keyof typeof sources;
 const types = Object.keys(sources) as Type[];
 /** Which records change with each kind of the log. */
-const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], attendance: ['attendance'], daily_log: ['daily_log'], employee: ['crew'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], budget_category: ['budget'], budget_item: ['budget'] };
+const changedBy: Partial<Record<EntityType, Type[]>> = { organization: ['company'], attendance: ['attendance'], daily_log: ['daily_log'], employee: ['crew'], expense: ['expense'], client: ['client'], concept: ['concept'], quote_template: ['quote_template'], quote: ['quote'], project: ['project', 'budget'], supplier: ['supplier'], product: ['product'], warehouse: ['place'], purchase_order: ['purchase_order'], budget_category: ['budget'], budget_item: ['budget'] };
 
 /** One after another: a transaction attends one query at a time. */
 async function inOrder<One, Other>(list: One[], work: (one: One) => Promise<Other>): Promise<Other[]> {
@@ -125,7 +135,8 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
       if (!project_ids.includes(project_id)) throw new AppError('NOT_FOUND', projects.messages.missing);
       const spent = !allowed('expense') ? [] : await expensesAfter(tx, none, projectRecords, operationalDays, { ...visibleExpenses(person), project_id });
       const parts: [Type, string[]][] = [['project', [project_id]], ['budget', [project_id]], ['crew', [project_id]], ['attendance', allowed('attendance') ? await daysAfter(tx, none, projectRecords, operationalDays, [project_id]) : []],
-        ['daily_log', allowed('daily_log') ? await logsAfter(tx, none, projectRecords, operationalDays, [project_id]) : []], ['expense', spent]];
+        ['daily_log', allowed('daily_log') ? await logsAfter(tx, none, projectRecords, operationalDays, [project_id]) : []], ['expense', spent],
+        ['place', await placesOfProjects(tx, [project_id])], ['purchase_order', allowed('purchase_order') ? await ordersAfter(tx, none, projectRecords, operationalDays, [project_id], true) : []]];
       return answer((await inOrder(parts.filter(([type]) => allowed(type)), ([type, ids]) => changesOf(tx, person, type, ids))).flat(), null, false);
     }
 
@@ -155,9 +166,13 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
         const id = type === 'budget' || type === 'crew' ? project : entity_id;
         if (id && allowed(type) && (sources[type].table !== 'projects' || project_ids.includes(id))) found[type].add(id);
       }
+      // A draft can go to another project, which its log does not say.
+      if (entity_type === 'purchase_order' && !everyProject) moved.add(entity_id);
       // The change of an expense is logged in the project where it was.
       if (entity_type === 'expense' && project && project_ids.includes(project) && !everyProject) moved.add(entity_id);
     }
+    // The place of a project has its name.
+    if (allowed('place')) for (const id of await placesOfProjects(tx, [...found.project])) found.place.add(id);
     // Whoever sees only their own expenses is not told about the rest.
     if (permissions['expense.read'][person.role] === 'own') for (const id of await expensesOfOthers(tx, [...moved], person.userId)) moved.delete(id);
     // A new name or category has no project of its own: it changes the list of each project where the worker is.

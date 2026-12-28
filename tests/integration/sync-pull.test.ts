@@ -43,7 +43,7 @@ async function sync(cursor?: string, limit = '500') {
   for (let next = cursor; ; ) {
     const { status, body } = await pull({ limit, ...(next && { cursor: next }) });
     expect(status).toBe(200);
-    expect(body.changes.length).toBeLessThanOrEqual(Number(limit) * 2);
+    expect(body.changes.length).toBeLessThanOrEqual(Number(limit) * 3);
     changes.push(...body.changes);
     next = body.next_cursor;
     if (!body.has_more) return { changes, cursor: next!, projects: body.project_ids as string[] };
@@ -63,6 +63,8 @@ async function addProject() {
   await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${id}, organization_id, 'user', client_id, 'Otra', 'Puebla', 987654, 0.16, '2026-01-05', 30 from projects where id = ${company.project}`);
   return id;
 }
+/** Where the material of a project is delivered. */
+const placeOf = async (project: string) => `place ${(await run(sql`select id from inventory_locations where project_id = ${project}`)).rows[0]!.id}`;
 async function addBudget() {
   const [category, item] = [randomUUID(), randomUUID()];
   await run(sql`insert into budget_categories (id, organization_id, created_by, project_id, name) values (${category}, ${company.id}, 'user', ${company.project}, 'Cimentación')`);
@@ -93,7 +95,7 @@ test('the first download brings everything in pages, and then only what changed'
   for (const [entityType, entityId, action] of [['quote', quote, 'quote.update'], ['project', company.project, 'project.update'], ['concept', concept, 'concept.write']] as const) {
     await company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId: entityType === 'project' ? entityId : undefined, action, entityType, entityId, summary: 'Editó.' }));
   }
-  const changed = [`client ${id}`, `quote ${quote}`, `project ${company.project}`, `budget ${company.project}`, `concept ${concept}`];
+  const changed = [`client ${id}`, `quote ${quote}`, `project ${company.project}`, `budget ${company.project}`, `concept ${concept}`, await placeOf(company.project)];
   await until(first.cursor, changed);
   const { cursor, changes } = await sync(first.cursor, '1');
   expect(names(changes)).toEqual(changed.sort());
@@ -123,7 +125,7 @@ test('a resident downloads only assigned projects, and no cost', async () => {
   await as('resident', [company.project]);
   const { changes, projects, cursor } = await sync();
   expect(projects).toEqual([company.project]);
-  expect(names(changes)).toEqual([`budget ${company.project}`, `company ${company.id}`, `crew ${company.project}`, `project ${company.project}`]);
+  expect(names(changes)).toEqual([`budget ${company.project}`, `company ${company.id}`, `crew ${company.project}`, await placeOf(company.project), `project ${company.project}`]);
   expect(changes.find(({ type }) => type === 'budget')).toMatchObject({ record: { categories: [{ id: category, name: 'Cimentación', items: 1, version: 1 }], items: [{ id: item, version: 1, budget_category_id: category, name: 'Concreto', unit: 'm³', quantity: '2' }] } });
   expect(JSON.stringify(changes.filter(({ type }) => type !== 'company'))).not.toMatch(/cents|rate|payment|123456|234567|246912|469134/);
 
@@ -132,7 +134,7 @@ test('a resident downloads only assigned projects, and no cost', async () => {
   await run(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) select gen_random_uuid(), ${company.id}, 'user', ${other}, id from team_members where user_id = ${user}`);
   expect((await sync(cursor)).projects.sort()).toEqual([company.project, other].sort());
   const added = (await pull({ project_id: other })).body;
-  expect([names(added.changes), added.next_cursor, added.has_more]).toEqual([[`budget ${other}`, `crew ${other}`, `project ${other}`], null, false]);
+  expect([names(added.changes), added.next_cursor, added.has_more]).toEqual([[`budget ${other}`, `crew ${other}`, await placeOf(other), `project ${other}`], null, false]);
   await run(sql`update project_members set removed_at = now() where project_id = ${other}`);
   const change = (id: string) => company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId: id, action: 'budget.update', entityType: 'budget_item', entityId: item, summary: 'Editó.' }));
   await change(other);
@@ -231,7 +233,7 @@ test('the phone keeps who is in each list and the last lists, without wages', as
   await log('attendance', mine, company.project);
   await until(cursor, [`attendance ${mine}`, `crew ${company.project}`]);
   await as('manager', [other]);
-  expect(names((await pull({ project_id: other })).body.changes)).toEqual([`attendance ${theirs}`, `budget ${other}`, `crew ${other}`, `project ${other}`]);
+  expect(names((await pull({ project_id: other })).body.changes)).toEqual([`attendance ${theirs}`, `budget ${other}`, `crew ${other}`, await placeOf(other), `project ${other}`]);
 });
 
 test('the phone keeps the logs of the last days of its projects', async () => {
@@ -249,4 +251,27 @@ test('the phone keeps the logs of the last days of its projects', async () => {
   await until(cursor, [`daily_log ${mine}`]);
   await as('accountant', []);
   expect((await sync()).changes.filter(({ type }) => type === 'daily_log')).toEqual([]);
+});
+
+test('the phone keeps the open orders of its projects and of the warehouses, and forgets the one that leaves', async () => {
+  const other = await addProject();
+  const [supplier, warehouse] = [randomUUID(), randomUUID()];
+  await run(sql`insert into suppliers (id, organization_id, created_by, name) values (${supplier}, ${company.id}, 'user', 'Materiales del Centro')`);
+  await run(sql`insert into inventory_locations (id, organization_id, created_by, name, kind) values (${warehouse}, ${company.id}, 'user', 'Bodega Norte', 'warehouse')`);
+  const order = async (project: string | null, status = 'draft') => {
+    const { rows } = await run(sql`insert into purchase_orders (id, organization_id, created_by, supplier_id, project_id, location_id, status, updated_at)
+      select ${randomUUID()}, ${company.id}, 'user', ${supplier}, ${project}, id, ${status}, now() - interval '61 days' from inventory_locations where ${project ? sql`project_id = ${project}` : sql`id = ${warehouse}`} returning id`);
+    return rows[0]!.id as string;
+  };
+  const [mine, stored, theirs] = [await order(company.project), await order(null, 'approved'), await order(other)];
+  await order(company.project, 'closed');
+  await as('resident', [company.project]);
+  const { changes, cursor } = await sync(undefined, '2');
+  const of = (list: SyncChange[], type: string) => list.filter((one) => one.type === type).map(({ id }) => id).sort();
+  expect(of(changes, 'purchase_order')).toEqual([mine, stored].sort());
+  expect(changes.filter(({ type }) => type === 'place').map(({ id }) => `place ${id}`).sort()).toEqual([await placeOf(company.project), `place ${warehouse}`].sort());
+  expect(of((await pull({ project_id: company.project })).body.changes, 'purchase_order')).toEqual([mine]);
+  await run(sql`update purchase_orders set project_id = ${other}, location_id = (select location_id from purchase_orders where id = ${theirs}) where id = ${mine}`);
+  await company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId: other, action: 'order.update', entityType: 'purchase_order', entityId: mine, summary: 'Editó.' }));
+  await expect.poll(async () => (await sync(cursor)).changes, { timeout: 15_000 }).toEqual([{ type: 'purchase_order', id: mine, operation: 'delete' }]);
 });
