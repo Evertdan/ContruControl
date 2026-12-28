@@ -181,7 +181,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/products` | Productos por proveedor, con `supplier_id` y `q`. La lista trae la fecha y la variación del último precio, y el detalle, su historial |
 | `POST /api/products/:id/prices` | Nuevo precio |
 | `GET /api/materials/:id/prices` | Comparar proveedores, del más barato al más caro. `GET /api/materials?offers=true` trae la misma comparación de cada material de la lista |
-| `CRUD /api/purchase-orders` | Pedidos |
+| `CRUD /api/purchase-orders` | Pedidos. Nacen en borrador, sin folio. Cada renglón congela el precio capturado o, si no se manda, el del catálogo; para una obra lleva `budget_category_id`. La lista se filtra con `status` (`all`, `draft`, `pending_approval`, `to_receive`, `received`), `project_id`, `supplier_id` y `q` |
 | `POST /api/purchase-orders/:id/submit` | Enviar a aprobación |
 | `POST /api/purchase-orders/:id/decide` | Aprobar o rechazar |
 | `POST /api/purchase-orders/:id/reopen` | De rechazado, o aprobado sin recepciones, a borrador |
