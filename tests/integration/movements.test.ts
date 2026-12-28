@@ -122,3 +122,12 @@ test('a movement is cancelled with a reason, stays, and its cost goes back to th
   await run(sql`update transactions set source_type = 'payable_payment', source_id = gen_random_uuid(), status = 'approved' where id = ${waiting}`);
   expect((await cancel(waiting, { version: 3, reason: 'Repetido' })).body.error.message).toBe('Este movimiento viene de un cobro o un pago. Cancélalo desde ahí.');
 });
+
+test('a movement is found by its description or folio, without accents, with the name of its project', async () => {
+  const { body } = await post(expense({ description: 'Diésel, 200 L' }));
+  await post(expense({ description: 'Grava' }));
+  const found = async (q: string) => (await list(`q=${encodeURIComponent(q)}`)).data.map(({ description }: { description: string }) => description);
+  expect([await found('diesel'), await found(body.folio), await found('nada')]).toEqual([['Diésel, 200 L'], ['Diésel, 200 L'], []]);
+  const [{ name }] = (await run(sql`select name from projects`)) as [{ name: string }];
+  expect((await list('q=diesel')).data[0]).toMatchObject({ id: body.id, project_name: name });
+});

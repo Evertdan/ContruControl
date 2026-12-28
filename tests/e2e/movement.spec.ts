@@ -140,3 +140,33 @@ test('whoever captured a rejected expense corrects it and sends it again', async
   await expect(page.getByText('Lo autoriza el gerente de la obra o un administrador.')).toBeVisible();
   expect(asked).toEqual({ version: 3, total_cents: 8_120_00, has_invoice: true, category: 'materials', payment_method: 'transfer', description: 'Cemento, 50 bultos', occurred_on: '2026-01-18', project_id: project.id, budget_category_id: null });
 });
+
+test('the movements go by day, and are searched and filtered', async ({ page, isMobile }) => {
+  const asked: URLSearchParams[] = [];
+  const listed = [{ ...movement, project_name: 'Casa García' }, { ...movement, id: 'i', type: 'income', description: 'Anticipo', total_cents: 45_000_00, project_name: null }];
+  await page.route('**/api/projects?**', (route) => route.fulfill({ json: { data: [{ id: 'p', name: 'Casa García' }], next_cursor: null } }));
+  await page.route('**/api/transactions?**', (route) => { asked.push(new URL(route.request().url()).searchParams); return route.fulfill({ json: { data: asked.at(-1)!.get('q') ? [] : listed, next_cursor: null } }); });
+  await open(page, 'admin', { movement: {} });
+  await page.goto('/finanzas/movimientos?status=pending');
+  const seen = (text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
+  await expect(seen('+$45,000.00')).toBeVisible();
+  await expect(seen('−$9,250.00')).toBeVisible();
+  if (isMobile) await expect(page.getByRole('heading', { name: '18 ene 2026' })).toBeVisible();
+  expect(asked[0]!.get('status')).toBe('pending');
+  expect(await violations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Gastos', exact: true }).click();
+  await expect.poll(() => asked.at(-1)!.toString()).toBe('type=expense');
+  await page.getByRole('button', { name: 'Filtrar (1)' }).click();
+  await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
+  await page.getByLabel('Importe desde').fill('500');
+  await page.getByLabel('Importe hasta').fill('100');
+  await page.getByRole('button', { name: 'Aplicar' }).click();
+  await expect(page.getByText('Debe ser igual o mayor al importe inicial.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('Importe hasta').fill('10,000');
+  await page.getByRole('button', { name: 'Aplicar' }).click();
+  await expect.poll(() => asked.at(-1)!.toString()).toBe('type=expense&project_id=p&min_cents=50000&max_cents=1000000');
+  await page.getByLabel('Buscar movimiento o folio').fill('grava');
+  await expect(page.getByText('Ningún movimiento coincide')).toBeVisible();
+});
