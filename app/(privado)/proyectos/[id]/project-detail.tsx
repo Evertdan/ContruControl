@@ -42,7 +42,7 @@ export function ProjectDetail({ id }: { id: string }) {
       {project && (
         <>
           <ProjectTabs id={id} />
-          <div className="cc-row"><StatusBadge status={project.status} />{project.status !== 'active' && project.status_reason && <p>{project.status_reason}</p>}{canChange && <Button variant="tertiary" onClick={() => { setNotice(undefined); setIsChanging(true); }}>Cambiar estado</Button>}</div>
+          <div className="cc-row"><StatusBadge status={project.status} />{project.status !== 'active' && project.status_reason && <p>{project.status_reason}</p>}{canChange && <Button variant="tertiary" onClick={() => { setNotice(undefined); setIsChanging(true); }}>Cambiar estado</Button>}<Link className="cc-btn cc-btn--tertiary" href={`/reportes/obra?obra=${id}`}>Reporte de obra</Link></div>
           {notice && <Alert tone="success">{notice}</Alert>}
           {isChanging && <ChangeStatus project={project} isAdmin={isAdmin} onClose={() => setIsChanging(false)} onDone={(text) => { setIsChanging(false); setNotice(text); reload(); }} />}
           {permissions['project.read_costs'][organization.role] && <Summary id={id} />}
