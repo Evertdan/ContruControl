@@ -5,12 +5,13 @@ import { authorize, permissions } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { filesOf, linkPhoto } from '@/db/files';
-import { addStart, findPlace, findStart, isMeasured, listMaterials, materials, type Material } from '@/db/materials';
+import { addStart, findStart, isMeasured, listMaterials, materials, type Material } from '@/db/materials';
 import { offersOf } from '@/db/products';
 import { archiveRecord, createRecord, editRecord, findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, optional, readFields, requiredText, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
+import { reachPlace } from './places';
 
 const invalid = 'Revisa los datos del material.';
 const quantity = decimal(4, 'Escribe una cantidad de cero o más.');
@@ -23,15 +24,6 @@ const filters = z.object({ archived: z.stringbool().default(false), q: text(100)
 
 /** What it cost is only for who sees costs. */
 const shown = (person: AuthContext, { last_cost_cents, ...material }: Material) => ({ ...material, ...(permissions['project.read_costs'][person.role] && { last_cost_cents }) });
-
-/** A warehouse is of the whole company; the material of a project is handled by who is in it. */
-async function reachPlace(tx: Transaction, person: AuthContext, id: string) {
-  const place = await findPlace(tx, id);
-  const scope = authorize(person, 'inventory.adjust');
-  if (!place || (place.project_id && scope !== 'organization' && !person.projectIds.includes(place.project_id))) throw new AppError('NOT_FOUND', 'No encontramos esa bodega u obra.');
-  if (place.archived_at) throw new AppError('INVALID_TRANSITION', 'Esa bodega está archivada. Elige otra.');
-  return place;
-}
 
 /** Registers a material, with what there is of it in one place and from how much on to order more. */
 export async function createMaterial(person: AuthContext, input: unknown, db: Database = database()) {
@@ -46,7 +38,7 @@ export async function createMaterial(person: AuthContext, input: unknown, db: Da
       read: async () => JSON.stringify(await findStart(tx, id)),
       attach: async (record) => record,
       save: async () => {
-        if (first) await reachPlace(tx, person, first.location_id);
+        if (first) await reachPlace(tx, person, 'inventory.adjust', first.location_id);
         await addStart(tx, person, id, said);
       },
     });

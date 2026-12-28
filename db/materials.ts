@@ -32,12 +32,6 @@ export async function isMeasured(tx: Transaction, id: string): Promise<boolean> 
   return rows[0]!.used;
 }
 
-export type Place = { id: string; name: string; project_id: string | null; archived_at: string | null };
-export async function findPlace(tx: Transaction, id: string): Promise<Place | undefined> {
-  const { rows } = await tx.execute<Place>(sql`select id, name, project_id, archived_at from inventory_locations where id = ${id}`);
-  return rows[0];
-}
-
 const reason = 'Existencia inicial';
 export type Start = { location_id: string | null; quantity: string; unit_cost_cents: number; minimum_quantity: string | null };
 /** What was said when the material was registered. */

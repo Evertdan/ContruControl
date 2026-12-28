@@ -30,9 +30,9 @@ afterAll(() => db.$client.end());
 
 const as = async (role: Role, projects = [company.project]) => { const identity = await signIn(company, role, projects); vi.mocked(currentIdentity).mockResolvedValue(identity); return getAuthContext(identity, db); };
 const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
-async function place(name: string, project: string | null = null, archived = false) {
+async function place(name: string, archived = false) {
   const id = randomUUID();
-  await run(sql`insert into inventory_locations (id, organization_id, created_by, name, kind, project_id, archived_at) values (${id}, ${company.id}, 'user', ${name}, ${project ? 'project' : 'warehouse'}, ${project}, ${archived ? sql`now()` : null})`);
+  await run(sql`insert into inventory_locations (id, organization_id, created_by, name, kind, archived_at) values (${id}, ${company.id}, 'user', ${name}, 'warehouse', ${archived ? sql`now()` : null})`);
   return id;
 }
 const request = (method: string, body?: unknown, query = '') => new Request(`https://app.test/${query}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -60,7 +60,7 @@ test('without stock it keeps the cost and the minimum, and a wrong place saves n
   expect((await create({ id, start })).status).toBe(200);
   expect((await create({ id, start: { ...start, minimum_quantity: '6' } })).status).toBe(409);
   expect(await run(sql`select 1 from stock_movements`)).toEqual([]);
-  const closed = await place('Bodega vieja', null, true);
+  const closed = await place('Bodega vieja', true);
   expect((await create({ start: { location_id: closed, quantity: '1' } })).status).toBe(409);
   expect((await create({ start: { location_id: randomUUID(), quantity: '1' } })).status).toBe(404);
   expect((await create({ start: { location_id: warehouse, quantity: '-1' } })).status).toBe(422);
@@ -94,7 +94,8 @@ test('the list finds by name and category, and leaves out the archived ones', as
 test('each role sees and changes what it should', async () => {
   const other = randomUUID();
   await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${other}, organization_id, 'user', client_id, 'Otra obra', 'Puebla', 100, 0.16, '2026-01-05', 30 from projects where id = ${company.project}`);
-  const [mine, foreign] = [await place('Casa', company.project), await place('Otra obra', other)];
+  const placeOf = async (project: string) => (await run(sql`select id from inventory_locations where project_id = ${project}`))[0]!.id as string;
+  const [mine, foreign] = [await placeOf(company.project), await placeOf(other)];
   await as('manager');
   expect((await create({ start: { location_id: foreign, quantity: '1' } })).status).toBe(404);
   const { status, body } = await create({ start: { location_id: mine, quantity: '1', unit_cost_cents: 10_00 } });

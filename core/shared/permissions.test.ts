@@ -87,6 +87,7 @@ const reviewed = `
   material.read                 A A A A
   material.write                A A - -
   inventory.read                A a a A
+  warehouse.write               A A - -
   inventory.move                A a a -
   inventory.adjust              A a - -
   equipment.read                A A a A

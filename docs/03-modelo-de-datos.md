@@ -736,6 +736,14 @@ CREATE TABLE inventory_locations (LIKE _base INCLUDING ALL,
   FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
 );
 
+-- Cada obra es también un lugar de entrega, desde que se crea.
+CREATE FUNCTION add_project_place() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO inventory_locations (id, organization_id, created_by, name, kind, project_id) VALUES (gen_random_uuid(), NEW.organization_id, NEW.created_by, NEW.name, 'project', NEW.id);
+  RETURN NULL;
+END $$;
+CREATE TRIGGER project_place AFTER INSERT ON projects FOR EACH ROW EXECUTE FUNCTION add_project_place();
+
 -- Precios sin IVA; el IVA se calcula sobre el subtotal del pedido.
 CREATE TABLE purchase_orders (LIKE _base INCLUDING ALL,
   folio text,

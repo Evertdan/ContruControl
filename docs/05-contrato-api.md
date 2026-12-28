@@ -188,7 +188,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/purchase-orders/:id/close` | Cerrar con faltantes |
 | `POST /api/purchase-orders/:id/cancel` | Cancelar sin recepciones |
 | `POST /api/purchase-orders/:id/receptions` | Recibir |
-| `CRUD /api/inventory/locations` | Bodegas y obras |
+| `CRUD /api/inventory/locations` | Bodegas y obras. Se crean y editan bodegas; el lugar de cada obra nace con ella y lleva su nombre. Una bodega con existencias, herramienta o pedidos por recibir no se archiva |
 | `CRUD /api/materials` | Materiales; busca con `?q=`. Al crear, `start` lleva `location_id`, `quantity`, `unit_cost_cents` y `minimum_quantity`; la existencia inicial queda como ajuste |
 | `GET /api/inventory/stock` | Existencias |
 | `POST /api/inventory/movements` | Traslado, consumo o ajuste |
