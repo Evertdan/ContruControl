@@ -127,6 +127,13 @@
       "when": 1798391423103,
       "tag": "0017_order_approval",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798391483103,
+      "tag": "0018_reception_amounts",
+      "breakpoints": true
     }
   ]
 }
