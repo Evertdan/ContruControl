@@ -17,18 +17,44 @@ const never = () => () => {};
 /** What only the browser knows, with the value the server uses. */
 const useBrowser = (read: () => boolean, onServer: boolean) => useSyncExternalStore(never, read, () => onServer);
 
-/** Offers once to install the app. Android and desktop have a button; on iPhone and iPad only the person can do it. */
-export function InstallApp() {
+function useInstall() {
   const offer = useSyncExternalStore(onInstallOffer, installOffer, () => undefined);
   const byHand = useBrowser(isIos, false);
   const installed = useBrowser(isInstalled, true);
+  return { offer, byHand, canInstall: !installed && (byHand || offer !== undefined) };
+}
+
+/** The row of the menu, for who said "Ahora no". It is only there when it can do something. */
+export function InstallLink() {
+  const { canInstall } = useInstall();
+  const [isOpen, setIsOpen] = useState(false);
+  if (!canInstall) return null;
+  return (
+    <>
+      <ul className="cc-links">
+        <li>
+          <button type="button" aria-haspopup="dialog" onClick={() => setIsOpen(true)}>
+            <span className="cc-list__icon cc-tone--neutral"><Icon name="download" size={24} /></span>
+            <span><strong>Instalar la app</strong><span className="cc-note">Acceso desde tu pantalla de inicio</span></span>
+            <Icon name="chevron" />
+          </button>
+        </li>
+      </ul>
+      {isOpen && <InstallApp isAsked onClose={() => setIsOpen(false)} />}
+    </>
+  );
+}
+
+/** Offers once to install the app, or whenever the person asks. Android and desktop have a button; on iPhone and iPad only the person can do it. */
+export function InstallApp({ isAsked = false, onClose }: { isAsked?: boolean; onClose?: () => void }) {
+  const { offer, byHand, canInstall } = useInstall();
   const answered = useBrowser(wasAnswered, true);
   const [closed, setClosed] = useState(false);
 
-  const close = () => { remember(); setClosed(true); };
+  const close = () => { remember(); setClosed(true); onClose?.(); };
   const install = () => { void offer?.prompt(); close(); };
   return (
-    <Sheet open={!installed && !answered && !closed && (byHand || offer !== undefined)} title="Instala ContruControl" onClose={close}>
+    <Sheet open={canInstall && !closed && (isAsked || !answered)} title="Instala ContruControl" onClose={close}>
       <div className="cc-install">
         {/* eslint-disable-next-line @next/next/no-img-element -- a brand SVG needs no optimization */}
         <img src="/brand/app-icon.svg" alt="" width={64} height={64} />

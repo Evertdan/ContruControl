@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import type { Role } from '@/core/shared/permissions';
+import { SyncStatus } from '../offline/sync-status';
 import { Icon, type IconName } from '../ui/icon';
 import { Sheet } from '../ui/sheet';
 import { useCompanyChange } from './company-change';
@@ -58,6 +59,7 @@ export function AppShell({ member: { name, company, companies, role }, title, su
           </div>
           <p className="cc-appbar__desktop"><strong>{company}</strong></p>
           <span className="cc-appbar__desktop"><Tool href="/buscar" label="Buscar en todo" icon="search" /></span>
+          <span className="cc-appbar__desktop"><SyncStatus /></span>
           <Tool href="/avisos" label="Avisos" icon="bell" />
           <button type="button" className="cc-account" aria-haspopup="dialog" onClick={() => setOpen('account')}>
             <span className="cc-hidden">Mi cuenta: {name}, {roleNames[role]}</span>

@@ -2,7 +2,7 @@ import type { Organization } from './member';
 
 export type Me = { user_id: string; profile: { name: string } | null; organization: Organization | null };
 /** The screens that work without a signal. Each module adds its own. */
-export const offlinePages = ['/inicio', '/cotizaciones/nueva', '/finanzas', '/finanzas/gasto', '/pendientes', '/pendientes/gasto'];
+export const offlinePages = ['/inicio', '/cotizaciones/nueva', '/finanzas', '/finanzas/gasto', '/pendientes', '/pendientes/gasto', '/menu'];
 const place = 'cc_member';
 
 /** Who used the app last on this phone, or nobody after the session or the access ends. A browser that keeps nothing only loses this. */
