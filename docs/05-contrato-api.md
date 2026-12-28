@@ -103,7 +103,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/public/quotes/:token` | Vista del cliente, sin sesión |
 | `GET /api/public/quotes/:token/pdf` | El mismo PDF para el cliente, mientras el enlace funcione. Responde igual que el anterior |
 | `POST /api/public/quotes/:token/decide` | Decisión del cliente. Cuerpo: `decision`. Responde la cotización pública actualizada |
-| `CRUD /api/simulations` | Simulador |
+| `CRUD /api/simulations` | Simulador: `name`, `price_cents`, `target_margin` (0.25 = 25 % sobre la venta) e `items`. La ficha trae `result`, con el margen, el precio sugerido y el costo máximo. `DELETE` la elimina y lleva `version` |
 | `POST /api/simulations/:id/convert` | Pasar a cotización; rechaza un precio menor al costo |
 
 ### Obra
