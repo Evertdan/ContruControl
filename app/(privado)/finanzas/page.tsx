@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import { OwnExpenses } from './own-expenses';
+import { Finance } from './finance';
 
-export const metadata: Metadata = { title: 'Mis gastos · ContruControl' };
+export const metadata: Metadata = { title: 'Finanzas · ContruControl' };
 
 export default function FinancePage() {
-  return <OwnExpenses />;
+  return <Finance />;
 }

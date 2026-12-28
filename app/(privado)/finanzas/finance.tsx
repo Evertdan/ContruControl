@@ -1,0 +1,104 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
+import { Screen } from '@/components/navigation/screen';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
+import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { useList } from '@/components/use-list';
+import { useLoad } from '@/components/use-load';
+import { monthPeriod, type Period } from '@/core/finance/domain/period';
+import { formatDay, todayIn } from '@/core/shared/dates';
+import { permissions } from '@/core/shared/permissions';
+import { type ListedMovement, MovementList } from './movement-list';
+import { money } from './movement-status';
+import { OwnExpenses } from './own-expenses';
+import { ChoosePeriod, periodTitle } from './period';
+
+type Flow = Period & Record<'cash_in_cents' | 'cash_in_count' | 'cash_out_cents' | 'cash_out_count' | 'flow_cents', number>;
+type Owed = { total_cents: number; overdue_cents: number; next_due_date: string | null };
+type Summary = { current: Flow; previous: Flow; receivable: Owed; payable: Owed };
+
+const count = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`;
+
+/** Who does not see incomes finds here only what they captured. */
+export function Finance() {
+  const { organization: { role } } = useMember();
+  return permissions['income.read'][role] ? <Panel /> : <OwnExpenses />;
+}
+
+function Panel() {
+  const { organization: { role } } = useMember();
+  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const [period, setPeriod] = useState<Period>(() => monthPeriod(today));
+  const [isChoosing, setIsChoosing] = useState(false);
+  const { status, data, reload } = useLoad<Summary>(`/api/finance/summary?from=${period.from}&to=${period.to}`);
+  const where = permissions['income.read'][role] === 'organization' ? 'todas las obras' : 'tus obras';
+  const add = <Link className="cc-btn cc-btn--primary" href="/finanzas/gasto"><Icon name="add" />Registrar gasto</Link>;
+  return (
+    <Screen title="Finanzas" subtitle={`${periodTitle(period)}, ${where}`} needs="income.read" action={add}>
+      <div className="cc-row">
+        <Button variant="secondary" onClick={() => setIsChoosing(true)}>Elegir periodo</Button>
+      </div>
+      {isChoosing && <ChoosePeriod period={period} today={today} onChange={(one) => { setPeriod(one); setIsChoosing(false); }} onClose={() => setIsChoosing(false)} />}
+      {status === undefined && !data && <LoadingList label="Cargando el flujo" />}
+      {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar tus finanzas" onRetry={reload} />}
+      {data && <Flow summary={data} />}
+      <div className="cc-company">
+        {data && <Amounts summary={data} />}
+        <div className="cc-company__main"><Latest /></div>
+      </div>
+      <div className="cc-only-phone">{add}</div>
+    </Screen>
+  );
+}
+
+function Flow({ summary: { current, previous } }: { summary: Summary }) {
+  return (
+    <>
+      <section className="cc-flow" aria-labelledby="flow">
+        <h2 id="flow">Flujo del periodo</h2>
+        <strong className="cc-flow__total">{money(current.flow_cents)}</strong>
+        <p>Cobrado {money(current.cash_in_cents)} en {count(current.cash_in_count, 'cobro', 'cobros')}, menos gastado {money(current.cash_out_cents)} en {count(current.cash_out_count, 'gasto', 'gastos')}.</p>
+        <p>Periodo anterior: {money(previous.flow_cents)}</p>
+      </section>
+      <p className="cc-note">El flujo no es utilidad: incluye anticipos de trabajo por hacer.</p>
+    </>
+  );
+}
+
+function Amounts({ summary: { receivable, payable } }: { summary: Summary }) {
+  return (
+    <div className="cc-stack">
+      <Owes id="receivable" title="Por cobrar" owed={receivable} />
+      <Owes id="payable" title="Por pagar" owed={payable} />
+    </div>
+  );
+}
+
+function Owes({ id, title, owed }: { id: string; title: string; owed: Owed }) {
+  return (
+    <section className="cc-card cc-section" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <strong className="cc-amount">{money(owed.total_cents)}</strong>
+      {owed.overdue_cents > 0 && <Alert tone="error">{money(owed.overdue_cents)} ya vencidos</Alert>}
+      {owed.next_due_date && <p className="cc-note">Lo más próximo vence el {formatDay(owed.next_due_date)}.</p>}
+    </section>
+  );
+}
+
+/** The latest ones, whatever the period: also what waits to be approved. */
+function Latest() {
+  const { status, rows, reload } = useList<ListedMovement>('/api/transactions', { limit: '5' });
+  return (
+    <section className="cc-section" aria-labelledby="latest">
+      <div className="cc-split"><h2 id="latest">Últimos movimientos</h2><Link href="/finanzas/movimientos">Ver todos</Link></div>
+      {status === undefined && <LoadingList label="Cargando los movimientos" />}
+      {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar los movimientos" onRetry={reload} />}
+      {rows?.length === 0 && <Message title="Aún no hay movimientos" detail="Registra el primer gasto, o el cobro de un anticipo." />}
+      {rows && rows.length > 0 && <MovementList rows={rows} caption="Últimos movimientos" />}
+    </section>
+  );
+}
