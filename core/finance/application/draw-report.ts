@@ -4,8 +4,8 @@ import { drawCompany, drawFooters, drawTable, drawTotals, ink, margin, readable,
 /** Raise it when the design changes: the saved PDFs are drawn again. */
 export const layout = 1;
 
-/** The first column is text and the others are figures. */
-export type Section = { title?: string; columns: string[]; rows: string[][] };
+/** The first column is text, and the others are figures unless `left` says that they are text too. */
+export type Section = { title?: string; columns: string[]; left?: boolean[]; rows: string[][] };
 export type Report = {
   company: Letterhead; title: string; /** The project or the client. */ about: string; date: string;
   /** Who it is for, when it must not leave the company. */ tag?: string;
@@ -24,12 +24,12 @@ export function drawReport(saved: Report, logo?: Buffer): Promise<Uint8Array<Arr
   if (tag) style(9, '#B42318', 'bold').text(tag, right);
   style(18, ink, 'bold').text(title, margin, Math.max(end, doc.y) + 24, { width }).moveDown(0.8);
 
-  for (const [index, { title: name, columns, rows }] of sections.entries()) {
+  for (const [index, { title: name, columns, left, rows }] of sections.entries()) {
     if (index > 0) doc.y += 20;
     if (name) { room(110); style(12, ink, 'bold').text(name, margin, doc.y, { width }).moveDown(0.3); }
-    const figure = columns.length > 3 ? 96 : 120;
+    const figure = Math.min(columns.length > 3 ? 96 : 120, (width * 0.76) / (columns.length - 1));
     const first = width - figure * (columns.length - 1);
-    drawTable(pdf, columns.map((column, i) => (i === 0 ? { title: column, x: 0, width: first - 10, align: 'left' } : { title: column, x: first + figure * (i - 1) + 6, width: figure - 6, align: 'right' })), company.color, rows);
+    drawTable(pdf, columns.map((column, i) => (i === 0 ? { title: column, x: 0, width: first - 10, align: 'left' } : { title: column, x: first + figure * (i - 1) + 6, width: figure - 6, align: left?.[i] ? 'left' : 'right' })), company.color, rows);
   }
   for (const note of notes) {
     style(10, soft);

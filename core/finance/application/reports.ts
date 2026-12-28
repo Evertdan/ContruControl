@@ -7,8 +7,14 @@ import { clientBalances, flowByCategory, projectResults, type Reach } from '@/db
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
+import { expenseCategories, incomeCategories } from '../domain/expense';
 import { monthPeriod, type Period } from '../domain/period';
+import { periodName } from '../domain/period-name';
 import { estimatedProfit } from '../domain/profit';
+
+/** How people read the categories and the period of a flow. */
+export const categoryNames = { income: incomeCategories, expense: expenseCategories };
+export const flowTitle = (period: Period) => `Flujo ${periodName(period)}`;
 
 const day = z.iso.date().refine((one) => one >= '2000-01-01' && one < '2100-01-01');
 export const periodFields = z.object({ from: day.optional(), to: day.optional(), project_id: z.uuid().toLowerCase().optional() });
