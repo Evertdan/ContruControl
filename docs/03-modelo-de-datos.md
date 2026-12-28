@@ -164,7 +164,7 @@ CREATE TABLE user_settings (
   user_id text PRIMARY KEY,
   name text NOT NULL,
   phone text,
-  photo_url text,
+  photo_jpeg bytea CHECK (octet_length(photo_jpeg) <= 100000),
   signature_png bytea,
   language text NOT NULL DEFAULT 'es' CHECK (language IN ('es','en')),
   timezone text NOT NULL DEFAULT 'America/Mexico_City',

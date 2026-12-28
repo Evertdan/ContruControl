@@ -11,6 +11,7 @@ import { permissions } from '@/core/shared/permissions';
 const sections: { label: string; detail: string; href: string; icon: IconName; isForAll?: boolean }[] = [
   { label: 'Empresa y documentos', detail: 'RFC, impuestos y textos del PDF', href: '/ajustes/empresa', icon: 'building' },
   { label: 'Equipo y permisos', detail: 'Quién entra y qué puede hacer', href: '/ajustes/equipo', icon: 'people' },
+  { label: 'Mi perfil', detail: 'Nombre, teléfono y foto', href: '/ajustes/perfil', icon: 'user', isForAll: true },
   { label: 'Seguridad', detail: 'Contraseña y sesiones', href: '/ajustes/seguridad', icon: 'shield', isForAll: true },
 ];
 
