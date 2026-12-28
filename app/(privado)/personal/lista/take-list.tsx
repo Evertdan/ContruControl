@@ -125,7 +125,7 @@ const outcome = {
   waiting: { icon: 'cloud', title: 'Guardada en este dispositivo', detail: 'Se enviará en cuanto haya señal. Puedes seguir trabajando.' },
   arrived: { icon: 'check', title: 'Lista guardada', detail: 'Ya cuenta para la prenómina.' },
   refused: { icon: 'warning', title: 'El servidor no aceptó esta lista', detail: '' },
-  conflict: { icon: 'warning', title: 'Alguien más pasó lista ese día', detail: 'Tu lista sigue guardada en este dispositivo. Revísala en lo que falta por subir.' },
+  conflict: { icon: 'warning', title: 'Alguien más pasó lista ese día', detail: 'Tu lista sigue guardada en este dispositivo. Compárala con la otra para decidir cuál vale.' },
 } as const;
 
 /** It is safe in the phone from the first moment. Here it is seen arriving to the server. */
@@ -134,7 +134,7 @@ function Done({ id, onAnother }: { id: string; onAnother: () => void }) {
   const { icon, title, detail } = outcome[state];
   return (
     <StatePanel icon={icon} title={title} detail={state === 'refused' ? `${problem} Corrígela y guárdala de nuevo.` : detail}>
-      {state === 'conflict' && <Link className="cc-btn cc-btn--primary" href="/pendientes">Ver lo que falta por subir</Link>}
+      {state === 'conflict' && <Link className="cc-btn cc-btn--primary" href={`/personal/lista/comparar?id=${id}`}>Comparar listas</Link>}
       <Button variant={state === 'conflict' ? 'secondary' : 'primary'} onClick={onAnother}>{state === 'refused' ? 'Corregir la lista' : 'Ver la lista'}</Button>
       <Link className="cc-btn cc-btn--secondary" href="/inicio">Volver al inicio</Link>
     </StatePanel>

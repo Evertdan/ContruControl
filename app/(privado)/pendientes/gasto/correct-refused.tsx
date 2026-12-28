@@ -1,10 +1,11 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { type FormEvent, useEffect, useState, useSyncExternalStore } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Receipts } from '@/components/files/receipts';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { useOffline, useRecords } from '@/components/offline/sync';
+import { useAskedId } from '@/components/use-asked-id';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -20,9 +21,6 @@ import { correct, discard, type Queued } from '@/lib/offline/queue';
 import { ExpenseFields, type Project } from '../../finanzas/expense-fields';
 
 type Captured = Queued & { payload: ReturnType<typeof expenseOf> };
-const never = () => () => {};
-/** The phone keeps this page for any expense, so which one it is comes only from the address. */
-const useAskedId = () => useSyncExternalStore(never, () => new URLSearchParams(window.location.search).get('id') ?? '', () => undefined);
 
 /** An expense that the server refused, which only exists in this phone. */
 export function CorrectRefused() {
