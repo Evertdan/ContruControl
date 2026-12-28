@@ -94,3 +94,27 @@ test('a refused expense is corrected without a signal, or discarded', async ({ p
   await page.getByRole('dialog').getByRole('button', { name: 'Descartar', exact: true }).click();
   await expect(page.getByText('No tienes registros por subir.')).toBeVisible();
 });
+
+test('closing the session with something to upload asks first, and then erases it', async ({ page }) => {
+  const phone = await open(page);
+  let closed = 0;
+  await page.route('**/api/auth/sign-out', (route) => { closed += 1; return route.fulfill({ json: { next: 'sign-in' } }); });
+  const bases = () => page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name).filter((name) => name?.includes('luis')));
+  await page.goto('/ajustes');
+  const leave = () => page.getByRole('button', { name: 'Cerrar sesión' }).filter({ visible: true }).first().click();
+  await leave();
+  const dialog = page.getByRole('dialog', { name: 'Cerrar sesión' });
+  await expect(dialog).toContainText('Tienes 1 registro sin subir. Si sales ahora, se borra de este dispositivo.');
+  expect(await violations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect([closed, (await bases()).length]).toEqual([0, 1]);
+  await leave();
+  await dialog.getByRole('link', { name: 'Ver pendientes' }).click();
+  await expect(page.getByText('Gasto · $1,250.00')).toBeVisible();
+  await page.goto('/ajustes');
+  await leave();
+  await dialog.getByRole('button', { name: 'Salir y borrar' }).click();
+  await page.waitForURL('**/entrar');
+  expect([closed, await bases(), phone.sent]).toEqual([1, [], 0]);
+});
