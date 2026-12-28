@@ -1,0 +1,71 @@
+import { sql } from 'drizzle-orm';
+import type { Page } from '@/lib/server/page';
+import { plain } from './clients';
+import type { PlaceFields } from './places';
+import type { Transaction } from './tenant';
+
+/** Limits the projects, not the warehouses: those are of the whole company. */
+export type StockReach = { projectIds?: string[] | undefined; location_id?: string | undefined };
+type Column = ReturnType<typeof sql>;
+const within = (project: Column, place: Column, { projectIds, location_id }: StockReach) => sql`
+  ${projectIds ? sql`(${project} is null or ${project} = any(${sql.param(projectIds)}::uuid[]))` : sql`true`} ${location_id ? sql`and ${place} = ${location_id}` : sql``}`;
+
+/** What there is and what there should be at least, of each material in each place. */
+const levels = (reach: StockReach) => sql`
+  select coalesce(s.material_id, n.material_id) as material_id, l.id as location_id, coalesce(p.name, l.name) as name, l.kind, coalesce(s.quantity, 0) as quantity, n.minimum_quantity
+  from material_stock s full join material_minimums n on n.material_id = s.material_id and n.location_id = s.location_id
+    join inventory_locations l on l.id = coalesce(s.location_id, n.location_id) left join projects p on p.id = l.project_id
+  where (coalesce(s.quantity, 0) <> 0 or n.minimum_quantity is not null) and ${within(sql`l.project_id`, sql`l.id`, reach)}`;
+/** A debt of material is worth nothing: it only says that a movement is missing. */
+const worth = sql`round(greatest(v.quantity, 0) * m.last_cost_cents)`;
+
+type PlaceLevel = { location_id: string; name: string; kind: PlaceFields['kind']; quantity: string; minimum_quantity: string | null; status: 'negative' | 'low' | 'enough' };
+export type MaterialStock = { id: string; name: string; unit: string; category: string | null; quantity: string; value_cents: number; places: PlaceLevel[] };
+
+/** Each material with what there is of it in every place that is reached. One without stock is also there, unless a place was chosen. */
+export async function listStock(tx: Transaction, { after, limit }: Page, { q, low, material_id, ...reach }: StockReach & { q: string; low: boolean; material_id?: string | undefined }): Promise<MaterialStock[]> {
+  const found = [sql`m.name`, sql`m.category`].map((column) => sql`position(${plain(sql`${q}::text`)} in ${plain(sql`coalesce(${column}, '')`)}) > 0`);
+  const { rows } = await tx.execute<MaterialStock>(sql`
+    with v as (${levels(reach)})
+    select m.id, m.name, m.unit, m.category, coalesce(trim_scale(sum(v.quantity)), 0)::text as quantity, coalesce(sum(${worth}), 0)::float8 as value_cents,
+      coalesce(json_agg(json_build_object('location_id', v.location_id, 'name', v.name, 'kind', v.kind, 'quantity', trim_scale(v.quantity)::text, 'minimum_quantity', trim_scale(v.minimum_quantity)::text,
+        'status', case when v.quantity < 0 then 'negative' when v.quantity <= v.minimum_quantity then 'low' else 'enough' end) order by v.kind, lower(v.name), v.location_id) filter (where v.location_id is not null), '[]') as places
+    from materials m left join v on v.material_id = m.id
+    where ${material_id ? sql`m.id = ${material_id}` : sql`true`} ${q ? sql`and (${sql.join(found, sql` or `)})` : sql``} ${after ? sql`and (lower(m.name), m.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``}
+    group by m.id having ${reach.location_id ? sql`count(v.location_id) > 0` : sql`(m.archived_at is null or count(v.location_id) > 0)`} ${low ? sql`and bool_or(v.quantity < 0 or v.quantity <= v.minimum_quantity)` : sql``}
+    order by lower(m.name), m.id limit ${limit + 1}`);
+  return rows;
+}
+
+export type PlaceTotal = { location_id: string; name: string; kind: PlaceFields['kind']; materials: number; value_cents: number };
+/** How much there is in each place that has something. */
+export async function totalStock(tx: Transaction, reach: StockReach): Promise<PlaceTotal[]> {
+  const { rows } = await tx.execute<PlaceTotal>(sql`
+    with v as (${levels(reach)})
+    select v.location_id, v.name, v.kind, count(*)::int as materials, sum(${worth})::float8 as value_cents from v join materials m on m.id = v.material_id
+    where v.quantity <> 0 group by v.location_id, v.name, v.kind order by v.kind, lower(v.name), v.location_id`);
+  return rows;
+}
+
+export const movementViews = ['all', 'in', 'out', 'transfer'] as const;
+export type MovementFilter = StockReach & { view: (typeof movementViews)[number]; material_id?: string | undefined; from?: string | undefined; to?: string | undefined };
+export type Movement = {
+  id: string; type: 'reception' | 'consumption' | 'transfer' | 'adjustment'; material_id: string; material: string; unit: string; quantity: string; occurred_on: string; reason: string | null; author: string | null;
+  from_location_id: string | null; from_name: string | null; to_location_id: string | null; to_name: string | null; order_id: string | null; order_folio: string | null; place: string;
+};
+/** The newest first. A place that this person does not reach goes without its name. */
+export async function listMovements(tx: Transaction, { after, limit }: Page, { view, material_id, from, to, ...reach }: MovementFilter): Promise<Movement[]> {
+  const views = { all: sql`true`, in: sql`s.from_location_id is null`, out: sql`s.to_location_id is null`, transfer: sql`s.type = 'transfer'` };
+  const reached = sql`select l.id, coalesce(p.name, l.name) as name from inventory_locations l left join projects p on p.id = l.project_id where`;
+  const place = sql`(s.occurred_on::text || to_char(s.created_at at time zone 'utc', ' YYYYMMDDHH24MISSUS'))`;
+  const { rows } = await tx.execute<Movement>(sql`
+    with seen as (${reached} ${within(sql`l.project_id`, sql`l.id`, { projectIds: reach.projectIds })})
+    select s.id, s.type, s.material_id, m.name as material, m.unit, trim_scale(s.quantity)::text as quantity, s.occurred_on::text as occurred_on, s.reason, (select name from team_members t where t.user_id = s.created_by limit 1) as author,
+      a.id as from_location_id, a.name as from_name, b.id as to_location_id, b.name as to_name, o.id as order_id, o.folio as order_folio, ${place} as place
+    from stock_movements s join materials m on m.id = s.material_id left join seen a on a.id = s.from_location_id left join seen b on b.id = s.to_location_id
+      left join reception_items i on i.id = s.reception_item_id left join receptions r on r.id = i.reception_id left join purchase_orders o on o.id = r.order_id
+    where ${reach.location_id ? sql`${reach.location_id} in (a.id, b.id)` : sql`(a.id is not null or b.id is not null)`} and ${views[view]} ${material_id ? sql`and s.material_id = ${material_id}` : sql``}
+      ${from ? sql`and s.occurred_on >= ${from}` : sql``} ${to ? sql`and s.occurred_on <= ${to}` : sql``} ${after ? sql`and (${place}, s.id) < (${after[0]}, ${after[1]}::uuid)` : sql``}
+    order by place desc, s.id desc limit ${limit + 1}`);
+  return rows;
+}

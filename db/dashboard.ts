@@ -43,8 +43,8 @@ export async function countEquipment(tx: Transaction): Promise<Equipment> {
 }
 
 export type Attention = {
-  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction'; severity: 'critical' | 'warning';
-  /** Of the receivable, budget line, project, expense or purchase order. */
+  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock'; severity: 'critical' | 'warning';
+  /** Of the receivable, budget line, project, expense, purchase order or material. */
   id: string; project_id: string | null; project_name: string | null; title: string; amount_cents: number | null; date: string | null;
 };
 /** Each kind has the projects that this person reaches in it; one that is missing is not for the role. */
@@ -52,7 +52,7 @@ export type Watched = Partial<Record<Attention['kind'], Reach>> & { organization
 
 /** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
 export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched, limit: number | null = 10): Promise<{ count: number; items: Attention[] }> {
-  const { receivable, budget, attendance, approval, order, correction } = watched;
+  const { receivable, budget, attendance, approval, order, correction, stock } = watched;
   const parts = [
     receivable && sql`select 'receivable', case when r.due_date < today + 3 then 'critical' else 'warning' end, r.id, r.project_id, r.debtor_name, r.total_cents - r.paid_cents, r.due_date
       from receivables r, company where r.status in ('open', 'partial') and r.due_date < today + 7 ${within(sql`r.project_id`, receivable)}`,
@@ -75,6 +75,10 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
     correction && sql`select 'correction', 'warning', t.id, t.project_id, t.description, t.total_cents, t.occurred_on
       from transactions t where t.type = 'expense' and t.status = 'rejected' and t.created_by = ${userId} and t.updated_at > now() - interval '30 days'
         ${correction.projectIds ? sql`and (t.project_id is null or t.project_id = any(${sql.param(correction.projectIds)}::uuid[]))` : sql``} ${correction.projectId ? sql`and t.project_id = ${correction.projectId}` : sql``}`,
+    // Something was used or moved without saying where it came from.
+    stock && sql`select 'stock', 'warning', m.id, null::uuid, m.name || ' · ' || string_agg(trim_scale(s.quantity) || ' ' || m.unit || ' en ' || coalesce(p.name, l.name), ', ' order by l.kind, l.name, l.id), null::bigint, null::date
+      from material_stock s join materials m on m.id = s.material_id join inventory_locations l on l.id = s.location_id left join projects p on p.id = l.project_id where s.quantity < 0
+        ${stock.projectIds ? sql`and (l.project_id is null or l.project_id = any(${sql.param(stock.projectIds)}::uuid[]))` : sql``} ${stock.projectId ? sql`and l.project_id = ${stock.projectId}` : sql``} group by m.id`,
   ].filter((part) => part !== undefined);
   if (parts.length === 0) return { count: 0, items: [] };
   const { rows } = await tx.execute<Attention & { count: number }>(sql`
