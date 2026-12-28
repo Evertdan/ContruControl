@@ -1022,6 +1022,26 @@ CREATE TABLE change_log (
 );
 CREATE INDEX change_log_pull ON change_log (organization_id, xid, seq);
 CREATE INDEX audit_log_latest ON audit_log (organization_id, created_at DESC, id DESC);
+-- Lo que se busca por su registro padre.
+CREATE INDEX audit_log_by_project ON audit_log (project_id, created_at DESC) WHERE project_id IS NOT NULL;
+CREATE INDEX cost_entries_by_project ON cost_entries (project_id, occurred_on);
+CREATE INDEX cost_entries_by_category ON cost_entries (budget_category_id) WHERE budget_category_id IS NOT NULL;
+CREATE INDEX budget_items_by_category ON budget_items (budget_category_id);
+CREATE INDEX projects_by_client ON projects (client_id);
+CREATE INDEX receivables_by_client ON receivables (client_id);
+CREATE INDEX payables_by_supplier ON payables (supplier_id);
+CREATE INDEX purchase_orders_by_supplier ON purchase_orders (supplier_id);
+CREATE INDEX quote_items_by_quote ON quote_items (quote_id);
+CREATE INDEX attendance_by_project ON attendance (project_id, work_date);
+CREATE INDEX daily_log_entries_by_log ON daily_log_entries (daily_log_id);
+CREATE INDEX receivable_payments_by_account ON receivable_payments (receivable_id);
+CREATE INDEX payable_payments_by_account ON payable_payments (payable_id);
+CREATE INDEX product_prices_by_product ON product_prices (product_id, created_at DESC);
+CREATE INDEX purchase_order_items_by_order ON purchase_order_items (order_id);
+CREATE INDEX purchase_order_items_by_category ON purchase_order_items (budget_category_id) WHERE budget_category_id IS NOT NULL;
+CREATE INDEX receptions_by_order ON receptions (order_id);
+CREATE INDEX stock_movements_by_material ON stock_movements (material_id, created_at DESC);
+CREATE INDEX equipment_events_by_equipment ON equipment_events (equipment_id, occurred_on DESC);
 
 ---------------------------------------------------------------- Reglas comunes
 DROP TABLE _base;

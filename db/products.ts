@@ -25,12 +25,14 @@ const moves = sql`cross join lateral (
 
 export type ProductFilter = { archived: boolean; q: string; supplier_id?: string | undefined };
 export async function listProducts(tx: Transaction, { after, limit }: Page, { archived, q, supplier_id }: ProductFilter): Promise<(Product & PriceMove)[]> {
+  // First the page: how much each price moved is only looked up for what is shown.
+  const page = sql`
+    select p.* from products p where (p.archived_at is not null) = ${archived} ${supplier_id ? sql`and p.supplier_id = ${supplier_id}` : sql``}
+      ${q ? sql`and (position(${plain(sql`${q}::text`)} in ${plain(sql`p.name`)}) > 0 or position(${plain(sql`${q}::text`)} in ${plain(sql`coalesce(p.category, '')`)}) > 0)` : sql``}
+      ${after ? sql`and (lower(p.name), p.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``} order by lower(p.name), p.id limit ${limit + 1}`;
   const { rows } = await tx.execute<Product & PriceMove>(sql`
     select p.id, p.supplier_id, s.name as supplier, p.material_id, p.name, p.unit, p.category, p.current_price_cents::float8 as current_price_cents, p.version, p.archived_at, move.priced_on, move.change_cents
-    from products p join suppliers s on s.id = p.supplier_id join organizations o on o.id = p.organization_id ${moves}
-    where (p.archived_at is not null) = ${archived} ${supplier_id ? sql`and p.supplier_id = ${supplier_id}` : sql``}
-      ${q ? sql`and (position(${plain(sql`${q}::text`)} in ${plain(sql`p.name`)}) > 0 or position(${plain(sql`${q}::text`)} in ${plain(sql`coalesce(p.category, '')`)}) > 0)` : sql``}
-      ${after ? sql`and (lower(p.name), p.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``} order by lower(p.name), p.id limit ${limit + 1}`);
+    from (${page}) p join suppliers s on s.id = p.supplier_id join organizations o on o.id = p.organization_id ${moves} order by lower(p.name), p.id`);
   return rows;
 }
 

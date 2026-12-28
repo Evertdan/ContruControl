@@ -176,6 +176,13 @@
       "when": 1798391489103,
       "tag": "0024_erase_organization",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798391490103,
+      "tag": "0025_lists_with_a_year",
+      "breakpoints": true
     }
   ]
 }
