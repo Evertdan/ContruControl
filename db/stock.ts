@@ -10,12 +10,12 @@ type Column = ReturnType<typeof sql>;
 const within = (project: Column, place: Column, { projectIds, location_id }: StockReach) => sql`
   ${projectIds ? sql`(${project} is null or ${project} = any(${sql.param(projectIds)}::uuid[]))` : sql`true`} ${location_id ? sql`and ${place} = ${location_id}` : sql``}`;
 
-/** What there is and what there should be at least, of each material in each place. `of` says which materials: the database adds up only their movements. */
-const levels = (reach: StockReach, of = sql`is not null`) => sql`
+/** What there is and what there should be at least, of each material in each place. `of` says which materials: the database adds up only their movements. With `low`, only where some is missing, before looking for the places. */
+const levels = (reach: StockReach, of = sql`is not null`, low = false) => sql`
   select coalesce(s.material_id, n.material_id) as material_id, l.id as location_id, coalesce(p.name, l.name) as name, l.kind, coalesce(s.quantity, 0) as quantity, n.minimum_quantity
   from (select * from material_stock where material_id ${of}) s full join (select * from material_minimums where material_id ${of}) n on n.material_id = s.material_id and n.location_id = s.location_id
     join inventory_locations l on l.id = coalesce(s.location_id, n.location_id) left join projects p on p.id = l.project_id
-  where (coalesce(s.quantity, 0) <> 0 or n.minimum_quantity is not null) and ${within(sql`l.project_id`, sql`l.id`, reach)}`;
+  where (coalesce(s.quantity, 0) <> 0 or n.minimum_quantity is not null) ${low ? sql`and (s.quantity < 0 or coalesce(s.quantity, 0) <= n.minimum_quantity)` : sql``} and ${within(sql`l.project_id`, sql`l.id`, reach)}`;
 /** A debt of material is worth nothing: it only says that a movement is missing. */
 const worth = sql`round(greatest(v.quantity, 0) * m.last_cost_cents)`;
 
@@ -25,22 +25,24 @@ export type MaterialStock = { id: string; name: string; unit: string; category: 
 /**
  * Each material with what there is of it in every place that is reached. One without stock is also there, unless a place was chosen.
  * It chooses the page first and adds up only its materials: after a year, the movements are thousands.
+ * `materialized` adds them up once: otherwise the database can choose to do it again for each material.
  */
 export async function listStock(tx: Transaction, { after, limit }: Page, { q, low, material_id, ...reach }: StockReach & { q: string; low: boolean; material_id?: string | undefined }): Promise<MaterialStock[]> {
   const found = [sql`m.name`, sql`m.category`].map((column) => sql`position(${plain(sql`${q}::text`)} in ${plain(sql`coalesce(${column}, '')`)}) > 0`);
-  const listed = low || reach.location_id
-    ? sql`m.id in (select v.material_id from (${levels(reach)}) v ${low ? sql`where v.quantity < 0 or v.quantity <= v.minimum_quantity` : sql``})`
+  const some = low || reach.location_id;
+  const listed = some
+    ? sql`m.id in (select v.material_id from v)`
     : sql`(m.archived_at is null or exists (${levels(reach, sql`= m.id`)}))`;
   const { rows: page } = await tx.execute<{ id: string }>(sql`
-    select m.id from materials m
+    ${some ? sql`with v as materialized (${levels(reach, undefined, low)})` : sql``} select m.id from materials m
     where ${material_id ? sql`m.id = ${material_id}` : sql`true`} ${q ? sql`and (${sql.join(found, sql` or `)})` : sql``} ${after ? sql`and (lower(m.name), m.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``} and ${listed}
     order by lower(m.name), m.id limit ${limit + 1}`);
   const ids = sql`= any(${sql.param(page.map(({ id }) => id))}::uuid[])`;
   const { rows } = await tx.execute<MaterialStock>(sql`
-    select m.id, m.name, m.unit, m.category, coalesce(trim_scale(sum(v.quantity))::text, '0') as quantity, coalesce(sum(${worth})::float8, 0) as value_cents,
+    with v as materialized (${levels(reach, ids)}) select m.id, m.name, m.unit, m.category, coalesce(trim_scale(sum(v.quantity))::text, '0') as quantity, coalesce(sum(${worth})::float8, 0) as value_cents,
       coalesce(json_agg(json_build_object('location_id', v.location_id, 'name', v.name, 'kind', v.kind, 'quantity', trim_scale(v.quantity)::text, 'minimum_quantity', trim_scale(v.minimum_quantity)::text,
         'status', case when v.quantity < 0 then 'negative' when v.quantity <= v.minimum_quantity then 'low' else 'enough' end) order by v.kind, lower(v.name), v.location_id) filter (where v.location_id is not null), '[]') as places
-    from materials m left join (${levels(reach, ids)}) v on v.material_id = m.id
+    from materials m left join v on v.material_id = m.id
     where m.id ${ids} group by m.id order by lower(m.name), m.id`);
   return rows;
 }

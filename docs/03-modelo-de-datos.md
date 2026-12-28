@@ -1081,6 +1081,9 @@ CREATE INDEX audit_log_by_project ON audit_log (project_id, created_at DESC) WHE
 CREATE INDEX cost_entries_by_project ON cost_entries (project_id, occurred_on);
 CREATE INDEX cost_entries_by_category ON cost_entries (budget_category_id) WHERE budget_category_id IS NOT NULL;
 CREATE INDEX budget_items_by_category ON budget_items (budget_category_id);
+CREATE INDEX budget_items_by_project ON budget_items (project_id);
+CREATE INDEX purchase_orders_by_project ON purchase_orders (project_id, status);
+CREATE INDEX transactions_by_kind ON transactions (organization_id, project_id, type, status);
 CREATE INDEX projects_by_client ON projects (client_id);
 CREATE INDEX receivables_by_client ON receivables (client_id);
 CREATE INDEX payables_by_supplier ON payables (supplier_id);
@@ -1285,7 +1288,7 @@ BEGIN
     EXECUTE replace(replace(t, 'CREATE TRIGGER', 'CREATE OR REPLACE TRIGGER'), ' EXECUTE FUNCTION', ' WHEN (NOT is_erasing()) EXECUTE FUNCTION');
   END LOOP;
 
-  -- Aislamiento por empresa en toda tabla que tenga organization_id.
+  -- Aislamiento por empresa en toda tabla que tenga organization_id. La subconsulta se responde una vez por consulta, no por fila.
   FOR t IN
     SELECT c.table_name FROM information_schema.columns c
     JOIN information_schema.tables x USING (table_schema, table_name)
@@ -1293,12 +1296,12 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
-    EXECUTE format($p$CREATE POLICY tenant ON %I USING (organization_id = nullif(current_setting('app.organization_id', true), '')::uuid)$p$, t);
+    EXECUTE format($p$CREATE POLICY tenant ON %I USING (organization_id = (SELECT nullif(current_setting('app.organization_id', true), '')::uuid))$p$, t);
   END LOOP;
 END $$;
 
 -- Elegir empresa: la persona encuentra sus propias membresías, solo para leerlas.
-CREATE POLICY own_membership ON team_members FOR SELECT USING (user_id = nullif(current_setting('app.user_id', true), ''));
+CREATE POLICY own_membership ON team_members FOR SELECT USING (user_id = (SELECT nullif(current_setting('app.user_id', true), '')));
 CREATE INDEX team_members_user_idx ON team_members (user_id);
 
 -- Anotar el último acceso no cuenta como cambio de la persona.

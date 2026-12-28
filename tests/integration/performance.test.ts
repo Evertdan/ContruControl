@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { applyMigrations } from '@/db/apply-migrations';
+import { listStock } from '@/db/stock';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -113,4 +114,15 @@ test('with a year of work, every screen has its data in less than half a second,
     if (late >= goal) slow.push(`${name}: ${Math.round(late)} ms`);
   }
   expect({ slow, failed }).toEqual({ slow: [], failed: [] });
+});
+
+test('the stock is added up once, even when the database joins row by row', async () => {
+  const time = await company.run(async (tx) => {
+    // With few rows it sometimes chooses this by itself. The app always works without jit.
+    for (const option of ['jit', 'enable_hashjoin', 'enable_mergejoin', 'enable_material', 'enable_memoize']) await tx.execute(sql`select set_config(${option}, 'off', true)`);
+    const start = performance.now();
+    await listStock(tx, { limit: 50 }, { q: '', low: false });
+    return performance.now() - start;
+  });
+  expect(time).toBeLessThan(goal);
 });
