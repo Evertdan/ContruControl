@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { momentName } from '@/components/offline/describe';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
@@ -9,7 +10,7 @@ import { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
 import { toPercent } from '@/core/shared/percent';
 import { money } from '../../finanzas/movement-status';
-import type { Order } from '../order';
+import { canDo, type Order } from '../order';
 import { OrderBadge } from '../order-status';
 import { Decide } from './decide';
 import { Share } from './share';
@@ -21,6 +22,7 @@ const channels: Record<string, string> = { whatsapp: 'por WhatsApp', email: 'por
 
 /** What was asked for, how much of it arrived, and who decided it. */
 export function OrderDetail({ id }: { id: string }) {
+  const member = useMember();
   const { status, data: order, reload } = useLoad<Order>(`/api/purchase-orders/${id}`);
   return (
     <Screen title={order ? (order.folio ?? 'Borrador') : 'Pedido'} subtitle={order && `${order.supplier.name} · ${order.place_name}`} back="/pedidos" needs="order.read">
@@ -39,6 +41,7 @@ export function OrderDetail({ id }: { id: string }) {
             {['partial', 'received', 'closed'].includes(order.status) && <p>Llegó el {receivedShare(order)}% de lo que se pidió.</p>}
           </section>
           <Decide key={`${order.id} ${order.status}`} order={order} onChange={reload} />
+          {['approved', 'partial'].includes(order.status) && canDo(member, 'order.receive', order) && <Link className="cc-btn cc-btn--primary" href={`/pedidos/recibir?id=${id}`}>Registrar entrega</Link>}
           <Share order={order} onChange={reload} />
           <Materials order={order} />
           {order.notes && <section className="cc-card" aria-labelledby="notes"><h2 id="notes">Nota para el proveedor</h2><p>{order.notes}</p></section>}

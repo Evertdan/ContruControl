@@ -10,9 +10,9 @@ import { FileProblem, prepareFile, type Prepared } from '@/lib/offline/photos';
 const most = 5;
 const isImage = ({ type }: Prepared) => type.startsWith('image/');
 
-type Props = { files: Prepared[]; disabled?: boolean; onChange: (files: Prepared[]) => void };
+type Props = { title?: string; files: Prepared[]; disabled?: boolean; onChange: (files: Prepared[]) => void };
 /** The receipts of a movement: from the camera, the gallery or a computer. A photo is reviewed before it is used. */
-export function Receipts({ files, disabled, onChange }: Props) {
+export function Receipts({ title = 'Comprobante', files, disabled, onChange }: Props) {
   const id = useId();
   /** The photo as it will be uploaded, smaller and without hidden data, and its address in this phone. */
   const [reviewed, setReviewed] = useState<{ photo: Prepared; address: string }>();
@@ -36,8 +36,8 @@ export function Receipts({ files, disabled, onChange }: Props) {
     <input id={`${id}-${name}`} type="file" {...props} disabled={disabled || busy || isFull} onChange={({ target }) => { const file = target.files?.[0]; target.value = ''; if (file) void pick(file); }} />
   );
   return (
-    <section className="cc-drop" aria-label="Comprobantes">
-      <strong>Comprobante (opcional)</strong>
+    <section className="cc-drop" aria-label={title === 'Comprobante' ? 'Comprobantes' : title}>
+      <strong>{title} (opcional)</strong>
       {files.length > 0 && (
         <ul className="cc-files">
           {files.map((file, place) => (
@@ -64,7 +64,7 @@ export function Receipts({ files, disabled, onChange }: Props) {
       {reviewed && (
         <Sheet open title="Revisar foto" onClose={() => setReviewed(undefined)}>
           {/* eslint-disable-next-line @next/next/no-img-element -- it only exists in this phone */}
-          <img className="cc-photo" src={reviewed.address} alt="Vista previa del comprobante" />
+          <img className="cc-photo" src={reviewed.address} alt="Vista previa" />
           <Alert tone="info">Se comprime antes de subir para gastar menos datos.</Alert>
           <div className="cc-row">
             <Button variant="secondary" onClick={() => setReviewed(undefined)}>Repetir</Button>

@@ -1,14 +1,15 @@
-import { centsOf, mul } from '@/core/shared/money';
+import { centsOf, dec, decimalText, mul } from '@/core/shared/money';
 
 /** As the person writes it. The price starts with the one of the catalog. */
 export type LineDraft = { id: string; product_id: string; name: string; unit: string; quantity: string; price: string; budget_category_id: string };
 export type FormDraft = { supplier_id: string; location_id: string; required_date: string; notes: string; lines: LineDraft[] };
 
-/** `12,5` is what some keyboards write for `12.5`. */
-const quantityOf = (text: string): string | undefined => {
+/** `12,5` is what some keyboards write for `12.5`. Zero is an amount too. */
+export const amountOf = (text: string): string | undefined => {
   const amount = text.trim().replace(/^(\d+),(\d{1,2})$/, '$1.$2').replace(/,(?=\d{3}\b)/g, '');
-  return /^\d{1,8}(\.\d{1,4})?$/.test(amount) && Number(amount) > 0 ? amount : undefined;
+  return /^\d{1,8}(\.\d{1,4})?$/.test(amount) ? decimalText(dec(amount)) : undefined;
 };
+const quantityOf = (text: string): string | undefined => { const amount = amountOf(text); return amount === '0' ? undefined : amount; };
 
 /** What each line and the whole order cost, with the arithmetic of the server. A line that is not finished counts nothing. */
 export function amountsOf(lines: LineDraft[], taxRate: string) {
