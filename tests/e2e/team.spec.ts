@@ -173,3 +173,21 @@ test('taking an access away asks who receives the projects', async ({ page }, { 
   await expect(seen(page, 'Luis Hernández ya no tiene acceso.')).toBeVisible();
   expect(sent).toEqual([{ transfer_to: null }, { transfer_to: 'p1' }]);
 });
+
+test('on a desktop, a person is edited in a panel that fills the right side', async ({ page }, { project }) => {
+  test.skip(project.name !== 'desktop', 'A phone opens the page of the person');
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
+  await open(page, [...people, luis]);
+  await page.getByRole('button', { name: 'Editar a Luis Hernández' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Editar persona' });
+  await expect(sheet).toContainText('Luis Hernández');
+  const { width, height } = page.viewportSize()!;
+  await expect.poll(async () => {
+    const box = (await sheet.boundingBox())!;
+    return [box.x + box.width, box.y, box.height].map(Math.round);
+  }).toEqual([width, 0, height]);
+  // The other panels stay in the center.
+  await sheet.getByRole('button', { name: 'Quitar acceso' }).click();
+  const box = (await page.getByRole('dialog', { name: 'Quitar acceso' }).boundingBox())!;
+  expect(Math.abs(box.x * 2 + box.width - width)).toBeLessThan(20);
+});

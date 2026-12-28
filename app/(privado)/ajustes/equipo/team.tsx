@@ -112,8 +112,11 @@ export function Team() {
       )}
       <Invitation key={invited?.id} member={invited} onClose={() => setInvited(undefined)} onDone={done} />
       {edited && (
-        <Sheet open title="Editar persona" onClose={() => setEdited(undefined)}>
-          <p><strong>{edited.name ?? edited.email}</strong><span className="cc-note cc-block">{edited.email}</span></p>
+        <Sheet open side title="Editar persona" onClose={() => setEdited(undefined)}>
+          <div className="cc-person">
+            <span className="cc-avatar" aria-hidden="true">{initials(edited.name ?? edited.email)}</span>
+            <p><strong>{edited.name ?? edited.email}</strong><span className="cc-note cc-block">{edited.email}</span></p>
+          </div>
           <MemberForm id="member" member={edited} onDone={done} onReload={() => { setEdited(undefined); reload(); }} actions={(busy) => (
             <div className="cc-row">
               <Button variant="secondary" onClick={() => setEdited(undefined)}>Cancelar</Button>
@@ -125,7 +128,7 @@ export function Team() {
       )}
       {leaving && <RemoveAccess member={leaving} team={all} onClose={() => setLeaving(undefined)} onDone={done} />}
       {isInviting && (
-        <Sheet open title="Invitar persona" onClose={() => setIsInviting(false)}>
+        <Sheet open side title="Invitar persona" onClose={() => setIsInviting(false)}>
           <InviteForm id="invite" onDone={done} actions={(busy) => (
             <div className="cc-row">
               <Button variant="secondary" onClick={() => setIsInviting(false)}>Cancelar</Button>
