@@ -1,0 +1,41 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+
+test('a list goes out as it is on the screen, or complete, and says what went wrong', async ({ page }) => {
+  const asked: unknown[] = [];
+  let refuse = false;
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'admin', project_ids: [], limits: {} } } }));
+  await page.route('**/api/clients?*', (route) => route.fulfill({ json: { data: [{ id: 'c1', name: 'Familia García', phone: '7715550101', active_projects: 1, suspended_projects: 0, contract_cents: 0, balance_cents: 0 }], next_cursor: null, totals: { count: 1, contract_cents: 0, balance_cents: 0 } } }));
+  await page.route('**/api/exports', (route) => {
+    const body = route.request().postDataJSON();
+    asked.push(body);
+    if (refuse) return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'La lista pasa de 5,000 registros. Fíltrala para exportarla.' } } });
+    return body.format === 'pdf' ? route.fulfill({ json: { url: '/brand/app-icon-192.png' } }) : route.fulfill({ contentType: 'text/csv', body: 'Cliente' });
+  });
+  await page.goto('/clientes');
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Exportar clientes' });
+  await expect(sheet.getByLabel('Todo')).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  refuse = true;
+  await sheet.getByRole('button', { name: 'Exportar' }).click();
+  await expect(sheet.getByText(/pasa de 5,000 registros/)).toBeVisible();
+  refuse = false;
+  await sheet.getByRole('button', { name: 'Cerrar' }).click();
+  const found = page.waitForResponse(/clients\?.*q=garc/);
+  await page.getByRole('searchbox').fill('garcía');
+  await found;
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  await sheet.getByLabel(/^CSV/).check();
+  await sheet.getByRole('button', { name: 'Exportar' }).click();
+  const file = page.waitForEvent('download');
+  await sheet.getByRole('link', { name: 'Descargar' }).click();
+  expect((await file).suggestedFilename()).toBe('Clientes.csv');
+  await sheet.getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  await sheet.getByLabel(/^PDF/).check();
+  await sheet.getByLabel('Todo').check();
+  await sheet.getByRole('button', { name: 'Exportar' }).click();
+  await expect(sheet.getByText('El PDF está listo.')).toBeVisible();
+  expect(asked).toEqual([{ type: 'clients', format: 'xlsx', filters: {} }, { type: 'clients', format: 'csv', filters: { q: 'garcía' } }, { type: 'clients', format: 'pdf', filters: {} }]);
+});
