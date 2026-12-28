@@ -79,6 +79,7 @@ test('an account is cancelled only without payments, and then it takes none', as
   expect((await cancel(id, { version: 1, reason })).body.error.code).toBe('VERSION_CONFLICT');
   expect((await cancel(id, { version: body.version, reason })).body).toMatchObject({ status: 'cancelled', pending_cents: 0 });
   expect((await cancel(id, { version: body.version, reason })).status).toBe(200);
+  expect((await cancel(id, { version: body.version, reason: 'Otro motivo' })).body.error.code).toBe('INVALID_TRANSITION'); // Somebody else, at the same time.
   expect((await cancel(id, { version: body.version + 1, reason: 'Otro motivo' })).body.error.code).toBe('INVALID_TRANSITION');
   expect(await run(sql`select changes -> 'reason' ->> 'to' as reason from audit_log where summary = 'Canceló la cuenta por cobrar: Renta de andamios.'`)).toEqual([{ reason }]);
   expect((await pay(id, 1_00)).status).toBe(409);

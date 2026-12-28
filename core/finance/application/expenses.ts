@@ -12,7 +12,7 @@ import { findProject, type SavedProject } from '@/db/projects';
 import { createRecord, findRecord, findRecords } from '@/db/records';
 import { lockOperation } from '@/db/sync';
 import { filesOf } from '@/db/files';
-import { hasOpenAccount } from '@/db/receivables';
+import { hasOpenAccount, waitsForAnswer } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { chargeProject, companyDays, type Expense, type ExpenseFields, expenses, incomes, listMovements, movementNames, spentOn } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
@@ -144,6 +144,8 @@ export async function createIncome(person: AuthContext, input: unknown, db: Data
     }
     // Written here too, the same money would be counted twice and the account would stay open.
     if (asked.project_id && (asked.category === 'advance' || asked.category === 'estimate') && (await hasOpenAccount(tx, asked.project_id, asked.category))) throw wrong('category', 'Esta obra tiene una cuenta por cobrar de este tipo. Registra ahí el cobro.');
+    // Its account opens when it is approved, and that same money would be collected again there.
+    if (asked.project_id && asked.category === 'estimate' && (await waitsForAnswer(tx, asked.project_id))) throw wrong('category', 'Esta obra tiene una estimación enviada. Apruébala y registra ahí el cobro.');
     const { today, money } = await measure(tx, organizationId, asked);
     const folio = await nextFolio(tx, organizationId, 'transaction', today);
     const { id, ...rest } = asked;

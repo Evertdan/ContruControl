@@ -64,6 +64,8 @@ test('the limits count what the same person spent that day in that project', asy
   expect(await saved(20_001_00, { occurred_on: '2026-01-20' })).toEqual(['pending', 'admin']);
   await run(sql`update transactions set status = 'rejected', decision_reason = 'Repetido' where occurred_on = '2026-01-20'`);
   expect(await saved(2_000_00, { occurred_on: '2026-01-20' })).toEqual(['approved', null]);
+  await run(sql`update transactions set status = 'cancelled', decision_reason = 'Repetido' where occurred_on = '2026-01-20'`);
+  expect(await saved(2_000_00, { occurred_on: '2026-01-20' })).toEqual(['approved', null]);
   await as('manager');
   expect(await saved(2_000_00)).toEqual(['approved', null]);
   expect(await saved(2_001_00)).toEqual(['pending', 'admin']);
