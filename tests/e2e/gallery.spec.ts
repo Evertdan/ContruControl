@@ -1,0 +1,63 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
+const categories = [{ id: '40000000-0000-4000-8000-000000000001', name: 'Estructura' }, { id: '40000000-0000-4000-8000-000000000002', name: 'Muros' }];
+const photo = (last: number, day: string, more = {}) => ({ id: `80000000-0000-4000-8000-00000000000${last}`, description: null, place: null, latitude: null, longitude: null, budget_category_id: null, category: null, day, taken_at: null, author: 'Luis Hernández', width: 5, height: 4, daily_log_id: null, ...more });
+const losa = photo(1, '2026-01-25', { description: 'Cimbra de losa', place: 'Segundo nivel', budget_category_id: categories[0]!.id, category: 'Estructura', taken_at: '2026-01-25T22:10:00Z', daily_log_id: '60000000-0000-4000-8000-000000000001', latitude: 20.1, longitude: -98.7 });
+const photos = [photo(2, '2026-01-26'), losa];
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+async function open(page: Page) {
+  const server = { status: 200, asked: [] as URLSearchParams[] };
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
+  await page.route('**/api/sync/pull**', (route) => route.fulfill({ json: { changes: [], next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } }));
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: garcia }));
+  await page.route('**/api/files/*', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400"/>' }));
+  await page.route(`**/api/projects/${garcia.id}/photos?*`, (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    server.asked.push(query);
+    if (server.status !== 200) return route.fulfill({ status: server.status, json: {} });
+    const line = query.get('budget_category_id');
+    const data = photos.filter((one) => (!line || one.budget_category_id === line) && one.day >= (query.get('from') ?? '') && one.day <= (query.get('to') ?? '9'));
+    return route.fulfill({ json: { data, next_cursor: null, categories } });
+  });
+  await page.goto(`/proyectos/${garcia.id}/fotos`);
+  return server;
+}
+
+test('the photos of a project are filtered by budget line and date', async ({ page }) => {
+  const server = await open(page);
+  await expect(page.getByRole('heading', { name: '26 ene 2026' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cimbra de losa' })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Estructura', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '26 ene 2026' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cimbra de losa' })).toBeVisible();
+  await page.getByLabel('Desde').fill('2026-01-26');
+  await expect(page.getByText('Ninguna foto coincide')).toBeVisible();
+  expect(Object.fromEntries(server.asked.at(-1)!)).toEqual({ budget_category_id: categories[0]!.id, from: '2026-01-26' });
+  await page.getByRole('button', { name: 'Todas' }).click();
+  await expect(page.getByRole('button', { name: 'Foto sin descripción' })).toBeVisible();
+  server.status = 500;
+  await page.getByLabel('Hasta').fill('2026-01-27');
+  await expect(page.getByText('No pudimos cargar las fotos')).toBeVisible();
+});
+
+test('a photo says when, who, where and which log', async ({ page }) => {
+  await page.addInitScript(() => {
+    const shared: string[] = [];
+    Object.assign(window, { shared });
+    Object.assign(navigator, { canShare: () => true, share: async ({ files }: { files: File[] }) => { shared.push(files[0]!.name); } });
+  });
+  await open(page);
+  await page.getByRole('button', { name: 'Cimbra de losa' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Cimbra de losa' });
+  for (const text of ['Estructura', 'Luis Hernández', 'Segundo nivel']) await expect(sheet.getByText(text, { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/^25 ene 2026, \d\d:10$/)).toBeVisible();
+  await expect(sheet.getByRole('link', { name: 'Ver la bitácora de ese día' })).toHaveAttribute('href', `/bitacoras/${losa.daily_log_id}`);
+  await expect(sheet.getByRole('link', { name: 'Descargar' })).toHaveAttribute('href', `/api/files/${losa.id}?download=true`);
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Compartir' }).click();
+  expect(await page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['Cimbra de losa 2026-01-25.jpg']);
+});
