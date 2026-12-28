@@ -70,7 +70,7 @@ test('a manager only consults, a resident has no access and a failure can be tri
   await expect(page.getByRole('heading', { name: 'No tienes acceso a esta sección' })).toBeVisible();
   await page.route('**/api/settings/team', (route) => route.abort(), { times: 1 });
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'No pudimos cargar tu equipo' })).toBeVisible();
+  await expect(page.getByText('No pudimos cargar tu equipo')).toBeVisible();
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(seen(page, 'María Pérez')).toBeVisible();
 });
@@ -146,7 +146,7 @@ test('the team is found by name or email without accents, and by state', async (
   await expect(seen(page, 'Luis Hernández')).toBeVisible();
   await expect(seen(page, 'María Pérez')).toHaveCount(0);
   await page.getByLabel('Estado').selectOption('pending');
-  await expect(page.getByRole('heading', { name: 'Nadie coincide' })).toBeVisible();
+  await expect(page.getByText('Nadie coincide')).toBeVisible();
   await page.getByLabel('Buscar persona').fill('');
   await expect(seen(page, 'ana@despacho.test')).toBeVisible();
 });

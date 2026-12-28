@@ -16,7 +16,7 @@ export function Loading({ label = 'Cargando' }: { label?: string }) {
 export function Message({ title, detail, action, error = false }: { title: string; detail?: string; action?: ReactNode; error?: boolean }) {
   return (
     <div className="cc-state" role={error ? 'alert' : undefined}>
-      <h3>{title}</h3>
+      <p className="cc-state__title">{title}</p>
       {detail && <p>{detail}</p>}
       {action}
     </div>

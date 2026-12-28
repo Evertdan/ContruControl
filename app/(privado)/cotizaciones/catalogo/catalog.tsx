@@ -13,6 +13,7 @@ import { useList, useSettled } from '@/components/use-list';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
+import { CatalogTabs } from '../catalog-tabs';
 import { type Concept, ConceptForm } from './concept-form';
 import { ImportConcepts } from './import-concepts';
 
@@ -33,6 +34,7 @@ export function Catalog() {
   const importing = canWrite && <Button variant="secondary" onClick={() => show('import')}><Icon name="upload" />Importar Excel</Button>;
   return (
     <Screen title="Catálogo" subtitle="Conceptos con precio de costo, sin utilidad" back="/cotizaciones" needs="concept.read" footer={canWrite && <Button onClick={() => show('new')}><Icon name="add" />Agregar concepto</Button>} action={<>{importing}{canWrite && <Button onClick={() => show('new')}><Icon name="add" />Nuevo concepto</Button>}</>}>
+      <CatalogTabs />
       <div className="cc-only-phone">{importing}</div>
       {notice && <Alert tone="success">{notice}</Alert>}
       <TextField label="Buscar concepto o partida" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
