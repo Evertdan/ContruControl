@@ -25,7 +25,7 @@ export function ProjectPicker({ legend = 'Obras que verá', chosen, onChange, er
     timer.current = setTimeout(() => { setIsLong(true); setSearch(text.trim()); }, 300);
   };
   return (
-    <fieldset className="cc-choices">
+    <fieldset className="cc-choices cc-card cc-switches">
       <legend>{legend}</legend>
       {(isLong || data?.next_cursor) && <TextField label="Buscar obra" type="search" maxLength={100} onChange={(event) => type(event.target.value)} />}
       {shown.map(({ id, name }) => (

@@ -91,3 +91,16 @@ export async function touchProjects(tx: Transaction, ids: string[]): Promise<voi
 export async function setRole(tx: Transaction, id: string, role: Role): Promise<void> {
   await tx.execute(sql`update team_members set role = ${role} where id = ${id}`);
 }
+
+/** Whether somebody took this access away, and whether it was this person with the same choice: then the answer was lost. */
+export async function findRevocation(tx: Transaction, id: string, userId: string, heirId: string | null): Promise<{ is_same: boolean } | undefined> {
+  const { rows } = await tx.execute<{ is_same: boolean }>(sql`
+    select coalesce((select a.created_by = ${userId} and a.changes->'transfer_to'->>'to' is not distinct from ${heirId}::text from audit_log a where a.action = 'team.manage' and a.changes->'member'->>'to' = ${id} order by a.created_at desc limit 1), false) as is_same
+    from team_members where id = ${id} and status = 'revoked' and user_id is not null`);
+  return rows[0];
+}
+
+/** What they captured stays with their name. Their session is not touched: they may work in another company. */
+export async function revokeMember(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`update team_members set status = 'revoked', revoked_at = now(), invitation_hash = null, invitation_expires_at = null where id = ${id}`);
+}

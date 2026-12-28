@@ -156,7 +156,7 @@ svg { flex: none; }
 .cc-only-phone, .cc-only-desktop { display: grid; gap: var(--cc-space-4); }
 @media (max-width: 1023px) { .cc-only-desktop { display: none; } }
 @media (min-width: 1024px) { .cc-only-phone { display: none; } }
-.cc-list .cc-links { border: 0; border-top: 1px solid var(--cc-border); border-radius: 0; box-shadow: none; }
+.cc-list .cc-links { border: 0; border-top: 1px solid var(--cc-border); border-radius: 0 0 calc(var(--cc-radius-card) - 1px) calc(var(--cc-radius-card) - 1px); box-shadow: none; }
 .cc-list .cc-links li { min-height: 0; padding: 0; }
 .cc-list .cc-links li > * { flex: 1; }
 .cc-list .cc-links :is(a, button) > span:nth-child(2) { justify-items: start; }
@@ -253,6 +253,17 @@ svg { flex: none; }
 .cc-access__icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--cc-radius-control); background: var(--cc-primary); color: var(--cc-on-primary); }
 .cc-check { display: flex; align-items: center; gap: var(--cc-space-3); min-height: 48px; font-weight: 400; }
 .cc-check input { flex: none; width: 24px; height: 24px; accent-color: var(--cc-brand-graphite); }
+/* A list of things that are on or off. Each one is still a checkbox for the keyboard and for who listens to the screen. */
+.cc-choices.cc-switches { gap: 0; padding: 0; border: 1px solid var(--cc-border); }
+.cc-switches > :not(label, legend) { margin: 0; padding: var(--cc-space-3) var(--cc-space-4); }
+.cc-switches > .cc-field__error:empty { padding: 0; }
+.cc-choices.cc-switches legend { float: left; margin: 0; width: 100%; padding: var(--cc-space-3) var(--cc-space-4); font-size: 1.125rem; }
+.cc-switches .cc-check { clear: both; flex-direction: row-reverse; justify-content: space-between; min-height: 56px; padding: var(--cc-space-2) var(--cc-space-4); border-top: 1px solid var(--cc-border); font-weight: 600; }
+.cc-switches input[type='checkbox'] { appearance: none; flex: none; display: grid; align-items: center; width: 48px; height: 26px; margin: 0; border-radius: 13px; background: var(--cc-control-border); cursor: pointer; }
+.cc-switches input[type='checkbox']::before { content: ''; width: 20px; height: 20px; margin-left: 3px; border-radius: 50%; background: var(--cc-surface); }
+.cc-switches input[type='checkbox']:checked { background: var(--cc-nav-bg); }
+.cc-switches input[type='checkbox']:checked::before { margin-left: 25px; background: var(--cc-primary); }
+@media (forced-colors: active) { .cc-switches input[type='checkbox'] { appearance: auto; } }
 .cc-code { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--cc-space-2); }
 .cc-code input { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 1rem; outline: none; }
 .cc-code span { display: grid; place-items: center; height: 60px; border: 1px solid var(--cc-control-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); font-size: 1.5rem; font-weight: 700; }

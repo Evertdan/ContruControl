@@ -151,3 +151,26 @@ test('the team is found by name or email without accents, and by state', async (
   await page.getByLabel('Buscar persona').fill('');
   await expect(seen(page, 'ana@despacho.test')).toBeVisible();
 });
+
+test('taking an access away asks who receives the projects', async ({ page }, { project }) => {
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
+  await open(page, [...people.map((one, index) => ({ ...one, id: `p${index}` })), luis]);
+  if (project.name === 'desktop') await page.getByRole('button', { name: 'Editar a Luis Hernández' }).click();
+  else await page.getByRole('link', { name: /Luis Hernández/ }).click();
+  await page.getByRole('button', { name: 'Quitar acceso' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Quitar acceso' });
+  await expect(sheet).toContainText('Lo que registró se conserva.');
+  const sent: object[] = [];
+  let answer: { status: number; json?: object } = { status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa quién recibe las obras.', fields: { transfer_to: 'Elige quién recibe sus obras.' } } } };
+  await page.route('**/api/settings/team/members/luis/revoke', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill(answer); });
+  const remove = sheet.getByRole('button', { name: 'Quitar acceso' });
+  await remove.click();
+  const heir = sheet.getByLabel('Pasar sus obras a');
+  await expect(heir).toHaveAccessibleDescription(/Elige quién recibe sus obras/);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await heir.selectOption('María Pérez');
+  answer = { status: 204 };
+  await remove.click();
+  await expect(seen(page, 'Luis Hernández ya no tiene acceso.')).toBeVisible();
+  expect(sent).toEqual([{ transfer_to: null }, { transfer_to: 'p1' }]);
+});
