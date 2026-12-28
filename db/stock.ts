@@ -69,3 +69,33 @@ export async function listMovements(tx: Transaction, { after, limit }: Page, { v
     order by place desc, s.id desc limit ${limit + 1}`);
   return rows;
 }
+
+export type NewMovement = {
+  id: string; type: 'consumption' | 'transfer' | 'adjustment'; material_id: string; from_location_id: string | null; to_location_id: string | null; quantity: string;
+  occurred_on: string; reason: string | null; budget_category_id: string | null; counted_quantity: string | null;
+};
+export async function findMovement(tx: Transaction, id: string): Promise<(NewMovement & { created_by: string }) | undefined> {
+  const { rows } = await tx.execute<NewMovement & { created_by: string }>(sql`
+    select id, type, material_id, from_location_id, to_location_id, trim_scale(quantity)::text as quantity, occurred_on::text as occurred_on, reason, budget_category_id, trim_scale(counted_quantity)::text as counted_quantity, created_by from stock_movements where id = ${id}`);
+  return rows[0];
+}
+/** Answers whether it could: the same id may be of another company, which nobody can see. */
+export async function insertMovement(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: NewMovement, unitCost: number): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`
+    insert into stock_movements (id, organization_id, created_by, material_id, type, from_location_id, to_location_id, quantity, unit_cost_cents, occurred_on, reason, budget_category_id, counted_quantity)
+    values (${one.id}, ${organizationId}, ${userId}, ${one.material_id}, ${one.type}, ${one.from_location_id}, ${one.to_location_id}, ${one.quantity}::numeric, ${unitCost}, ${one.occurred_on}, ${one.reason}, ${one.budget_category_id}, ${one.counted_quantity}::numeric) on conflict (id) do nothing`);
+  return rowCount === 1;
+}
+/** How far what was counted is from what the movements say. */
+export async function differenceOf(tx: Transaction, materialId: string, locationId: string, counted: string): Promise<{ quantity: string; is_more: boolean } | undefined> {
+  const { rows } = await tx.execute<{ quantity: string; is_more: boolean }>(sql`
+    select trim_scale(abs(d))::text as quantity, d > 0 as is_more from (select ${counted}::numeric - coalesce((select quantity from material_stock where material_id = ${materialId} and location_id = ${locationId}), 0) as d) one where d <> 0`);
+  return rows[0];
+}
+/** What a project is charged for the material that comes from outside, or gets back for the one that leaves. */
+export async function chargeMovement(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, movementId: string, { project_id, budget_category_id, cents, day }: { project_id: string; budget_category_id: string | null; cents: bigint; day: string }): Promise<void> {
+  if (cents === 0n) return;
+  await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    values (gen_random_uuid(), ${organizationId}, ${userId}, ${project_id}, ${budget_category_id}, 'materials', ${day}, ${cents}, 'stock_movement', ${movementId})`);
+}

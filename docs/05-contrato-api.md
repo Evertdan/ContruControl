@@ -195,7 +195,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/materials` | Materiales; busca con `?q=`. Al crear, `start` lleva `location_id`, `quantity`, `unit_cost_cents` y `minimum_quantity`; la existencia inicial queda como ajuste |
 | `GET /api/inventory/stock` | Existencias por material y ubicación, calculadas de los movimientos, con su mínimo y estado (`negative`, `low` o `enough`). Admite `location_id`, `material_id`, `low` y `q`. `places` resume cada ubicación. El valor, al último costo, es solo para quien ve costos |
 | `GET /api/inventory/movements` | Entradas, salidas, traslados y ajustes, del más reciente al más antiguo. Admite `view` (`all`, `in`, `out` o `transfer`), `location_id`, `material_id`, `from` y `to` |
-| `POST /api/inventory/movements` | Traslado, consumo o ajuste |
+| `POST /api/inventory/movements` | Traslado (`from_location_id`, `to_location_id`, `quantity`, `carried_by`), consumo en obra (`location_id`, `quantity`, `notes`) o ajuste (`location_id`, `counted_quantity`, `reason`), según `type`. Los dos primeros aceptan `budget_category_id`. Se guarda aunque el saldo quede negativo. Un traslado carga la obra que recibe y le devuelve a la que entrega, al último costo |
 | `CRUD /api/assets` | Herramienta |
 | `POST /api/assets/:id/events` | Trasladar, reparar o dar de baja |
 | `POST /api/assets/:id/rentals` | Rentar |
