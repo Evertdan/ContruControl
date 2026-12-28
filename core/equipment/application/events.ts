@@ -15,6 +15,7 @@ import { optional, readFields } from '@/lib/server/fields';
 import { assignEquipment } from './assign';
 import { amount, detailOf } from './equipment';
 import { reachEquipment, reportFailure } from './failures';
+import { registerService } from './service';
 
 const invalid = 'Revisa los datos del uso.';
 const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
@@ -37,6 +38,7 @@ const load = z.strictObject({
 export async function registerEvent(person: AuthContext, equipmentId: string, input: unknown, db: Database = database()) {
   const kind = String((input as { type?: unknown } | null)?.type);
   if (kind === 'assignment') return assignEquipment(person, equipmentId, input, db);
+  if (kind === 'maintenance') return registerService(person, equipmentId, input, db);
   authorize(person, 'equipment.use');
   const register = kind === 'usage' ? registerUse : kind === 'fuel' ? registerFuel : reportFailure;
   return register(person, equipmentId, input, db);
@@ -45,6 +47,7 @@ export async function registerEvent(person: AuthContext, equipmentId: string, in
 /** One that a phone captured without a signal. */
 export async function registerCaptured(person: AuthContext, { equipment_id, ...asked }: Record<string, unknown> & { id: string }, db: Database) {
   if (asked.type === 'assignment') throw wrong('type', 'Asignar un equipo necesita conexión.');
+  if (asked.type === 'maintenance') throw wrong('type', 'Registrar un servicio necesita conexión.');
   await registerEvent(person, String(equipment_id), asked, db);
   return { id: asked.id };
 }
@@ -117,7 +120,7 @@ async function registerFuel(person: AuthContext, equipmentId: string, input: unk
     const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esa carga ya se guardó con otros datos.');
     if (before) {
       const isSame = before.type === 'fuel' && before.created_by === userId && before.equipment_id === one.id && (asked.project_id === undefined || before.project_id === asked.project_id) && before.cost_cents === total_cents
-        && (['occurred_on', 'liters', 'meter_value', 'budget_category_id'] as const).every((name) => before[name] === asked[name]) && (await isSamePayment(tx, before.id, { payment_method, has_invoice }));
+        && (['occurred_on', 'liters', 'meter_value', 'budget_category_id'] as const).every((name) => before[name] === asked[name]) && (await isSamePayment(tx, before.id, { payment_method, has_invoice, budget_category_id: asked.budget_category_id }));
       if (!isSame) throw taken();
       return { record: await detailOf(tx, person, one.id), created: false };
     }
