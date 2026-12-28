@@ -43,11 +43,11 @@ export function Inventory() {
         <button type="button" className="cc-pill" aria-pressed={!low} onClick={() => setLow(false)}>Todos</button>
         <button type="button" className="cc-pill" aria-pressed={low} onClick={() => setLow(true)}>Por acabarse</button>
       </div>
-      {rows && rows.length > 0 && <MoveLinks />}
+      {rows && <MoveLinks />}
       {value !== undefined && <p>Valor al último costo: <strong>{money(value)}</strong></p>}
       {status === undefined && <LoadingList label="Cargando el inventario" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar el inventario" onRetry={reload} />}
-      {rows?.length === 0 && (q || place || low ? <Message title="Ningún material coincide" detail="Prueba con otra búsqueda o elige otra ubicación." /> : <Message title="Aún no hay materiales" detail="Los que recibas de un pedido aparecen aquí." />)}
+      {rows?.length === 0 && (q || place || low ? <Message title="Ningún material coincide" detail="Prueba con otra búsqueda o elige otra ubicación." /> : <Message title="Aún no hay materiales" detail="Agrega el primero, o recibe un pedido: su material aparece aquí." />)}
       {rows && rows.length > 0 && (
         <>
           <ul className="cc-links cc-only-phone" aria-label="Materiales">

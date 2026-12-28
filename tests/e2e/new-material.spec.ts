@@ -1,0 +1,67 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const [garcia, saved] = ['c0000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001'];
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+async function open(page: Page, path: string, role = 'manager') {
+  const server = { sent: [] as { method: string; path: string; body: Record<string, unknown> }[], problem: undefined as object | undefined, isArchived: false };
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
+  await page.route('**/api/inventory/locations?*', (route) => route.fulfill({ json: { data: [{ id: garcia, name: 'Casa García', kind: 'project', project_id: 'p1' }], next_cursor: null } }));
+  await page.route('https://storage.test/**', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' } }));
+  await page.route(/\/api\/(materials|files)/, (route) => {
+    const [request, { pathname }] = [route.request(), new URL(route.request().url())];
+    if (request.method() === 'GET') return route.fulfill({ json: { id: saved, version: 3, name: 'Cemento gris 50 kg', unit: 'bultos', category: null, archived_at: server.isArchived ? '2026-01-27T18:00:00Z' : null, photos: [] } });
+    server.sent.push({ method: request.method(), path: pathname, body: request.postDataJSON() });
+    if (server.problem) return route.fulfill({ status: 422, json: { error: server.problem } });
+    if (pathname.endsWith('/archive')) server.isArchived = true;
+    // Like one that had already arrived: what is tested here is who it belongs to.
+    return route.fulfill({ status: 201, json: pathname === '/api/files' ? { upload: null } : {} });
+  });
+  await page.goto(path);
+  return server;
+}
+
+test('a material is added with what there is, its cost, its minimum and a photo', async ({ page }) => {
+  const server = await open(page, '/inventario/nuevo');
+  server.problem = { code: 'VALIDATION_FAILED', message: 'Revisa los datos del material.', fields: { unit: 'Escribe la unidad.' } };
+  await page.getByLabel('Material', { exact: true }).fill('Cemento gris 50 kg');
+  await page.getByLabel('Está en').selectOption('Casa García');
+  await page.getByLabel('Cantidad').fill('12');
+  await page.getByLabel('Costo unitario').fill('185');
+  await page.getByLabel('Mínimo').fill('30');
+  await page.getByRole('button', { name: 'Guardar material' }).click();
+  await expect(page.getByText('Escribe la unidad.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  server.problem = undefined;
+  await page.getByLabel('Unidad').fill('bultos');
+  await page.getByRole('button', { name: 'Guardar material' }).click();
+  await expect(page.getByText('Material guardado')).toBeVisible();
+  const { body } = server.sent.at(-1)!;
+  expect(body).toEqual({ id: expect.any(String), name: 'Cemento gris 50 kg', unit: 'bultos', category: '', start: { location_id: garcia, quantity: '12', unit_cost_cents: 185_00, minimum_quantity: '30' } });
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await page.locator('input[type=file]').last().setInputFiles({ name: 'cemento.png', mimeType: 'image/png', buffer: pixel });
+  await page.getByRole('button', { name: 'Subir fotos' }).click();
+  await expect(page.getByText('Cemento gris 50 kg ya tiene sus fotos.')).toBeVisible();
+  expect(server.sent.at(-1)).toMatchObject({ path: '/api/files', body: { material_id: body.id, type: 'image/jpeg' } });
+  await expect(page.getByRole('link', { name: 'Ver material' })).toHaveAttribute('href', `/inventario/${String(body.id)}`);
+});
+
+test('without stock it is added alone', async ({ page }) => {
+  const server = await open(page, '/inventario/nuevo');
+  await page.getByLabel('Material', { exact: true }).fill('Arena');
+  await page.getByLabel('Unidad').fill('m³');
+  await page.getByRole('button', { name: 'Guardar material' }).click();
+  await expect(page.getByText('Material guardado')).toBeVisible();
+  expect(server.sent[0]!.body.start).toBeNull();
+});
+
+test('a material is archived and can be restored', async ({ page }) => {
+  await open(page, `/inventario/${saved}/editar`);
+  await expect(page.getByLabel('Unidad')).toHaveValue('bultos');
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Archivar' }).click();
+  await page.getByRole('dialog', { name: 'Archivar material' }).getByRole('button', { name: 'Archivar' }).click();
+  await expect(page.getByText('Este material está archivado.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Restaurar' })).toBeVisible();
+});
