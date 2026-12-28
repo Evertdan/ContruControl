@@ -13,7 +13,7 @@ import { optional, readFields, requiredText, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { reachPlace } from './places';
 
-const invalid = 'Revisa los datos de la herramienta.';
+export const invalid = 'Revisa los datos de la herramienta.';
 export const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
 const uuid = z.uuid().toLowerCase();
 const version = z.int().positive();
