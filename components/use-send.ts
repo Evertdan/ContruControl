@@ -9,11 +9,11 @@ const failed = 'Algo falló de nuestro lado. Inténtalo de nuevo.';
 export function useSend() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem>();
-  async function send<Answer = object>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: object): Promise<Answer | undefined> {
+  async function send<Answer = object>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: object | File): Promise<Answer | undefined> {
     setBusy(true);
     setProblem(undefined);
     try {
-      const answer = await fetch(url, { method, ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), signal: AbortSignal.timeout(20_000) });
+      const answer = await fetch(url, { method, ...(body && (body instanceof File ? { body } : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })), signal: AbortSignal.timeout(body instanceof File ? 60_000 : 20_000) });
       const content = answer.status === 204 ? {} : await answer.json();
       if (answer.ok) return content;
       if (content.error?.code === 'UNAUTHENTICATED') window.location.replace('/entrar');
