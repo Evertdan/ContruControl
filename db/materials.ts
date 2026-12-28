@@ -59,3 +59,9 @@ export async function setMinimum(tx: Transaction, author: { organizationId: stri
     insert into material_minimums (id, organization_id, created_by, material_id, location_id, minimum_quantity) values (gen_random_uuid(), ${author.organizationId}, ${author.userId}, ${materialId}, ${locationId}, ${quantity}::numeric)
     on conflict (material_id, location_id) do update set minimum_quantity = excluded.minimum_quantity`);
 }
+export async function findMinimum(tx: Transaction, materialId: string, locationId: string): Promise<string | null> {
+  const { rows } = await tx.execute<{ minimum: string }>(sql`select trim_scale(minimum_quantity)::text as minimum from material_minimums where material_id = ${materialId} and location_id = ${locationId}`);
+  return rows[0]?.minimum ?? null;
+}
+export const removeMinimum = async (tx: Transaction, materialId: string, locationId: string): Promise<void> =>
+  void (await tx.execute(sql`delete from material_minimums where material_id = ${materialId} and location_id = ${locationId}`));

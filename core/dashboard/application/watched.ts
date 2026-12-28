@@ -16,6 +16,7 @@ export function watchedBy(person: Person, projectId?: string): Watched {
   return {
     organizationId, userId, isAdmin: role === 'admin', receivable: role === 'manager' ? undefined : reachOf('income.read'), budget: role === 'accountant' ? undefined : reachOf('project.read_costs'),
     attendance: reachOf('attendance.write'), approval: reachOf('expense.approve'), order: reachOf('order.approve'), correction: reachOf('expense.resubmit'),
+    low: role === 'manager' || role === 'resident' ? reachOf('inventory.move') : undefined,
     stock: role === 'manager' ? reachOf('inventory.adjust') : undefined,
   };
 }

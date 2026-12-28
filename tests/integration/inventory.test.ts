@@ -114,7 +114,7 @@ test('a negative stock tells the manager, and closes when it is solved', async (
   await move(cement, warehouse, null, '3');
   await move(gravel, hidden, null, '3');
   expect((await stock()).data[0]).toMatchObject({ quantity: '-3', value_cents: 0, places: [{ status: 'low' }, { status: 'negative' }] });
-  const told = async () => { await watchAll(db, [company.id]); return run(sql`select user_id, title, body, severity, resolved_at is not null as ended from notifications where type = 'stock' and user_id in (${resident}, ${manager})`); };
+  const told = async () => { await watchAll(db, [company.id]); return run(sql`select user_id, title, body, severity, resolved_at is not null as ended from notifications where title = 'Existencia negativa' and user_id in (${resident}, ${manager})`); };
   const notice = { user_id: manager, title: 'Existencia negativa', body: 'Cemento gris · -3 bulto en Bodega central', severity: 'warning' };
   expect(await told()).toEqual([{ ...notice, ended: false }]);
   await move(cement, site, null, '2');
