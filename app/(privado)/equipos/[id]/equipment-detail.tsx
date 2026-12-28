@@ -27,7 +27,7 @@ export function EquipmentDetail({ id }: { id: string }) {
         <>
           {one.archived_at && <Alert tone="info">Este equipo está archivado. Su historial se conserva.</Alert>}
           {canUse && !one.archived_at && <div className="cc-row"><Link className="cc-btn cc-btn--primary" href={`/equipos/uso?equipo=${id}`}>Registrar uso</Link><Link className="cc-btn cc-btn--secondary" href={`/equipos/falla?equipo=${id}`}>Reportar falla</Link></div>}
-          {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} />)}
+          {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} repairHref={canManage ? `/equipos/${id}/falla/${failure.id}` : undefined} />)}
           <section className="cc-card" aria-label="Datos">
             <Badge {...states[one.status]}>{states[one.status].label}</Badge>
             <dl className="cc-facts">
@@ -45,7 +45,7 @@ export function EquipmentDetail({ id }: { id: string }) {
   );
 }
 
-function OpenFailure({ failure }: { failure: Failure }) {
+function OpenFailure({ failure, repairHref }: { failure: Failure; repairHref: string | undefined }) {
   const isStopped = failure.severity === 'critical';
   return (
     <section className="cc-card cc-section" aria-label="Falla sin resolver">
@@ -57,6 +57,7 @@ function OpenFailure({ failure }: { failure: Failure }) {
         <div><dt>Reportada</dt><dd>{[momentName(failure.reported_at, new Date()), failure.reported_by].filter(Boolean).join(' · ')}</dd></div>
       </dl>
       <PhotoList photos={failure.photos ?? []} label="la falla" />
+      {repairHref && <Link className="cc-btn cc-btn--secondary" href={repairHref}>Marcar reparada</Link>}
     </section>
   );
 }
