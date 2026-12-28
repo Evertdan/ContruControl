@@ -16,6 +16,18 @@ export const limitsOf = (plan: PlanId | 'trial'): Limits => {
 /** Whether there are more than what fits. What was already there stays: it only stops the next one. */
 export const isOver = (limits: Limits, kind: keyof Limits, count: number): boolean => limits[kind] !== null && count > limits[kind];
 
+/** What a failed payment gives before stopping. Provisional: issue #57. */
+export const graceDays = 7;
 const DAY = 24 * 60 * 60 * 1000;
+type Terms = { status: 'trialing' | 'active' | 'past_due' | 'read_only' | 'cancelled'; trial_ends_at: string; grace_ends_at: string | null; current_period_ends_at: string | null };
+/** When the company was left without a plan, or nothing if it has one. It comes from the dates, so no task can be late to apply it. */
+export function readOnlySince({ status, trial_ends_at, grace_ends_at, current_period_ends_at }: Terms, now: Date): string | undefined {
+  if (status === 'active') return undefined;
+  const paid = current_period_ends_at ?? trial_ends_at;
+  const ended = status === 'trialing' ? trial_ends_at : status === 'cancelled' ? paid : (grace_ends_at ?? new Date(Date.parse(paid) + graceDays * DAY).toISOString());
+  if (Date.parse(ended) <= now.getTime()) return ended;
+  return status === 'read_only' ? now.toISOString() : undefined; // never a date to come, or what is captured now would seem to be from before
+}
+
 /** The last day counts until it ends. */
 export const daysLeft = (until: string, now: Date): number => Math.max(0, Math.ceil((Date.parse(until) - now.getTime()) / DAY));

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
-import { authorizeProject } from '@/core/shared/permissions';
+import { authorize, authorizeProject } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { addDay, changeDay, lastAuthors, listDay, lockEmployees, type DayFields, type ListedWorker, type SavedDay } from '@/db/attendance';
 import { categories } from '@/db/budget';
@@ -54,6 +54,7 @@ export async function getDay(person: AuthContext, query: URLSearchParams, db: Da
  * it can be sent again. When someone else saved something different, it answers with the current list to compare.
  */
 export async function saveDay(person: AuthContext, input: unknown, db: Database = database(), deviceId?: string): Promise<DayList> {
+  authorize(person, 'attendance.write');
   const { project_id: projectId, date, reason, entries } = readFields(savedList, input, invalid);
   authorizeProject(person, 'attendance.write', projectId);
   const { organizationId, userId } = person;

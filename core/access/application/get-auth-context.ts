@@ -1,3 +1,4 @@
+import { readOnlySince } from '@/core/billing/application/ended';
 import { AppError } from '@/core/shared/errors';
 import type { Person } from '@/core/shared/permissions';
 import { findMembership, findOrganizationId } from '@/db/access';
@@ -21,5 +22,5 @@ export async function getAuthContext(identity: Identity | null, db: Database = d
   const member = await findMembership(db, organizationId, userId);
   if (member?.status === 'revoked') throw new AppError('MEMBERSHIP_REVOKED', 'Tu acceso a esta empresa terminó.');
   if (member?.status !== 'active') throw new AppError('FORBIDDEN', 'No tienes acceso a esta empresa.');
-  return { userId, organizationId, memberId: member.id, role: member.role, projectIds: member.projectIds };
+  return { userId, organizationId, memberId: member.id, role: member.role, projectIds: member.projectIds, readOnlySince: readOnlySince(member.subscription, new Date()) };
 }

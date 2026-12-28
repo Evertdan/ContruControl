@@ -7,7 +7,8 @@ export type Role = (typeof roles)[number];
  * created. If the record belongs to a project, `own` also needs the person to still be in it.
  */
 export type Scope = 'organization' | 'assigned' | 'own';
-export type Person = { role: Role; projectIds: string[] };
+/** `readOnlySince` is when the plan of the company ended. From then on, everything can be read and nothing changed. */
+export type Person = { role: Role; projectIds: string[]; readOnlySince?: string | undefined };
 type Rule = Partial<Record<Role, Scope>>;
 
 const all = 'organization';
@@ -98,10 +99,22 @@ export const readers = {
 } as const satisfies Record<string, Action>;
 export type EntityType = keyof typeof readers;
 
+/** What still works without a plan, besides reading: it changes nothing of the company. */
+const harmless: Action[] = ['simulator.use', 'profile.update'];
+const isBlocked = ({ readOnlySince }: Pick<Person, 'readOnlySince'>, action: Action) => readOnlySince !== undefined && !action.includes('.read') && !harmless.includes(action);
+/** Refuses any change of a company whose plan ended. */
+export function refuseReadOnly({ readOnlySince }: Pick<Person, 'readOnlySince'>): void {
+  if (readOnlySince) throw new AppError('SUBSCRIPTION_READ_ONLY', 'Tu plan terminó. Puedes consultar y exportar; para capturar, contrata un plan.');
+}
+/** The person as they were when they captured something: what was captured before the plan ended is accepted. */
+export const asOf = <One extends Person>(person: One, capturedAt: string | null | undefined): One =>
+  person.readOnlySince && capturedAt && Date.parse(capturedAt) < Date.parse(person.readOnlySince) ? { ...person, readOnlySince: undefined } : person;
+
 /** The scope of an action for this person; the query must turn it into a filter. */
-export function authorize({ role }: Pick<Person, 'role'>, action: Action): Scope {
-  const scope = permissions[action][role];
+export function authorize(person: Pick<Person, 'role' | 'readOnlySince'>, action: Action): Scope {
+  const scope = permissions[action][person.role];
   if (!scope) throw new AppError('FORBIDDEN', 'Tu rol no permite hacer esto.');
+  if (isBlocked(person, action)) refuseReadOnly(person);
   return scope;
 }
 
@@ -117,7 +130,7 @@ export function authorizeProject(person: Person, action: Action, projectId: stri
 
 /** Whether an action of this person reaches one record that was already found in their company. */
 export function reaches(person: Person & { userId: string }, action: Action, record: { projectId: string | null; createdBy: string }): boolean {
-  const scope = permissions[action][person.role];
+  const scope = isBlocked(person, action) ? undefined : permissions[action][person.role];
   if (!scope || scope === 'organization') return scope === 'organization';
   if (record.projectId ? !person.projectIds.includes(record.projectId) : scope === 'assigned') return false;
   return scope === 'assigned' || record.createdBy === person.userId;

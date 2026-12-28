@@ -4,15 +4,17 @@ import { authorize } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { findSubscription, lockPlan, planUsage } from '@/db/subscriptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
-import { daysLeft, isOver, limitsOf, plans, type Limits } from '../domain/plans';
+import { daysLeft, isOver, limitsOf, plans, readOnlySince, type Limits } from '../domain/plans';
 
 /** The plan of the company, how much of it is used and the ones that there are. */
 export async function getSubscription(person: AuthContext, db: Database = database(), now = new Date()) {
   authorize(person, 'organization.read');
   return withOrganization(db, person.organizationId, async (tx) => {
     const subscription = await findSubscription(tx, person.organizationId);
+    const read_only_since = readOnlySince(subscription, now) ?? null;
+    const status = read_only_since && subscription.status !== 'cancelled' ? 'read_only' : subscription.status;
     return {
-      ...subscription, trial_days_left: subscription.status === 'trialing' ? daysLeft(subscription.trial_ends_at, now) : null,
+      ...subscription, status, read_only_since, trial_days_left: status === 'trialing' ? daysLeft(subscription.trial_ends_at, now) : null,
       limits: limitsOf(subscription.plan), usage: await planUsage(tx), plans: Object.entries(plans).map(([id, plan]) => ({ id, ...plan })),
     };
   });
