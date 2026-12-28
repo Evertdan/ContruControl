@@ -57,6 +57,8 @@ test('a photo goes in, gets its thumbnail and comes out through the routes', asy
   const finished = await complete(new Request('https://app.test', { method: 'POST' }), on(file.id));
   expect(await finished.json()).toEqual({ id: file.id, status: 'ready' });
 
+  const place = async (query: string) => new URL((await open(file.id, query)).headers.get('location')!).searchParams.get('response-content-disposition');
+  expect([await place(''), await place('?download=true')]).toEqual([expect.stringMatching(/^inline;/), expect.stringMatching(/^attachment;/)]);
   // Before the task runs, the list shows the whole image.
   const early = await open(file.id, '?size=thumbnail');
   expect(early.status).toBe(302);

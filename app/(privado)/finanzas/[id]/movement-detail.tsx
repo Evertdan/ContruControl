@@ -47,11 +47,13 @@ export function MovementDetail({ id }: { id: string }) {
           {decides && <div className="cc-only-desktop"><div className="cc-row">{buttons}</div></div>}
           {data.decision_reason && <Alert tone={data.status === 'rejected' ? 'error' : 'info'}>Motivo: {data.decision_reason}</Alert>}
           {correctionOf(data, { userId, role }) && <Link className={`cc-btn cc-btn--${data.status === 'rejected' ? 'primary' : 'secondary'}`} href={`/finanzas/${id}/corregir`}>{data.status === 'rejected' ? 'Corregir y reenviar' : 'Editar gasto'}</Link>}
-          <div className="cc-columns">
-            <Receipts files={data.files} />
-            <Amounts movement={data} />
-            {data.status === 'pending' && <Impact movement={data} />}
-            <Facts movement={data} />
+          <div className="cc-company">
+            <div className="cc-company__main"><Receipts id={id} files={data.files} /></div>
+            <div className="cc-stack">
+              <Amounts movement={data} />
+              {data.status === 'pending' && <Impact movement={data} />}
+              <Facts movement={data} />
+            </div>
           </div>
           {data.status === 'approved' && !isOwn(data) && <p className="cc-note">Este movimiento viene de otro registro. Para corregirlo, cancela ese cobro o pago.</p>}
           {isOwn(data) && canAskCorrection(data, role, limits.manager_approve_limit_cents) && <Button variant="secondary" onClick={() => { setNotice(undefined); setIsAsking(true); }}>Pedir corrección</Button>}
@@ -69,7 +71,7 @@ export function MovementDetail({ id }: { id: string }) {
   );
 }
 
-function Amounts({ movement }: { movement: Detail }) {
+export function Amounts({ movement }: { movement: Detail }) {
   return (
     <section className="cc-card cc-section" aria-labelledby="amount">
       <h2 id="amount">Importe</h2>
@@ -97,7 +99,7 @@ function Facts({ movement }: { movement: Detail }) {
   );
 }
 
-function Receipts({ files }: { files: Receipt[] }) {
+function Receipts({ id, files }: { id: string; files: Receipt[] }) {
   return (
     <section className="cc-card cc-section" aria-labelledby="receipts">
       <h2 id="receipts">Comprobante</h2>
@@ -108,8 +110,8 @@ function Receipts({ files }: { files: Receipt[] }) {
             <li key={file.id}>
               {file.status !== 'ready' ? <><Icon name="cloud" /><span>{file.name}<span className="cc-note cc-block">Todavía no termina de subir desde el teléfono de quien lo tomó.</span></span></>
                 // eslint-disable-next-line @next/next/no-img-element -- a private file, whose address ends
-                : file.type.startsWith('image/') ? <a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer"><img className="cc-photo" src={`/api/files/${file.id}`} alt={`Abrir ${file.name}`} /></a>
-                : <><Icon name="file" /><a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">{file.name}</a></>}
+                : file.type.startsWith('image/') ? <Link href={`/finanzas/${id}/comprobante/${file.id}`}><img className="cc-photo" src={`/api/files/${file.id}`} alt={`Abrir ${file.name}`} /></Link>
+                : <><Icon name="file" /><Link href={`/finanzas/${id}/comprobante/${file.id}`}>{file.name}</Link></>}
             </li>
           ))}
         </ul>
