@@ -6,6 +6,7 @@ import { type Action, permissions } from '@/core/shared/permissions';
 
 const sections: { href: string; label: string; needs: Action }[] = [
   { href: '/inventario', label: 'Materiales', needs: 'inventory.read' },
+  { href: '/inventario/herramienta', label: 'Herramienta', needs: 'inventory.read' },
   { href: '/inventario/movimientos', label: 'Movimientos', needs: 'inventory.read' },
   { href: '/inventario/bodegas', label: 'Bodegas', needs: 'warehouse.write' },
 ];

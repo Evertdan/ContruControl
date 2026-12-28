@@ -1,5 +1,5 @@
 const places: Record<string, string> = {
-  client: '/clientes', daily_log: '/bitacoras', employee: '/personal', equipment: '/equipos', estimate: '/estimaciones', expense: '/finanzas', income: '/finanzas', material: '/inventario',
+  asset: '/inventario/herramienta', client: '/clientes', daily_log: '/bitacoras', employee: '/personal', equipment: '/equipos', estimate: '/estimaciones', expense: '/finanzas', income: '/finanzas', material: '/inventario',
   payroll_item: '/personal/nomina/recibo', payroll_period: '/personal/nomina', project: '/proyectos', purchase_order: '/pedidos', quote: '/cotizaciones', payable: '/finanzas/pagar', receivable: '/finanzas/cobro', product: '/proveedores/producto', supplier: '/proveedores',
 };
 

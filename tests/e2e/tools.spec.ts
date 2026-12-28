@@ -1,0 +1,70 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const garcia = 'c0000000-0000-4000-8000-000000000001';
+const mixer = { id: 't1', version: 3, code: 'HER-0012', name: 'Revolvedora 1 saco', serial_number: 'RV-88', value_cents: 15_000_00, status: 'in_use', location_id: garcia, location: 'Casa García', location_kind: 'project', responsible_employee_id: 'e1', responsible: 'Luis Hernández', since: '2026-01-10', rental: null };
+const drill = { ...mixer, id: 't2', code: 'HER-0013', name: 'Rotomartillo', status: 'rented', location_id: null, location: null, responsible: null, rental: { id: 'r1', renter_name: 'Obras del Norte', starts_on: '2026-01-05', expected_return_on: '2026-01-12', is_late: true, receivable_id: 'a1', total_cents: 4_000_00, pending_cents: 1_500_00 } };
+const history = [{ id: 'h2', type: 'transferred', notes: 'Se llevó con sus cables', retire_reason: null, at: '2026-01-10T16:00:00.000Z', author: 'Ana', from: 'Bodega central', to: 'Casa García', responsible: 'Luis Hernández' }, { id: 'h1', type: 'created', notes: null, retire_reason: null, at: '2026-01-02T16:00:00.000Z', author: 'Ana', from: null, to: 'Bodega central', responsible: null }];
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+async function open(page: Page, path: string, role = 'manager') {
+  const server = { asked: [] as string[], sent: [] as { method: string; path: string; body: Record<string, unknown> }[] };
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
+  await page.route('**/api/inventory/locations?*', (route) => route.fulfill({ json: { data: [{ id: garcia, name: 'Casa García', kind: 'project', project_id: 'p1' }], next_cursor: null } }));
+  await page.route('**/api/employees?*', (route) => route.fulfill({ json: { data: [{ id: 'e1', name: 'Luis Hernández' }], next_cursor: null } }));
+  await page.route(/\/api\/assets/, (route) => {
+    const [request, { pathname, search }] = [route.request(), new URL(route.request().url())];
+    if (request.method() !== 'GET') { server.sent.push({ method: request.method(), path: pathname, body: request.postDataJSON() }); return route.fulfill({ status: 201, json: mixer }); }
+    if (pathname === '/api/assets') { server.asked.push(search); return route.fulfill({ json: { data: [mixer, drill], next_cursor: null } }); }
+    return route.fulfill({ json: { ...(pathname.endsWith('t2') ? drill : mixer), photos: [], history } });
+  });
+  await page.goto(path);
+  return server;
+}
+
+test('each piece says where it is, who has it and whether its rental is late', async ({ page }) => {
+  const server = await open(page, '/inventario/herramienta');
+  await expect(page.getByText('Rentada a Obras del Norte').filter({ visible: true })).toBeVisible();
+  await expect(page.locator('.cc-badge', { hasText: 'Renta vencida' }).filter({ visible: true })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('Estado').selectOption('Renta vencida');
+  await expect.poll(() => server.asked.at(-1)).toBe('?late=true');
+  await page.getByLabel('Estado').selectOption('Disponible');
+  await expect.poll(() => server.asked.at(-1)).toBe('?status=available');
+});
+
+test('its detail tells what happened to it', async ({ page }) => {
+  await open(page, '/inventario/herramienta/t1');
+  await expect(page.getByText('De Bodega central a Casa García, con Luis Hernández')).toBeVisible();
+  await expect(page.getByText('$15,000.00')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a late rental says since when, and what is left to collect', async ({ page }) => {
+  await open(page, '/inventario/herramienta/t2');
+  await expect(page.getByText('Debió regresar el 12 ene 2026.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver su cuenta: faltan $1,500.00' })).toHaveAttribute('href', '/finanzas/cobro/a1');
+});
+
+test('a piece is added with its place and who has it, and edited', async ({ page }) => {
+  const server = await open(page, '/inventario/herramienta/nueva');
+  await page.getByLabel('Nombre').fill('Vibrador');
+  await page.getByLabel('Valor').fill('10,000');
+  await page.getByLabel('Está en').selectOption('Casa García');
+  await page.getByLabel('Responsable').selectOption('Luis Hernández');
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Guardar herramienta' }).click();
+  await expect(page).toHaveURL(/\/inventario\/herramienta\/[0-9a-f-]{36}$/);
+  expect(server.sent[0]!.body).toEqual({ id: expect.any(String), name: 'Vibrador', serial_number: '', value_cents: 10_000_00, location_id: garcia, responsible_employee_id: 'e1' });
+  await page.goto('/inventario/herramienta/t1/editar');
+  await page.getByLabel('Valor').fill('14000');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page).toHaveURL(/herramienta\/t1$/);
+  expect(server.sent[1]).toEqual({ method: 'PATCH', path: '/api/assets/t1', body: { name: 'Revolvedora 1 saco', serial_number: 'RV-88', value_cents: 14_000_00, version: 3 } });
+});
+
+test('a resident sees it, without buttons to change it', async ({ page }) => {
+  await open(page, '/inventario/herramienta/t1', 'resident');
+  await expect(page.getByText('HER-0012').filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
+});
