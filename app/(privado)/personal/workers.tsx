@@ -31,13 +31,16 @@ export function Workers() {
   const canWrite = Boolean(permissions['worker.write'][role]);
   const seesWage = Boolean(permissions['worker.read_wage'][role]);
   const add = canWrite && <Link className="cc-btn cc-btn--secondary" href="/personal/nuevo"><Icon name="add" />Agregar trabajador</Link>;
+  const shortcuts = (
+    <>
+      {permissions['attendance.write'][role] && <Link className="cc-btn cc-btn--primary" href="/personal/lista"><Icon name="check" />Pasar lista</Link>}
+      <Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Asistencia</Link>
+      {permissions['payroll.read'][role] && <Link className="cc-btn cc-btn--secondary" href="/personal/nomina">Prenómina</Link>}
+    </>
+  );
   return (
-    <Screen title="Personal" subtitle={active === undefined ? undefined : active === 1 ? '1 persona activa' : `${active} personas activas`} needs="worker.read">
-      <div className="cc-row">
-        {permissions['attendance.write'][role] && <Link className="cc-btn cc-btn--primary" href="/personal/lista"><Icon name="check" />Pasar lista</Link>}
-        <Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Asistencia</Link>
-        <div className="cc-only-desktop">{add}</div>
-      </div>
+    <Screen title="Personal" subtitle={active === undefined ? undefined : active === 1 ? '1 persona activa' : `${active} personas activas`} needs="worker.read" action={<>{shortcuts}{add}</>}>
+      <div className="cc-only-phone"><div className="cc-row">{shortcuts}</div></div>
       <TextField label="Buscar por nombre o puesto" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
       <div className="cc-tabs" role="group" aria-label="Estado">
         {states.map(([value, label]) => <button key={value} type="button" className="cc-pill" aria-pressed={value === state} onClick={() => setState(value)}>{label}</button>)}
