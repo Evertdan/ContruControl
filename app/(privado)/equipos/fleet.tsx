@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Badge } from '@/components/ui/badge';
 import { TextField } from '@/components/ui/field';
@@ -9,6 +10,7 @@ import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList, useSettled } from '@/components/use-list';
+import { permissions } from '@/core/shared/permissions';
 import { type Equipment, meterOf, perHour, placeOf, states, type Status } from './equipment';
 
 const shown: { status: Status | ''; label: string }[] = [{ status: '', label: 'Todos' }, { status: 'active', label: 'Operando' }, { status: 'failure', label: 'Con falla' }, { status: 'maintenance', label: 'En mantenimiento' }, { status: 'inactive', label: 'Inactivos' }, { status: 'in_transit', label: 'En tránsito' }];
@@ -16,14 +18,16 @@ const counted = (totals: Record<Status, number>) => shown.filter(({ status }) =>
 
 /** The machines and vehicles, with what each one shows in its meter. */
 export function Fleet() {
+  const canAdd = Boolean(permissions['equipment.write'][useMember().organization.role]);
   const [search, setSearch] = useState('');
   const q = useSettled(search.trim());
   const [status, setStatus] = useState<Status | ''>('');
   const [archived, setArchived] = useState(false);
   const { status: answer, rows, totals, reload, next } = useList<Equipment, Record<Status, number>>('/api/equipment', { q, status, ...(archived && { archived: 'true' }) });
   const hasCosts = rows?.some(({ hourly_cost }) => hourly_cost);
+  const add = canAdd && <Link className="cc-btn cc-btn--primary" href="/equipos/nuevo"><Icon name="add" />Agregar equipo</Link>;
   return (
-    <Screen title="Equipos" subtitle={totals && (counted(totals) || undefined)} needs="equipment.read">
+    <Screen title="Equipos" subtitle={totals && (counted(totals) || undefined)} needs="equipment.read" action={add}>
       <TextField label="Buscar por nombre" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
       <div className="cc-row" role="group" aria-label="Estado">
         {shown.map((one) => <button key={one.status} type="button" className="cc-pill" aria-pressed={status === one.status} onClick={() => setStatus(one.status)}>{one.label}</button>)}
@@ -64,6 +68,7 @@ export function Fleet() {
           <LoadMore {...next} />
         </>
       )}
+      <div className="cc-only-phone">{add}</div>
     </Screen>
   );
 }
