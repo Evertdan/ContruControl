@@ -13,6 +13,7 @@ import { formatDay } from '@/core/shared/dates';
 import { toPercent } from '@/core/shared/percent';
 import { type Estimate, money, statuses } from '../estimate';
 import { Decide } from './decide';
+import { Photos } from './photos';
 import { SignatureSheet } from './signature-sheet';
 
 /** What was built, what it is worth and what the client answered. A resident sees no amount. */
@@ -49,6 +50,7 @@ export function EstimateDetail({ id }: { id: string }) {
                 />
               </section>
               {estimate.notes && <section className="cc-card" aria-labelledby="notes"><h2 id="notes">Notas</h2><p>{estimate.notes}</p></section>}
+              <Photos estimate={estimate} onChange={reload} />
             </div>
             <div className="cc-stack">
               {seesMoney && <Amounts estimate={estimate} />}
