@@ -3,12 +3,13 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize, type Action } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
-import { applyEvent, assets, findAssetEvent, type Asset, type AssetEvent } from '@/db/assets';
+import { applyEvent, assets, endRental, findAssetEvent, openRental, type Asset, type AssetEvent, type RetireReason } from '@/db/assets';
 import { database, type Database } from '@/db/client';
 import { employees } from '@/db/employees';
 import type { Place } from '@/db/places';
 import { findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
+import { companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { canPass, type AssetStatus } from '../domain/asset';
 import { destination, detailOf, invalid, reachAsset, responsibleOf, wrong } from './assets';
@@ -21,7 +22,9 @@ const event = z.discriminatedUnion('type', [
   z.strictObject({ id: uuid, version, type: z.literal('transfer'), to_location_id: place, responsible_employee_id: uuid.nullable().default(null), in_transit: z.boolean().default(false), notes }),
   z.strictObject({ id: uuid, version, type: z.literal('repair'), notes: text(500).min(3, 'Escribe qué tiene, en al menos 3 letras.') }),
   z.strictObject({ id: uuid, version, type: z.literal('repaired'), to_location_id: place, notes }),
+  z.strictObject({ id: uuid, version, type: z.literal('retire'), retire_reason: z.enum(['wear', 'breakage', 'theft', 'sale', 'other'], 'Elige el motivo.'), responsible_employee_id: uuid.nullable().default(null), notes }),
 ], 'Elige qué vas a registrar.');
+const reasons: Record<RetireReason, string> = { wear: 'desgaste', breakage: 'rotura', theft: 'robo o extravío', sale: 'venta', other: 'otro motivo' };
 
 /** Saves the change of a piece, if it can pass to that state. Each project reads only what happened in it. */
 export async function changeAsset(tx: Transaction, person: AuthContext, action: Action, { asset, from, to }: { asset: Asset; from: Place | undefined; to: Place | undefined }, one: Omit<AssetEvent, 'asset_id' | 'from_location_id' | 'to_location_id'>, summary: string): Promise<void> {
@@ -53,6 +56,7 @@ export async function checkVersion(tx: Transaction, person: AuthContext, { id, v
 export async function moveAsset(person: AuthContext, id: string, input: unknown, db: Database = database()) {
   authorize(person, 'inventory.move');
   const asked = readFields(event, input, invalid);
+  if (asked.type === 'retire') return retireAsset(person, id, asked, db);
   return withOrganization(db, person.organizationId, async (tx) => {
     const responsible_employee_id = asked.type === 'transfer' ? asked.responsible_employee_id : null;
     const to_status = asked.type === 'repair' ? 'in_repair' : asked.type === 'transfer' && asked.in_transit ? 'in_transit' : responsible_employee_id ? 'in_use' : 'available';
@@ -72,6 +76,25 @@ export async function moveAsset(person: AuthContext, id: string, input: unknown,
     const summary = asked.type === 'repair' ? `Envió a reparación ${what}: ${asked.notes}` : asked.type === 'repaired' ? `Regresó de reparación ${where}.` : asked.in_transit ? `Envió ${where}.` : `Trasladó ${where}.`;
     // While it is repaired it still belongs to the place where it was.
     await changeAsset(tx, person, 'inventory.move', { asset, from, to: to ?? from }, one, summary);
+    return { record: await detailOf(tx, person, asset.id), created: true };
+  });
+}
+
+/** Takes a piece out of the inventory. It is not deleted: its reason and all that happened to it stay. */
+async function retireAsset(person: AuthContext, id: string, asked: Extract<z.output<typeof event>, { type: 'retire' }>, db: Database) {
+  authorize(person, 'inventory.adjust');
+  if (asked.retire_reason === 'other' && !asked.notes) throw wrong('notes', 'Describe el motivo.');
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const one = { id: asked.id, type: 'retired', to_status: 'retired', retire_reason: asked.retire_reason, responsible_employee_id: asked.responsible_employee_id, notes: asked.notes } as const;
+    const { asset, from } = await reachAsset(tx, person, 'inventory.adjust', id, true);
+    if (await isReplayed(tx, person, id, one)) return { record: await detailOf(tx, person, asset.id), created: false };
+    await checkVersion(tx, person, asset, asked.version);
+    // Who answers for it may no longer work here.
+    if (asked.responsible_employee_id) await findRecord(tx, employees, asked.responsible_employee_id);
+    await changeAsset(tx, person, 'inventory.adjust', { asset, from, to: undefined }, one, `Dio de baja ${asset.code} ${asset.name} por ${reasons[asked.retire_reason]}.`);
+    // One that was rented will not come back. What they owe stays to be collected.
+    const open = await openRental(tx, asset.id);
+    if (open) await endRental(tx, open.id, (await companyDays(tx, person.organizationId, null)).today);
     return { record: await detailOf(tx, person, asset.id), created: true };
   });
 }

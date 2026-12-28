@@ -2,9 +2,11 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize, permissions, type Action } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
 import { applyEvent, assets, firstEvent, historyOf, listAssets, nextCode, setCode, type Asset, type ListedAsset } from '@/db/assets';
 import { database, type Database } from '@/db/client';
 import { employees } from '@/db/employees';
+import { filesOf, linkPhoto } from '@/db/files';
 import { findPlace, type Place } from '@/db/places';
 import { findProject } from '@/db/projects';
 import { createRecord, editRecord, findRecord, findRecords } from '@/db/records';
@@ -59,7 +61,7 @@ export async function detailOf(tx: Transaction, person: AuthContext, id: string)
   const projectIds = reachOf(person, 'inventory.read');
   const [one] = await listAssets(tx, { limit: 1 }, { id, q: '', projectIds });
   if (!one) throw new AppError('NOT_FOUND', assets.messages.missing);
-  return { ...shown(person, one), history: await historyOf(tx, one.id, projectIds) };
+  return { ...shown(person, one), photos: await filesOf(tx, 'asset', one.id), history: await historyOf(tx, one.id, projectIds) };
 }
 
 /** Registers a piece, with where it is and who has it. */
@@ -105,4 +107,14 @@ export async function editAsset(person: AuthContext, id: string, input: unknown,
     await editRecord(tx, assets, { ...person, ...(from?.project_id && { projectId: from.project_id }) }, id, seen, asked, `Editó la herramienta ${asset.code} ${asked.name}.`);
     return detailOf(tx, person, asset.id);
   });
+}
+
+/** Links a photo that is being uploaded. */
+export async function addAssetPhoto(tx: Transaction, person: AuthContext, fileId: string, assetId: string): Promise<void> {
+  authorize(person, 'inventory.adjust');
+  const { asset, from } = await reachAsset(tx, person, 'inventory.adjust', assetId);
+  const { organizationId, userId } = person;
+  if (await linkPhoto(tx, { id: fileId, organizationId, createdBy: userId }, { type: 'asset', id: asset.id }, {})) {
+    await recordChange(tx, { organizationId, userId, projectId: from?.project_id ?? undefined, action: 'inventory.adjust', entityType: 'asset', entityId: asset.id, summary: `Agregó una foto de ${asset.code} ${asset.name}.` });
+  }
 }

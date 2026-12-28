@@ -25,20 +25,21 @@ export async function nextCode(tx: Transaction, organizationId: string): Promise
   return `HER-${String(rows[0]!.last_value).padStart(4, '0')}`;
 }
 
+export type RetireReason = 'wear' | 'breakage' | 'theft' | 'sale' | 'other';
 export type AssetEvent = {
   id: string; asset_id: string; type: 'created' | 'transferred' | 'rented' | 'returned' | 'repair' | 'retired'; to_status: AssetStatus;
-  from_location_id: string | null; to_location_id: string | null; responsible_employee_id: string | null; notes: string | null;
+  from_location_id: string | null; to_location_id: string | null; responsible_employee_id: string | null; notes: string | null; retire_reason?: RetireReason | null;
 };
 export async function findAssetEvent(tx: Transaction, id: string): Promise<(AssetEvent & { created_by: string }) | undefined> {
-  const { rows } = await tx.execute<AssetEvent & { created_by: string }>(sql`select id, asset_id, type, to_status, from_location_id, to_location_id, responsible_employee_id, notes, created_by from asset_events where id = ${id}`);
+  const { rows } = await tx.execute<AssetEvent & { created_by: string }>(sql`select id, asset_id, type, to_status, from_location_id, to_location_id, responsible_employee_id, notes, retire_reason, created_by from asset_events where id = ${id}`);
   return rows[0];
 }
-/** Saves what happened and leaves the piece as it says. False when the id is of another company, which nobody can see. */
+/** Saves what happened and leaves the piece as it says. Nobody has one that was retired: there the person is who answers for it. False when the id is of another company, which nobody can see. */
 export async function applyEvent(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: AssetEvent): Promise<boolean> {
   const { rowCount } = await tx.execute(sql`
-    insert into asset_events (id, organization_id, created_by, asset_id, type, to_status, from_location_id, to_location_id, responsible_employee_id, notes)
-    values (${one.id}, ${organizationId}, ${userId}, ${one.asset_id}, ${one.type}, ${one.to_status}, ${one.from_location_id}, ${one.to_location_id}, ${one.responsible_employee_id}, ${one.notes}) on conflict (id) do nothing`);
-  if (rowCount === 1) await tx.execute(sql`update assets set status = ${one.to_status}, location_id = ${one.to_location_id}, responsible_employee_id = ${one.responsible_employee_id} where id = ${one.asset_id}`);
+    insert into asset_events (id, organization_id, created_by, asset_id, type, to_status, from_location_id, to_location_id, responsible_employee_id, notes, retire_reason)
+    values (${one.id}, ${organizationId}, ${userId}, ${one.asset_id}, ${one.type}, ${one.to_status}, ${one.from_location_id}, ${one.to_location_id}, ${one.responsible_employee_id}, ${one.notes}, ${one.retire_reason ?? null}) on conflict (id) do nothing`);
+  if (rowCount === 1) await tx.execute(sql`update assets set status = ${one.to_status}, location_id = ${one.to_location_id}, responsible_employee_id = ${one.to_status === 'retired' ? null : one.responsible_employee_id} where id = ${one.asset_id}`);
   return rowCount === 1;
 }
 export const setCode = async (tx: Transaction, id: string, code: string): Promise<void> => void (await tx.execute(sql`update assets set code = ${code} where id = ${id}`));
@@ -67,13 +68,13 @@ export async function listAssets(tx: Transaction, { after, limit }: Page, { proj
   return rows;
 }
 
-export type ShownEvent = Pick<AssetEvent, 'id' | 'type' | 'to_status' | 'notes'> & { at: string; author: string | null; from: string | null; to: string | null; responsible: string | null };
+export type ShownEvent = Pick<AssetEvent, 'id' | 'type' | 'to_status' | 'notes'> & { retire_reason: RetireReason | null } & { at: string; author: string | null; from: string | null; to: string | null; responsible: string | null };
 /** Everything that happened to a piece, the latest first. A project out of reach has no name. */
 export async function historyOf(tx: Transaction, assetId: string, projectIds?: string[]): Promise<ShownEvent[]> {
   const { rows } = await tx.execute<ShownEvent>(sql`
     with seen as (select l.id, coalesce(p.name, l.name) as name from inventory_locations l left join projects p on p.id = l.project_id
       where ${projectIds ? sql`(p.id is null or p.id = any(${sql.param(projectIds)}::uuid[]))` : sql`true`})
-    select e.id, e.type, e.to_status, e.notes, to_char(e.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, (select name from team_members t where t.user_id = e.created_by limit 1) as author, a.name as "from", b.name as "to", w.name as responsible
+    select e.id, e.type, e.to_status, e.notes, e.retire_reason, to_char(e.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, (select name from team_members t where t.user_id = e.created_by limit 1) as author, a.name as "from", b.name as "to", w.name as responsible
     from asset_events e left join seen a on a.id = e.from_location_id left join seen b on b.id = e.to_location_id left join employees w on w.id = e.responsible_employee_id
     where e.asset_id = ${assetId} order by e.created_at desc, e.id desc`);
   return rows;
