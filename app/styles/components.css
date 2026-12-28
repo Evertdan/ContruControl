@@ -227,6 +227,8 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-tabbar button { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: var(--cc-radius-panel); background: var(--cc-primary); color: var(--cc-on-primary); cursor: pointer; }
 /* The main action of a screen inside another. A desktop has it next to its content. */
 .cc-footer { position: fixed; z-index: 1; inset: auto 0 0; display: grid; padding: var(--cc-space-3) var(--cc-space-4) calc(var(--cc-space-3) + env(safe-area-inset-bottom)); background: var(--cc-surface); border-top: 1px solid var(--cc-border); }
+.cc-footer .cc-row { gap: var(--cc-space-3); }
+.cc-footer .cc-row > .cc-btn--primary { flex: 1; }
 .cc-appbar > .cc-appbar__back { flex: none; margin-left: calc(var(--cc-space-3) * -1); }
 @media (max-width: 1023px) { .cc-shell--inner :is(.cc-tabbar, .cc-appbar > a, .cc-account) { display: none; } }
 .cc-side, .cc-shell__title, .cc-appbar .cc-appbar__desktop { display: none; }
@@ -398,6 +400,8 @@ textarea.cc-control { height: auto; resize: vertical; }
 @media (min-width: 1024px) { .cc-steps { display: none; } }
 .cc-choice[aria-pressed=true] { border-color: var(--cc-primary); }
 button.cc-choice { color: inherit; font: inherit; text-align: start; }
+.cc-stepper > label { flex: 1 1 5rem; }
+.cc-stepper .cc-note { font-weight: 400; }
 .cc-stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cc-space-3); }
 .cc-stepper > div { display: flex; align-items: center; gap: var(--cc-space-2); }
-.cc-stepper input { width: 6rem; text-align: center; }
+.cc-stepper input { width: 4.5rem; padding-inline: 0.25rem; text-align: center; }
