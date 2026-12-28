@@ -139,7 +139,9 @@ test('its data is edited with a record, by who is in charge, without touching wh
   await as('manager', [body.id]);
   const edited = await edit(body.id, changes);
   expect(edited).toEqual({ status: 200, body: { ...body, ...changes, version: 2 } });
-  expect((await edit(body.id, changes)).body.error).toMatchObject({ code: 'VERSION_CONFLICT', current: { version: 2 } });
+  // Asking again answers what was saved; other data with an old version is a conflict.
+  expect(await edit(body.id, changes)).toEqual(edited);
+  expect((await edit(body.id, { ...changes, location: 'Tepeji' })).body.error).toMatchObject({ code: 'VERSION_CONFLICT', current: { version: 2 } });
   expect((await edit(body.id, { ...changes, version: 2, contract_cents: 1 })).status).toBe(422);
   const { rows } = await run(sql`select summary, changes->'location' as location from audit_log where project_id = ${body.id} and action = 'project.update'`);
   expect(rows).toEqual([{ summary: 'Editó la obra Casa Ortega Ruiz.', location: { from: 'Pachuca, Hidalgo', to: 'Tula' } }]);

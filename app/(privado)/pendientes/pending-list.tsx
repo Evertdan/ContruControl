@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { useOffline, useRecords } from '@/components/offline/sync';
@@ -10,10 +10,12 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
+import { listDrafts } from '@/lib/offline/drafts';
 import { forget, lostWith, type Pending, retry } from '@/lib/offline/pending';
 import { type as expense } from '@/lib/offline/expenses';
 import type { SyncState } from '@/lib/offline/sync';
 import { describe, momentName } from '@/components/offline/describe';
+import { KeptQuotes, type KeptQuote } from './kept-quotes';
 import { useWaiting } from './use-waiting';
 
 /** What the person must do before anything can go up. */
@@ -25,7 +27,9 @@ const blocked: Partial<Record<SyncState, string>> = {
 const records = (total: number) => (total === 1 ? '1 registro' : `${total} registros`);
 
 export function PendingList() {
-  const { isOffline } = useMember();
+  const { isOffline, userId, organization: { id: organizationId } } = useMember();
+  const [kept, setKept] = useState<KeptQuote[]>([]);
+  useEffect(() => { listDrafts<KeptQuote['content']>({ userId, organizationId }).then(setKept, () => {}); }, [userId, organizationId]);
   const { store, state, isUnavailable, syncNow } = useOffline();
   const projects = useRecords<{ id: string; name: string }>('project') ?? [];
   const { waiting, read } = useWaiting();
@@ -55,7 +59,7 @@ export function PendingList() {
       {!isUnavailable && !waiting && <LoadingList label="Buscando lo que falta por subir" />}
       {hasFailed && <Alert tone="error">No pudimos guardar el cambio en este dispositivo. Intenta de nuevo.</Alert>}
       {notice && <Alert tone="warning">{notice}</Alert>}
-      {waiting && items.length === 0 && (
+      {waiting && items.length === 0 && kept.length === 0 && (
         <StatePanel icon="check" tone="success" title="Todo está al día" detail={sent.length > 0 ? `Subimos ${records(sent.length)}.` : 'No tienes registros por subir.'}>
           <Link className="cc-btn cc-btn--primary" href="/inicio">Volver al inicio</Link>
         </StatePanel>
@@ -101,6 +105,7 @@ export function PendingList() {
           <p className="cc-note">Abre la app cuando tengas señal para enviar todo.</p>
         </section>
       )}
+      {kept.length > 0 && <KeptQuotes quotes={kept} />}
       {items.length > 0 && !notice && <Button variant="secondary" disabled={isSending} onClick={syncNow}><Icon name="sync" />Subir ahora</Button>}
       <ConfirmDialog open={Boolean(discarding)} title="Descartar registro" confirm="Descartar" cancel="Volver" onClose={() => setDiscarding(undefined)} onConfirm={() => { if (discarding) void change(() => forget(store!, discarding), true); }}>
         {discarding && <p>{row(discarding).title}. {discarding.operation?.state === 'conflict' ? 'Se queda lo que guardó la otra persona, y lo tuyo no se puede recuperar.' : 'Solo existe en este dispositivo. Si lo descartas, no se puede recuperar.'}</p>}
