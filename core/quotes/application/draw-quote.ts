@@ -3,7 +3,7 @@ import type { PrintedQuote } from '@/db/quotes';
 import { drawCompany, drawFooters, drawTable, drawTotals, ink, margin, money, percent, readable, soft, startPdf, width } from '@/lib/server/pdf';
 
 /** Raise it when the design changes: the saved PDFs are drawn again. */
-export const layout = 1;
+export const layout = 2;
 
 
 const columns = [
@@ -43,6 +43,7 @@ export function drawQuote(saved: PrintedQuote, logo?: Buffer): Promise<Uint8Arra
     style(10, soft).text(text, { width });
   };
   note('Forma de pago', `${(quote.payment_terms ?? 'Por acordar').replace(/\.+$/, '')}. Importes en MXN.`);
+  if (Number(quote.advance_rate) > 0) note('Anticipo', `${percent(quote.advance_rate)} del total, al iniciar la obra.`);
   if (quote.notes) note('Notas', quote.notes);
 
   drawFooters(doc, company);

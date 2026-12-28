@@ -10,7 +10,7 @@ import { projectMembers, projectName as name, workFields } from '@/core/projects
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { clients, type Client } from '@/db/clients';
-import { addBudget, addMembers, createProject, findProjectOfQuote, knownMembers, type BudgetItem } from '@/db/projects';
+import { addBudget, addMembers, areInProject, createProject, findProjectOfQuote, knownMembers, type BudgetItem } from '@/db/projects';
 import { quoteItems, quotes, type Quote } from '@/db/quotes';
 import { findRecord } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
@@ -32,7 +32,11 @@ export async function convertQuote(person: AuthContext, quoteId: string, input: 
     // The lock makes a second request wait, and then find the project of the first.
     const quote = (await findRecord(tx, quotes, quoteId, true)) as Quote;
     const saved = await findProjectOfQuote(tx, quote.id);
-    if (saved) return { record: saved, created: false };
+    if (saved) {
+      // A manager only reads the projects where they are.
+      if (person.role !== 'admin' && !(await areInProject(tx, saved.id, [person.memberId]))) throw new AppError('FORBIDDEN', 'Esta cotización ya tiene su obra. Pide a un Admin que te dé acceso.');
+      return { record: saved, created: false };
+    }
     if (quote.status !== 'accepted') throw new AppError('INVALID_TRANSITION', 'Solo una cotización aceptada se puede convertir en obra.');
     const wrong: Record<string, string> = {};
     const projectName = fields.name ?? quote.project_name;

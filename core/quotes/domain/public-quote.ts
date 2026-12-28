@@ -13,6 +13,8 @@ export type PublicQuote = {
   tax_rate: string;
   tax_cents: number;
   total_cents: number;
+  /** What is paid at the start, over the total: "0.5" = 50 %. */
+  advance_rate: string;
   payment_terms: string | null;
   notes: string | null;
 };

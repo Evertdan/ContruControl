@@ -84,6 +84,17 @@ test('two people converting at once get one project, and asking again too', asyn
   expect(rows).toEqual([{ projects: 1, advances: 1 }]);
 });
 
+test('a manager who is not in the project does not read it by converting again', async () => {
+  const id = await accepted();
+  await turn(id);
+  await as('manager');
+  const { status, body } = await turn(id);
+  expect([status, body.error.code]).toEqual([403, 'FORBIDDEN']);
+  expect(JSON.stringify(body)).not.toMatch(/Pachuca|contract/);
+  const own = await accepted();
+  expect([(await turn(own)).status, (await turn(own)).status]).toEqual([201, 200]);
+});
+
 test('without an advance there is no account, and the name comes from the quote', async () => {
   const { status, body } = await turn(await accepted({ advance_rate: '0' }));
   expect([status, body.name]).toEqual([201, 'Casa García']);

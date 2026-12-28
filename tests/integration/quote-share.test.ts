@@ -119,13 +119,13 @@ const open = async (token: string, address = randomUUID()) => {
 
 test('the client sees exactly the fields of the contract, never a cost', async () => {
   await db.execute(sql`update organizations set phone = '7715550100' where id = ${company.id}`);
-  const id = await create({ payment_terms: 'Quincenal', notes: 'Sin permisos' });
+  const id = await create({ payment_terms: 'Quincenal', notes: 'Sin permisos', advance_rate: '0.5' });
   const { token, quote } = (await act(share, id)).body;
   const day = (await run(sql`select (now() at time zone 'America/Mexico_City')::date::text as today`)).rows[0]!.today;
   expect(await open(token)).toEqual({ status: 200, body: {
     folio: quote.folio, company: { name: 'Constructora ficticia', phone: '7715550100', logo_url: null }, client_name: 'Familia García', project_name: 'Casa',
     issued_on: day, expires_on: quote.expires_on, status: 'sent', items: [{ name: 'Obra', unit: 'lote', quantity: '1', unit_price_cents: 125, total_cents: 125 }],
-    rounding_cents: 0, subtotal_cents: 125, tax_rate: '0.16', tax_cents: 20, total_cents: 145, payment_terms: 'Quincenal', notes: 'Sin permisos',
+    rounding_cents: 0, subtotal_cents: 125, tax_rate: '0.16', tax_cents: 20, total_cents: 145, advance_rate: '0.5', payment_terms: 'Quincenal', notes: 'Sin permisos',
   } });
   const seen = async () => (await run(sql`select first_viewed_at::text as at from quote_share_links where quote_id = ${id}`)).rows[0]!.at;
   const first = await seen();
@@ -243,6 +243,28 @@ test('the client can say no, and two confirmations at once count as one', async 
   expect((await run(sql`select 1 from audit_log where entity_id = ${id} and summary like 'Envió%'`)).rows).toHaveLength(1);
   expect((await reply(token, { decision: 'rejected' })).body.status).toBe('rejected');
   expect(await decided(id)).toMatchObject({ status: 'rejected', source: 'client_link', notes: [`El cliente rechazó la cotización ${quote.folio} desde el enlace.`] });
+});
+
+test('answering or confirming days later keeps the day that the client saw', async () => {
+  const issued = async (token: string) => (await open(token)).body.issued_on;
+  for (const finish of ['answer', 'confirm'] as const) {
+    const id = await create();
+    const { token } = (await act(share, id)).body;
+    await run(sql`update quote_share_links set created_at = created_at - interval '3 days' where quote_id = ${id}`);
+    const day = await issued(token);
+    if (finish === 'answer') await reply(token, { decision: 'accepted' });
+    else await act(send, id);
+    expect([finish, await issued(token)]).toEqual([finish, day]);
+  }
+});
+
+test('a quote that ended is not answered, even if its link is still open', async () => {
+  const id = await create();
+  const { token } = (await act(share, id)).body;
+  await act(send, id);
+  await run(sql`update quotes set expires_on = expires_on - 400 where id = ${id}`);
+  expect((await reply(token, { decision: 'accepted' })).status).toBe(404);
+  expect(await decided(id)).toMatchObject({ status: 'sent', decided: false });
 });
 
 test('a link that stopped working does not accept answers', async () => {

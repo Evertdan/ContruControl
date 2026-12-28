@@ -73,6 +73,7 @@ export async function answerQuote(token: string, input: unknown, db: Database = 
     // Somebody may have edited or cancelled it while we waited: the client answers only what they saw.
     if (!(await findSharedQuote(tx, link.hash))) throw gone();
     if (quote.status !== decision) {
+      if (await hasEnded(tx, link.organizationId, quote)) throw gone();
       if (quote.status !== 'draft' && quote.status !== 'sent') throw new AppError('INVALID_TRANSITION', 'Esta cotización ya tiene una respuesta. Llama a la empresa si quieres cambiarla.');
       await save(tx, link.organizationId, clientUser, quote, { status: decision, source: 'client_link', reason: null });
     }

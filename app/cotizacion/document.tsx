@@ -4,6 +4,7 @@ import type { PublicQuote } from '@/core/quotes/domain/public-quote';
 import { formatPhone } from '@/core/shared/contact';
 import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
+import { toPercent } from '@/core/shared/percent';
 
 type Item = PublicQuote['items'][number];
 const money = (cents: number) => formatMxn(BigInt(cents));
@@ -49,6 +50,7 @@ export function QuoteDocument({ quote, isPreview = false }: { quote: ShownQuote;
         </dl>
         <footer>
           <p><strong>Forma de pago:</strong> {(quote.payment_terms ?? 'Por acordar').replace(/\.+$/, '')}. Importes en MXN.</p>
+          {Number(quote.advance_rate) > 0 && <p><strong>Anticipo:</strong> {toPercent(quote.advance_rate)} % del total, al iniciar la obra.</p>}
           {quote.notes && <p className="cc-quote__notes"><strong>Notas:</strong> {quote.notes}</p>}
         </footer>
       </article>
