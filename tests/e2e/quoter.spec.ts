@@ -16,6 +16,7 @@ async function open(page: Page, path = '/cotizaciones/nueva') {
   await page.route(`**/api/clients/${garcia.id}`, (route) => route.fulfill({ json: garcia }));
   await page.route(/\/api\/quote-templates\?/, (route) => route.fulfill({ json: { data: [house], next_cursor: null } }));
   await page.route(`**/api/quote-templates/${house.id}`, (route) => route.fulfill({ json: { ...house, items: [wall] } }));
+  await page.route('**/api/settings/organization', (route) => route.fulfill({ json: { tax_rate: '0.16', quote_validity_days: 30 } }));
   await page.goto(path);
 }
 const press = (page: Page, name: string) => page.getByRole('button', { name }).filter({ visible: true }).click();
@@ -27,7 +28,7 @@ test('a new client is added without leaving the quote, and the draft is saved on
   await page.route(/\/api\/quotes(\/.*)?$/, (route) => {
     sent.push({ method: route.request().method(), body: route.request().postDataJSON() });
     if (sent.length === 1) return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos de la cotización.', fields: { project_name: 'Escribe este dato.' } } } });
-    return route.fulfill({ status: 201, json: { version: sent.length } });
+    return route.fulfill({ status: 201, json: { version: sent.length, total_cents: 145_000_00 } });
   });
   await expect(page.getByRole('button', { name: /Familia García/ })).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -58,13 +59,15 @@ test('a new client is added without leaving the quote, and the draft is saved on
   if (isMobile) await press(page, 'Continuar');
   await expect(page.getByRole('textbox', { name: 'Cantidad de Muro de block' })).toHaveValue('2427');
   expect(await violations(page)).toEqual([]);
+  if (isMobile) await press(page, 'Continuar');
+  await page.getByLabel('Utilidad sobre costo %').fill('25');
   await press(page, 'Guardar borrador');
   if (isMobile) await press(page, 'Ver qué corregir');
   await expect(page.getByLabel('Nombre de la obra')).toHaveAccessibleDescription(/Escribe este dato/);
   await page.getByLabel('Nombre de la obra').fill('Casa López');
-  if (isMobile) await press(page, 'Continuar');
+  for (let left = isMobile ? 2 : 0; left > 0; left--) await press(page, 'Continuar');
   await press(page, 'Guardar borrador');
-  await expect(page.getByText('Guardamos el borrador.')).toBeVisible();
+  await expect(page.getByText('Guardamos el borrador')).toBeVisible();
   await press(page, 'Guardar borrador');
   await expect.poll(() => sent.map(({ method }) => method)).toEqual(['POST', 'POST', 'PATCH']);
   expect(sent[1]!.body).toMatchObject({ id: sent[0]!.body.id, client_id: lopez.id, project_name: 'Casa López', surface_m2: '1210.5', levels: 2, items: [{ concept_id: wall.concept_id, quantity: '2427', quantity_is_manual: false, unit_cost_cents: 420_00 }] });
@@ -86,6 +89,7 @@ test('a quantity written by hand stays when the surface changes', async ({ page,
   if (isMobile) await press(page, 'Continuar');
   const quantity = page.getByRole('textbox', { name: 'Cantidad de Muro de block' });
   await expect(quantity).toHaveValue('203');
+  await expect(page.getByText(/· 100 m² · 1 nivel$/)).toBeVisible();
   await expect(page.getByText('$85,260.00').filter({ visible: true }).first()).toBeVisible();
   await quantity.fill('210');
   if (isMobile) await press(page, 'Anterior');
@@ -100,6 +104,7 @@ test('it can be quoted without a template', async ({ page, isMobile }) => {
   await expect(page.getByLabel('Tipo de obra')).toHaveValue('');
   if (isMobile) await press(page, 'Continuar');
   await expect(page.getByText('Aún no hay conceptos')).toBeVisible();
+  if (isMobile) await press(page, 'Continuar');
   await expect(page.getByRole('button', { name: 'Guardar borrador' }).filter({ visible: true })).toBeEnabled();
 });
 
@@ -113,7 +118,7 @@ test('concepts are added from the catalog or written, and one can be removed', a
     kept.push(route.request().postDataJSON());
     return route.fulfill({ status: 201, json: kept[0] });
   });
-  await page.route('**/api/quotes', (route) => { quote = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { version: 1 } }); });
+  await page.route('**/api/quotes', (route) => { quote = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { version: 1, total_cents: 0 } }); });
   if (isMobile) await press(page, 'Continuar');
   await press(page, 'Desde el catálogo');
   await page.getByRole('dialog').getByRole('button', { name: 'Losa de concreto' }).click();
@@ -133,11 +138,44 @@ test('concepts are added from the catalog or written, and one can be removed', a
     await expect(sheet).toBeHidden();
   }
   await press(page, 'Quitar Losa de concreto');
+  if (isMobile) await press(page, 'Continuar');
   await press(page, 'Guardar borrador');
-  await expect(page.getByText('Guardamos el borrador.')).toBeVisible();
+  await expect(page.getByText('Guardamos el borrador')).toBeVisible();
   expect(kept).toEqual([{ id: expect.any(String), name: 'Enjarre en muros', category: 'Acabados', unit: 'm²', cost_cents: 130_00 }]);
   expect(quote!.items).toEqual([
     { id: expect.any(String), concept_id: kept[0]!.id, name: 'Enjarre en muros', category: 'Acabados', unit: 'm²', quantity: '180', quantity_is_manual: true, unit_cost_cents: 130_00 },
     { id: expect.any(String), concept_id: null, name: 'Limpieza', category: 'Acabados', unit: 'm²', quantity: '180', quantity_is_manual: true, unit_cost_cents: 130_00 },
   ]);
+});
+
+test('the profit, the margin and the price of the guide, and its conditions are saved', async ({ page, isMobile }) => {
+  await open(page, `/cotizaciones/nueva?cliente=${garcia.id}`);
+  let quote: object | undefined;
+  await page.route('**/api/quotes', (route) => { quote = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { version: 1, total_cents: 616_250_00 } }); });
+  await page.getByLabel('Nombre de la obra').fill('Casa García');
+  if (isMobile) await press(page, 'Continuar');
+  await press(page, 'Concepto nuevo');
+  const sheet = page.getByRole('dialog');
+  for (const [label, value] of [['Partida', 'General'], ['Unidad', 'lote'], ['Costo unitario', '425,000']] as const) await sheet.getByLabel(label).fill(value);
+  await sheet.getByRole('textbox', { name: 'Concepto' }).fill('Obra completa');
+  await sheet.getByLabel('Guardar en mi catálogo').uncheck();
+  await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+  if (isMobile) await press(page, 'Continuar');
+  await expect(page.getByText('Escribe tu utilidad')).toBeVisible();
+  await page.getByLabel('Utilidad sobre costo %').fill('25');
+  const amounts = page.getByRole('region', { name: 'Utilidad', exact: true }).locator('dd');
+  await expect(amounts).toHaveText(['$425,000.00', '$106,250.00', '20 %', '$531,250.00', '$85,000.00', '$616,250.00']);
+  if (!isMobile) { // the price stays beside what changes it
+    const [concepts, price] = [(await page.getByRole('region', { name: 'Conceptos', exact: true }).boundingBox())!, (await page.getByRole('region', { name: 'Precio para el cliente' }).boundingBox())!];
+    expect(price.x).toBeGreaterThanOrEqual(concepts.x + concepts.width);
+    expect(price.y).toBeLessThan(concepts.y);
+  }
+  await page.getByLabel('Forma de pago').fill('Quincenal');
+  await page.getByLabel('Anticipo %').fill('50');
+  await expect(page.getByLabel('Vigencia en días')).toHaveValue('30');
+  await page.getByLabel('Notas para el cliente').fill('No incluye mobiliario');
+  expect(await violations(page)).toEqual([]);
+  await press(page, 'Guardar borrador');
+  await expect(page.getByText('Total para el cliente: $616,250.00')).toBeVisible();
+  expect(quote).toMatchObject({ markup_rate: '0.25', advance_rate: '0.5', payment_terms: 'Quincenal', validity_days: 30, notes: 'No incluye mobiliario' });
 });
