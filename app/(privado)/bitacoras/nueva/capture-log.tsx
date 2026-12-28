@@ -27,12 +27,13 @@ export function CaptureLog() {
   const [own] = useState(() => crypto.randomUUID());
   // One that was already started opens again by its id. Without it, the day of today.
   const askedId = useAskedId();
+  const linked = useAskedId('obra');
   const asked = useRecords<{ id: string; project_id: string; type: LogType; log_date: string }>('daily_log')?.find((one) => one.id === askedId);
   const [chosen, setPlace] = useState<Place>();
   const place = chosen ?? (asked ? { projectId: asked.project_id, date: asked.log_date, type: asked.type, id: asked.id } : { date: today, type: 'daily', id: own });
   const [saved, setSaved] = useState<Saved>();
   const active = projects?.filter(({ status }) => status === 'active') ?? [];
-  const projectId = place.projectId ?? (active.length === 1 ? active[0]!.id : '');
+  const projectId = place.projectId ?? projects?.find((one) => one.id === linked)?.id ?? (active.length === 1 ? active[0]!.id : '');
   const { date, type, id } = place;
   const log: LogOf | undefined = projectId && date ? { projectId, date, type, id } : undefined;
   const [turn, setTurn] = useState(0);

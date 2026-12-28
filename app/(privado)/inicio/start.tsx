@@ -11,12 +11,31 @@ import { permissions } from '@/core/shared/permissions';
 import { ActiveProjects } from './active-projects';
 import { Attention } from './attention';
 import { Amounts, Team } from './figures';
+import { SiteDays } from './site-days';
 import { type Span, useDashboard } from './use-dashboard';
 
 const spans: [Span, string][] = [['month', 'Mes'], ['quarter', 'Trimestre'], ['year', 'Año']];
 
-/** The business in ten seconds: the money of the period, what cannot wait and how the projects go. */
+/** A resident starts with the day of the work, and the rest, with the business. */
 export function Start() {
+  const { organization: { role } } = useMember();
+  return role === 'resident' ? <SiteStart /> : <OfficeStart />;
+}
+
+/** What the phone knows opens without waiting. What the server adds comes after it. */
+function SiteStart() {
+  const { name, organization } = useMember();
+  const { shown } = useDashboard({});
+  return (
+    <Screen title={name ? `Hola, ${name}` : 'Hola'} subtitle={organization.name}>
+      <SiteDays />
+      {shown && shown.data.attention.items.length > 0 && <Attention attention={shown.data.attention} today={shown.data.today} />}
+    </Screen>
+  );
+}
+
+/** The business in ten seconds: the money of the period, what cannot wait and how the projects go. */
+function OfficeStart() {
   const { name, organization } = useMember();
   const [period, setPeriod] = useState<Span>('month');
   // Without a filter it is the one that the phone keeps for when there is no signal.

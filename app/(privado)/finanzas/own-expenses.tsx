@@ -9,7 +9,7 @@ import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import type { OwnExpense } from '@/lib/offline/expenses';
 
-const shown: Record<OwnExpense['status'], { label: string; tone: Tone; icon: IconName }> = {
+export const expenseStates: Record<OwnExpense['status'], { label: string; tone: Tone; icon: IconName }> = {
   waiting: { label: 'Por subir', tone: 'warning', icon: 'cloud' },
   refused: { label: 'No se pudo subir', tone: 'error', icon: 'warning' },
   pending: { label: 'Por autorizar', tone: 'warning', icon: 'clock' },
@@ -35,7 +35,7 @@ export function OwnExpenses() {
           <section className="cc-card cc-list" aria-label="Gastos">
             <ul>
               {own.map((one) => {
-                const { label, tone, icon } = shown[one.status];
+                const { label, tone, icon } = expenseStates[one.status];
                 return (
                   <li key={one.id}>
                     <span className="cc-list__icon cc-tone--neutral"><Icon name="wallet" size={24} /></span>

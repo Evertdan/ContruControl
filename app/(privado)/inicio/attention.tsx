@@ -8,7 +8,7 @@ const looks: Record<Matter['kind'], { icon: IconName; href: (one: Matter) => str
   receivable: { icon: 'clock', href: ({ id }) => `/finanzas/cobro/${id}` },
   budget: { icon: 'chart', href: ({ id, project_id }) => `/proyectos/${project_id}/presupuesto/${id}` },
   progress: { icon: 'chart', href: ({ id }) => `/proyectos/${id}` },
-  attendance: { icon: 'people', href: () => '/personal/lista' },
+  attendance: { icon: 'people', href: ({ id }) => `/personal/lista?obra=${id}` },
   approval: { icon: 'check', href: ({ id }) => `/finanzas/${id}` },
   correction: { icon: 'wallet', href: ({ id }) => `/finanzas/${id}` },
   order: { icon: 'cart', href: ({ id }) => `/pedidos/${id}` },
