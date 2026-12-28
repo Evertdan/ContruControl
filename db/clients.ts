@@ -101,11 +101,12 @@ export async function projectsOfClient(tx: Transaction, clientId: string, projec
   return rows;
 }
 
-export type OwedByClient = { pending_cents: number; overdue_cents: number; next_due_date: string | null };
-/** What a client has to pay in their accounts, with VAT. */
+export type OwedByClient = { client_since: string; pending_cents: number; overdue_cents: number; next_due_date: string | null };
+/** What a client has to pay in their accounts, with VAT, and since when they are a client. */
 export async function owedByClient(tx: Transaction, clientId: string, projectIds?: string[]): Promise<OwedByClient> {
   const { rows } = await tx.execute<OwedByClient>(sql`
-    select coalesce(sum(r.total_cents - r.paid_cents), 0)::float8 as pending_cents, coalesce(sum(r.total_cents - r.paid_cents) filter (where r.due_date < (now() at time zone o.timezone)::date), 0)::float8 as overdue_cents, min(r.due_date)::text as next_due_date
+    select coalesce(sum(r.total_cents - r.paid_cents), 0)::float8 as pending_cents, coalesce(sum(r.total_cents - r.paid_cents) filter (where r.due_date < (now() at time zone o.timezone)::date), 0)::float8 as overdue_cents, min(r.due_date)::text as next_due_date,
+      (select (c.created_at at time zone z.timezone)::date::text from clients c join organizations z on z.id = c.organization_id where c.id = ${clientId}) as client_since
     from receivables r join organizations o on o.id = r.organization_id where r.client_id = ${clientId} and r.status in ('open', 'partial') ${visible(sql`r.project_id`, projectIds)}`);
   return rows[0]!;
 }

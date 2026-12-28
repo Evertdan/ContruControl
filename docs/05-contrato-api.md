@@ -96,7 +96,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | Ruta | Uso |
 | --- | --- |
 | `CRUD /api/clients` | Clientes; busca con `?q=`. La lista trae obras, contratado, saldo y los totales del filtro |
-| `GET /api/clients/:id/summary` | Contratado y cobrado sin IVA, por cobrar hoy, y sus obras, cotizaciones y pagos más recientes |
+| `GET /api/clients/:id/summary` | Contratado y cobrado sin IVA, por cobrar hoy, desde cuándo es cliente, y sus obras, cotizaciones y pagos más recientes |
 | `CRUD /api/concepts` | Catálogo; `?q=` busca en el nombre y la partida, y `?archived=true` lista los archivados |
 | `POST /api/concepts/import` | El cuerpo es el archivo, Excel o CSV, de hasta 5 MB y 1,000 conceptos. Agrega las filas correctas y responde `rows`, `valid`, `imported` y `problems` por fila; `?dry_run=true` solo valida |
 | `CRUD /api/quote-templates` | Plantillas |
