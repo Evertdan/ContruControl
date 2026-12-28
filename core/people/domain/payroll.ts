@@ -29,3 +29,9 @@ export function payOf(days: UnpaidDay[], advances: OpenAdvance[], asked?: number
     charges: [...charges.values()].filter(({ amount_cents }) => amount_cents > 0), deductions,
   };
 }
+
+/** The same pay when it was agreed to take less of the advances. */
+export function withDeduction(pay: Pay, asked: number): Pay {
+  const deductions_cents = Math.min(pay.deductions_cents, Math.max(0, asked));
+  return { ...pay, deductions_cents, net_cents: pay.gross_cents - deductions_cents, pending_advances_cents: pay.pending_advances_cents + pay.deductions_cents - deductions_cents };
+}

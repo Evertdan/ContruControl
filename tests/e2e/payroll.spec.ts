@@ -13,7 +13,7 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze
 const seen = (page: Page, text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
 
 async function open(page: Page, employees: ReturnType<typeof slip>[], path = `/${period.id}`, role = 'accountant') {
-  const server = { payroll: { ...period, employees, net_cents: totalOf(employees) }, sent: [] as { method: string; path: string; body: Record<string, unknown> }[] };
+  const server = { payroll: { ...period, employees, net_cents: totalOf(employees) }, conflict: '', sent: [] as { method: string; path: string; body: Record<string, unknown> }[] };
   await page.clock.setFixedTime(new Date('2026-01-28T18:00:00Z'));
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [garcia], next_cursor: null } }));
@@ -24,6 +24,13 @@ async function open(page: Page, employees: ReturnType<typeof slip>[], path = `/$
   await page.route(/\/api\/payroll-periods(\/[^?]*)?$/, (route) => {
     const [method, { pathname }] = [route.request().method(), new URL(route.request().url())];
     if (method !== 'GET') server.sent.push({ method, path: pathname, body: route.request().postDataJSON() });
+    if (pathname.endsWith('/close') && server.conflict) {
+      const message = server.conflict;
+      server.conflict = '';
+      return route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT', message } } });
+    }
+    if (pathname.endsWith('/close')) Object.assign(server.payroll, { status: 'closed', version: 2 });
+    if (pathname.endsWith('/cancel')) Object.assign(server.payroll, { status: 'cancelled' });
     return route.fulfill({ status: method === 'POST' ? 201 : 200, json: server.payroll });
   });
   await page.goto(`/personal/nomina${path}`);
@@ -67,4 +74,53 @@ test('the manager reads it without changing it', async ({ page }) => {
   await open(page, [jose], undefined, 'manager');
   await expect(page.getByRole('cell', { name: /José Martínez/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cambiar periodo' })).toHaveCount(0);
+});
+
+test('without all the lists it does not close, and says whose are missing', async ({ page }) => {
+  const server = await open(page, [jose, pedro]);
+  await page.getByRole('button', { name: 'Cerrar periodo' }).filter({ visible: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Cerrar periodo' });
+  await expect(sheet.getByText('No se puede cerrar todavía. 1 persona tiene días sin lista.')).toBeVisible();
+  await expect(sheet.getByText('Falta la lista del 24 ene 2026')).toBeVisible();
+  await expect(sheet.getByRole('link', { name: 'Completar listas' })).toHaveAttribute('href', '/personal/asistencia');
+  expect(await violations(page)).toEqual([]);
+  expect(server.sent).toEqual([]);
+});
+
+test('less is taken when it was agreed, and it closes with the total that was seen', async ({ page }) => {
+  const server = await open(page, [jose, miguel]);
+  await page.getByRole('button', { name: 'Descontar $500.00 a Miguel Torres. Cambiar' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Descontar a Miguel Torres' });
+  await sheet.getByLabel('Descontar de sus adelantos').fill('600');
+  await sheet.getByRole('button', { name: 'Aplicar' }).click();
+  await expect(sheet.getByText('Escribe un importe de $0.00 a $500.00.')).toBeVisible();
+  await sheet.getByLabel('Descontar de sus adelantos').fill('100');
+  await sheet.getByRole('button', { name: 'Aplicar' }).click();
+  await expect(page.getByRole('region', { name: 'Total' }).getByText('$9,225.00')).toBeVisible();
+  server.conflict = 'El total cambió. Revísalo antes de cerrar.';
+  const close = async () => {
+    await page.getByRole('button', { name: 'Cerrar periodo' }).filter({ visible: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cerrar periodo' }).click();
+  };
+  await close();
+  expect(server.sent[0]!.body).toEqual({ version: 1, net_cents: 9_225_00, deductions: [{ employee_id: miguel.employee_id, amount_cents: 100_00 }] });
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('dialog').getByRole('button', { name: 'Revisar' }).click();
+  await expect(page.getByText('El total cambió. Revísalo antes de cerrar.')).toBeVisible();
+  await close();
+  await expect(page.getByText('Periodo cerrado. Ya puedes pagar y recoger firmas.')).toBeVisible();
+  expect(server.sent[1]!.body).toEqual({ version: 1, net_cents: 8_825_00, deductions: [] });
+  await page.getByRole('button', { name: 'Cancelar periodo' }).click();
+  await expect(page.getByText(/Sus días quedan libres/)).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar periodo' }).click();
+  await expect(seen(page, 'Se había calculado')).toBeVisible();
+  expect(server.sent[2]).toMatchObject({ path: `/api/payroll-periods/${period.id}/cancel`, body: { version: 2 } });
+});
+
+test('with a signature it is no longer cancelled', async ({ page }) => {
+  const server = await open(page, [slip(1, 'José Martínez', { id: 'r1', signed_at: '2026-01-28T17:00:00Z' })]);
+  server.payroll.status = 'closed';
+  await page.reload();
+  await expect(page.getByText(/haz el ajuste en el siguiente periodo/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancelar periodo' })).toHaveCount(0);
 });

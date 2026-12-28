@@ -8,18 +8,35 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
+import { withDeduction } from '@/core/people/domain/payroll';
 import { permissions } from '@/core/shared/permissions';
 import { ChoosePeriod } from '../choose-period';
-import { money, type Payroll, spanOf, statuses, whereOf } from '../payroll';
+import { money, type Payroll, type Payslip, spanOf, statuses, whereOf } from '../payroll';
+import { type Agreed, CancelPeriod, ClosePeriod, Deduct } from './close-period';
 import { Payslips } from './payslips';
+
+/** Someone from whom something would be taken, as it was calculated. */
+const agreeable = ({ employees }: Payroll, { employee_id }: Payslip) => (employees.find((one) => one.employee_id === employee_id)?.pay?.deductions_cents ?? 0) > 0;
+function withAgreed(payroll: Payroll, agreed: Agreed): Payroll {
+  const employees = payroll.employees.map((one) => ({ ...one, pay: one.pay && withDeduction(one.pay, agreed[one.employee_id] ?? Infinity) }));
+  return { ...payroll, employees, net_cents: employees.reduce((all, { pay }) => all + (pay?.net_cents ?? 0), 0) };
+}
 
 /** A draft always shows the lists as they are now. Once closed, its amounts stay. */
 export function PayrollDetail({ id }: { id: string }) {
   const { status, data: payroll, reload } = useLoad<Payroll>(`/api/payroll-periods/${id}`);
   const canWrite = Boolean(permissions['payroll.write'][useMember().organization.role]);
   const [isChanging, setIsChanging] = useState(false);
+  const [open, setOpen] = useState<'close' | 'cancel' | Payslip>();
+  const [agreed, setAgreed] = useState<Agreed>({});
+  const [notice, setNotice] = useState<string>();
+  const shown = payroll && payroll.status === 'draft' ? withAgreed(payroll, agreed) : payroll;
+  const canClose = canWrite && payroll?.status === 'draft' && payroll.employees.length > 0;
+  const hasStarted = payroll?.employees.some(({ signed_at, paid_at }) => signed_at || paid_at);
+  const closeButton = (className?: string) => canClose && <Button className={className} onClick={() => { setNotice(undefined); setOpen('close'); }}>Cerrar periodo</Button>;
+  const done = () => { setOpen(undefined); setAgreed({}); reload(); };
   return (
-    <Screen title="Prenómina" subtitle={payroll && `${spanOf(payroll)} · ${whereOf(payroll)}`} back="/personal/nomina" needs="payroll.read">
+    <Screen title="Prenómina" subtitle={payroll && `${spanOf(payroll)} · ${whereOf(payroll)}`} back="/personal/nomina" needs="payroll.read" footer={closeButton() || undefined}>
       {status === undefined && <LoadingList label="Calculando la prenómina" />}
       {status === 404 && <Message title="No encontramos esta prenómina" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !payroll && <LoadProblem status={status} title="No pudimos cargar la prenómina" onRetry={reload} />}
@@ -28,11 +45,18 @@ export function PayrollDetail({ id }: { id: string }) {
           <div className="cc-row">
             <Badge {...statuses[payroll.status]}>{statuses[payroll.status].label}</Badge>
             {canWrite && payroll.status === 'draft' && <Button variant="secondary" onClick={() => setIsChanging(true)}>Cambiar periodo</Button>}
+            {canWrite && (payroll.status === 'draft' || (payroll.status === 'closed' && !hasStarted)) && <Button variant="tertiary" onClick={() => setOpen('cancel')}>Cancelar periodo</Button>}
           </div>
-          <Summary payroll={payroll} />
-          {payroll.employees.length === 0 ? <Message title="No hay días por pagar" detail="En estas fechas nadie tiene días sin pagar. Elige otras o pasa lista." /> : <Payslips payroll={payroll} />}
+          {notice && <Alert tone="warning">{notice}</Alert>}
+          {payroll.status === 'closed' && <Alert tone="info">{hasStarted ? 'Ya hay recibos firmados. Si falta corregir algo, haz el ajuste en el siguiente periodo.' : 'Periodo cerrado. Ya puedes pagar y recoger firmas.'}</Alert>}
+          <Summary payroll={shown!} />
+          {payroll.employees.length === 0 ? <Message title="No hay días por pagar" detail="En estas fechas nadie tiene días sin pagar. Elige otras o pasa lista." /> : <Payslips payroll={shown!} canDeduct={(one) => canClose && agreeable(payroll, one)} onDeduct={(one) => setOpen(payroll.employees.find(({ employee_id }) => employee_id === one.employee_id))} />}
+          {closeButton('cc-desktop-action')}
           <p className="cc-note">Es un control interno. No sustituye el recibo fiscal CFDI de nómina.</p>
-          {isChanging && <ChoosePeriod period={payroll} onClose={() => setIsChanging(false)} onDone={() => { setIsChanging(false); reload(); }} />}
+          {isChanging && <ChoosePeriod period={payroll} onClose={() => setIsChanging(false)} onDone={() => { setIsChanging(false); done(); }} />}
+          {open === 'close' && <ClosePeriod payroll={shown!} agreed={agreed} onClose={() => setOpen(undefined)} onDone={done} onChanged={(message) => { setNotice(message); done(); }} />}
+          {open === 'cancel' && <CancelPeriod payroll={payroll} onClose={() => setOpen(undefined)} onDone={done} />}
+          {typeof open === 'object' && <Deduct slip={open} value={agreed[open.employee_id] ?? open.pay!.deductions_cents} onClose={() => setOpen(undefined)} onAgree={(cents) => { setAgreed({ ...agreed, [open.employee_id]: cents }); setOpen(undefined); }} />}
         </>
       )}
     </Screen>
