@@ -1,0 +1,32 @@
+'use client';
+import { Screen } from '@/components/navigation/screen';
+import { Alert } from '@/components/ui/alert';
+import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { useLoad } from '@/components/use-load';
+import { formatDay } from '@/core/shared/dates';
+import { type Line, LineAmounts, LineBadge, money, Used } from '../line';
+
+type Cost = { id: string; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
+type Detail = { project: { name: string }; line: Line; latest: Cost[] };
+
+export function LineDetail({ id, line }: { id: string; line: string }) {
+  const { status, data, reload } = useLoad<Detail>(`/api/projects/${id}/budget-report?line=${encodeURIComponent(line)}`);
+  return (
+    <Screen title={data?.line.name ?? 'Partida'} subtitle={data?.project.name} back={`/proyectos/${id}/presupuesto`} needs="project.read_costs">
+      {status === undefined && <LoadingList label="Cargando la partida" />}
+      {(status === 404 || status === 422) && <Message title="No encontramos esta partida" detail="Vuelve al presupuesto para elegir otra." />}
+      {status !== undefined && status !== 404 && status !== 422 && !data && <LoadProblem status={status} title="No pudimos cargar la partida" onRetry={reload} />}
+      {data && (
+        <>
+          {data.line.status === 'over' && <Alert tone="error">Excede su presupuesto por {money(-data.line.available_cents)}.</Alert>}
+          <section className="cc-card cc-section" aria-label="Importes, sin IVA"><p><LineBadge status={data.line.status} /></p><Used line={data.line} /><LineAmounts line={data.line} /></section>
+          <section className="cc-card cc-section" aria-labelledby="latest">
+            <h2 id="latest">Últimos gastos</h2>
+            {data.latest.length === 0 && <p className="cc-note">Todavía no hay gastos en esta partida.</p>}
+            <dl className="cc-facts">{data.latest.map((one) => <div key={one.id}><dt>{one.description ?? 'Costo de la obra'}<span className="cc-note cc-block">{formatDay(one.occurred_on)}{one.status === 'pending' && ' · por autorizar'}</span></dt><dd>{money(one.amount_cents)}</dd></div>)}</dl>
+          </section>
+        </>
+      )}
+    </Screen>
+  );
+}

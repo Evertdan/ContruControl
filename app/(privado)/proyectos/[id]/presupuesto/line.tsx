@@ -1,0 +1,33 @@
+import { Badge, type Tone } from '@/components/ui/badge';
+import type { IconName } from '@/components/ui/icon';
+import { formatMxn } from '@/core/shared/money';
+
+export type Amounts = Record<'budget_cents' | 'spent_cents' | 'committed_cents' | 'available_cents', number>;
+/** Without `id`, what was spent without saying in which line. */
+export type Line = Amounts & { id: string | null; name: string; status: 'not_started' | 'on_track' | 'exhausted' | 'over' };
+
+const shown: Record<Line['status'], { label: string; tone: Tone; icon: IconName }> = {
+  not_started: { label: 'Sin iniciar', tone: 'neutral', icon: 'clock' },
+  on_track: { label: 'En orden', tone: 'success', icon: 'check' },
+  exhausted: { label: 'Agotada', tone: 'neutral', icon: 'file' },
+  over: { label: 'Excedida', tone: 'error', icon: 'warning' },
+};
+export const money = (cents: number) => formatMxn(BigInt(cents));
+export const pathOf = (project: string, { id }: Pick<Line, 'id'>) => `/proyectos/${project}/presupuesto/${id ?? 'sin-partida'}`;
+
+export function LineBadge({ status }: Pick<Line, 'status'>) {
+  const { label, tone, icon } = shown[status];
+  return <Badge tone={tone} icon={icon}>{label}</Badge>;
+}
+
+export function LineAmounts({ line }: { line: Amounts }) {
+  const facts = [['Presupuesto', line.budget_cents], ['Ejercido', line.spent_cents], ['Comprometido', line.committed_cents], ['Disponible', line.available_cents]] as const;
+  return <dl className="cc-facts">{facts.map(([label, cents]) => <div key={label}><dt>{label}</dt><dd className={cents < 0 ? 'cc-negative' : undefined}>{money(cents)}</dd></div>)}</dl>;
+}
+
+/** What was used of it, also what is ordered. */
+export function Used({ line }: { line: Line }) {
+  const used = line.spent_cents + line.committed_cents;
+  const percent = line.budget_cents > 0 ? Math.min(100, Math.round((used * 100) / line.budget_cents)) : used > 0 ? 100 : 0;
+  return <div className={`cc-progress${line.status === 'over' ? ' cc-progress--over' : ''}`}><progress aria-label={`Usado de ${line.name}`} aria-valuetext={`${percent}%`} max={100} value={percent} /></div>;
+}

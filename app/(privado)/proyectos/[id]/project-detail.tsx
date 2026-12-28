@@ -12,6 +12,7 @@ import { permissions } from '@/core/shared/permissions';
 import { type ProjectStatus, StatusBadge } from '../project-status';
 import { ChangeStatus, targetsOf } from './change-status';
 import { People } from './people';
+import { ProjectTabs } from './project-tabs';
 import { Summary } from './summary';
 
 export type Project = {
@@ -40,6 +41,7 @@ export function ProjectDetail({ id }: { id: string }) {
       {status !== undefined && status !== 404 && !project && <LoadProblem status={status} title="No pudimos cargar esta obra" onRetry={reload} />}
       {project && (
         <>
+          <ProjectTabs id={id} />
           <div className="cc-row"><StatusBadge status={project.status} />{project.status !== 'active' && project.status_reason && <p>{project.status_reason}</p>}{canChange && <Button variant="tertiary" onClick={() => { setNotice(undefined); setIsChanging(true); }}>Cambiar estado</Button>}</div>
           {notice && <Alert tone="success">{notice}</Alert>}
           {isChanging && <ChangeStatus project={project} isAdmin={isAdmin} onClose={() => setIsChanging(false)} onDone={(text) => { setIsChanging(false); setNotice(text); reload(); }} />}
