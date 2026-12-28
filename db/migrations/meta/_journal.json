@@ -141,6 +141,13 @@
       "when": 1798391484103,
       "tag": "0019_movement_details",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798391485103,
+      "tag": "0020_asset_details",
+      "breakpoints": true
     }
   ]
 }

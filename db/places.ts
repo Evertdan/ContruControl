@@ -55,3 +55,7 @@ export async function placesOfProjects(tx: Transaction, projectIds: string[]): P
   const { rows } = await tx.execute<{ id: string }>(sql`select id from inventory_locations where project_id = any(${sql.param(projectIds)}::uuid[])`);
   return rows.map(({ id }) => id);
 }
+export async function findPlace(tx: Transaction, id: string): Promise<Place | undefined> {
+  const { rows } = await tx.execute<Place>(sql`select ${places.columns} from inventory_locations where id = ${id}`);
+  return rows[0];
+}

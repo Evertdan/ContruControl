@@ -890,17 +890,23 @@ CREATE TABLE material_minimums (LIKE _base INCLUDING ALL,
 
 -- Una fila por pieza física: así un activo no puede estar en dos lugares.
 CREATE TABLE assets (LIKE _base INCLUDING ALL,
+  -- HER-0012: se numera por empresa, sin año.
+  code text,
   name text NOT NULL,
   serial_number text,
   value_cents bigint NOT NULL DEFAULT 0 CHECK (value_cents >= 0),
   location_id uuid,
   status text NOT NULL DEFAULT 'available' CHECK (status IN ('available','in_use','in_transit','rented','in_repair','retired')),
-  FOREIGN KEY (organization_id, location_id) REFERENCES inventory_locations(organization_id, id)
+  responsible_employee_id uuid,
+  UNIQUE (organization_id, code),
+  FOREIGN KEY (organization_id, location_id) REFERENCES inventory_locations(organization_id, id),
+  FOREIGN KEY (organization_id, responsible_employee_id) REFERENCES employees(organization_id, id)
 );
 
 CREATE TABLE asset_events (LIKE _base INCLUDING ALL,
   asset_id uuid NOT NULL,
   type text NOT NULL CHECK (type IN ('created','transferred','rented','returned','repair','retired')),
+  to_status text CHECK (to_status IN ('available','in_use','in_transit','rented','in_repair','retired')),
   from_location_id uuid,
   to_location_id uuid,
   retire_reason text CHECK (retire_reason IN ('wear','breakage','theft','sale','other')),
@@ -912,6 +918,7 @@ CREATE TABLE asset_events (LIKE _base INCLUDING ALL,
   FOREIGN KEY (organization_id, to_location_id) REFERENCES inventory_locations(organization_id, id),
   FOREIGN KEY (organization_id, responsible_employee_id) REFERENCES employees(organization_id, id)
 );
+CREATE INDEX asset_events_by_asset ON asset_events (asset_id, created_at);
 
 CREATE TABLE asset_rentals (LIKE _base INCLUDING ALL,
   asset_id uuid NOT NULL,

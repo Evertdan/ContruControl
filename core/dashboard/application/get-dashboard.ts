@@ -36,8 +36,7 @@ export async function getDashboard(person: AuthContext, query: URLSearchParams, 
       money: money ? await summarize(tx, today, period, { projectIds: money.projectIds, project_id: projectId }) : null,
       projects: { count, latest: projects },
       people: workers ? { ...(await countWorkers(tx, workers)), payroll_to_pay_cents: payroll ? await payrollToPay(tx, payroll) : null } : null,
-      // Which project each tool is in comes with the inventory; until then, it is of the whole company.
-      equipment: permissions['equipment.read'][role] === 'organization' && !projectId ? await countEquipment(tx) : null,
+      equipment: permissions['equipment.read'][role] === 'organization' ? await countEquipment(tx, projectId) : null,
       // The start of a resident is the day of the work, with no money but what they spent.
       day: role === 'resident' ? { projects: await siteDays(tx, today, reachOf('attendance.read')!), expenses: await ownExpenses(tx, userId, reachOf('expense.read')!) } : null,
       attention: await needsAttention(tx, watchedBy(person, projectId)),

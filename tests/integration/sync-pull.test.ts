@@ -223,7 +223,8 @@ test('the phone keeps who is in each list and the last lists, without wages', as
   const of = (type: string) => changes.filter((one) => one.type === type);
   expect(of('crew')).toEqual([{ type: 'crew', id: company.project, operation: 'upsert', record: { id: company.project, employees: [{ employee_id: ana, name: 'Ana', category: 'Fierrero', pays_overtime: true }] } }]);
   expect(of('attendance')).toEqual([expect.objectContaining({ id: mine, record: expect.objectContaining({ project_id: company.project, employee_id: ana, name: 'Ana', day_fraction: '0.5', version: 1, is_paid: false }) })]);
-  expect(JSON.stringify([of('crew'), of('attendance')])).not.toMatch(/43210|5432|wage|rate/);
+  // As a whole value: a random id may have the same digits inside.
+  expect(JSON.stringify([of('crew'), of('attendance')])).not.toMatch(/wage|rate|[:"](43210|5432)[",}\]]/);
 
   const log = (entityType: 'employee' | 'attendance', entityId: string, projectId?: string) => company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId, action: 'worker.write', entityType, entityId, summary: 'Cambió.' }));
   await log('employee', luis); // in no project of this person
