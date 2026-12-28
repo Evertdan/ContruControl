@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { startStorage } from './storage';
 
 let running: Awaited<ReturnType<typeof startStorage>>;
@@ -34,6 +34,38 @@ test('without its signature a file is private, and only images open in the brows
   expect((await fetch(link)).status).toBe(403);
   link.search = '';
   expect((await fetch(link)).status).toBe(403);
+});
+
+test('a file is written also inside a route, where Next makes each request again', async () => {
+  const plain = globalThis.fetch;
+  // What Next does in a route: from a Request it keeps the body only as a stream, which has no length.
+  const answers: number[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { method, headers, body, signal } = input instanceof Request ? input : new Request(input, init);
+    const answer = await (input instanceof Request ? plain(input.url, { method, headers, body, signal, duplex: 'half' } as RequestInit) : plain(input, init));
+    answers.push(answer.status);
+    return answer;
+  });
+  try {
+    await running.storage.write('a/four', bytes, 'image/png');
+    expect(await running.storage.read('a/four', 4)).toEqual(bytes);
+    expect(answers).toEqual([200, 200]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('a busy storage is asked again, three times at most', async () => {
+  const [plain, answers] = [globalThis.fetch, [503, 503]];
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => (answers.length ? new Response(null, { status: answers.pop()! }) : plain(input, init)));
+  try {
+    await running.storage.write('a/five', bytes, 'image/png');
+    answers.push(503, 503, 503);
+    await expect(running.storage.write('a/five', bytes, 'image/png')).rejects.toThrow('Storage answered 503 to PUT');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(await running.storage.read('a/five', 4)).toEqual(bytes);
 });
 
 test('a removed file is not there', async () => {

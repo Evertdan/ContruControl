@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { AwsClient } from 'aws4fetch';
 
 /** Addresses last 5 minutes: guide 07. */
@@ -11,7 +12,17 @@ type Options = { endpoint: string; bucket: string; accessKeyId: string; secretAc
  * `-uploads`, so what is rejected really disappears.
  */
 export function createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }: Options) {
-  const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region: 'us-east-1', retries: 2 });
+  const client = new AwsClient({ accessKeyId, secretAccessKey, service: 's3', region: 'us-east-1' });
+  // Not `client.fetch`: it sends a Request, whose body loses its length in the `fetch` of Next, and the storage refuses it (411).
+  const send = async (method: string, url: URL | string, init: { body?: Uint8Array<ArrayBuffer>; headers?: Record<string, string> } = {}) => {
+    for (let retry = 0; ; retry += 1) {
+      const { url: signed, headers } = await client.sign(url, { method, ...init });
+      const response = await fetch(signed, { method, headers, body: init.body ?? null, cache: 'no-store', signal: AbortSignal.timeout(30_000) });
+      if (retry === 2 || (response.status < 500 && response.status !== 429)) return response;
+      await response.body?.cancel();
+      await setTimeout(100 * 2 ** retry);
+    }
+  };
   const address = (key: string) => {
     if (!/^[\w-]+(\/[\w-]+)*$/.test(key)) throw new Error('Not a storage key');
     return new URL(`${endpoint.replace(/\/$/, '')}/${key.startsWith('uploads/') ? `${bucket}-uploads` : bucket}/${key}`);
@@ -21,7 +32,7 @@ export function createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }
     return (await client.sign(url, { method, headers, aws: { signQuery: true, allHeaders: true } })).url;
   };
   const request = async (method: string, key: string, init: { body?: Uint8Array<ArrayBuffer>; headers?: Record<string, string> } = {}) => {
-    const response = await client.fetch(address(key), { method, ...init, signal: AbortSignal.timeout(30_000) });
+    const response = await send(method, address(key), init);
     if (response.ok) return response;
     // Only a missing file is an answer; a missing bucket is a mistake in the setup.
     if (response.status === 404 && !(await response.text()).includes('NoSuchBucket')) return undefined;
@@ -60,7 +71,7 @@ export function createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }
       for (const name of [bucket, `${bucket}-uploads`]) {
         const place = `${endpoint.replace(/\/$/, '')}/${name}`;
         const call = async (method: string, url: string) => {
-          const response = await client.fetch(url, { method, signal: AbortSignal.timeout(30_000) });
+          const response = await send(method, url);
           if (!response.ok) throw new Error(`Storage answered ${response.status} to ${method}`);
           return response.text();
         };
