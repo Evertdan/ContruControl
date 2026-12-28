@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { forget, lostWith, type Pending, retry } from '@/lib/offline/pending';
+import { type as expense } from '@/lib/offline/expenses';
 import type { SyncState } from '@/lib/offline/sync';
 import { describe, momentName } from '@/components/offline/describe';
 import { useWaiting } from './use-waiting';
@@ -75,6 +76,7 @@ export function PendingList() {
                       <Badge tone="error" icon="warning">{one.operation?.state === 'conflict' ? 'Conflicto' : 'Rechazado'}</Badge>
                       <p>{one.problem}</p>
                       <div className="cc-row">
+                        {one.operation?.type === expense && one.operation.state === 'rejected' && <Link className="cc-btn cc-btn--secondary" href={`/pendientes/gasto?id=${one.operation.payload.id}`} aria-label={`Corregir: ${title}`}>Corregir gasto</Link>}
                         {one.operation?.state !== 'conflict' && <Button variant="secondary" aria-label={`Intentar de nuevo: ${title}`} onClick={() => void change(async () => { await retry(store!, one); syncNow(); }, true)}>Intentar de nuevo</Button>}
                         <Button variant="tertiary" aria-label={`Descartar: ${title}`} onClick={() => setDiscarding(one)}>Descartar</Button>
                       </div>
