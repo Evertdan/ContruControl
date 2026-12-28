@@ -121,10 +121,13 @@ svg { flex: none; }
 
 .cc-links { margin: 0; padding: 0; list-style: none; background: var(--cc-surface); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); box-shadow: var(--cc-shadow-card); overflow: hidden; }
 .cc-links li + li { border-top: 1px solid var(--cc-border); }
-.cc-links a { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.8125rem var(--cc-space-4); color: var(--cc-text); text-decoration: none; }
-.cc-links a:focus-visible { outline-offset: -3px; }
-.cc-links a > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
-.cc-links a > svg { color: var(--cc-text-muted); }
+.cc-links :is(a, button) { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.8125rem var(--cc-space-4); color: var(--cc-text); text-decoration: none; }
+.cc-links :is(a, button):focus-visible { outline-offset: -3px; }
+.cc-links :is(a, button) > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
+.cc-links :is(a, button) > svg { color: var(--cc-text-muted); }
+/* A row that acts instead of opening an address. */
+.cc-links button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.cc-tone--dark { background: var(--cc-nav-bg); color: var(--cc-nav-text); }
 .cc-links strong, .cc-account strong { font-weight: 600; }
 .cc-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: var(--cc-space-3); margin: 0; padding: 0; list-style: none; }
 .cc-modules a {
@@ -209,6 +212,7 @@ svg { flex: none; }
 .cc-access__main--first { padding-top: 40px; background: var(--cc-surface) url('/brand/greca-estructural.svg') 0 4px / auto 40px repeat-x; }
 .cc-access__main--first .cc-access__body { margin: auto 0; padding: var(--cc-space-6) var(--cc-space-5); }
 .cc-access__bar { display: flex; align-items: center; gap: 0.375rem; min-height: 60px; padding: var(--cc-space-2) var(--cc-space-3) var(--cc-space-2) var(--cc-space-1); background: var(--cc-surface); border-bottom: 1px solid var(--cc-border); }
+.cc-access__bar > div:first-child { padding-left: var(--cc-space-3); }
 .cc-access__bar h1 { font-size: 1.25rem; }
 .cc-access__body, .cc-access__form { display: grid; gap: var(--cc-space-4); }
 .cc-access__body { padding: var(--cc-space-4); }
@@ -256,6 +260,7 @@ svg { flex: none; }
   .cc-access__main--first .cc-access__body, .cc-access__body { margin: 0; padding: var(--cc-space-4) 0; }
   .cc-access__brand, .cc-access__bar .cc-btn { display: none; }
   .cc-access__bar { padding: 0; min-height: 0; background: none; border: 0; }
+  .cc-access__bar > div:first-child { padding-left: 0; }
   .cc-access__bar h1 { font-size: 1.75rem; }
   .cc-quote-page { padding: var(--cc-space-8) var(--cc-space-5) var(--cc-space-12); }
   .cc-quote__answer { display: flex; justify-content: flex-end; }

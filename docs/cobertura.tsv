@@ -704,6 +704,8 @@ ruta	GET, PATCH /api/settings/organization	CC-106	1	planeado	Límites de aprobac
 ruta	PUT, DELETE /api/settings/organization/logo?version=N	CC-106	2	planeado	Logo de la empresa.
 ruta	POST /api/auth/:action	CC-101	1	planeado	Registro, verificación, acceso, recuperación y salida.
 ruta	POST /api/organizations	CC-102	1	planeado	Crear empresa con primer Admin.
+ruta	GET /api/organizations	CC-102	2	planeado	Empresas de la persona.
+ruta	POST /api/organizations/:id/enter	CC-102	2	planeado	Entrar a una empresa.
 ruta	GET, POST /api/settings/team	CC-104	1	planeado	Listar e invitar.
 ruta	PATCH /api/settings/team/members/:id	CC-104	3	planeado	
 ruta	POST /api/settings/team/members/:id/revoke	CC-105	1	planeado	Revocar con transferencia.

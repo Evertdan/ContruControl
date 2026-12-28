@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const person = { profile: { name: 'Persona de Prueba' }, organization: null };
+const person = { profile: { name: 'Persona de Prueba' }, organization: { name: 'Constructora de Prueba' } };
 async function open(page: Page) {
   await page.route('**/api/me', (route) => route.fulfill({ json: person }));
   await page.goto('/crear-empresa');
@@ -58,4 +58,63 @@ test('a logo that is not accepted does not lose the company', async ({ page }) =
   await expect(page.getByText('Tu empresa quedó creada, pero el logo no se subió.')).toBeVisible();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page).toHaveURL('/inicio');
+});
+
+const company = (id: string, name: string, more = {}) => ({ id, name, role: 'admin', active_projects: 3, current: false, ...more });
+/** The server has these companies, and says which one is entered. */
+async function companies(page: Page, items: object[]) {
+  const entered: string[] = [];
+  await page.route('**/api/me', (route) => route.fulfill({ json: { ...person, organization: entered.length ? { name: `Empresa ${entered.at(-1)}` } : null } }));
+  await page.route('**/api/organizations', (route) => route.fulfill({ json: { name: 'Persona de Prueba', items } }));
+  await page.route('**/api/organizations/*/enter', (route) => { entered.push(route.request().url().split('/').at(-2)!); return route.fulfill({ json: {} }); });
+  return entered;
+}
+
+test('a person of two companies chooses one, and the other tabs leave the previous one', async ({ page, context }) => {
+  const entered = await companies(page, [company('a', 'Constructora de Prueba'), company('b', 'Obras del Norte', { role: 'resident', active_projects: 1 })]);
+  await page.goto('/inicio');
+  await expect(page).toHaveURL('/empresas');
+  await expect(page.getByText('Entraste como Persona de Prueba.')).toBeVisible();
+  const second = page.getByRole('button', { name: 'Obras del Norte Residente · 1 obra activa' });
+  await expect(second).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+
+  const other = await context.newPage();
+  let loads = 0;
+  await other.route('**/api/me', (route) => { loads++; return route.fulfill({ json: person }); });
+  await other.goto('/inicio');
+  await expect(other.getByText('Entraste a Constructora de Prueba.')).toBeVisible();
+  await second.click();
+  await expect(page.getByText('Entraste a Empresa b.')).toBeVisible();
+  expect(entered).toEqual(['b']);
+  await expect.poll(() => loads).toBe(2);
+});
+
+test('with one company there is nothing to choose, and without any the person creates it', async ({ page }) => {
+  await companies(page, [company('a', 'Constructora de Prueba')]);
+  await page.goto('/empresas');
+  await expect(page.getByText('Entraste a Empresa a.')).toBeVisible();
+  await companies(page, []);
+  await page.goto('/empresas');
+  await page.getByRole('link', { name: 'Crear mi empresa' }).click();
+  await expect(page).toHaveURL('/crear-empresa');
+  await page.goto('/empresas');
+  await page.route('**/api/auth/sign-out', (route) => route.fulfill({ json: { next: 'sign-in' } }));
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page).toHaveURL('/entrar');
+});
+
+test('it says when a company cannot be opened, and the open one is only shown again', async ({ page }) => {
+  await companies(page, [company('a', 'Constructora de Prueba', { current: true }), company('b', 'Obras del Norte')]);
+  await page.route('**/api/organizations/*/enter', (route) => route.fulfill({ status: 404, json: {} }));
+  await page.goto('/empresas');
+  await page.getByRole('button', { name: /Obras del Norte/ }).click();
+  await expect(page.locator('.cc-alert[role=alert]')).toHaveText('Ya no tienes acceso a esta empresa.');
+  await page.route('**/api/organizations', (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.reload();
+  await expect(page.locator('.cc-alert[role=alert]')).toHaveText(/No pudimos cargar tus empresas/);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await page.route('**/api/me', (route) => route.fulfill({ json: person }));
+  await page.getByRole('button', { name: /Abierta/ }).click();
+  await expect(page.getByText('Entraste a Constructora de Prueba.')).toBeVisible();
 });
