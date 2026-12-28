@@ -117,7 +117,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/projects/:id/budget-categories` | Partidas y su ajuste, con motivo. La lista llega completa, sin páginas. `PATCH` recibe `name`, o `budget_cents` con `reason` y `previous_budget_cents`, el importe que la persona vio: si ya cambió, responde `409`. `DELETE` lleva `?version=` y solo quita una partida vacía |
 | `CRUD /api/projects/:id/budget-items` | Conceptos de cada partida; `?category_id=` filtra y `DELETE` lleva `?version=` |
 | `POST /api/projects/:id/budget-items/import` | Excel o CSV, con los mismos límites que el catálogo. Crea las partidas que falten y responde `rows`, `valid`, `imported`, `new_categories`, `cost_cents` y `problems`; `?dry_run=true` solo valida |
-| `GET /api/projects/:id/budget-report` | Presupuesto contra gasto por partida, más "Sin partida" |
+| `GET /api/projects/:id/budget-report` | Presupuesto contra gasto por partida, más "Sin partida" al final: `budget_cents`, `spent_cents`, `committed_cents`, `available_cents` y `status` (`not_started`, `on_track`, `exhausted` u `over`). Con `?line=<id>` o `?line=none`, esa partida y sus últimos 20 costos, junto con los gastos por autorizar |
 | `CRUD /api/daily-logs` | Bitácoras; filtra por obra (`project_id`, obligatorio), fechas (`from`, `to`) y tipo. `is_today_missing` avisa que una obra activa aún no tiene la de hoy. No se eliminan. La segunda captura diaria de la misma obra y fecha se une a la primera |
 | `POST /api/daily-logs/:id/close` | Cerrar |
 | `POST /api/daily-logs/:id/notes` | Nota aclaratoria |

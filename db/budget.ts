@@ -76,3 +76,34 @@ export async function deleteLine(tx: Transaction, table: 'budget_categories' | '
     throw new AppError('INVALID_TRANSITION', table === 'budget_items' ? 'Este concepto ya está en una estimación. No se puede quitar.' : 'Esta partida ya tiene conceptos, movimientos o fotos. No se puede quitar.');
   });
 }
+
+/** A line without id is what has none. */
+export type LineMoney = { id: string | null; name: string; budget_cents: number; spent_cents: number; committed_cents: number };
+/** Every line with what it was expected to cost, what it cost and what is ordered and did not arrive. The last one is what has no line. */
+export async function linesMoney(tx: Transaction, projectId: string): Promise<LineMoney[]> {
+  const { rows } = await tx.execute<LineMoney>(sql`
+    with spent as (select budget_category_id as line, sum(amount_cents) as cents from cost_entries where project_id = ${projectId} group by 1),
+      ordered as (select i.budget_category_id as line, sum(round((i.quantity - i.received_quantity) * i.unit_price_cents)) as cents from purchase_order_items i join purchase_orders o on o.id = i.order_id
+        where o.project_id = ${projectId} and o.status in ('approved', 'partial') and i.quantity > i.received_quantity group by 1),
+      lines as (select id, name, created_at, position, adjustment_cents + (select coalesce(sum(total_cost_cents), 0) from budget_items i where i.budget_category_id = c.id) as planned from budget_categories c where project_id = ${projectId}
+        union all select null, 'Sin partida', null, null, 0)
+    select l.id, l.name, l.planned::float8 as budget_cents, coalesce(s.cents, 0)::float8 as spent_cents, coalesce(o.cents, 0)::float8 as committed_cents
+    from lines l left join spent s on s.line is not distinct from l.id left join ordered o on o.line is not distinct from l.id order by l.created_at nulls last, l.position, l.id`);
+  return rows;
+}
+
+export type LineCost = { id: string; source_type: string; category: string; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
+/** The latest 20 costs of a line, and all the expenses that wait for an answer: those are not spent yet. */
+export async function lineCosts(tx: Transaction, projectId: string, line: string | null): Promise<LineCost[]> {
+  const ofLine = (table: 'e' | 't') => sql`${sql.identifier(table)}.project_id = ${projectId} and ${sql.identifier(table)}.budget_category_id is not distinct from ${line}::uuid`;
+  const { rows } = await tx.execute<LineCost>(sql`
+    select id, source_type, category, description, occurred_on::text as occurred_on, amount_cents::float8 as amount_cents, status from (
+      (select e.id, e.source_type, e.category, coalesce(t.description, i.product_name, m.name) as description, e.occurred_on, e.amount_cents, 'approved' as status, e.created_at
+      from cost_entries e left join transactions t on t.id = e.source_id and e.source_type in ('transaction', 'reversal')
+        left join reception_items r on r.id = e.source_id and e.source_type = 'reception_item' left join purchase_order_items i on i.id = r.order_item_id
+        left join stock_movements s on s.id = e.source_id and e.source_type = 'stock_movement' left join materials m on m.id = s.material_id
+      where ${ofLine('e')} order by e.occurred_on desc, e.created_at desc, e.id limit 20)
+      union all select t.id, 'transaction', t.category, t.description, t.occurred_on, t.subtotal_cents, 'pending', t.created_at from transactions t where t.type = 'expense' and t.status = 'pending' and ${ofLine('t')}
+    ) one order by one.occurred_on desc, one.created_at desc, id`);
+  return rows;
+}
