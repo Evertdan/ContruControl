@@ -33,11 +33,12 @@ export async function replaceSimulationItems(tx: Transaction, { organizationId, 
 
 export const deleteSimulation = async (tx: Transaction, id: string): Promise<void> => void (await tx.execute(sql`delete from cost_simulations where id = ${id}`));
 
+export const maxCompared = 20;
 export type SavedSimulation = Saved<SimulationFields> & { quote_id: string | null };
-export async function listSimulations(tx: Transaction, { after, limit }: Page, q: string): Promise<SavedSimulation[]> {
+export async function listSimulations(tx: Transaction, { after, limit }: Page, { q, ids }: { q: string; ids?: string[] | undefined }): Promise<SavedSimulation[]> {
   const { rows } = await tx.execute<SavedSimulation>(sql`
     select ${simulations.columns} from cost_simulations
-    where ${q ? sql`position(${plain(sql`${q}::text`)} in ${plain(sql`name`)}) > 0` : sql`true`} ${after ? sql`and (lower(name), id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``}
+    where ${q ? sql`position(${plain(sql`${q}::text`)} in ${plain(sql`name`)}) > 0` : sql`true`} ${ids ? sql`and id = any(${sql.param(ids)}::uuid[])` : sql``} ${after ? sql`and (lower(name), id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``}
     order by lower(name), id limit ${limit + 1}`);
   return rows;
 }

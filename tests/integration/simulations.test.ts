@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as EXPORT } from '@/app/api/exports/route';
 import { DELETE, GET, PATCH } from '@/app/api/simulations/[id]/route';
 import { GET as LIST, POST } from '@/app/api/simulations/route';
 import type { Role } from '@/core/shared/permissions';
@@ -8,21 +9,24 @@ import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
+import { startStorage } from './storage';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
 
 const url = process.env.INTEGRATION_DATABASE_URL!;
 const db = createDatabase(url);
+let files: Awaited<ReturnType<typeof startStorage>>;
 let company: Awaited<ReturnType<typeof createCompany>>;
 beforeAll(async () => {
   await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
-  vi.stubEnv('DATABASE_URL', url);
+  files = await startStorage();
+  for (const [name, value] of Object.entries({ DATABASE_URL: url, ...files.variables })) vi.stubEnv(name, value);
 });
 beforeEach(async () => {
   company = await createCompany(db);
   await as('manager');
 });
-afterAll(() => db.$client.end());
+afterAll(async () => { await db.$client.end(); files?.stop(); });
 
 const as = async (role: Role, where = company) => vi.mocked(currentIdentity).mockResolvedValue(await signIn(where, role));
 const request = (method: string, body?: unknown, query = '') => new Request(`https://app.test/?${query}`, { method, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -95,4 +99,17 @@ test('only the company sees them, and only its admin and its manager', async () 
   }
   await as('admin', await createCompany(db));
   expect([(await list()).body.data, (await get(id)).status, (await save({ id })).body.error.code]).toEqual([[], 404, 'IDEMPOTENCY_CONFLICT']);
+});
+
+test('two or more are compared and exported, for internal use', async () => {
+  const [slab, wall] = [await save({ name: 'Losa de concreto', price_cents: 12_500_00, items: [line('Losa', '1', 'pza', 9_375_00)] }), await save({ name: 'Muro de tabique', price_cents: 8_200_00, items: [line('Muro', '1', 'pza', 6_396_00)] })].map(({ body }) => body.id);
+  await save();
+  const ask = (format: string, ids: string[]) => EXPORT(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ type: 'simulations', format, filters: { ids: ids.join(',') } }) }));
+  expect((await (await ask('csv', [wall, slab])).text()).trim().split('\r\n')).toEqual(['Simulación,Costo,Precio,Ganas,Margen %,Meta %', 'Losa de concreto,9375.00,12500.00,3125.00,25,25', 'Muro de tabique,6396.00,8200.00,1804.00,22,25']);
+  expect((await ask('xlsx', [wall, slab])).status).toBe(200);
+  expect((await ask('pdf', [wall, slab])).status).toBe(202);
+  expect((await ask('csv', [slab])).status).toBe(422);
+  expect((await ask('csv', [slab, randomUUID()])).status).toBe(404);
+  await as('accountant');
+  expect((await ask('csv', [wall, slab])).status).toBe(403);
 });

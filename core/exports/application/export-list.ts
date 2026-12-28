@@ -8,6 +8,7 @@ import { getPayables } from '@/core/finance/application/payables';
 import { getReceivables } from '@/core/finance/application/receivables';
 import { categoryNames, flowTitle, getClientsReport, getFlowReport } from '@/core/finance/application/reports';
 import { getPeriod } from '@/core/people/application/payroll';
+import { compareSimulations } from '@/core/simulator/application/simulations';
 import { formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
 import { reportCompany } from '@/db/reports';
@@ -20,7 +21,7 @@ import { writeCsv, writeExcel, type Cell, type Column, type Table } from '@/lib/
 
 /** A list of this size opens anywhere; a bigger one is filtered first. */
 const [maxRows, pageSize] = [5000, 100];
-type List = { title: string; about: string; tables: Table[]; notes?: string[]; total?: { label: string; cents: number } };
+type List = { title: string; about: string; /** For what must not leave the company. */ tag?: string; tables: Table[]; notes?: string[]; total?: { label: string; cents: number } };
 type Read = (person: AuthContext, query: URLSearchParams, db: Database) => Promise<List>;
 
 const text = (title: string): Column => ({ title, kind: 'text' });
@@ -99,23 +100,32 @@ const lists = {
       tables: [{ name: 'Prenómina', columns: [text('Nombre'), number('Días'), number('Medios'), number('H. extra'), cents('Adelantos'), cents('A pagar'), text('Estado')], rows: employees.map((one) => (one.pay && !one.missing_days.length ? [one.name, one.pay.full_days, one.pay.half_days, Number(one.pay.overtime_hours), one.pay.deductions_cents, one.pay.net_cents, stateOf(one)] : [one.name, null, null, null, null, null, stateOf(one)])) }],
     };
   },
+  simulations: async (person, query, db) => {
+    const { data: rows, winner } = await compareSimulations(person, query.get('ids'), db);
+    const percent = (part: number) => Number(part.toFixed(1));
+    return {
+      title: 'Comparación de simulaciones', about: count(rows, 'simulación', 'simulaciones'), tag: 'Uso interno',
+      notes: ['El margen es sobre venta. Los precios no incluyen IVA.', ...(winner ? [`${winner.best.name} deja más margen: ${winner.points.toFixed(1)} puntos más que la siguiente.`] : [])],
+      tables: [{ name: 'Simulaciones', columns: [text('Simulación'), cents('Costo'), cents('Precio'), cents('Ganas'), number('Margen %'), number('Meta %')], rows: rows.map((one) => [one.name, one.cost_cents, one.price_cents, one.price_cents - one.cost_cents, percent(one.margin_bp / 100), percent(Number(one.target_margin) * 100)]) }],
+    };
+  },
 } satisfies Record<string, Read>;
 
 /** The filters of each list. Another one is refused: a complete file would pass for the filtered one. */
-const accepted: Record<keyof typeof lists, string[]> = { clients: ['archived', 'q', 'balance', 'projects', 'order'], receivables: ['project_id', 'view', 'q'], payables: ['project_id', 'supplier_id', 'view', 'q'], flow: ['from', 'to', 'project_id'], client_balances: [], payroll: ['period_id'] };
+const accepted: Record<keyof typeof lists, string[]> = { clients: ['archived', 'q', 'balance', 'projects', 'order'], receivables: ['project_id', 'view', 'q'], payables: ['project_id', 'supplier_id', 'view', 'q'], flow: ['from', 'to', 'project_id'], client_balances: [], payroll: ['period_id'], simulations: ['ids'] };
 const input = z.strictObject({
   type: z.enum(Object.keys(lists) as [keyof typeof lists], 'Elige una lista.'),
   format: z.enum(['xlsx', 'csv', 'pdf'], 'Elige Excel, PDF o CSV.'),
-  filters: z.record(z.string().max(50), z.string().max(200)).default({}),
+  filters: z.record(z.string().max(50), z.string().max(800)).default({}),
 }).refine(({ type, filters }) => Object.keys(filters).every((name) => accepted[type].includes(name)), { path: ['filters'], message: 'Esta lista no tiene ese filtro.' });
 type Asked = Pick<z.infer<typeof input>, 'type' | 'filters'>;
 const readList = ({ type, filters }: Asked, person: AuthContext, db: Database) => lists[type](person, new URLSearchParams(filters), db);
 
 const shown = (cell: Cell, kind: Column['kind']) => (cell === null ? '' : kind === 'money' ? money(Number(cell)) : kind === 'date' ? formatDay(String(cell)) : String(cell));
-async function reportOf({ title, about, tables, notes = [], total }: List, organizationId: string, db: Database): Promise<Report> {
+async function reportOf({ title, about, tag, tables, notes = [], total }: List, organizationId: string, db: Database): Promise<Report> {
   const { company, today } = await withOrganization(db, organizationId, (tx) => reportCompany(tx, organizationId));
   const sections = tables.map(({ name, columns, rows }) => ({ ...(tables.length > 1 && { title: name }), columns: columns.map((one) => one.title), left: columns.map(({ kind }) => kind === 'text'), rows: rows.map((row) => row.map((cell, i) => shown(cell, columns[i]!.kind))) }));
-  return { company, date: today, title, about, sections, notes, ...(total && { total }) };
+  return { company, date: today, title, about, ...(tag && { tag }), sections, notes, ...(total && { total }) };
 }
 /** The name says what is inside: when the data changes, it is another file. */
 const keyOf = (organizationId: string, report: Report) => `exports/${organizationId}/${createHash('sha256').update(JSON.stringify([layout, report])).digest('hex')}`;
