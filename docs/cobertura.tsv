@@ -701,6 +701,7 @@ ruta	GET /api/system/status	CC-001	6	planeado	Pantalla de ejemplo de todas las c
 ruta	GET /api/me	CC-103	1	planeado	Respuesta con perfil, empresa, rol, obras y límites.
 ruta	GET, PATCH /api/settings/profile	CC-107	1	planeado	
 ruta	GET, PUT, DELETE /api/settings/profile/photo	CC-107	1	planeado	
+ruta	GET, PUT, DELETE /api/settings/profile/signature	CC-107	1	planeado	
 ruta	GET /api/settings/security/sessions	CC-107	2	planeado	
 ruta	DELETE /api/settings/security/sessions/:id	CC-107	2	planeado	
 ruta	POST /api/settings/security/password	CC-107	2	planeado	

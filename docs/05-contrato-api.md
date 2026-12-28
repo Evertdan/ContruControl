@@ -58,6 +58,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/me` | `profile` y `organization`: empresa activa, rol, proyectos, límites y desde cuándo es de solo lectura. Sin empresa elegida, `organization` es nulo |
 | `GET, PATCH /api/settings/profile` | Perfil propio: nombre y teléfono se editan, el correo no |
 | `GET, PUT, DELETE /api/settings/profile/photo` | Foto propia. `PUT` recibe la imagen, PNG, JPG o WebP de hasta 10 MB |
+| `GET, PUT, DELETE /api/settings/profile/signature` | Firma propia guardada. `PUT` recibe el PNG dibujado, de hasta 1 MB. Lo ya firmado no cambia |
 | `GET /api/settings/security/sessions` | Sesiones abiertas de la persona: dispositivo, cuándo entró y cuál es la actual |
 | `DELETE /api/settings/security/sessions/:id` | Cerrar otra sesión propia. No cierra la actual |
 | `POST /api/settings/security/password` | Cambiar la contraseña con `current_password` y `password`. Cierra las demás sesiones |
