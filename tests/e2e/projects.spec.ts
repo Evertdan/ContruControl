@@ -89,7 +89,7 @@ test('a project shows its progress and money, and its people are changed', async
   await expect(page.getByText('Hay 2 gastos por autorizar: $1,500.00. Todavía no se suman.')).toBeVisible();
   await expect(page.getByText('5 ene 2026')).toBeVisible();
   expect(await violations(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Cambiar' }).click();
+  await page.getByRole('button', { name: 'Cambiar', exact: true }).click();
   await page.getByRole('checkbox', { name: /María Pérez/ }).uncheck();
   await page.getByRole('checkbox', { name: /Luis Hernández/ }).check();
   expect(await violations(page)).toEqual([]);
@@ -113,7 +113,7 @@ test('a resident sees the project without money, and one of somebody else is not
   await page.goto(`/proyectos/${garcia.id}`);
   await expect(page.getByText('Falta el permiso')).toBeVisible();
   await expect(page.getByText('Luis Hernández')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Cambiar' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Cambiar', exact: true })).toHaveCount(0);
   expect(asked.filter((url) => url.endsWith('/summary'))).toEqual([]);
   await page.route(`**/api/projects/${nave.id}`, (route) => route.fulfill({ status: 404, json: {} }));
   await page.goto(`/proyectos/${nave.id}`);
@@ -171,4 +171,41 @@ test('the data of a project is edited with its version', async ({ page }) => {
   await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
   await expect(page).toHaveURL(`/proyectos/${garcia.id}`);
   expect(sent).toEqual([{ version: 3, name: 'Casa García', location: 'Pachuca', start_date: '2026-01-05', execution_days: 120, description: '', payment_terms: '' }]);
+});
+
+test('finishing a project says what is missing and asks why, and only an admin reopens it', async ({ page }) => {
+  await enter(page);
+  let status = 'active';
+  const sent: Record<string, unknown>[] = [];
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: { ...detail, status, status_reason: status === 'active' ? null : 'Se entregó' } }));
+  await page.route(`**/api/projects/${garcia.id}/summary`, (route) => route.fulfill({ json: money }));
+  await page.route(`**/api/projects/${garcia.id}/members`, (route) => route.fulfill({ json: { version: 3, members: [maria], available: [luis] } }));
+  await page.route('**/api/receivables?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, totals: { pending: { count: 1, cents: 30_044_00 } } } }));
+  await page.route('**/api/purchase-orders?*', (route) => route.abort());
+  await page.route(`**/api/projects/${garcia.id}/status`, (route) => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    if (!body.reason) return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa el cambio de estado.', fields: { reason: 'Escribe el motivo.' } } } });
+    status = body.status;
+    return route.fulfill({ json: detail });
+  });
+  await page.goto(`/proyectos/${garcia.id}`);
+  await page.getByRole('button', { name: 'Cambiar estado' }).click();
+  await expect(page.getByText(/Mientras esté suspendida no se pasa lista/)).toBeVisible();
+  await page.getByRole('radio', { name: 'Terminar' }).check();
+  for (const text of ['Ejecutado al 38%', 'Falta el 62% por ejecutar', 'Por cobrar $30,044.00', 'No pudimos revisar todo lo que falta.']) await expect(page.getByText(text)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Terminar obra' }).click();
+  await expect(page.getByText('Escribe el motivo.')).toBeVisible();
+  await page.getByLabel('Motivo').fill('Se entregó');
+  await page.getByRole('button', { name: 'Terminar obra' }).click();
+  await expect(page.getByText('Terminamos la obra.')).toBeVisible();
+  await expect(page.getByText('Terminada', { exact: true })).toBeVisible();
+  expect(sent.at(-1)).toEqual({ status: 'completed', reason: 'Se entregó' });
+  await expect(page.getByRole('button', { name: 'Cambiar estado' })).toHaveCount(0);
+  await enter(page, 'admin');
+  await page.reload();
+  await page.getByRole('button', { name: 'Cambiar estado' }).click();
+  await expect(page.getByRole('radio')).toHaveCount(1);
+  await expect(page.getByRole('radio', { name: 'Reactivar' })).toBeChecked();
 });

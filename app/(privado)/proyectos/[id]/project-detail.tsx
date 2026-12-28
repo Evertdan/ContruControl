@@ -3,11 +3,14 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { daysBetween, formatDay, todayIn } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { type ProjectStatus, StatusBadge } from '../project-status';
+import { ChangeStatus, targetsOf } from './change-status';
 import { People } from './people';
 import { Summary } from './summary';
 
@@ -25,6 +28,10 @@ export function ProjectDetail({ id }: { id: string }) {
   const { organization } = useMember();
   const { status, data: project, reload } = useLoad<Project>(`/api/projects/${id}`);
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const [isChanging, setIsChanging] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const isAdmin = organization.role === 'admin';
+  const canChange = project && permissions['project.update'][organization.role] && targetsOf(project.status, isAdmin).length > 0;
   const facts = project && [['Ubicación', project.location], ['Inicio', formatDay(project.start_date)], ['Plazo', project.execution_days === 1 ? '1 día' : `${project.execution_days} días`], ['Descripción', project.description], ['Forma de pago', project.payment_terms]].filter(([, value]) => value);
   return (
     <Screen title={project?.name ?? 'Obra'} subtitle={project && [project.client_name, dayOf(project, today)].filter(Boolean).join(' · ')} back="/proyectos" needs="project.read">
@@ -33,7 +40,9 @@ export function ProjectDetail({ id }: { id: string }) {
       {status !== undefined && status !== 404 && !project && <LoadProblem status={status} title="No pudimos cargar esta obra" onRetry={reload} />}
       {project && (
         <>
-          <div className="cc-row"><StatusBadge status={project.status} />{project.status !== 'active' && project.status_reason && <p>{project.status_reason}</p>}</div>
+          <div className="cc-row"><StatusBadge status={project.status} />{project.status !== 'active' && project.status_reason && <p>{project.status_reason}</p>}{canChange && <Button variant="tertiary" onClick={() => { setNotice(undefined); setIsChanging(true); }}>Cambiar estado</Button>}</div>
+          {notice && <Alert tone="success">{notice}</Alert>}
+          {isChanging && <ChangeStatus project={project} isAdmin={isAdmin} onClose={() => setIsChanging(false)} onDone={(text) => { setIsChanging(false); setNotice(text); reload(); }} />}
           {permissions['project.read_costs'][organization.role] && <Summary id={id} />}
           <section className="cc-card" aria-labelledby="about">
             <h2 id="about">Datos de la obra</h2>

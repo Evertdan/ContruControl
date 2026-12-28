@@ -66,7 +66,7 @@ svg { flex: none; }
 .cc-tabs a[aria-current] { background: var(--cc-nav-bg); border-color: var(--cc-nav-bg); color: var(--cc-nav-text); }
 
 .cc-card.cc-list { padding: 0; }
-.cc-list h2 { padding: var(--cc-space-3) var(--cc-space-4); font-size: 1.125rem; }
+.cc-list h2, .cc-list h3 { padding: var(--cc-space-3) var(--cc-space-4); font-size: 1.125rem; }
 .cc-list ul { margin: 0; padding: 0; list-style: none; }
 .cc-list li { display: flex; align-items: center; gap: var(--cc-space-3); min-height: 70px; padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
 .cc-list strong { font-weight: 600; }
