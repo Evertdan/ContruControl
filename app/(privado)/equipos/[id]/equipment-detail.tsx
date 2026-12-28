@@ -26,7 +26,7 @@ export function EquipmentDetail({ id }: { id: string }) {
       {one && service && (
         <>
           {one.archived_at && <Alert tone="info">Este equipo está archivado. Su historial se conserva.</Alert>}
-          {canUse && !one.archived_at && <div className="cc-row"><Link className="cc-btn cc-btn--secondary" href={`/equipos/falla?equipo=${id}`}>Reportar falla</Link></div>}
+          {canUse && !one.archived_at && <div className="cc-row"><Link className="cc-btn cc-btn--primary" href={`/equipos/uso?equipo=${id}`}>Registrar uso</Link><Link className="cc-btn cc-btn--secondary" href={`/equipos/falla?equipo=${id}`}>Reportar falla</Link></div>}
           {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} />)}
           <section className="cc-card" aria-label="Datos">
             <Badge {...states[one.status]}>{states[one.status].label}</Badge>

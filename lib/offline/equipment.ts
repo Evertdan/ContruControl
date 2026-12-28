@@ -8,7 +8,7 @@ export type Report = { equipment_id: string; failure_type: 'mechanical' | 'elect
 /** `meter_start` is what it showed when the work began. One that measures kilometers also says its hours. */
 export type Use = { equipment_id: string; meter_start: string; meter_value: string; hours?: string; occurred_on: string; project_id?: string | null; budget_category_id?: string | null };
 type Failure = { id: string; failure_type: string; severity: Report['severity']; description: string; reported_at: string; reported_by: string | null };
-type Machine = { id: string; name: string; status: string; meter_unit: 'hours' | 'km'; meter_value: string; project_id: string | null; archived_at: string | null; failures: Failure[] };
+type Machine = { id: string; name: string; status: string; meter_unit: 'hours' | 'km'; meter_value: string; project_id: string | null; archived_at: string | null; failures: Failure[]; ownership?: 'owned' | 'rented'; /** Only for who sees costs. */ hourly_cost?: { base_cents: number | null } };
 type Reported = Queued & { payload: Report & { id: string; type: 'failure' } };
 type Captured = Reported | (Queued & { payload: Use & { id: string; type: 'usage' } });
 const isFailure = (one: Captured): one is Reported => one.payload.type === 'failure';
