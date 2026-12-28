@@ -18,8 +18,7 @@ async function join(company: Company, userId: string, role: string, status = 'ac
 }
 const assign = (company: Company, member: string, removed: string | null = null) =>
   company.run((tx) => tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id, removed_at) values (${randomUUID()}, ${company.id}, 'user', ${company.project}, ${member}, ${removed})`));
-// createCompany uses the company id as its Clerk id.
-const context = (userId: string, company: Company | null) => getAuthContext({ userId, clerkOrganizationId: company?.id ?? null }, app);
+const context = (userId: string, company: Company | null) => getAuthContext({ userId, organizationId: company?.id ?? null }, app);
 
 test('gives the role and the current projects of the active company', async () => {
   const company = await createCompany(app);
@@ -55,7 +54,7 @@ test('refuses without session, without company and without an active membership'
   await join(other, stranger, 'admin');
   await expect(getAuthContext(null, app)).rejects.toMatchObject({ code: 'UNAUTHENTICATED', status: 401 });
   await expect(context(stranger, null)).rejects.toMatchObject({ code: 'NO_ACTIVE_ORGANIZATION', status: 409 });
-  await expect(getAuthContext({ userId: stranger, clerkOrganizationId: 'org_unknown' }, app)).rejects.toMatchObject({ code: 'NO_ACTIVE_ORGANIZATION' });
+  await expect(getAuthContext({ userId: stranger, organizationId: randomUUID() }, app)).rejects.toMatchObject({ code: 'NO_ACTIVE_ORGANIZATION' });
   await expect(context(revoked, company)).rejects.toMatchObject({ code: 'MEMBERSHIP_REVOKED', status: 403 });
   await expect(context(pending, company)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });
   await expect(context(stranger, company)).rejects.toMatchObject({ code: 'FORBIDDEN', status: 403 });

@@ -18,7 +18,7 @@ export type ExportedTable = keyof typeof exported;
 /** How the app works inside: they repeat what the others already say. */
 export const internal = ['folio_counters', 'sync_operations', 'change_log'];
 /** Keys that open something, or places that mean nothing outside. */
-const hidden = ['token_hash', 'storage_key', 'thumbnail_key', 'organization_id', 'clerk_org_id', 'provider_customer_id', 'provider_subscription_id'];
+const hidden = ['token_hash', 'storage_key', 'thumbnail_key', 'organization_id', 'provider_customer_id', 'provider_subscription_id'];
 
 const batch = 5_000;
 /** A table whole, with its amounts in pesos. Every value is read as text, so none loses digits. */

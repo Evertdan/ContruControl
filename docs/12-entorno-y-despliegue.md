@@ -10,7 +10,7 @@ Guía objetivo. El proyecto inicia desde cero: CC-001 crea el repositorio con es
 | Pruebas | Ficticios | Al integrar en `main` |
 | Producción | Reales | Con aprobación manual |
 
-Cada ambiente tiene su propia base, almacenamiento, proyecto de Clerk y cuenta de cobros en modo correspondiente.
+Cada ambiente tiene su propia base, almacenamiento, secreto de sesiones y cuenta de cobros en modo correspondiente.
 
 ## Laboratorio de pruebas
 
@@ -40,7 +40,7 @@ ssh -i ~/.ssh/contrucontrol_lab root@"$LAB_HOST" bash -s < infra/lab/provision-s
 infra/lab/deploy.sh
 ```
 
-El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Antes de migrar se guarda una copia de la base; quedan las cinco más recientes. Si una migración falla, no cambia nada; si la versión nueva no responde, regresa la anterior y la base no se revierte. `infra/lab/rehearse-rollback.sh` ensaya ambos casos. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy. Falta Clerk, que se agrega en CC-101.
+El proyecto debe ofrecer `build`, `start`, `db:migrate` y la ruta `/api/health`. Antes de migrar se guarda una copia de la base; quedan las cinco más recientes. Si una migración falla, no cambia nada; si la versión nueva no responde, regresa la anterior y la base no se revierte. `infra/lab/rehearse-rollback.sh` ensaya ambos casos. El certificado es local: para probar la app instalable en un teléfono hay que instalar ahí el certificado raíz de Caddy.
 
 ### Teléfono Android
 
@@ -66,9 +66,7 @@ Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
 | --- | --- | --- |
 | `DATABASE_URL` | Conexión de la app, con rol sin privilegios | Sí |
 | `DATABASE_ADMIN_URL` | Solo migraciones | Sí |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Acceso en navegador | No |
-| `CLERK_SECRET_KEY` | Acceso en servidor | Sí |
-| `CLERK_WEBHOOK_SIGNING_SECRET` | Verificar avisos de Clerk | Sí |
+| `BETTER_AUTH_SECRET` | Firmar las sesiones; 32 caracteres o más, distinto en cada ambiente | Sí |
 | `STORAGE_ENDPOINT`, `STORAGE_BUCKET` | Archivos | No |
 | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | Archivos | Sí |
 | `BILLING_SECRET_KEY`, `BILLING_WEBHOOK_SECRET` | Suscripciones | Sí |

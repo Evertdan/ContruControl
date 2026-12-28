@@ -378,7 +378,7 @@ Depende de: CC-103. **Riesgo alto.**
 - La invitación se puede reenviar y cancelar.
 - Si el correo ya tiene cuenta, se une sin duplicarse.
 - Cambiar el rol aplica en la siguiente petición.
-- Un aviso de Clerk con firma inválida se rechaza y uno repetido no se procesa dos veces.
+- Una invitación inválida, vencida o cancelada se rechaza, y aceptarla dos veces no agrega a la persona dos veces.
 
 **PR 1. Invitar, reenviar y cancelar**
 
@@ -400,7 +400,7 @@ Depende de: CC-103. **Riesgo alto.**
 **PR 2. Aceptar la invitación sin duplicar cuenta**
 
 - **Rutas**
-  - `POST /api/webhooks/clerk`: Webhook de Clerk con firma.
+  - `POST /api/invitations/:token/accept`: Aceptar la invitación con la sesión del correo invitado.
 - **Funciones del módulo**
   - 01 · Invitación por correo y aceptación
 
@@ -3025,7 +3025,7 @@ Depende de: CC-1004, CC-1204, CC-1301, CC-1402. **Riesgo alto.**
 **PR 1. Pruebas de acceso entre empresas**
 
 - **Funciones del módulo**
-  - 01 · Límite de intentos (fuerza bruta): Revisión de accesos; lo provee Clerk
+  - 01 · Límite de intentos (fuerza bruta): Revisión de accesos; lo aplica nuestro acceso (CC-101)
 
 **PR 2. Correcciones y restauración ensayada**
 

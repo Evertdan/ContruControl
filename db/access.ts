@@ -5,9 +5,9 @@ import { findSubscription, type Subscription } from './subscriptions';
 import { withOrganization, type Transaction } from './tenant';
 
 /** `organizations` has no row security, because this lookup happens before the company is known. */
-export async function findOrganizationId(db: Database, clerkOrganizationId: string): Promise<string | undefined> {
-  const { rows } = await db.execute<{ id: string }>(sql`select id from organizations where clerk_org_id = ${clerkOrganizationId}`);
-  return rows[0]?.id;
+export async function organizationExists(db: Database, organizationId: string): Promise<boolean> {
+  const { rows } = await db.execute(sql`select 1 from organizations where id = ${organizationId}`);
+  return rows.length > 0;
 }
 
 export type Membership = { id: string; role: Role; status: 'pending' | 'active' | 'revoked'; projectIds: string[]; subscription: Subscription };

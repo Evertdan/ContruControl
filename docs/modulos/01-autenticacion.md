@@ -6,6 +6,7 @@
 
 Donde el original difiera, manda esto:
 
+- El acceso usa Better Auth dentro de la app, no Clerk: [decisión 0003](../decisiones/0003-acceso-propio-con-better-auth.md). Google queda para después.
 - Sin empresa activa se rechaza la petición; cada ruta declara acción y alcance.
 - La revocación se comprueba en cada petición. El teléfono borra sus datos al reconectarse; no es instantánea.
 - El PIN del residente queda fuera. Se usa sesión persistente.
