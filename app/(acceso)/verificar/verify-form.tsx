@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { CodeField } from '@/components/ui/code-field';
 import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
-import { useAccess, useRememberedEmail } from '../use-access';
+import { afterEntering, useAccess, useRememberedEmail } from '../use-access';
 
 export function VerifyForm() {
   const router = useRouter();
@@ -18,7 +18,7 @@ export function VerifyForm() {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     resend.forget();
-    if (!verify.busy && (await verify.send({ email, code: new FormData(event.currentTarget).get('code') }))) router.replace('/inicio');
+    if (!verify.busy && (await verify.send({ email, code: new FormData(event.currentTarget).get('code') }))) router.replace(afterEntering());
   }
   async function again() {
     verify.forget();

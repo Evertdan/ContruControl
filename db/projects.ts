@@ -49,6 +49,14 @@ export async function addMembers(tx: Transaction, owner: Owner, ids: string[]): 
   const rows = ids.map((id) => sql`(${baseOf(owner)}, ${owner.projectId}, ${id})`);
   await tx.execute(sql`insert into project_members (id, organization_id, created_by, project_id, team_member_id) values ${sql.join(rows, sql`, `)}
     on conflict (project_id, team_member_id) do update set removed_at = null`);
+  await touchPeople(tx, ids);
+}
+
+/** Counts a new version of the people, by id: an edition of them prepared before does not undo it. */
+async function touchPeople(tx: Transaction, ids: string[]): Promise<void> {
+  const wanted = sql`${sql.param(ids)}::uuid[]`;
+  await tx.execute(sql`select 1 from team_members where id = any(${wanted}) order by id for update`);
+  await tx.execute(sql`update team_members set role = role where id = any(${wanted})`);
 }
 
 /** Groups the items by category, in the order in which each one first appears. `known` has the ones that the project already has, by name. */
@@ -142,6 +150,7 @@ export async function listPeople(tx: Transaction, projectId: string): Promise<Pr
 
 export async function removeMembers(tx: Transaction, projectId: string, ids: string[]): Promise<void> {
   await tx.execute(sql`update project_members set removed_at = now() where project_id = ${projectId} and team_member_id = any(${sql.param(ids)}::uuid[]) and removed_at is null`);
+  await touchPeople(tx, ids);
 }
 
 /** Counts a new version of the project, for what is saved in other tables. */
