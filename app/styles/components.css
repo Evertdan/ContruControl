@@ -179,7 +179,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-cards a > :not(img) { padding: 0 var(--cc-space-4); }
 .cc-cards .cc-drawing { margin-bottom: var(--cc-space-3); border-radius: 0; }
 .cc-form { display: grid; gap: var(--cc-space-4); max-width: 40rem; }
-.cc-choices { display: grid; gap: var(--cc-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.cc-choices { list-style: none; display: grid; gap: var(--cc-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .cc-choices legend { margin-bottom: var(--cc-space-2); font-size: 0.9375rem; font-weight: 600; }
 .cc-choice { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.75rem 0.875rem; border: 2px solid var(--cc-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); cursor: pointer; }
 .cc-choice:has(:checked) { border-color: var(--cc-primary); }

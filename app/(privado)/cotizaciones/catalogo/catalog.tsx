@@ -9,13 +9,13 @@ import { TextField } from '@/components/ui/field';
 import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
+import { ImportConcepts } from '@/components/import-concepts';
 import { useList, useSettled } from '@/components/use-list';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { CatalogTabs } from '../catalog-tabs';
 import { type Concept, ConceptForm } from './concept-form';
-import { ImportConcepts } from './import-concepts';
 
 const money = (cents: number) => formatMxn(BigInt(cents));
 const dayOf = (instant: string) => formatDay(todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date(instant)));
@@ -66,7 +66,7 @@ export function Catalog() {
         </>
       )}
       <p className="cc-note">Cambiar un precio no altera las cotizaciones ya enviadas.</p>
-      {open === 'import' && <ImportConcepts onClose={() => { setOpen(undefined); reload(); }} onDone={(text) => { setOpen(undefined); setNotice(text); reload(); }} />}
+      {open === 'import' && <ImportConcepts url="/api/concepts/import" title="Importar catálogo" columns="concepto, partida, unidad y costo" template="/plantillas/conceptos.csv" onClose={() => { setOpen(undefined); reload(); }} onDone={(text) => { setOpen(undefined); setNotice(text); reload(); }} />}
       {open && open !== 'import' && (
         <ConceptForm
           concept={open === 'new' ? undefined : open} categories={[...new Set(rows?.map(({ category }) => category))]}

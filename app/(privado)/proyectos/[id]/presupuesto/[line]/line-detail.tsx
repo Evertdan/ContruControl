@@ -10,6 +10,7 @@ import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { type Line, LineAmounts, LineBadge, money, Used } from '../line';
 import { Adjust } from './adjust';
+import { Items } from './items';
 
 type Cost = { id: string; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
 type Detail = { project: { name: string }; line: Line; latest: Cost[] };
@@ -30,6 +31,7 @@ export function LineDetail({ id, line }: { id: string; line: string }) {
           {data.line.status === 'over' && <Alert tone="error">Excede su presupuesto por {money(-data.line.available_cents)}.</Alert>}
           <section className="cc-card cc-section" aria-label="Importes, sin IVA"><p><LineBadge status={data.line.status} /></p><Used line={data.line} /><LineAmounts line={data.line} />{data.line.id && permissions['budget.update'][organization.role] && <Button variant="secondary" onClick={() => { setIsSaved(false); setIsAdjusting(true); }}>Ajustar presupuesto</Button>}</section>
           {isAdjusting && <Adjust project={id} line={line} onClose={() => setIsAdjusting(false)} onDone={() => { setIsAdjusting(false); setIsSaved(true); reload(); }} />}
+          {data.line.id && <Items project={id} line={{ id: data.line.id, name: data.line.name }} onChanged={reload} />}
           <section className="cc-card cc-section" aria-labelledby="latest">
             <h2 id="latest">Últimos gastos</h2>
             {data.latest.length === 0 && <p className="cc-note">Todavía no hay gastos en esta partida.</p>}
