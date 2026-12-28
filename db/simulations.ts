@@ -42,3 +42,6 @@ export async function listSimulations(tx: Transaction, { after, limit }: Page, {
     order by lower(name), id limit ${limit + 1}`);
   return rows;
 }
+
+/** The last quote that came out of it. */
+export const linkQuote = async (tx: Transaction, id: string, quoteId: string): Promise<void> => void (await tx.execute(sql`update cost_simulations set quote_id = ${quoteId} where id = ${id}`));

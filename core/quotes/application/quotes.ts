@@ -161,6 +161,20 @@ function copiedId(quoteId: string, lineId: string): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+type Priced = { project_name: string; price_cents: number; markup_rate: string; items: Pick<QuoteItem, 'name' | 'unit' | 'quantity' | 'unit_cost_cents'>[] };
+/** A new draft with a fixed price: the lines may add up to some cents more or less, and the rounding makes up for them. */
+export async function createPricedQuote(tx: Transaction, person: AuthContext, quoteId: string, { price_cents, items, ...priced }: Priced) {
+  authorize(person, 'quote.create');
+  const company = await findOrganization(tx, person.organizationId);
+  const draft: Draft = {
+    ...priced, client_id: null, surface_m2: null, levels: null, payment_terms: null, notes: null, advance_rate: '0', validity_days: company.quote_validity_days,
+    items: items.map((one, index) => ({ ...one, id: copiedId(quoteId, String(index)), concept_id: null, category: null, quantity_is_manual: true })),
+  };
+  const { quote, lines } = calculate(draft, company.tax_rate, price_cents);
+  const { record, created } = await createRecord(tx, quotes, person, quoteId, quote, `Creó la cotización ${quote.project_name} desde el simulador.`, linesOf(tx, person, quoteId, lines));
+  return { record: await complete(tx, record as Quote), created };
+}
+
 /** A new draft with the same concepts at the cost that they have today in the catalogue. */
 export async function duplicateQuote(person: AuthContext, sourceId: string, input: unknown, db: Database = database()) {
   authorize(person, 'quote.create');
