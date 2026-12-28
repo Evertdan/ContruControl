@@ -1,0 +1,117 @@
+import { APIError } from 'better-auth/api';
+import { AppError } from '@/core/shared/errors';
+import { forgetUnverified, saveProfile } from '@/db/access';
+import { database } from '@/db/client';
+import { auth } from '@/lib/server/auth';
+import { readFields } from '@/lib/server/fields';
+import { reportError } from '@/lib/server/monitor';
+import { createLimit } from '@/lib/server/rate-limit';
+import { emailFields, resetFields, signInFields, signUpFields, verifyFields } from './account-input.ts';
+
+/** The published texts that a new person accepts. It changes when they change. */
+export const TERMS_VERSION = '2026-12';
+
+const check = 'Revisa los datos marcados.';
+const MINUTE = 60_000;
+/** An address tries a few times with the same account and some with all, and an account receives some from everywhere. */
+const limits = { address: createLimit(100, 10 * MINUTE), person: createLimit(10, 10 * MINUTE), account: createLimit(100, 10 * MINUTE), again: createLimit(1, MINUTE), emails: createLimit(6, 60 * MINUTE) };
+type Purpose = 'register' | 'recover';
+
+function attempt(email: string, address: string): void {
+  limits.address(address); // first, so one address cannot fill the others until they forget
+  limits.person(`${address} ${email}`);
+  limits.account(email);
+}
+/** One code each minute and a few in an hour, so nobody fills the mailbox of another person. Each purpose counts apart: registering again and again does not stop its owner from recovering the account. */
+function mayWrite(email: string, purpose: Purpose): void {
+  limits.again(`${purpose} ${email}`);
+  limits.emails(`${purpose} ${email}`);
+}
+
+const expired = () => new AppError('VALIDATION_FAILED', 'Tu registro venció. Crea tu cuenta de nuevo.');
+const wrongCode = () => new AppError('VALIDATION_FAILED', check, { code: 'El código no es correcto o ya venció. Pide otro.' });
+const codeOf = (error: unknown) => (error instanceof APIError ? error.body?.code : undefined);
+function refuseCode(error: unknown): never {
+  throw ['INVALID_OTP', 'OTP_EXPIRED', 'TOO_MANY_ATTEMPTS', 'USER_NOT_FOUND'].includes(codeOf(error) ?? '') ? wrongCode() : error;
+}
+
+const sendCode = (email: string) => auth().api.sendVerificationOTP({ body: { email, type: 'email-verification' } });
+const adapter = async () => (await auth().$context).internalAdapter;
+const personWith = async (email: string) => (await (await adapter()).findUserByEmail(email))?.user;
+
+/**
+ * `pending` identifies this registration and travels in a private cookie: only who chose the password can verify
+ * the email with it. The answer is the same when the email has an account, and its owner receives a notice.
+ */
+export async function signUp(input: unknown, address: string): Promise<{ pending: string }> {
+  const { name, email, phone, password } = readFields(signUpFields, input, check);
+  attempt(email, address);
+  mayWrite(email, 'register');
+  await forgetUnverified(database(), email);
+  const known = await personWith(email);
+  const { user } = await auth().api.signUpEmail({ body: { name, email, password, phone, termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() } });
+  if (!known) await sendCode(email);
+  return { pending: user.id };
+}
+
+/** Ends the registration and opens the session. */
+export async function verifyEmail(input: unknown, pending: string | undefined, headers: Headers, address: string): Promise<Headers> {
+  const { email, code } = readFields(verifyFields, input, check);
+  if (!pending) throw expired();
+  attempt(email, address);
+  const person = await personWith(email);
+  if (!person || person.emailVerified || person.id !== pending) throw wrongCode();
+  const { headers: cookies, response } = await auth().api.verifyEmailOTP({ body: { email, otp: code }, headers, returnHeaders: true }).catch(refuseCode);
+  if (response.user.id !== pending) {
+    // Somebody registered the same email just now: that account has a password that its owner did not choose.
+    await (await adapter()).deleteUser(response.user.id);
+    throw expired();
+  }
+  // The code is already used, so this cannot stop the entry. Signing in completes the profile.
+  await saveProfile(database(), person.id).catch(reportError);
+  return cookies;
+}
+
+export async function resendCode(input: unknown, pending: string | undefined, address: string): Promise<void> {
+  const { email } = readFields(emailFields, input, check);
+  if (!pending) throw expired();
+  attempt(email, address);
+  mayWrite(email, 'register');
+  const person = await personWith(email);
+  if (person && !person.emailVerified && person.id === pending) await sendCode(email);
+}
+
+/** Opens the session. An email that is not verified answers as a wrong password: the difference would tell who has an account. */
+export async function signIn(input: unknown, headers: Headers, address: string): Promise<Headers> {
+  const { email, password } = readFields(signInFields, input, check);
+  attempt(email, address);
+  const { headers: cookies, response } = await auth().api.signInEmail({ body: { email, password }, headers, returnHeaders: true }).catch((error) => {
+    if (!['INVALID_EMAIL_OR_PASSWORD', 'EMAIL_NOT_VERIFIED'].includes(codeOf(error) ?? '')) throw error;
+    throw new AppError('INVALID_CREDENTIALS', 'El correo o la contraseña no son correctos. Si no verificaste tu correo, crea tu cuenta de nuevo.');
+  });
+  await saveProfile(database(), response.user.id); // in case it failed when the email was verified
+  return cookies;
+}
+
+/** The answer never says if the email has an account. */
+export async function recover(input: unknown, address: string): Promise<void> {
+  const { email } = readFields(emailFields, input, check);
+  attempt(email, address);
+  mayWrite(email, 'recover');
+  // Who registers an email of somebody else must not leave their name and phone in the account that its owner recovers.
+  if ((await personWith(email))?.emailVerified) await auth().api.requestPasswordResetEmailOTP({ body: { email } });
+}
+
+/** The code proves that the email is theirs. The new password closes every open session. */
+export async function resetPassword(input: unknown, address: string): Promise<void> {
+  const { email, code, password } = readFields(resetFields, input, check);
+  attempt(email, address);
+  await auth().api.resetPasswordEmailOTP({ body: { email, otp: code, password } }).catch(refuseCode);
+}
+
+/** The library hides a failure of the base, and the session would stay open for who has its cookie. */
+export async function signOut(headers: Headers): Promise<Headers> {
+  const { headers: cookies } = await auth().api.signOut({ headers, returnHeaders: true });
+  if (await auth().api.getSession({ headers })) throw new Error('The session is still open');
+  return cookies;
+}

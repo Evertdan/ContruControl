@@ -31,3 +31,13 @@ export async function activeMembers(tx: Transaction): Promise<{ userId: string; 
     where m.status = 'active' and m.user_id is not null group by m.id, m.user_id, m.role order by m.id`);
   return rows;
 }
+
+/** Nobody proved that this email is theirs, so another registration starts again. In one step, because its owner may be verifying it now. */
+export async function forgetUnverified(db: Database, email: string): Promise<void> {
+  await db.execute(sql`delete from auth_users where email = ${email} and not email_verified`);
+}
+
+/** The preferences of a new person, with the name and phone of their registration. */
+export async function saveProfile(db: Database, userId: string): Promise<void> {
+  await db.execute(sql`insert into user_settings (user_id, name, phone) select id, name, phone from auth_users where id = ${userId} on conflict (user_id) do nothing`);
+}
