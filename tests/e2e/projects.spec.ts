@@ -119,3 +119,56 @@ test('a resident sees the project without money, and one of somebody else is not
   await page.goto(`/proyectos/${nave.id}`);
   await expect(page.getByText('No encontramos esta obra')).toBeVisible();
 });
+
+test('a project is created once with its client, its advance and its people', async ({ page, isMobile }) => {
+  await enter(page);
+  const client = { id: '10000000-0000-4000-8000-000000000001', name: 'Familia García', contact_name: 'Juan García', phone: '7715550101' };
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/api/clients?*', (route) => route.fulfill({ json: { data: [client], next_cursor: null } }));
+  await page.route(`**/api/clients/${client.id}`, (route) => route.fulfill({ json: client }));
+  await page.route('**/api/settings/team', (route) => route.fulfill({ json: { items: [maria, luis].map((one) => ({ ...one, email: 'a@b.test', is_me: false })) } }));
+  await page.route('**/api/projects', (route) => {
+    sent.push(route.request().postDataJSON());
+    return sent.length === 1
+      ? route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos de la obra.', fields: { client_id: 'Elige un cliente.', execution_days: 'Escribe de 1 a 730 días.', contract_cents: 'Escribe el contrato sin IVA, mayor que cero.' } } } })
+      : route.fulfill({ status: 201, json: detail });
+  });
+  const save = () => page.getByRole('button', { name: 'Crear obra' }).filter({ visible: true }).click();
+  await page.goto('/proyectos/nuevo');
+  await save();
+  for (const text of ['Elige un cliente.', 'Escribe de 1 a 730 días.', 'Escribe el contrato sin IVA, mayor que cero.']) await expect(page.getByText(text)).toBeVisible();
+  await page.getByRole('button', { name: /Familia García/ }).click();
+  await page.getByLabel('Nombre').fill('Casa Ortega');
+  await page.getByLabel('Ubicación').fill('Pachuca, Hidalgo');
+  await page.getByLabel('Contrato sin IVA').fill('480,000.00');
+  await page.getByLabel('Inicio').fill('2026-02-09');
+  await page.getByLabel('Días').fill('90');
+  await page.getByLabel('Anticipo %').fill('30');
+  await page.getByLabel('Gerente').selectOption('María Pérez');
+  await page.getByLabel('Residente').selectOption('Luis Hernández');
+  expect(await violations(page)).toEqual([]);
+  await save();
+  await expect(page).toHaveURL(`/proyectos/${sent[0]!.id}`);
+  expect(sent[1]).toEqual({ id: sent[0]!.id, client_id: client.id, name: 'Casa Ortega', location: 'Pachuca, Hidalgo', start_date: '2026-02-09', execution_days: 90, contract_cents: 480_000_00, advance_rate: '0.3', payment_terms: '', description: '', members: [maria.id, luis.id] });
+
+  await page.goto(`/proyectos/nuevo?cliente=${client.id}`);
+  await expect(page.getByRole('button', { name: 'Cambiar cliente' })).toBeVisible();
+  if (isMobile) await expect(page.getByRole('button', { name: 'Crear obra' }).filter({ visible: true })).toHaveCount(1);
+});
+
+test('the data of a project is edited with its version', async ({ page }) => {
+  await enter(page);
+  const sent: Record<string, unknown>[] = [];
+  await page.route(`**/api/projects/${garcia.id}`, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: detail });
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: detail });
+  });
+  await page.goto(`/proyectos/${garcia.id}`);
+  await page.getByRole('link', { name: 'Editar datos' }).click();
+  await expect(page.getByLabel('Nombre')).toHaveValue('Casa García');
+  await page.getByLabel('Días').fill('120');
+  await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
+  await expect(page).toHaveURL(`/proyectos/${garcia.id}`);
+  expect(sent).toEqual([{ version: 3, name: 'Casa García', location: 'Pachuca', start_date: '2026-01-05', execution_days: 120, description: '', payment_terms: '' }]);
+});
