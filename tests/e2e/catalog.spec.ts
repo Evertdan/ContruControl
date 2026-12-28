@@ -93,3 +93,35 @@ test('an archived concept goes back to the catalog', async ({ page }) => {
   await expect(seen(page, 'Firme de concreto 10 cm está otra vez en el catálogo.')).toBeVisible();
   await expect(page.getByText('No hay conceptos archivados')).toBeVisible();
 });
+
+test('a file is reviewed before importing it, and says what is wrong in each row', async ({ page }) => {
+  let list = [slab];
+  await open(page, () => list);
+  const sent: string[] = [];
+  let isWrong = true;
+  await page.route('**/api/concepts/import*', (route) => {
+    const isCheck = new URL(route.request().url()).searchParams.get('dry_run') === 'true';
+    sent.push(`${isCheck ? 'check' : 'import'} ${route.request().postData()}`);
+    if (isWrong) { isWrong = false; return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Falta la columna costo.', fields: { file: 'Falta la columna costo.' } } } }); }
+    if (!isCheck) list = [slab, wall];
+    return route.fulfill({ json: { rows: 48, valid: 46, imported: isCheck ? 0 : 46, problems: [{ row: 14, name: 'Pintura vinílica', cost: '', problem: 'Sin costo' }, { row: 31, name: wall.name, cost: '$435.00', problem: 'Ya existe' }] } });
+  });
+  await page.getByRole('button', { name: 'Importar Excel' }).click();
+  await expect(page.getByRole('button', { name: 'Revisar' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'Descargar plantilla de ejemplo' })).toHaveAttribute('href', '/plantillas/conceptos.csv');
+  expect(await violations(page)).toEqual([]);
+  const choose = (body: string) => page.locator('input[type=file]').setInputFiles({ name: 'catalogo.csv', mimeType: 'text/csv', buffer: Buffer.from(body) });
+  await choose('primero');
+  await page.getByRole('button', { name: 'Revisar' }).click();
+  await expect(page.getByText('Falta la columna costo.')).toBeVisible();
+  await choose('segundo');
+  await expect(page.getByText('Falta la columna costo.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Revisar' }).click();
+  await expect(page.getByText('2 de 48 filas necesitan revisión.')).toBeVisible();
+  await expect(page.getByText('Sin costo')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Importar 46' }).click();
+  await expect(page.getByText('Importamos 46 conceptos. Quedaron 2 filas sin importar.')).toBeVisible();
+  await expect(seen(page, wall.name)).toBeVisible();
+  expect(sent).toEqual(['check primero', 'check segundo', 'import segundo']);
+});
