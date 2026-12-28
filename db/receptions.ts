@@ -51,6 +51,8 @@ export async function stockReception(tx: Transaction, { organizationId, userId }
   await tx.execute(sql`
     insert into stock_movements (id, organization_id, created_by, material_id, type, to_location_id, quantity, unit_cost_cents, occurred_on, reception_item_id)
     select gen_random_uuid(), ${organizationId}, ${userId}, p.material_id, 'reception', d.location_id, i.ok_quantity, o.unit_price_cents, (r.received_at at time zone c.timezone)::date, i.id from ${received}`);
+  // The phones keep the stock with the material, and the change is logged in the order.
+  await tx.execute(sql`insert into change_log (organization_id, entity_type, entity_id, operation) select distinct ${organizationId}::uuid, 'material', p.material_id, 'upsert' from ${received}`);
   // One that arrives late from a phone does not replace a newer cost.
   await tx.execute(sql`
     update materials m set last_cost_cents = n.cents from (select distinct on (p.material_id) p.material_id, o.unit_price_cents as cents, r.received_at from ${received} order by p.material_id, o.position desc, o.id) n

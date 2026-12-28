@@ -10,7 +10,7 @@ import { materials, type Material } from '@/db/materials';
 import type { Place } from '@/db/places';
 import { findProject, type SavedProject } from '@/db/projects';
 import { findRecord, findRecords } from '@/db/records';
-import { chargeMovement, differenceOf, findMovement, insertMovement, type NewMovement } from '@/db/stock';
+import { chargeMovement, changeMaterial, differenceOf, findMovement, insertMovement, type NewMovement } from '@/db/stock';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
@@ -106,6 +106,13 @@ export async function moveMaterial(person: AuthContext, input: unknown, db: Data
       await log(from.project_id, summaryOf(asked, saved, material, from, { ...to, name: 'otra obra' }));
       await log(to.project_id, summaryOf(asked, saved, material, { ...from, name: 'otra obra' }, to));
     } else await log(charged, summaryOf(asked, saved, material, from, to));
+    await changeMaterial(tx, organizationId, material.id);
     return answer(true);
   });
+}
+
+/** From a phone without a signal. A count is not one of them: what it compares with may be old. */
+export async function moveCaptured(person: AuthContext, payload: Record<string, unknown>, db: Database) {
+  if (payload.type === 'adjustment') throw wrong('type', 'Un ajuste necesita conexión.');
+  return { id: (await moveMaterial(person, payload, db)).record.id };
 }
