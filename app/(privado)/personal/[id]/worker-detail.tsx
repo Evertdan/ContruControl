@@ -15,6 +15,7 @@ import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { statusLook, type Worker, workOf } from '../worker';
+import { Advances } from './advances';
 import { Owed } from './owed';
 import { ChangeStatus, Terminate } from './status-sheets';
 
@@ -39,12 +40,14 @@ export function WorkerDetail({ id }: { id: string }) {
   const seesPay = Boolean(permissions['payroll.read'][role]);
   const { busy, problem, send } = useSend();
   const [open, setOpen] = useState<'status' | 'terminate'>();
+  const [turn, setTurn] = useState(0); // another number reads again what is owed
   const close = () => setOpen(undefined);
   const done = () => { close(); reload(); };
   const comeBack = async () => { if (await send('POST', `/api/employees/${id}/status`, { status: 'active' })) reload(); };
   const hasLeft = worker?.status === 'terminated';
+  const edit = canWrite && <Link className="cc-btn cc-btn--primary" href={`/personal/${id}/editar`}>Editar</Link>;
   return (
-    <Screen title={worker?.name ?? 'Trabajador'} subtitle={worker && workOf(worker)} back="/personal" needs="worker.read">
+    <Screen title={worker?.name ?? 'Trabajador'} subtitle={worker && workOf(worker)} back="/personal" needs="worker.read" action={edit}>
       {problem && <Alert tone="error">{problem.message}</Alert>}
       {status === undefined && <LoadingList label="Cargando al trabajador" />}
       {status === 404 && <Message title="No encontramos a este trabajador" detail="Vuelve a la lista para elegir otro." />}
@@ -57,13 +60,14 @@ export function WorkerDetail({ id }: { id: string }) {
             <h2 id="facts">Datos</h2>
             <dl className="cc-facts">{factsOf(worker).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           </section>
-          {seesPay && <Owed id={id} />}
+          {seesPay && <Owed key={turn} id={id} />}
         </div>
       )}
+      {worker && seesPay && <Advances worker={worker} canGive={!hasLeft} onChange={() => setTurn(turn + 1)} />}
       {worker && <Link className="cc-btn cc-btn--secondary" href={`/personal/${id}/asistencia`}>Ver su asistencia</Link>}
       {worker && canWrite && (
         <div className="cc-row">
-          <Link className="cc-btn cc-btn--primary" href={`/personal/${id}/editar`}>Editar</Link>
+          <div className="cc-only-phone">{edit}</div>
           {!hasLeft && <Button variant="secondary" onClick={() => setOpen('status')}>Cambiar estado</Button>}
           {!hasLeft && <Button variant="tertiary" onClick={() => setOpen('terminate')}>Dar de baja</Button>}
         </div>

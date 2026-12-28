@@ -29,22 +29,20 @@ async function askCode(page: Page) {
   await expect(page.getByRole('heading', { name: 'Nueva contraseña' })).toBeVisible();
 }
 
-test('the screens have no accessibility violations and fit in 320 px', async ({ page }) => {
-  await answer(page, 'sign-up', 200, { next: 'verify' });
-  await answer(page, 'recover', 200, { next: 'reset' });
-  for (const path of ['/entrar', '/crear-cuenta', '/verificar', '/recuperar', '/recuperar/codigo']) {
+for (const path of ['/entrar', '/crear-cuenta', '/verificar', '/recuperar', '/recuperar/codigo']) {
+  test(`${path} has no accessibility violations and fits in 320 px`, async ({ page }) => {
+    await answer(page, 'sign-up', 200, { next: 'verify' });
+    await answer(page, 'recover', 200, { next: 'reset' });
     if (path === '/verificar') await register(page);
     else if (path === '/recuperar/codigo') await askCode(page);
     else await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     if (path === '/verificar') await expect(page.getByText('Lo enviamos a persona@ejemplo.test.')).toBeVisible();
-    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${path} ${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
-    const size = page.viewportSize()!;
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
     await page.setViewportSize({ width: 320, height: 700 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBe(320);
-    await page.setViewportSize(size);
-  }
-});
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  });
+}
 
 test('registering leads to the code, and neither the email nor the password travel in the address', async ({ page }) => {
   const sent = await answer(page, 'sign-up', 200, { next: 'verify' });
