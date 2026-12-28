@@ -34,6 +34,17 @@ export async function listProducts(tx: Transaction, { after, limit }: Page, { ar
   return rows;
 }
 
+export type Offer = PriceMove & { material_id: string; product_id: string; supplier_id: string; supplier: string; price_cents: number; over_cheapest_cents: number };
+/** Who sells these materials now, from the cheapest of each one, and how much more than it the others ask for. */
+export async function offersOf(tx: Transaction, materialIds: string[]): Promise<Offer[]> {
+  const { rows } = await tx.execute<Offer>(sql`
+    select p.material_id, p.id as product_id, p.supplier_id, s.name as supplier, p.current_price_cents::float8 as price_cents, move.priced_on, move.change_cents,
+      (p.current_price_cents - min(p.current_price_cents) over (partition by p.material_id))::float8 as over_cheapest_cents
+    from products p join suppliers s on s.id = p.supplier_id join organizations o on o.id = p.organization_id ${moves}
+    where p.material_id = any(${sql.param(materialIds)}::uuid[]) and p.archived_at is null and s.archived_at is null order by p.material_id, p.current_price_cents, lower(s.name), p.id`);
+  return rows;
+}
+
 export type Price = { id: string; price_cents: number; change_cents: number | null; recorded_at: string; created_by: string; author: string | null };
 /** The newest first, each with who captured it and how much it moved. */
 export async function pricesOf(tx: Transaction, productId: string, limit: number): Promise<Price[]> {
