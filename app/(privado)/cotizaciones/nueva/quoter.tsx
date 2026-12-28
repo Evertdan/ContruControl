@@ -6,35 +6,44 @@ import { Button } from '@/components/ui/button';
 import { LoadingList } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import { bodyOf, type Draft, newDraft } from '@/core/quotes/domain/draft';
+import { bodyOf, type Draft, newDraft, type Template, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
 import { ClientStep } from './client-step';
+import { ConceptsStep } from './concepts-step';
 import { WorkStep } from './work-step';
 
-const steps = ['Cliente', 'Obra'];
+const steps = ['Cliente', 'Obra', 'Conceptos'];
 type Named = { id: string; name: string };
-type From = { client?: Named; template?: Named };
+type From = { client?: Named; template?: Template };
+/** The step where each thing is corrected. */
+const stepOf = (field: string) => (field === 'client_id' ? 0 : field.startsWith('items') ? 2 : 1);
 
 /** Arriving from a client or a template, it is already chosen. One that cannot be read is chosen by hand. */
 export function Quoter({ clientId, templateId }: { clientId?: string; templateId?: string }) {
   const client = useLoad<Named>(clientId ? `/api/clients/${encodeURIComponent(clientId)}` : '/api/me');
-  const template = useLoad<Named>(templateId ? `/api/quote-templates/${encodeURIComponent(templateId)}` : '/api/me');
+  const template = useLoad<Template>(templateId ? `/api/quote-templates/${encodeURIComponent(templateId)}` : '/api/me');
   const isReady = client.status !== undefined && template.status !== undefined;
   const named = (id: string | undefined, data: Named | undefined) => (id && data ? { id: data.id, name: data.name } : undefined);
   return isReady
-    ? <Wizard from={{ client: named(clientId, client.data), template: named(templateId, template.data) }} />
+    ? <Wizard from={{ client: named(clientId, client.data), template: templateId ? template.data : undefined }} />
     : <Screen title="Nueva cotización" back="/cotizaciones" needs="quote.create"><LoadingList label="Preparando la cotización" /></Screen>;
 }
 
 function Wizard({ from }: { from: From }) {
-  const [draft, setDraft] = useState<Draft>(() => ({ ...newDraft(crypto.randomUUID()), ...from }));
+  const [draft, setDraft] = useState<Draft>(() => withTemplate({ ...newDraft(crypto.randomUUID()), client: from.client }, from.template, () => crypto.randomUUID()));
   const [at, setAt] = useState(from.client ? 1 : 0);
   const [needsClient, setNeedsClient] = useState(false);
   const [isSaved, setIsSaved] = useState(false);
   const { busy, problem, send } = useSend();
+  const reading = useSend();
   const errors = problem?.fields ?? {};
-  function change(some: Partial<Draft>) {
+  const wrong = Object.keys(errors).map(stepOf).sort()[0];
+  function change(to: (draft: Draft) => Draft) {
     setIsSaved(false);
-    setDraft((one) => ({ ...one, ...some }));
+    setDraft(to);
+  }
+  async function choose(id: string) {
+    const template = id ? await reading.send<Template>('GET', `/api/quote-templates/${id}`) : undefined;
+    if (template || !id) change((one) => withTemplate(one, template, () => crypto.randomUUID()));
   }
   /** A phone shows one step at a time; its address does not change, so the way back is in the screen. */
   function go(to: number) {
@@ -63,12 +72,16 @@ function Wizard({ from }: { from: From }) {
         {steps.map((name, index) => <li key={name} aria-current={index === at ? 'step' : undefined} data-done={index <= at}><span>{index + 1}. {name}</span></li>)}
       </ol>
       {isSaved && <Alert tone="success">Guardamos el borrador.</Alert>}
-      {problem && <Alert tone="error">{problem.message}</Alert>}
+      {problem && <Alert tone="error" action={wrong !== undefined && wrong !== at && <Button variant="tertiary" className="cc-only-phone" onClick={() => go(wrong)}>Ver qué corregir</Button>}>{problem.message}</Alert>}
+      {reading.problem && <Alert tone="error">No pudimos leer esa plantilla. {reading.problem.message}</Alert>}
       <section className="cc-card cc-step" data-current={at === 0} aria-label="Cliente">
-        <ClientStep client={draft.client} error={needsClient ? 'Elige un cliente o agrégalo.' : errors.client_id} onChange={(client) => { setNeedsClient(false); change({ client }); }} />
+        <ClientStep client={draft.client} error={needsClient ? 'Elige un cliente o agrégalo.' : errors.client_id} onChange={(client) => { setNeedsClient(false); change((one) => ({ ...one, client })); }} />
       </section>
       <section className="cc-card cc-step" data-current={at === 1} aria-label="Obra">
-        <WorkStep draft={draft} errors={errors} onChange={change} />
+        <WorkStep draft={draft} errors={errors} isApplying={reading.busy} onChange={(some) => change((one) => withWork(one, some))} onTemplate={choose} />
+      </section>
+      <section className="cc-card cc-step" data-current={at === 2} aria-label="Conceptos">
+        <ConceptsStep draft={draft} errors={errors} onQuantity={(id, quantity) => change((one) => withQuantity(one, id, quantity))} />
       </section>
       <Button className="cc-desktop-action" busy={busy} onClick={save}>Guardar borrador</Button>
     </Screen>

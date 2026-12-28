@@ -9,7 +9,7 @@ const failed = 'Algo falló de nuestro lado. Inténtalo de nuevo.';
 export function useSend() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem>();
-  async function send<Answer = object>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: object | File): Promise<Answer | undefined> {
+  async function send<Answer = object>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, body?: object | File): Promise<Answer | undefined> {
     setBusy(true);
     setProblem(undefined);
     try {

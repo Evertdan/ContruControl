@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bodyOf, newDraft, step } from './draft.ts';
+import { bodyOf, costOf, newDraft, step, totalCost, withQuantity, withTemplate, withWork } from './draft.ts';
 
 test('what is written travels as the server reads it', () => {
   const draft = { ...newDraft('q'), client: { id: 'c', name: 'García' }, project_name: 'Casa', surface_m2: ' 1,200.50 ', levels: '2' };
@@ -9,4 +9,34 @@ test('what is written travels as the server reads it', () => {
 
 test('the buttons add and take away, but not below the minimum', () => {
   expect([step('120.5', 10, 0), step('0.3', -0.1, 0), step('3', -10, 0), step('', 1, 1), step('dos', 1, 1)]).toEqual(['130.5', '0.2', '0', '1', '1']);
+});
+
+const wall = { concept_id: 'wall', name: 'Muro', category: 'Albañilería', unit: 'm²', cost_cents: 420_00, fixed_quantity: '0', per_m2: '2.4', per_level: '3' };
+const pit = { ...wall, concept_id: 'pit', name: 'Cimentación', cost_cents: 1_000_00, fixed_quantity: '18', per_m2: '0', per_level: '0' };
+const house = { id: 'house', name: 'Casa', items: [wall, pit] };
+const ids = () => { let last = 0; return () => String(++last); };
+const quantities = ({ lines }: { lines: { name: string; quantity: string }[] }) => Object.fromEntries(lines.map(({ name, quantity }) => [name, quantity]));
+
+test('a new surface calculates again, except what somebody wrote', () => {
+  const quoted = withTemplate({ ...newDraft('q'), surface_m2: '100', levels: '2' }, house, ids());
+  expect(quantities(quoted)).toEqual({ Muro: '246', Cimentación: '18' });
+  expect(totalCost(quoted)).toBe(121_320_00n);
+  const written = withQuantity(quoted, quoted.lines[1]!.id, '20');
+  expect(quantities(withWork(written, { surface_m2: '1,200.5' }))).toEqual({ Muro: '2887.2', Cimentación: '20' });
+  // While the surface cannot be read, what was there stays.
+  expect(quantities(withWork(written, { surface_m2: '12x' }))).toEqual({ Muro: '246', Cimentación: '20' });
+});
+
+test('another template keeps what somebody wrote and does not repeat it', () => {
+  const quoted = withTemplate({ ...newDraft('q'), surface_m2: '100' }, house, ids());
+  const written = withQuantity(quoted, quoted.lines[0]!.id, '50');
+  expect(quantities(withTemplate(written, { ...house, id: 'other', items: [wall] }, ids()))).toEqual({ Muro: '50' });
+  const without = withTemplate(written, undefined, ids());
+  expect([quantities(without), without.template]).toEqual([{ Muro: '50' }, undefined]);
+});
+
+test('a quantity that cannot be read has no cost, and the server says what is wrong', () => {
+  const [line] = withTemplate(newDraft('q'), house, ids()).lines;
+  expect([costOf({ ...line!, quantity: 'dos' }), costOf({ ...line!, quantity: '1,000.5' })]).toEqual([undefined, 420_210_00n]);
+  expect(bodyOf({ ...newDraft('q'), lines: [{ ...line!, quantity: '1,007.5', isManual: true }, { ...line!, quantity: 'dos' }] }).items.map(({ quantity, quantity_is_manual }) => [quantity, quantity_is_manual])).toEqual([['1007.5', true], ['dos', false]]);
 });
