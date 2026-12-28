@@ -12,13 +12,13 @@ export type OrderFields = {
   tax_rate: string; subtotal_cents: number; tax_cents: number; total_cents: number;
 };
 export type OrderStatus = 'draft' | 'pending_approval' | 'approved' | 'partial' | 'received' | 'closed' | 'rejected' | 'cancelled';
-export type Order = Omit<Saved<OrderFields>, 'archived_at'> & { status: OrderStatus; folio: string | null; status_reason: string | null; created_by: string };
+export type Order = Omit<Saved<OrderFields>, 'archived_at'> & { status: OrderStatus; folio: string | null; status_reason: string | null; created_by: string; submitted_by: string | null; decided_by: string | null; required_approver: 'manager' | 'admin' | null };
 export const orders: Kind<OrderFields> = {
   table: 'purchase_orders',
   entityType: 'purchase_order',
   action: 'order.update',
   fields: ['supplier_id', 'project_id', 'location_id', 'required_date', 'notes', 'tax_rate', 'subtotal_cents', 'tax_cents', 'total_cents'],
-  columns: sql.raw(`id, version, status, folio, status_reason, created_by, supplier_id, project_id, location_id, required_date::text as required_date, notes, trim_scale(tax_rate)::text as tax_rate,
+  columns: sql.raw(`id, version, status, folio, status_reason, created_by, submitted_by, decided_by, required_approver, supplier_id, project_id, location_id, required_date::text as required_date, notes, trim_scale(tax_rate)::text as tax_rate,
     subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents`),
   messages: { missing: 'No encontramos este pedido.', duplicate: 'Ese pedido ya existe con otros datos.', changed: 'Alguien cambió este pedido. Revisa los datos actuales.' },
 };
@@ -70,11 +70,12 @@ export async function countOrders(tx: Transaction, reach: Omit<OrderFilter, 'sta
   return rows[0]!;
 }
 
-export type OrderDetails = { supplier: { name: string; contact_name: string | null; phone: string | null; email: string | null; credit_days: number }; place_name: string; created_at: string; author: string | null };
+export type OrderDetails = { supplier: { name: string; contact_name: string | null; phone: string | null; email: string | null; credit_days: number }; place_name: string; created_at: string; author: string | null; approved_at: string | null; approver: string | null };
 export async function orderDetails(tx: Transaction, id: string): Promise<OrderDetails> {
   const { rows } = await tx.execute<OrderDetails>(sql`
     select json_build_object('name', s.name, 'contact_name', s.contact_name, 'phone', s.phone, 'email', s.email, 'credit_days', s.credit_days) as supplier, coalesce(p.name, l.name) as place_name,
-      to_char(o.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at, (select name from team_members m where m.user_id = o.created_by limit 1) as author
+      to_char(o.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created_at, (select name from team_members m where m.user_id = o.created_by limit 1) as author,
+      to_char(o.approved_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as approved_at, (select name from team_members m where m.user_id = o.approved_by limit 1) as approver
     from purchase_orders o join suppliers s on s.id = o.supplier_id join inventory_locations l on l.id = o.location_id left join projects p on p.id = o.project_id where o.id = ${id}`);
   return rows[0]!;
 }
@@ -117,4 +118,30 @@ export async function lastShared(tx: Transaction, id: string): Promise<Shared | 
     select to_char(a.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at, (select name from team_members m where m.user_id = a.created_by limit 1) as by, a.changes->'channel'->>'to' as channel
     from audit_log a where a.entity_type = 'purchase_order' and a.entity_id = ${id} and a.action = 'order.share' order by a.created_at desc limit 1`);
   return rows[0] ?? null;
+}
+
+/** What an order counts for the limits: its total, or with the prices of the catalog if someone wrote lower ones. */
+const worth = sql`greatest(o.total_cents, (
+  select round(coalesce(sum(round(i.quantity * greatest(i.unit_price_cents, p.current_price_cents))), 0) * (1 + o.tax_rate)) from purchase_order_items i join products p on p.id = i.product_id where i.order_id = o.id))::float8`;
+export async function worthOf(tx: Transaction, id: string): Promise<number> {
+  const { rows } = await tx.execute<{ worth: number }>(sql`select ${worth} as worth from purchase_orders o where o.id = ${id}`);
+  return rows[0]!.worth;
+}
+/** What this person already ordered that day for the same project, without what was refused or cancelled. */
+export async function orderedOn(tx: Transaction, { userId, projectId, day }: { userId: string; projectId: string | null; day: string }): Promise<number> {
+  const { rows } = await tx.execute<{ total: number }>(sql`
+    select coalesce(sum(${worth}), 0)::float8 as total from purchase_orders o
+    where submitted_by = ${userId} and submitted_on = ${day} and project_id is not distinct from ${projectId}::uuid and status in ('pending_approval', 'approved', 'partial', 'received', 'closed')`);
+  return rows[0]!.total;
+}
+
+export async function saveSubmission(tx: Transaction, id: string, { folio, required_approver, userId, today }: { folio: string; required_approver: 'manager' | 'admin' | null; userId: string; today: string }): Promise<void> {
+  await tx.execute(sql`
+    update purchase_orders set folio = ${folio}, required_approver = ${required_approver}, submitted_by = ${userId}, submitted_on = ${today}, status_reason = null, decided_by = null,
+      status = ${required_approver ? 'pending_approval' : 'approved'}, approved_by = ${required_approver ? null : userId}, approved_at = ${required_approver ? null : sql`now()`} where id = ${id}`);
+}
+
+export async function saveOrderDecision(tx: Transaction, id: string, { status, reason, userId }: { status: 'approved' | 'rejected'; reason: string | null; userId: string }): Promise<void> {
+  await tx.execute(sql`
+    update purchase_orders set status = ${status}, status_reason = ${reason}, decided_by = ${userId}, approved_by = ${reason ? null : userId}, approved_at = ${reason ? null : sql`now()`} where id = ${id}`);
 }

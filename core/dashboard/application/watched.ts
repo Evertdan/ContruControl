@@ -15,6 +15,6 @@ export function watchedBy(person: Person, projectId?: string): Watched {
   const reachOf = (action: Action) => reachIn(person, action, projectId);
   return {
     organizationId, userId, isAdmin: role === 'admin', receivable: role === 'manager' ? undefined : reachOf('income.read'), budget: role === 'accountant' ? undefined : reachOf('project.read_costs'),
-    attendance: reachOf('attendance.write'), approval: reachOf('expense.approve'), correction: reachOf('expense.resubmit'),
+    attendance: reachOf('attendance.write'), approval: reachOf('expense.approve'), order: reachOf('order.approve'), correction: reachOf('expense.resubmit'),
   };
 }
