@@ -8,9 +8,9 @@ import { formatPhone } from '@/core/shared/contact';
 import type { Client } from '../client-form';
 
 /** Nothing is sent from here: it opens the app of the phone, and the person decides. */
-export function Contact({ client }: { client: Client }) {
+export function Contact({ client, title = 'Mensaje al cliente', text = greeting(client.contact_name) }: { client: Pick<Client, 'contact_name' | 'phone' | 'email'>; title?: string; /** Where the message starts. */ text?: string }) {
   const [open, setOpen] = useState<'call' | 'message'>();
-  const [message, setMessage] = useState(greeting(client.contact_name));
+  const [message, setMessage] = useState(text);
   const close = () => setOpen(undefined);
   return (
     <>
@@ -27,7 +27,7 @@ export function Contact({ client }: { client: Client }) {
         </Sheet>
       )}
       {open === 'message' && (
-        <Sheet open title="Mensaje al cliente" onClose={close}>
+        <Sheet open title={title} onClose={close}>
           <p><strong>{client.contact_name}</strong><span className="cc-note cc-block">Por WhatsApp, al {formatPhone(client.phone)}</span></p>
           <TextAreaField label="Mensaje" rows={3} maxLength={1000} value={message} onChange={(event) => setMessage(event.target.value)} />
           <p className="cc-note">Se abre WhatsApp con el mensaje listo. Tú decides si lo envías.</p>
