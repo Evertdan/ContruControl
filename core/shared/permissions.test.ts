@@ -76,6 +76,9 @@ const reviewed = `
   supplier.create               A A A -
   supplier.update               A A - -
   supplier.archive              A - - -
+  product.read                  A A A A
+  product.write                 A A A -
+  product.update                A A - -
   order.read                    A a a A
   order.create                  A a a -
   order.approve                 A a - -
