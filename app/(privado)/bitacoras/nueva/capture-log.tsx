@@ -11,7 +11,7 @@ import { type LogType, logTypes } from '@/core/daily-logs/domain/daily-log';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import type { LogOf } from '@/lib/offline/daily-logs';
 import { useLog } from '../use-log';
-import { LogForm } from './log-form';
+import { LogForm, type Saved } from './log-form';
 
 type Project = { id: string; name: string; status: string };
 /** Several logs of the same day can have the other types, so each place gets its own id. */
@@ -23,7 +23,7 @@ export function CaptureLog() {
   const projects = useRecords<Project>('project')?.filter(({ status }) => status === 'active' || status === 'suspended');
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
   const [place, setPlace] = useState<Place>(() => ({ date: today, type: 'daily', id: crypto.randomUUID() }));
-  const [saved, setSaved] = useState<string>();
+  const [saved, setSaved] = useState<Saved>();
   const active = projects?.filter(({ status }) => status === 'active') ?? [];
   const projectId = place.projectId ?? (active.length === 1 ? active[0]!.id : '');
   const { date, type, id } = place;
@@ -38,7 +38,7 @@ export function CaptureLog() {
       {isUnavailable ? <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />
         : !store || !projects ? <LoadingList label="Preparando la bitácora" />
         : projects.length === 0 ? <Message title="No tienes obras en curso" detail="Cuando te asignen una, aquí llevarás su bitácora." />
-        : saved ? <Done id={saved} where={`${formatDay(date)} · ${name}`} onEdit={() => setSaved(undefined)} />
+        : saved ? <Done saved={saved} where={`${formatDay(date)} · ${name}`} onEdit={() => setSaved(undefined)} />
         : (
           <>
             <div className="cc-pair">
@@ -61,17 +61,18 @@ export function CaptureLog() {
 }
 
 /** It is safe in the phone from the first moment. Here it is seen arriving to the server. */
-function Done({ id, where, onEdit }: { id: string; where: string; onEdit: () => void }) {
-  const { state, problem } = useSent(id);
+function Done({ saved: { id, photos }, where, onEdit }: { saved: Saved; where: string; onEdit: () => void }) {
+  const { state, problem } = useSent(id ?? '');
   const isWrong = state === 'refused' || state === 'conflict';
-  const { title, detail } = {
+  const { title, detail } = !id ? { title: 'Fotos guardadas en este dispositivo', detail: `${where}. Se subirán en cuanto haya señal.` } : {
     waiting: { title: 'Guardada en este dispositivo', detail: `${where}. Se enviará en cuanto haya señal.` },
     arrived: { title: 'Bitácora guardada', detail: `${where}. Puedes editarla hasta que cierre el día.` },
     refused: { title: 'El servidor no aceptó esta bitácora', detail: problem },
     conflict: { title: 'Alguien más cambió esta bitácora', detail: 'Lo tuyo sigue guardado en este dispositivo. Revísalo en lo que falta por subir.' },
   }[state];
   return (
-    <StatePanel icon={isWrong ? 'warning' : state === 'waiting' ? 'cloud' : 'check'} title={title} detail={detail}>
+    <StatePanel icon={isWrong ? 'warning' : state === 'waiting' || !id ? 'cloud' : 'check'} title={title} detail={detail}>
+      {id && photos > 0 && <p className="cc-note">{photos === 1 ? '1 foto se sube' : `${photos} fotos se suben`} después de la bitácora.</p>}
       {isWrong ? <Link className="cc-btn cc-btn--primary" href="/pendientes">Ver lo que falta por subir</Link> : <Link className="cc-btn cc-btn--primary" href="/inicio">Volver al inicio</Link>}
       <Button variant="secondary" onClick={onEdit}>Seguir editando</Button>
     </StatePanel>
