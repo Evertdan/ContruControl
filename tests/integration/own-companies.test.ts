@@ -48,7 +48,8 @@ test('a person sees only the companies where they work, with their role and thei
   await join(left, me, 'admin', 'revoked');
   await join(foreign, await person(), 'admin');
   session.current = { ...me, organizationId: owned.id };
-  const { items } = (await mine()).body;
+  const { items, user_id } = (await mine()).body;
+  expect(user_id).toBe(me.userId);
   expect(new Map(items.map(({ id, ...rest }: { id: string }) => [id, rest]))).toEqual(new Map([
     [owned.id, { name: 'Constructora ficticia', role: 'admin', active_projects: 1, current: true }],
     [visited.id, { name: 'Constructora ficticia', role: 'resident', active_projects: 0, current: false }],

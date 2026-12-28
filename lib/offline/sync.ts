@@ -95,12 +95,13 @@ async function pull(store: LocalStore) {
   }
 }
 
-async function upload(photo: Photo) {
+async function upload({ account }: LocalStore, photo: Photo) {
   const { id, name, type, bytes, error: _, ...details } = photo;
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
   const asked = await call<{ upload?: { url: string; headers: Record<string, string> } }>('/api/files', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, name, type, size: bytes.byteLength, sha256, ...details }),
+    // The session may have changed in another tab since the last download.
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-account': `${account.userId}/${account.organizationId}` }, body: JSON.stringify({ id, name, type, size: bytes.byteLength, sha256, ...details }),
   });
   const target = asked.body.upload;
   if (!target) return; // it had arrived, and only the answer was lost
@@ -120,7 +121,7 @@ async function sendPhotos(store: LocalStore, isInterrupted: () => boolean): Prom
     const photo = await findPhoto(store, id);
     if (!photo || photo.error || waiting.has(ownerOf(photo))) continue;
     try {
-      await upload(photo);
+      await upload(store, photo);
       await forgetPhoto(store, id);
     } catch (error) {
       if (error instanceof Stopped) throw error;

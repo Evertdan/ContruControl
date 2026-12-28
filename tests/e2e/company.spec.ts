@@ -1,5 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import type * as Store from '../../lib/offline/store.ts';
+import { loadOffline } from './offline';
+
+declare const offline: typeof Store;
 
 const person = { profile: { name: 'Persona de Prueba' }, organization: { name: 'Constructora de Prueba', role: 'admin' } };
 async function open(page: Page) {
@@ -65,7 +69,7 @@ const company = (id: string, name: string, more = {}) => ({ id, name, role: 'adm
 async function companies(page: Page, items: object[]) {
   const entered: string[] = [];
   await page.route('**/api/me', (route) => route.fulfill({ json: { ...person, organization: entered.length ? { name: `Empresa ${entered.at(-1)}`, role: 'admin' } : null } }));
-  await page.route('**/api/organizations', (route) => route.fulfill({ json: { name: 'Persona de Prueba', items } }));
+  await page.route('**/api/organizations', (route) => route.fulfill({ json: { user_id: 'ana', name: 'Persona de Prueba', items } }));
   await page.route('**/api/organizations/*/enter', (route) => { entered.push(route.request().url().split('/').at(-2)!); return route.fulfill({ json: {} }); });
   return entered;
 }
@@ -102,6 +106,24 @@ test('with one company there is nothing to choose, and without any the person cr
   await page.route('**/api/auth/sign-out', (route) => route.fulfill({ json: { next: 'sign-in' } }));
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page).toHaveURL('/entrar');
+});
+
+test('what the phone kept of a company goes when its access ended with the app closed', async ({ page }) => {
+  await companies(page, [company('a', 'Constructora de Prueba', { current: true }), company('b', 'Obras del Norte')]);
+  await page.goto('/entrar');
+  await loadOffline(page);
+  await page.evaluate(async () => {
+    for (const [userId, organizationId] of [['ana', 'a'], ['ana', 'ended'], ['beto', 'ended']] as const) (await offline.LocalStore.open({ userId, organizationId })).close();
+  });
+  const kept = () => page.evaluate(async () => (await indexedDB.databases()).map(({ name }) => name).sort());
+  // Without an answer nothing is known, so nothing is erased.
+  await page.route('**/api/organizations', (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.goto('/empresas');
+  await expect(page.getByText(/No pudimos cargar tus empresas/)).toBeVisible();
+  expect(await kept()).toEqual(['cc_ana_a', 'cc_ana_ended', 'cc_beto_ended']);
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('button', { name: /Obras del Norte/ })).toBeVisible();
+  expect(await kept()).toEqual(['cc_ana_a', 'cc_beto_ended']);
 });
 
 test('it says when a company cannot be opened, and the open one is only shown again', async ({ page }) => {

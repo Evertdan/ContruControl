@@ -29,7 +29,7 @@ afterAll(async () => {
   await db.$client.end();
 });
 
-const post = (body: string) => POST(new Request('https://app.test/api/files', { method: 'POST', body }));
+const post = (body: string, headers = {}) => POST(new Request('https://app.test/api/files', { method: 'POST', body, headers }));
 const on = (id: string) => ({ params: Promise.resolve({ id }) });
 const open = (id: string, query = '') => GET(new Request(`https://app.test/api/files/${id}${query}`), on(id));
 
@@ -50,7 +50,9 @@ test('a photo goes in, gets its thumbnail and comes out through the routes', asy
   expect((await post('{')).status).toBe(400);
   const bytes = await sharp({ create: { width: 1600, height: 800, channels: 3, background: 'orange' } }).jpeg().toBuffer();
   const file = { id: randomUUID(), name: 'obra.jpg', type: 'image/jpeg', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
-  const asked = await post(JSON.stringify(file));
+  const strange = await post(JSON.stringify(file), { 'x-account': `user-2/${company.id}` });
+  expect([strange.status, (await strange.json()).error.code]).toEqual([409, 'NO_ACTIVE_ORGANIZATION']);
+  const asked = await post(JSON.stringify(file), { 'x-account': `user-1/${company.id}` });
   expect(asked.status).toBe(200);
   const { upload } = await asked.json();
   expect((await fetch(upload.url, { method: upload.method, headers: upload.headers, body: new Uint8Array(bytes) })).status).toBe(200);

@@ -72,4 +72,11 @@ export async function eraseAccount(account: Account): Promise<void> {
   await request(indexedDB.deleteDatabase(baseOf(account)));
 }
 
+/** Erases what this person had of the companies where they no longer work, also if the app was closed when the access ended. */
+export async function eraseEnded(userId: string, organizationIds: string[]): Promise<void> {
+  const [mine, current] = [`cc_${userId}_`, organizationIds.map((organizationId) => baseOf({ userId, organizationId }))];
+  const ended = (await indexedDB.databases()).flatMap(({ name }) => (name?.startsWith(mine) && !current.includes(name) ? [name] : []));
+  await Promise.all(ended.map((name) => request(indexedDB.deleteDatabase(name))));
+}
+
 export { request };

@@ -199,3 +199,18 @@ test('photos of the gallery wait without a signal and arrive with what they show
   expect([...server.files.values()]).toEqual([{ id: expect.any(String), project_id: 'casa', name: 'obra', type: 'image/jpeg', size: 8, sha256: expect.any(String), captured_at: '2026-01-25T16:10:00Z', description: 'Cimbra de losa', budget_category_id: 'muros' }]);
   expect(await photos(page)).toEqual([]);
 });
+
+test('a photo does not go up with the account that another tab opened', async ({ page }) => {
+  await openPhone(page);
+  const server = await serve(page);
+  const accounts: (string | undefined)[] = [];
+  server.ask = (route) => {
+    accounts.push(route.request().headers()['x-account']);
+    return route.fulfill({ status: 409, json: { error: { code: 'NO_ACTIVE_ORGANIZATION', message: 'Los datos de este teléfono son de otra cuenta.' } } });
+  };
+  await capture(page, 'one', 'ticket');
+  await start(page);
+  await state(page).toBe('other_account');
+  expect(accounts).toEqual([`${ana.userId}/${ana.organizationId}`]);
+  expect(await photos(page)).toEqual([['one', null]]);
+});
