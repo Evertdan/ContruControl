@@ -7,21 +7,24 @@ import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { SelectField, TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
-import { LoadingList, LoadProblem } from '@/components/ui/states';
+import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { lastAccess, sentAgo } from '@/core/access/domain/last-access';
 import { permissions, type Role } from '@/core/shared/permissions';
 import { Invitation } from './invitation';
 import { InviteForm } from './invite-form';
+import { MemberForm } from './member-form';
 import { RoleTable } from './role-table';
 
-export type TeamMember = { id: string; name: string | null; email: string; role: Role; status: 'pending' | 'active'; last_access_at: string | null; invited_at: string; expires_at: string | null; is_me: boolean };
+export type TeamMember = { id: string; name: string | null; email: string; role: Role; status: 'pending' | 'active'; last_access_at: string | null; invited_at: string; expires_at: string | null; project_ids: string[]; version: number; is_me: boolean };
 export type Notice = { tone: 'success' | 'warning'; text: string };
 
 const initials = (text: string) => text.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const count = (people: number) => (people === 1 ? '1 persona' : `${people} personas`);
 
 export function Team() {
@@ -30,15 +33,25 @@ export function Team() {
   const [clock] = useState(() => ({ now: new Date(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
   const [invited, setInvited] = useState<TeamMember>();
   const [notice, setNotice] = useState<Notice>();
+  const [edited, setEdited] = useState<TeamMember>();
+  const [search, setSearch] = useState('');
+  const [shown, setShown] = useState<'all' | 'active' | 'pending'>('all');
   const [isInviting, setIsInviting] = useState(false);
   const canManage = Boolean(permissions['team.manage'][organization.role]);
-  const done = (one: Notice) => { setInvited(undefined); setIsInviting(false); setNotice(one); reload(); };
-  const items = data?.items ?? [];
+  const done = (one: Notice) => { setInvited(undefined); setEdited(undefined); setIsInviting(false); setNotice(one); reload(); };
+  const all = data?.items ?? [];
+  const items = all.filter((one) => (shown === 'all' || one.status === shown) && plain(`${one.name ?? ''} ${one.email}`).includes(plain(search.trim())));
   const people = items.filter((one) => one.status === 'active');
   const waiting = items.filter((one) => one.status === 'pending');
   const problemOf = ({ expires_at }: TeamMember) => (!expires_at ? 'Sin enviar' : new Date(expires_at) <= clock.now ? 'Vencida' : undefined);
   const state = (one: TeamMember) => <Badge tone={problemOf(one) ? 'error' : 'warning'} icon="clock">{problemOf(one) ?? 'Sin aceptar'}</Badge>;
   const seen = (one: TeamMember) => (one.is_me ? 'Ahora' : lastAccess(one.last_access_at, clock));
+  const personRow = (one: TeamMember) => (
+    <>
+      <span className="cc-avatar" aria-hidden="true">{initials(one.name ?? one.email)}</span>
+      <span><strong>{one.name ?? one.email}</strong><span className="cc-note">{roleNames[one.role]} · {one.is_me ? 'eres tú' : seen(one)}</span></span>
+    </>
+  );
   const invitationRow = (one: TeamMember) => (
     <>
       <span className="cc-list__icon cc-tone--warning"><Icon name="clock" size={24} /></span>
@@ -46,22 +59,26 @@ export function Team() {
     </>
   );
   return (
-    <Screen title="Equipo y permisos" subtitle={data && count(items.length)} back="/inicio" needs="organization.read" footer={canManage && <Link className="cc-btn cc-btn--primary" href="/ajustes/equipo/invitar"><Icon name="add" />Invitar persona</Link>}>
+    <Screen title="Equipo y permisos" subtitle={data && count(all.length)} back="/inicio" needs="organization.read" footer={canManage && <Link className="cc-btn cc-btn--primary" href="/ajustes/equipo/invitar"><Icon name="add" />Invitar persona</Link>}>
       {canManage && <Button className="cc-desktop-action" onClick={() => setIsInviting(true)}><Icon name="add" />Invitar persona</Button>}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar tu equipo" onRetry={reload} />}
       {status === undefined && <LoadingList label="Cargando tu equipo" />}
       {data && (
         <>
+          <div className="cc-row">
+            <TextField label="Buscar persona" type="search" value={search} onChange={(event) => setSearch(event.target.value)} />
+            <SelectField label="Estado" value={shown} onChange={(event) => setShown(event.target.value as typeof shown)}>
+              <option value="all">Todas</option><option value="active">Activas</option><option value="pending">Sin aceptar</option>
+            </SelectField>
+          </div>
+          {items.length === 0 && <Message title="Nadie coincide" detail="Prueba con otro nombre, correo o estado." />}
           <div className="cc-only-phone">
-            <ul className="cc-links" aria-label="Personas">
-              {people.map((one) => (
-                <li key={one.id} className="cc-member">
-                  <span className="cc-avatar" aria-hidden="true">{initials(one.name ?? one.email)}</span>
-                  <span><strong>{one.name ?? one.email}</strong><span className="cc-note cc-block">{roleNames[one.role]} · {one.is_me ? 'eres tú' : seen(one)}</span></span>
-                </li>
-              ))}
-            </ul>
+            {people.length > 0 && (
+              <ul className="cc-links" aria-label="Personas">
+                {people.map((one) => <li key={one.id}>{canManage ? <Link href={`/ajustes/equipo/${one.id}`}>{personRow(one)}<Icon name="chevron" /></Link> : <div className="cc-member">{personRow(one)}</div>}</li>)}
+              </ul>
+            )}
             {waiting.length > 0 && (
               <section className="cc-card cc-list" aria-label="Invitaciones">
                 <h2>Invitaciones</h2>
@@ -81,7 +98,7 @@ export function Team() {
                   { key: 'email', header: 'Correo', cell: (one) => one.email },
                   { key: 'role', header: 'Rol', cell: (one) => roleNames[one.role] },
                   { key: 'seen', header: 'Último acceso', cell: (one) => (one.status === 'pending' ? state(one) : seen(one)) },
-                  { key: 'action', header: 'Acción', cell: (one) => (one.is_me ? 'Eres tú' : canManage && one.status === 'pending' ? <Button variant="secondary" aria-label={`Reenviar la invitación de ${one.email}`} onClick={() => setInvited(one)}>Reenviar</Button> : '—') },
+                  { key: 'action', header: 'Acción', cell: (one) => (one.is_me ? 'Eres tú' : canManage && one.status === 'pending' ? <Button variant="secondary" aria-label={`Reenviar la invitación de ${one.email}`} onClick={() => setInvited(one)}>Reenviar</Button> : canManage ? <Button variant="secondary" aria-label={`Editar a ${one.name ?? one.email}`} onClick={() => setEdited(one)}>Editar</Button> : '—') },
                 ]}
               />
             </section>
@@ -90,6 +107,17 @@ export function Team() {
         </>
       )}
       <Invitation key={invited?.id} member={invited} onClose={() => setInvited(undefined)} onDone={done} />
+      {edited && (
+        <Sheet open title="Editar persona" onClose={() => setEdited(undefined)}>
+          <p><strong>{edited.name ?? edited.email}</strong><span className="cc-note cc-block">{edited.email}</span></p>
+          <MemberForm id="member" member={edited} onDone={done} onReload={() => { setEdited(undefined); reload(); }} actions={(busy) => (
+            <div className="cc-row">
+              <Button variant="secondary" onClick={() => setEdited(undefined)}>Cancelar</Button>
+              <Button type="submit" busy={busy}>Guardar cambios</Button>
+            </div>
+          )} />
+        </Sheet>
+      )}
       {isInviting && (
         <Sheet open title="Invitar persona" onClose={() => setIsInviting(false)}>
           <InviteForm id="invite" onDone={done} actions={(busy) => (

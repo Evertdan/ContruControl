@@ -17,7 +17,7 @@ export function InviteForm({ id, onDone, actions }: { id: string; onDone: (notic
   const { organization } = useMember();
   const { busy, problem, send } = useSend();
   const [role, setRole] = useState<Role>('resident');
-  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [projects, setProjects] = useState<{ id: string; name?: string }[]>([]);
   const limit = formatMxn(BigInt(organization.limits.manager_approve_limit_cents)).replace(/\.00$/, '');
   const notes: Record<Role, string> = {
     resident: 'Pasa lista, bitácora, gastos y entregas', manager: `Dirige sus obras y autoriza hasta ${limit}`, accountant: 'Ve y registra finanzas y prenómina', admin: 'Puede hacer todo',

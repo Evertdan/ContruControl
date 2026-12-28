@@ -68,3 +68,26 @@ export async function setProjects(tx: Transaction, { organizationId, userId }: {
     on conflict (project_id, team_member_id) do update set removed_at = null`);
   return rowCount === projectIds.length;
 }
+
+/**
+ * Locks what a change of a member touches: first the projects, as who changes the people of a project does, and then the people by id.
+ * With every Admin locked, two of them cannot take the role from each other at once.
+ */
+export async function lockMember(tx: Transaction, id: string, userId: string, projectIds: string[] = [], heirId: string | null = null): Promise<{ member: TeamMember | undefined; isAdmin: boolean }> {
+  await tx.execute(sql`
+    select 1 from projects where id = any(${sql.param(projectIds)}::uuid[]) or id in (select project_id from project_members where team_member_id = ${id} and removed_at is null)
+    order by id for update`);
+  const { rows } = await tx.execute<{ user_id: string | null; is_admin: boolean }>(sql`
+    select user_id, role = 'admin' and status = 'active' as is_admin from team_members where (role = 'admin' and status = 'active') or id in (${id}, ${heirId}) order by id for update`);
+  const member = (await listTeam(tx, id))[0];
+  return { member: member?.status === 'active' ? member : undefined, isAdmin: rows.some((one) => one.is_admin && one.user_id === userId) };
+}
+
+/** Counts a new version of the projects whose people changed: an edition prepared before does not undo it. */
+export async function touchProjects(tx: Transaction, ids: string[]): Promise<void> {
+  await tx.execute(sql`update projects set name = name where id = any(${sql.param(ids)}::uuid[])`);
+}
+
+export async function setRole(tx: Transaction, id: string, role: Role): Promise<void> {
+  await tx.execute(sql`update team_members set role = ${role} where id = ${id}`);
+}

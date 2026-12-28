@@ -17,8 +17,9 @@ import type { AuthContext } from './get-auth-context.ts';
 
 const INVITATION_DAYS = 7;
 export const roleNames: Record<Role, string> = { admin: 'Admin', manager: 'Gerente', resident: 'Residente', accountant: 'Contador' };
+export const roleField = z.enum(['admin', 'manager', 'resident', 'accountant'], 'Elige un rol.');
 const fields = emailFields.extend({
-  role: z.enum(['admin', 'manager', 'resident', 'accountant'], 'Elige un rol.'),
+  role: roleField,
   project_ids: z.array(z.uuid().toLowerCase(), 'Elige las obras.').max(200).default([]).transform((ids) => [...new Set(ids)].sort()),
 });
 /** Nobody can fill a mailbox with invitations, nor use the app to write to strangers. */
