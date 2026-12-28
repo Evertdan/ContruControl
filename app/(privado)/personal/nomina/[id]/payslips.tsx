@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/table';
@@ -21,7 +22,7 @@ export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
       <DataTable
         caption="Cálculo" rows={payroll.employees} rowKey={(one) => one.employee_id} empty={null}
         columns={[
-          { key: 'name', header: 'Nombre', cell: (one) => <>{one.name}<span className="cc-note cc-block">{one.category}</span></> },
+          { key: 'name', header: 'Nombre', cell: (one) => <>{one.id ? <Link href={`/personal/nomina/recibo/${one.id}`}>{one.name}</Link> : one.name}<span className="cc-note cc-block">{one.category}</span></> },
           { key: 'days', header: 'Días', numeric: true, cell: ({ pay }) => count(pay?.full_days) },
           { key: 'half', header: 'Medios', numeric: true, cell: ({ pay }) => count(pay?.half_days) },
           { key: 'extra', header: 'H. extra', numeric: true, cell: ({ pay }) => count(pay?.overtime_hours) },
