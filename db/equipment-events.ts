@@ -51,6 +51,15 @@ export async function expenseOf(tx: Transaction, eventId: string): Promise<Event
   const { rows } = await tx.execute<EventExpense>(sql`select id, folio, status from transactions where source_type = 'equipment_event' and source_id = ${eventId}`);
   return rows[0] ?? null;
 }
+/** The projects where a machine was on a day, the last one first: two when it moved that day. Before its history, where it began. */
+export async function placesOn(tx: Transaction, equipmentId: string, day: string): Promise<(string | null)[]> {
+  const history = sql`from equipment_events where equipment_id = ${equipmentId} and type = 'assignment'`;
+  const { rows } = await tx.execute<{ project_id: string | null }>(sql`
+    select project_id ${history} and (occurred_on = ${day} or id = coalesce(
+      (select id ${history} and occurred_on < ${day} order by occurred_on desc, created_at desc, id limit 1), (select id ${history} order by occurred_on, created_at, id limit 1)))
+    order by occurred_on desc, created_at desc, id`);
+  return rows.map(({ project_id }) => project_id);
+}
 /** False when the id is taken. */
 export async function addFailure(tx: Transaction, { organizationId, userId }: Owner, one: FailureFields & { id: string; equipment_id: string; project_id: string | null }): Promise<boolean> {
   const { rowCount } = await tx.execute(sql`

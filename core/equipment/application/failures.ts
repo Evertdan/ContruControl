@@ -7,7 +7,7 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { newEquipment, type Equipment } from '@/db/equipment';
-import { addFailure, endFailure, expenseOf, findEvent, findFailure, findRepairExpense, hasCriticalFailure, setMeter, setStatus } from '@/db/equipment-events';
+import { addFailure, endFailure, expenseOf, findEvent, findFailure, findRepairExpense, hasCriticalFailure, placesOn, setMeter, setStatus } from '@/db/equipment-events';
 import { linkPhoto } from '@/db/files';
 import { findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -28,12 +28,29 @@ const repair = z.strictObject({
   has_invoice: z.boolean().default(false), payment_method: expenseFields.shape.payment_method.optional(), occurred_on: expenseFields.shape.occurred_on.optional(), project_id: uuid.nullable().optional(), budget_category_id: uuid.nullable().default(null),
 });
 
-/** One in a project of others does not exist for this person. */
-export async function reachEquipment(tx: Transaction, person: AuthContext, action: 'equipment.use' | 'equipment.write', id: string, lock = false): Promise<Equipment> {
+/** One in a project of others does not exist for this person, except for what happened on a `day` when it was in theirs. */
+export async function reachEquipment(tx: Transaction, person: AuthContext, action: 'equipment.use' | 'equipment.write', id: string, lock = false, day?: string): Promise<Equipment> {
   const one = (await findRecord(tx, newEquipment, id, lock)) as Equipment;
-  if (authorize(person, action) !== 'organization' && !(one.project_id && person.projectIds.includes(one.project_id))) throw new AppError('NOT_FOUND', newEquipment.messages.missing);
+  const isTheirs = (project: string | null) => project !== null && person.projectIds.includes(project);
+  if (authorize(person, action) !== 'organization' && !isTheirs(one.project_id) && !(day && (await placesOn(tx, one.id, day)).some(isTheirs))) throw new AppError('NOT_FOUND', newEquipment.messages.missing);
   if (one.archived_at) throw new AppError('INVALID_TRANSITION', 'Este equipo está archivado.');
   return one;
+}
+
+/** The project of what happened on a day: where the machine was then, which may not be where it is when a phone gets its signal back. */
+export async function placeOn(tx: Transaction, person: AuthContext, id: string, day: string): Promise<string | null> {
+  const { project_id: now } = await reachEquipment(tx, person, 'equipment.use', id, false, day);
+  const isWide = authorize(person, 'equipment.use') === 'organization';
+  const all = await placesOn(tx, id, day);
+  const places = all.filter((one) => isWide || (one && person.projectIds.includes(one)));
+  // Its project now must not carry what happened in another one.
+  if (all.length && !places.length) throw new AppError('VALIDATION_FAILED', 'Revisa la fecha.', { occurred_on: 'Ese día el equipo no estaba en tu obra.' });
+  return places.length === 0 || places.includes(now) ? now : places[0]!;
+}
+
+/** What is answered to who registered something: without the details of one that already is in a project of others. */
+export async function answerOf(tx: Transaction, person: AuthContext, { id, project_id }: Equipment) {
+  return authorize(person, 'equipment.use') === 'organization' || (project_id && person.projectIds.includes(project_id)) ? detailOf(tx, person, id) : { id };
 }
 
 /** Reports a failure. Only a critical one stops the equipment. */
@@ -42,19 +59,21 @@ export async function reportFailure(person: AuthContext, equipmentId: string, in
   const { type: _, ...asked } = readFields(failure, input, 'Revisa los datos de la falla.');
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
-    const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true);
+    const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true, asked.occurred_on);
     const before = await findFailure(tx, asked.id);
     const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esa falla ya se guardó con otros datos.');
     if (before) {
       if (before.created_by !== userId || before.equipment_id !== one.id || (Object.keys(asked) as (keyof typeof asked)[]).some((name) => before[name] !== asked[name])) throw taken();
-      return { record: await detailOf(tx, person, one.id), created: false };
+      return { record: await answerOf(tx, person, one), created: false };
     }
     if (asked.occurred_on > (await companyDays(tx, organizationId, null)).today) throw new AppError('VALIDATION_FAILED', 'Revisa los datos de la falla.', { occurred_on: 'La fecha no puede ser futura.' });
-    if (!(await addFailure(tx, person, { ...asked, equipment_id: one.id, project_id: one.project_id }))) throw taken();
+    const place = await placeOn(tx, person, one.id, asked.occurred_on);
+    if (!(await addFailure(tx, person, { ...asked, equipment_id: one.id, project_id: place }))) throw taken();
     const stops = asked.severity === 'critical' && one.status === 'active';
     if (stops) await setStatus(tx, one.id, 'failure');
-    await recordChange(tx, { organizationId, userId, projectId: one.project_id ?? undefined, action: 'equipment.use', entityType: 'equipment', entityId: one.id, summary: `Reportó una falla${stops ? ' que detiene' : ' en'} ${one.name}: ${asked.description}` });
-    return { record: await detailOf(tx, person, one.id), created: true };
+    // Whoever has it now must know it too.
+    for (const projectId of new Set([place, one.project_id])) await recordChange(tx, { organizationId, userId, ...(projectId && { projectId }), action: 'equipment.use', entityType: 'equipment', entityId: one.id, summary: `Reportó una falla${stops ? ' que detiene' : ' en'} ${one.name}: ${asked.description}` });
+    return { record: await answerOf(tx, person, one), created: true };
   });
 }
 

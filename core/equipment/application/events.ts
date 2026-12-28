@@ -13,8 +13,8 @@ import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { optional, readFields } from '@/lib/server/fields';
 import { assignEquipment } from './assign';
-import { amount, detailOf } from './equipment';
-import { reachEquipment, reportFailure } from './failures';
+import { amount } from './equipment';
+import { answerOf, placeOn, reachEquipment, reportFailure } from './failures';
 import { registerService } from './service';
 
 const invalid = 'Revisa los datos del uso.';
@@ -52,9 +52,9 @@ export async function registerCaptured(person: AuthContext, { equipment_id, ...a
   return { id: asked.id };
 }
 
-/** Where it worked: the project that was said, or the one where it is. It is locked before the machine, as in everything that costs money. */
-async function lockPlace(tx: Transaction, person: AuthContext, equipmentId: string, said: string | null | undefined) {
-  const projectId = said === undefined ? (await reachEquipment(tx, person, 'equipment.use', equipmentId)).project_id : said;
+/** Where it worked: the project that was said, or the one where it was that day. It is locked before the machine, as in everything that costs money. */
+async function lockPlace(tx: Transaction, person: AuthContext, equipmentId: string, day: string, said: string | null | undefined) {
+  const projectId = said === undefined ? await placeOn(tx, person, equipmentId, day) : said;
   if (!projectId) return undefined;
   authorizeProject(person, 'equipment.use', projectId);
   return findProject(tx, projectId, true);
@@ -86,15 +86,15 @@ async function registerUse(person: AuthContext, equipmentId: string, input: unkn
   const { type: _, meter_start, hours: said, ...asked } = readFields(use, input, invalid);
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
-    const project = await lockPlace(tx, person, equipmentId, asked.project_id);
-    const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true);
+    const project = await lockPlace(tx, person, equipmentId, asked.occurred_on, asked.project_id);
+    const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true, asked.occurred_on);
     const before = await findEvent(tx, asked.id);
     const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Ese uso ya se guardó con otros datos.');
     if (before) {
       const isSame = before.type === 'usage' && before.created_by === userId && before.equipment_id === one.id && (asked.project_id === undefined || before.project_id === asked.project_id)
         && (['occurred_on', 'meter_value', 'budget_category_id'] as const).every((name) => before[name] === asked[name]) && before.hours === (one.meter_unit === 'hours' ? decimalText(dec(asked.meter_value) - dec(meter_start)) : said);
       if (!isSame) throw taken();
-      return { record: await detailOf(tx, person, one.id), created: false };
+      return { record: await answerOf(tx, person, one), created: false };
     }
     await checkDay(tx, organizationId, asked.occurred_on, project);
     const hours = hoursOf(one, { meter_start, meter_value: asked.meter_value, hours: said });
@@ -103,7 +103,7 @@ async function registerUse(person: AuthContext, equipmentId: string, input: unkn
     if (!(await addUse(tx, person, { ...asked, hours, equipment_id: one.id, project_id: project?.id ?? null }, usageCharge({ ownership: one.ownership, base }, hours)))) throw taken();
     await setMeter(tx, one.id, asked.meter_value);
     await recordChange(tx, { organizationId, userId, projectId: project?.id, action: 'equipment.use', entityType: 'equipment', entityId: one.id, summary: `Registró ${hours} horas de uso de ${one.name}.` });
-    return { record: await detailOf(tx, person, one.id), created: true };
+    return { record: await answerOf(tx, person, one), created: true };
   });
 }
 
@@ -112,17 +112,17 @@ async function registerFuel(person: AuthContext, equipmentId: string, input: unk
   const { type: _, total_cents, payment_method, has_invoice, ...asked } = readFields(load, input, 'Revisa los datos de la carga.');
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
-    const projectId = asked.project_id === undefined ? (await reachEquipment(tx, person, 'equipment.use', equipmentId)).project_id : asked.project_id;
+    const projectId = asked.project_id === undefined ? await placeOn(tx, person, equipmentId, asked.occurred_on) : asked.project_id;
     authorizeExpense(person, 'expense.create', projectId);
     const project = await lockExpenses(tx, organizationId, userId, projectId);
-    const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true);
+    const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true, asked.occurred_on);
     const before = await findEvent(tx, asked.id);
     const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esa carga ya se guardó con otros datos.');
     if (before) {
       const isSame = before.type === 'fuel' && before.created_by === userId && before.equipment_id === one.id && (asked.project_id === undefined || before.project_id === asked.project_id) && before.cost_cents === total_cents
         && (['occurred_on', 'liters', 'meter_value', 'budget_category_id'] as const).every((name) => before[name] === asked[name]) && (await isSamePayment(tx, before.id, { payment_method, has_invoice, budget_category_id: asked.budget_category_id }));
       if (!isSame) throw taken();
-      return { record: await detailOf(tx, person, one.id), created: false };
+      return { record: await answerOf(tx, person, one), created: false };
     }
     if (asked.meter_value && dec(asked.meter_value) < dec(one.meter_value)) throw new AppError('VALIDATION_FAILED', 'Revisa los datos de la carga.', { meter_value: `El contador ya marcaba ${one.meter_value}.` });
     // The expense checks its day, its project and its budget line.
@@ -132,6 +132,6 @@ async function registerFuel(person: AuthContext, equipmentId: string, input: unk
     if (!(await addFuel(tx, person, { ...asked, cost_cents: total_cents, equipment_id: one.id, project_id: projectId }))) throw taken();
     if (asked.meter_value) await setMeter(tx, one.id, asked.meter_value);
     await recordChange(tx, { organizationId, userId, projectId: projectId ?? undefined, action: 'equipment.use', entityType: 'equipment', entityId: one.id, summary: `Cargó ${asked.liters} litros a ${one.name}.` });
-    return { record: await detailOf(tx, person, one.id), created: true };
+    return { record: await answerOf(tx, person, one), created: true };
   });
 }
