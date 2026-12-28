@@ -145,3 +145,16 @@ export async function saveOrderDecision(tx: Transaction, id: string, { status, r
   await tx.execute(sql`
     update purchase_orders set status = ${status}, status_reason = ${reason}, decided_by = ${userId}, approved_by = ${reason ? null : userId}, approved_at = ${reason ? null : sql`now()`} where id = ${id}`);
 }
+
+export async function hasReceptions(tx: Transaction, id: string): Promise<boolean> {
+  return (await tx.execute(sql`select 1 from receptions where order_id = ${id} limit 1`)).rows.length > 0;
+}
+
+export async function saveReopenedOrder(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`
+    update purchase_orders set status = 'draft', status_reason = null, required_approver = null, submitted_by = null, submitted_on = null, decided_by = null, approved_by = null, approved_at = null where id = ${id}`);
+}
+
+export async function saveCancelledOrder(tx: Transaction, id: string, { reason, userId }: { reason: string; userId: string }): Promise<void> {
+  await tx.execute(sql`update purchase_orders set status = 'cancelled', status_reason = ${reason}, decided_by = ${userId} where id = ${id}`);
+}
