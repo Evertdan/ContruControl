@@ -62,9 +62,8 @@ export function Team() {
     </>
   );
   return (
-    <Screen title="Equipo y permisos" subtitle={data && count(all.length)} back="/ajustes" needs="organization.read" footer={canManage && <Link className="cc-btn cc-btn--primary" href="/ajustes/equipo/invitar"><Icon name="add" />Invitar persona</Link>}>
+    <Screen title="Equipo y permisos" subtitle={data && count(all.length)} back="/ajustes" needs="organization.read" footer={canManage && <Link className="cc-btn cc-btn--primary" href="/ajustes/equipo/invitar"><Icon name="add" />Invitar persona</Link>} action={canManage && <Button onClick={() => setIsInviting(true)}><Icon name="add" />Invitar persona</Button>}>
       <SettingsTabs />
-      {canManage && <Button className="cc-desktop-action" onClick={() => setIsInviting(true)}><Icon name="add" />Invitar persona</Button>}
       {notice && <Alert tone={notice.tone}>{notice.text}</Alert>}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar tu equipo" onRetry={reload} />}
       {status === undefined && <LoadingList label="Cargando tu equipo" />}

@@ -12,7 +12,7 @@ import { currentPlace, currentTab, quickActions, roleNames, sideBar, tabs, type 
 
 export type Member = { name: string; company: string; companies?: number; role: Role };
 /** `back` is for a screen inside another: on a phone the way back and its main action (`footer`) take the place of the bars. */
-type Props = { member: Member; title?: string; subtitle?: string; back?: string; footer?: ReactNode; children: ReactNode };
+type Props = { member: Member; title?: string; subtitle?: string; back?: string; footer?: ReactNode; /** Beside the title of a desktop. */ action?: ReactNode; children: ReactNode };
 
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
 const account = (companies?: number): Destination[] => [
@@ -30,7 +30,7 @@ function Tool({ href, label, icon }: { href: string; label: string; icon: IconNa
  * The frame of every private screen: a bar at the bottom of a phone, on the left of a desktop.
  * A phone shows the title in its header; a desktop, over the content.
  */
-export function AppShell({ member: { name, company, companies, role }, title, subtitle, back, footer, children }: Props) {
+export function AppShell({ member: { name, company, companies, role }, title, subtitle, back, footer, action, children }: Props) {
   const pathname = usePathname();
   useCompanyChange();
   const [open, setOpen] = useState<'actions' | 'account'>();
@@ -66,7 +66,12 @@ export function AppShell({ member: { name, company, companies, role }, title, su
           </button>
         </header>
         <main id="contenido" tabIndex={-1} className="cc-page cc-page--compact">
-          {title && <h1 className="cc-shell__title">{title}</h1>}
+          {title && (
+            <div className="cc-shell__title">
+              <div><h1>{title}</h1>{subtitle && <p className="cc-note">{subtitle}</p>}</div>
+              {action && <div className="cc-row">{action}</div>}
+            </div>
+          )}
           {children}
         </main>
         {footer && <div className="cc-footer" role="region" aria-label="Acción principal">{footer}</div>}

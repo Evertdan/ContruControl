@@ -1,0 +1,93 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const garcia = { id: '10000000-0000-4000-8000-000000000001', name: 'Familia García', contact_name: 'Juan García', phone: '7715550101', email: null, address: null, city: 'Pachuca', rfc: null, notes: null, archived_at: null, version: 1, active_projects: 1, suspended_projects: 0, contract_cents: 531_250_00, balance_cents: 30_044_00 };
+const north = { ...garcia, id: '10000000-0000-4000-8000-000000000002', name: 'Logística del Norte', contact_name: 'Ana Ruiz', phone: '7715550102', suspended_projects: 1, contract_cents: 1_490_000_00, balance_cents: 85_000_00 };
+
+async function enter(page: Page, role = 'manager') {
+  await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
+}
+const totals = { count: 2, contract_cents: 2_021_250_00, balance_cents: 115_044_00 };
+const seen = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+test('the list shows the clients with what they owe, by pages, and finds one', async ({ page, isMobile }) => {
+  await enter(page);
+  const asked: string[] = [];
+  let fails = true;
+  await page.route('**/api/clients?*', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    asked.push(query.toString());
+    if (query.get('q')) return route.fulfill({ json: { data: query.get('q') === 'nadie' ? [] : [north], next_cursor: null, totals: { ...totals, count: 1 } } });
+    if (!query.get('cursor')) return route.fulfill({ json: { data: [garcia], next_cursor: 'sigue', totals } });
+    if (fails) { fails = false; return route.abort(); }
+    return route.fulfill({ json: { data: [north], next_cursor: null, totals } });
+  });
+  await page.goto('/clientes');
+  await expect(seen(page, 'Familia García')).toBeVisible();
+  await expect(seen(page, '2 clientes')).toBeVisible();
+  await expect(seen(page, '$30,044.00')).toBeVisible();
+  if (!isMobile) await expect(seen(page, '$2,021,250.00')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Ver más' }).click();
+  await expect(page.getByText('No pudimos cargar más.')).toBeVisible();
+  await page.getByRole('button', { name: 'Ver más' }).click();
+  await expect(seen(page, 'Logística del Norte')).toBeVisible();
+  await expect(seen(page, 'Familia García')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ver más' })).toHaveCount(0);
+
+  const search = page.getByRole('searchbox');
+  await search.pressSequentially('norte');
+  await expect(seen(page, 'Familia García')).toHaveCount(0);
+  await expect(seen(page, 'Logística del Norte')).toBeVisible();
+  expect(asked.at(-1)).toBe('q=norte');
+  await search.fill('nadie');
+  await expect(page.getByText('Ningún cliente coincide')).toBeVisible();
+});
+
+test('a client is registered once, and what is wrong is told in its field', async ({ page, isMobile }) => {
+  await enter(page);
+  const sent: Record<string, string>[] = [];
+  let isWrong = true;
+  await page.route(/\/api\/clients(\?.*)?$/, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { data: isWrong ? [] : [garcia], next_cursor: null, totals } });
+    sent.push(route.request().postDataJSON());
+    if (isWrong) { isWrong = false; return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos del cliente.', fields: { phone: 'Escribe los 10 dígitos del teléfono.' } } } }); }
+    return route.fulfill({ status: 201, json: garcia });
+  });
+  await page.goto('/clientes');
+  await expect(page.getByText('Aún no tienes clientes')).toBeVisible();
+  if (isMobile) await page.getByRole('link', { name: 'Agregar cliente' }).click();
+  else {
+    const add = page.getByRole('button', { name: 'Nuevo cliente' });
+    const [title, button] = [(await page.getByRole('main').getByRole('heading', { name: 'Clientes', level: 1 }).boundingBox())!, (await add.boundingBox())!];
+    expect(button.y).toBeLessThan(title.y + title.height); // in the row of the title
+    await add.click();
+  }
+  await page.getByLabel('Nombre o razón social').fill('Familia García');
+  await page.getByLabel('Persona de contacto').fill('Juan García');
+  await page.getByRole('textbox', { name: 'Teléfono' }).fill('123');
+  const save = page.getByRole('button', { name: /^Guardar/ }).filter({ visible: true });
+  await save.click();
+  await expect(page.getByRole('textbox', { name: 'Teléfono' })).toHaveAccessibleDescription(/10 dígitos/);
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('textbox', { name: 'Teléfono' }).fill('771 555 0101');
+  await save.click();
+  await expect(seen(page, 'Familia García').first()).toBeVisible();
+  await expect(page).toHaveURL('/clientes');
+  expect(sent[1]).toMatchObject({ name: 'Familia García', contact_name: 'Juan García', phone: '771 555 0101', id: sent[0]!.id });
+});
+
+test('who cannot write only consults, a resident has no access and a failure can be tried again', async ({ page }) => {
+  await enter(page, 'accountant');
+  await page.route('**/api/clients?*', (route) => route.abort());
+  await page.goto('/clientes');
+  await expect(page.getByText('No pudimos cargar tus clientes')).toBeVisible();
+  await page.route('**/api/clients?*', (route) => route.fulfill({ json: { data: [garcia], next_cursor: null, totals: { ...totals, count: 1 } } }));
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(seen(page, 'Familia García')).toBeVisible();
+  await expect(page.getByText(/Agregar cliente|Nuevo cliente/).filter({ visible: true })).toHaveCount(0);
+  await enter(page, 'resident');
+  await page.reload();
+  await expect(page.getByText('No tienes acceso a esta sección')).toBeVisible();
+});
