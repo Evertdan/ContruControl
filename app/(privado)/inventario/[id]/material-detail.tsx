@@ -10,6 +10,7 @@ import { DataTable } from '@/components/ui/table';
 import { useList } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
 import { money } from '../../finanzas/movement-status';
+import { MoveLinks } from '../move-links';
 import { MovementRows } from '../movement-rows';
 import { useOwnPlaces } from '../own-places';
 import { levels, type Movement, type Stock } from '../stock';
@@ -51,6 +52,7 @@ export function MaterialDetail({ id }: { id: string }) {
             />
             {material.value_cents !== undefined && <p>Valor al último costo: <strong>{money(material.value_cents)}</strong></p>}
           </section>
+          <MoveLinks material={id} />
           {own.length > 0 && (
             <div className="cc-row">
               <Button variant="secondary" onClick={() => setStep('count')}>Ajustar existencia</Button>

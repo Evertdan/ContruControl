@@ -1,0 +1,91 @@
+'use client';
+import { type FormEvent, useState } from 'react';
+import { useOffline, useRecords } from '@/components/offline/sync';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { SelectField, TextField } from '@/components/ui/field';
+import { todayIn } from '@/core/shared/dates';
+import { captureMove, isLess, type readMaterials, stockAfter } from '@/lib/offline/inventory';
+import type { Place } from './stock';
+
+export type Kind = 'consumption' | 'transfer';
+export type Known = Awaited<ReturnType<typeof readMaterials>>['materials'][number];
+type Props = { kind: Kind; materials: Known[]; places: Place[]; /** The one it was opened from, or nothing. */ materialId: string; onSaved: (operation: string) => void };
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'es-MX');
+const amount = /^\d{1,10}(\.\d{1,4})?$/;
+
+export function MoveForm({ kind, materials, places, materialId, onSaved }: Props) {
+  const { store, syncNow } = useOffline();
+  const budgets = useRecords<{ id: string; categories: { id: string; name: string }[] }>('budget');
+  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const [chosen, setChosen] = useState(() => (materials.some(({ id }) => id === materialId) ? materialId : ''));
+  const [from, setFrom] = useState(() => (places.length === 1 ? places[0]!.id : ''));
+  const [to, setTo] = useState('');
+  const [text, setText] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isBusy, setIsBusy] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
+  const isTransfer = kind === 'transfer';
+  const material = materials.find(({ id }) => id === chosen);
+  const quantity = text.trim().replaceAll(',', '');
+  const isAmount = amount.test(quantity) && Number(quantity) > 0;
+  const nameOf = (id: string) => places.find((one) => one.id === id)?.name;
+  const levelOf = (id: string) => material?.places.find(({ location_id }) => location_id === id);
+  const thereIs = (id: string) => levelOf(id)?.quantity ?? '0';
+  const categories = budgets?.find(({ id }) => id === places.find((one) => one.id === (isTransfer ? to : from))?.project_id)?.categories ?? [];
+  const left = material && from && isAmount ? stockAfter(thereIs(from), quantity, -1) : undefined;
+  const minimum = levelOf(from)?.minimum_quantity;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isBusy || !store) return;
+    const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    const wrong: Record<string, string> = {
+      ...(!material && { material: 'Elige un material.' }), ...(!from && { from: isTransfer ? 'Elige de dónde sale.' : 'Elige la obra.' }), ...(!isAmount && { quantity: 'Escribe una cantidad mayor a cero.' }),
+      ...((!said.occurred_on || said.occurred_on > today) && { occurred_on: 'Elige una fecha que ya pasó.' }),
+      ...(isTransfer && !to && { to: 'Elige a dónde llega.' }), ...(isTransfer && to && to === from && { to: 'Elige un lugar distinto.' }), ...(isTransfer && !said.carried_by?.trim() && { carried_by: 'Escribe quién lo lleva.' }),
+    };
+    setErrors(wrong);
+    if (Object.keys(wrong).length > 0) return;
+    setIsBusy(true);
+    setHasFailed(false);
+    const common = { material_id: chosen, quantity, occurred_on: said.occurred_on!, budget_category_id: said.budget_category_id || null };
+    try {
+      const operation = await captureMove(store, isTransfer ? { ...common, type: 'transfer', from_location_id: from, to_location_id: to, carried_by: said.carried_by!.trim() } : { ...common, type: 'consumption', location_id: from, notes: said.notes?.trim() || null });
+      syncNow();
+      onSaved(operation);
+    } catch {
+      setHasFailed(true);
+      setIsBusy(false);
+    }
+  }
+  const options = [...places].sort(byName).map(({ id, name }) => <option key={id} value={id}>{name}</option>);
+  return (
+    <form className="cc-form" onSubmit={submit} noValidate>
+      {hasFailed && <Alert tone="error">No pudimos guardarlo en este dispositivo. Libera espacio e intenta de nuevo.</Alert>}
+      <SelectField label="Material" value={chosen} error={errors.material} onChange={(event) => setChosen(event.target.value)}>
+        <option value="">Elige uno</option>
+        {[...materials].sort(byName).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </SelectField>
+      <SelectField label={isTransfer ? 'De' : 'Obra'} value={from} error={errors.from} hint={material && from ? `Hay ${thereIs(from)} ${material.unit}.` : undefined} onChange={(event) => setFrom(event.target.value)}><option value="">Elige uno</option>{options}</SelectField>
+      {isTransfer && <SelectField label="A" value={to} error={errors.to} hint={material && to ? `Hay ${thereIs(to)} ${material.unit}.` : undefined} onChange={(event) => setTo(event.target.value)}><option value="">Elige uno</option>{options}</SelectField>}
+      <TextField label={material ? `Cantidad (${material.unit})` : 'Cantidad'} inputMode="decimal" autoComplete="off" value={text} error={errors.quantity} onChange={(event) => setText(event.target.value)} />
+      {categories.length > 0 && (
+        <SelectField key={isTransfer ? to : from} label="Partida (opcional)" name="budget_category_id" defaultValue="">
+          <option value="">Sin partida</option>
+          {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+        </SelectField>
+      )}
+      {isTransfer ? <TextField label="Quién lo lleva" name="carried_by" maxLength={200} autoComplete="off" error={errors.carried_by} /> : <TextField label="Nota (opcional)" name="notes" maxLength={500} />}
+      <TextField label="Fecha" type="date" name="occurred_on" max={today} defaultValue={today} error={errors.occurred_on} />
+      {left !== undefined && (
+        <Alert tone={isLess(left, minimum ?? '0') ? 'warning' : 'info'}>
+          {left.startsWith('-') ? `${nameOf(from)} quedaría con ${left} ${material!.unit}. Puedes guardarlo: avisamos para revisar qué falta registrar.`
+            : minimum && isLess(left, minimum) ? `${nameOf(from)} queda con ${left} ${material!.unit}, menos que el mínimo de ${minimum}.` : `${nameOf(from)} queda con ${left} ${material!.unit}.`}
+          {isTransfer && to && to !== from && ` ${nameOf(to)} queda con ${stockAfter(thereIs(to), quantity, 1)} ${material!.unit}.`}
+        </Alert>
+      )}
+      <Button type="submit" busy={isBusy}>{isTransfer ? 'Registrar traslado' : 'Registrar uso'}</Button>
+    </form>
+  );
+}
