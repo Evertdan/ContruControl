@@ -11,7 +11,7 @@ const movement = {
 type Shown = Partial<Record<keyof typeof movement, unknown>>;
 /** The server answers with `saved`, which each test can change. */
 async function open(page: Page, role: string, saved: { movement: Shown }) {
-  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'yo', profile: { name: 'María' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p'] } } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'yo', profile: { name: 'María' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p'], limits: { auto_approve_limit_cents: 2_000_00, manager_approve_limit_cents: 20_000_00 } } } }));
   await page.route(`**/api/transactions/${id}`, (route) => route.fulfill({ json: { ...movement, ...saved.movement } }));
   await page.route('**/api/files/*', async (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"/>' }));
   await page.goto(`/finanzas/${id}`);
@@ -57,4 +57,64 @@ test('only who corrects the books cancels, and never what comes from a payment',
   await open(page, 'accountant', { movement: { source_type: 'payable_payment' } });
   await expect(page.getByText('Este movimiento viene de otro registro.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancelar gasto' })).toHaveCount(0);
+});
+
+const pending = { status: 'pending', total_cents: 24_350_00, subtotal_cents: 20_991_38, required_approver: 'manager', budget_line: { name: 'Cimentación', budget_cents: 95_000_00, spent_cents: 98_500_00 }, names: { ...movement.names, decider: null } };
+
+test('who can approve sees the impact, and rejects with a reason or approves', async ({ page }) => {
+  const saved: { movement: Shown } = { movement: pending };
+  await open(page, 'manager', saved);
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).click();
+  await expect(page.getByRole('heading', { name: 'Impacto en Cimentación' })).toBeVisible();
+  for (const text of ['Ya excedida por', '$3,500.00', 'Con este gasto subirá más.']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  const asked: unknown[] = [];
+  await page.route(`**/api/transactions/${id}/decide`, (route) => {
+    const answer = route.request().postDataJSON();
+    asked.push(answer);
+    saved.movement = { ...pending, status: answer.decision, decision_reason: answer.reason ?? null };
+    return route.fulfill({ json: {} });
+  });
+  await press('Rechazar');
+  await page.getByRole('radio', { name: 'Precio alto' }).check();
+  await page.getByLabel('Mensaje para Luis').fill('Pide otra cotización, por favor.');
+  expect(await violations(page)).toEqual([]);
+  await press('Rechazar gasto');
+  await expect(page.getByText('Rechazamos el gasto. Luis verá el motivo y podrá corregirlo.')).toBeVisible();
+  saved.movement = pending;
+  await page.reload();
+  await press('Autorizar');
+  await expect(page.getByText('Gasto autorizado. Se cargó a Casa García.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Autorizar', exact: true })).toHaveCount(0);
+  expect(asked).toEqual([{ version: 3, decision: 'rejected', reason: 'Precio alto: Pide otra cotización, por favor.' }, { version: 3, decision: 'approved' }]);
+});
+
+test('a manager does not decide their own expense, nor one that needs an Admin', async ({ page }) => {
+  for (const change of [{ created_by: 'yo' }, { required_approver: 'admin' }]) {
+    await page.unrouteAll();
+    await open(page, 'manager', { movement: { ...pending, ...change } });
+    await expect(page.getByRole('button', { name: 'Autorizar', exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByText('Solo un administrador puede autorizarlo.')).toBeVisible();
+});
+
+test('a manager asks for a correction of an approved one', async ({ page }) => {
+  const saved: { movement: Shown } = { movement: {} };
+  await open(page, 'manager', saved);
+  let asked: unknown;
+  await page.route(`**/api/transactions/${id}/request-correction`, (route) => {
+    asked = route.request().postDataJSON();
+    saved.movement = { status: 'cancelled', decision_reason: 'Comprobante: La foto no se lee' };
+    return route.fulfill({ json: {} });
+  });
+  await page.getByRole('button', { name: 'Pedir corrección' }).click();
+  await page.getByRole('radio', { name: 'Comprobante' }).check();
+  await page.getByLabel('Mensaje para Luis (opcional)').fill('La foto no se lee');
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Le pedimos a Luis que lo corrija.')).toBeVisible();
+  expect(asked).toEqual({ version: 3, wrong: 'receipt', note: 'La foto no se lee' });
+  await page.unrouteAll();
+  await open(page, 'manager', { movement: { total_cents: 20_000_01 } });
+  await expect(page.getByRole('button', { name: 'Pedir corrección' })).toHaveCount(0);
 });
