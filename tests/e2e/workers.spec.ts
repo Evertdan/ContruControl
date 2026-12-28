@@ -78,3 +78,75 @@ test('a new worker keeps their category, wage and overtime, and an error says wh
   expect(sent[0]).toMatchObject({ daily_wage_cents: null, pays_overtime: false, project_ids: [] });
   expect(sent[1]).toEqual({ id: sent[0]!.id, name: 'Hugo Ramírez', kind: 'site', category: 'Yesero', work_hours: '8', lunch_hours: '1', phone: '', daily_wage_cents: 350_50, pays_overtime: true, overtime_rate_cents: 45_00, project_ids: [garcia.id] });
 });
+
+/** The record of one worker that changes with what is sent. */
+async function openOne(page: Page) {
+  await enter(page);
+  const phone = { worker: { ...jose } as object, sent: [] as unknown[] };
+  await page.route(`**/api/employees/${jose.id}`, (route) => route.fulfill({ json: phone.worker }));
+  await page.route('**/api/employees?*', (route) => route.fulfill({ json: { ...list, data: [jose] } }));
+  await page.route('**/api/salary-advances?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, pending_cents: 200_00, earned_cents: 5_500_00 } }));
+  await page.route(`**/api/employees/${jose.id}/status`, (route) => {
+    const change = route.request().postDataJSON();
+    phone.sent.push(change);
+    if (change.last_day === '2026-01-05') return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa el cambio de estado.', fields: { last_day: 'José Martínez tiene pase de lista después de ese día. Corrige la fecha o la lista.' } } } });
+    phone.worker = { ...phone.worker, status: change.status, terminated_on: change.last_day ?? null };
+    return route.fulfill({ json: phone.worker });
+  });
+  await page.goto(`/personal/${jose.id}`);
+  return phone;
+}
+
+test('the record says what is owed, and leaving asks for the last day', async ({ page }) => {
+  const phone = await openOne(page);
+  await expect(page.getByText('$5,300.00')).toBeVisible();
+  await expect(page.getByText('771 555 0121')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Dar de baja' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Dar de baja' });
+  await expect(dialog).toContainText('José deja de aparecer en el pase de lista. Su historial y recibos se conservan. Le debes $5,300.00.');
+  expect(await violations(page)).toEqual([]);
+  await dialog.getByLabel('Último día').fill('2026-01-05');
+  await dialog.getByRole('button', { name: 'Dar de baja' }).click();
+  await expect(dialog).toContainText('tiene pase de lista después de ese día');
+  await dialog.getByLabel('Último día').fill('2026-01-24');
+  await dialog.getByRole('button', { name: 'Dar de baja' }).click();
+  await expect(page.getByText('Trabajó hasta el 24 ene 2026.')).toBeVisible();
+  await page.getByRole('button', { name: 'Reingresar' }).click();
+  await expect(page.getByText('Trabajó hasta')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cambiar estado' }).click();
+  await page.getByLabel('En descanso').check();
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('En descanso')).toBeVisible();
+  expect(phone.sent).toEqual([{ status: 'terminated', last_day: '2026-01-05' }, { status: 'terminated', last_day: '2026-01-24' }, { status: 'active' }, { status: 'resting' }]);
+});
+
+test('a resident reads the record without money nor changes', async ({ page }) => {
+  await enter(page, 'resident');
+  let asked = 0;
+  const { daily_wage_cents: _, overtime_rate_cents: __, ...shown } = jose;
+  await page.route(`**/api/employees/${jose.id}`, (route) => route.fulfill({ json: shown }));
+  await page.route('**/api/salary-advances?*', (route) => { asked += 1; return route.abort(); });
+  await page.goto(`/personal/${jose.id}`);
+  await expect(page.getByText('771 555 0121')).toBeVisible();
+  await expect(page.getByText(/Sueldo por día|Por pagar|\$/)).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
+  expect(asked).toBe(0);
+});
+
+test('editing sends every field with the version, and shows who changed it first', async ({ page }) => {
+  await openOne(page);
+  let sent: unknown;
+  await page.route(`**/api/employees/${jose.id}`, (route) => {
+    if (route.request().method() === 'GET') return route.fallback();
+    sent = route.request().postDataJSON();
+    return route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT', message: 'Alguien cambió a este trabajador. Revisa los datos actuales.' } } });
+  });
+  await page.getByRole('link', { name: 'Editar' }).click();
+  await page.getByLabel('Sueldo por día').fill('420');
+  await page.getByLabel('Paga horas extra').uncheck();
+  await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
+  await expect(page.getByRole('button', { name: 'Ver los datos actuales' })).toBeVisible();
+  expect(sent).toEqual({ name: 'José Martínez', kind: 'site', category: 'Oficial albañil', work_hours: '8', lunch_hours: '1', phone: '771 555 0121', daily_wage_cents: 420_00, pays_overtime: false, overtime_rate_cents: null, version: 1 });
+});

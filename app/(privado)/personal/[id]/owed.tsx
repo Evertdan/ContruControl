@@ -1,0 +1,32 @@
+'use client';
+import { LoadProblem } from '@/components/ui/states';
+import { useLoad } from '@/components/use-load';
+import { formatMxn } from '@/core/shared/money';
+
+type Balance = { pending_cents: number; earned_cents: number };
+const money = (cents: number) => formatMxn(BigInt(cents));
+const useBalance = (id: string) => useLoad<Balance>(`/api/salary-advances?employee_id=${id}&state=open&limit=1`);
+
+/** What the days that nobody has paid are worth, less what was given in advance. Only for who sees the payroll. */
+export function Owed({ id }: { id: string }) {
+  const { status, data, reload } = useBalance(id);
+  if (!data) return status === undefined ? null : <LoadProblem status={status} title="No pudimos calcular lo que le debes" onRetry={reload} />;
+  const owed = data.earned_cents - data.pending_cents;
+  return (
+    <section className="cc-card" aria-labelledby="owed">
+      <h2 id="owed">Por pagar</h2>
+      <dl className="cc-facts">
+        <div><dt>Días trabajados sin pagar</dt><dd>{money(data.earned_cents)}</dd></div>
+        <div><dt>Adelantos por descontar</dt><dd>{money(data.pending_cents)}</dd></div>
+        <div className="cc-facts__total"><dt>{owed < 0 ? 'Te debe' : 'Le debes'}</dt><dd>{money(Math.abs(owed))}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+/** The same in one sentence, for who is about to leave. */
+export function OwedNote({ id }: { id: string }) {
+  const { data } = useBalance(id);
+  const owed = data ? data.earned_cents - data.pending_cents : 0;
+  return owed === 0 ? null : <strong>{owed > 0 ? `Le debes ${money(owed)}.` : `Te debe ${money(-owed)} de adelantos.`}</strong>;
+}
