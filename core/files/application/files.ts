@@ -14,7 +14,7 @@ import { findMovement } from '@/core/finance/application/expenses';
 import { asOf, permissions, reaches, refuseReadOnly } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { countRecentFiles, findFile, findFileRecords, insertFile, isSameFile, isUsedElsewhere, linkToMovement, updateFile } from '@/db/files';
+import { countRecentFiles, findFile, findFileRecords, insertFile, isLinked, isSameFile, isUsedElsewhere, linkToMovement, updateFile } from '@/db/files';
 import { addTask } from '@/db/tasks';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { optional, text } from '@/lib/server/fields';
@@ -92,8 +92,10 @@ export async function requestUpload({ db, storage }: Services, who: AuthContext,
   const file = await withOrganization(db, organizationId, async (tx) => {
     const recent = await countRecentFiles(tx, userId);
     const isNew = await insertFile(tx, asked);
-    // One that was already registered can finish, whatever happened to the plan since.
-    const person = isNew ? asOf(who, capturedAt) : { ...who, readOnlySince: undefined };
+    // One that was already registered can finish, whatever happened to the plan since. Adding it to a record is a new change.
+    const record = movementId ?? logId ?? projectId ?? estimateId ?? materialId ?? assetId ?? eventId ?? receptionId;
+    const isGoingOn = !isNew && (!record || (await isLinked(tx, id, record)));
+    const person = isGoingOn ? { ...who, readOnlySince: undefined } : asOf(who, capturedAt);
     refuseReadOnly(person);
     if (isNew && recent >= uploadsPerHour) throw new AppError('RATE_LIMITED', 'Subiste muchos archivos en poco tiempo. Continúa en unos minutos.');
     const saved = (await isSameFile(tx, asked)) && (await findFile(tx, id));

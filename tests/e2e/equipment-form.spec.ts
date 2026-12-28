@@ -31,6 +31,9 @@ test('a machine is added, and its cost of an hour is calculated while it is writ
   await page.getByLabel('Contador actual').fill('2,500');
   await page.getByLabel('Servicio cada, horas').fill('500');
   await page.getByLabel('Costo al mes').fill('40,000');
+  // More decimals than what is kept: it is not calculated, and the screen goes on.
+  await page.getByLabel('Horas al mes').fill('0.1234567');
+  await expect(page.getByText('Sin datos')).toBeVisible();
   await page.getByLabel('Horas al mes').fill('160');
   await page.getByLabel('Litros por hora').fill('7');
   await page.getByLabel('Precio por litro').fill('25');

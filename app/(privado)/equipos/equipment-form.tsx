@@ -12,7 +12,7 @@ type Operator = { id: string; name: string; daily_wage_cents?: number; work_hour
 type Said = Record<'name' | 'monthly_cost' | 'monthly_hours' | 'fuel_liters_per_hour' | 'fuel_price' | 'maintenance_interval' | 'meter_value' | 'operator_employee_id' | 'project_id', string>;
 const pesos = (cents: number | undefined) => (cents === undefined ? '' : (cents / 100).toFixed(2));
 /** What is written as a number, without its commas. Empty when it is not one. */
-const plainNumber = (text: string) => { const clean = text.replaceAll(',', '').trim(); return /^\d+(\.\d+)?$/.test(clean) ? clean : ''; };
+const plainNumber = (text: string) => { const clean = text.replaceAll(',', '').trim(); return /^\d+(\.\d{1,6})?$/.test(clean) ? clean : ''; };
 
 /** The projects that are active. */
 export function ProjectField(props: Omit<ComponentProps<typeof SelectField>, 'children'>) {
