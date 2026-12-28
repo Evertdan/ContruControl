@@ -12,7 +12,7 @@ export type EstimateFields = {
   amortization_rate: string; amortization_cents: number; tax_rate: string; tax_cents: number; total_cents: number;
 };
 export type EstimateItem = { budget_item_id: string; name: string; unit: string; category: string; quantity: string; /** All of the concept, today. */ budget_quantity: string; unit_price_cents: number; total_cents: number };
-export type SavedEstimate = EstimateFields & { id: string; version: number; created_by: string; folio: string | null; status: EstimateStatus; status_reason: string | null; signed_pdf_file_id: string | null };
+export type SavedEstimate = EstimateFields & { id: string; version: number; created_by: string; folio: string | null; status: EstimateStatus; status_reason: string | null; signed_pdf_file_id: string | null; /** Where it is collected, once it is approved. */ receivable_id: string | null };
 
 export const estimates: Kind<EstimateFields> = {
   table: 'estimates',
@@ -20,7 +20,8 @@ export const estimates: Kind<EstimateFields> = {
   action: 'estimate.create',
   fields: ['project_id', 'issue_date', 'due_date', 'notes', 'rounding_cents', 'subtotal_cents', 'amortization_rate', 'amortization_cents', 'tax_rate', 'tax_cents', 'total_cents'],
   columns: sql`id, version, created_by, folio, status, status_reason, signed_pdf_file_id, project_id, issue_date::text as issue_date, due_date::text as due_date, notes, rounding_cents::float8 as rounding_cents, subtotal_cents::float8 as subtotal_cents,
-    trim_scale(amortization_rate)::text as amortization_rate, amortization_cents::float8 as amortization_cents, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents`,
+    trim_scale(amortization_rate)::text as amortization_rate, amortization_cents::float8 as amortization_cents, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents,
+    (select r.id from receivables r where r.source_type = 'estimate' and r.source_id = estimates.id and r.status <> 'cancelled') as receivable_id`,
   messages: { missing: 'No encontramos esta estimación.', duplicate: 'Esa estimación ya existe con otros datos.', changed: 'Alguien cambió esta estimación. Revisa los datos actuales.' },
 };
 

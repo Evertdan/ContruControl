@@ -29,7 +29,7 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
   const [step, setStep] = useState<Step>();
   const [reason, setReason] = useState('');
   const [isMissing, setIsMissing] = useState(false);
-  const { id, version, status, project_id, created_by, signatures, signed_pdf_file_id } = estimate;
+  const { id, version, receivable_id, status, project_id, created_by, signatures, signed_pdf_file_id } = estimate;
   const person = { userId, role: organization.role, projectIds: organization.project_ids };
   const canManage = Boolean(permissions['estimate.send'][organization.role]);
   const canEdit = status === 'draft' && reaches(person, 'estimate.update', { projectId: project_id, createdBy: created_by });
@@ -45,7 +45,8 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
   }
   const ask = step && step in asks ? (step as keyof typeof asks) : undefined;
   const why = step && step in reasons ? (step as keyof typeof reasons) : undefined;
-  if (!canManage && !canEdit) return null;
+  const canCollect = status === 'approved' && receivable_id && permissions['income.create'][organization.role];
+  if (!canManage && !canEdit && !canCollect) return null;
   return (
     <>
       {problem && !why && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' ? <Button variant="tertiary" onClick={onChange}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
@@ -53,6 +54,7 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
         {canManage && status === 'draft' && <Button onClick={() => setStep('send')}>Enviar a firma</Button>}
         {canManage && status === 'sent' && isSigned && <Button onClick={() => setStep('approve')}>Aprobada</Button>}
         {canManage && status === 'sent' && !isSigned && <Link className="cc-btn cc-btn--primary" href={`/estimaciones/${id}/firmar`}>Firmar</Link>}
+        {canCollect && <Link className="cc-btn cc-btn--primary" href={`/finanzas/cobro/${receivable_id}/registrar`}>Registrar cobro</Link>}
         {canEdit && <Link className="cc-btn cc-btn--secondary" href={`/estimaciones/${id}/editar`}>Editar</Link>}
         {canManage && status === 'sent' && <Button variant="secondary" onClick={() => setStep('reject')}>Rechazada</Button>}
         {canManage && (status === 'sent' || status === 'rejected') && <Button variant="secondary" onClick={() => setStep('reopen')}>Corregir</Button>}

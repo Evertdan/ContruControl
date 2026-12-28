@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Badge } from '@/components/ui/badge';
 import { TextField } from '@/components/ui/field';
@@ -11,6 +12,7 @@ import { DataTable } from '@/components/ui/table';
 import { useList, useSettled } from '@/components/use-list';
 import { formatDay } from '@/core/shared/dates';
 import { money } from '../movement-status';
+import { permissions } from '@/core/shared/permissions';
 import { type ListedAccount, stateOf } from './account';
 
 type Totals = Record<'pending' | 'overdue' | 'soon', { count: number; cents: number }>;
@@ -23,6 +25,7 @@ const amount = (one: ListedAccount) => money(isOwed(one) ? one.pending_cents : o
 
 /** What the clients owe, the first to be due on top. */
 export function Accounts() {
+  const canCollect = Boolean(permissions['income.create'][useMember().organization.role]);
   const [search, setSearch] = useState('');
   const q = useSettled(search.trim());
   const [view, setView] = useState<string>('pending');
@@ -69,6 +72,7 @@ export function Accounts() {
                 { key: 'due', header: 'Vence', cell: (one) => formatDay(one.due_date) },
                 { key: 'pending', header: 'Saldo', numeric: true, cell: amount },
                 { key: 'status', header: 'Estado', cell: (one) => <Badge {...stateOf(one)}>{stateOf(one).label}</Badge> },
+                { key: 'action', header: 'Acción', cell: (one) => canCollect && isOwed(one) && <Link href={`/finanzas/cobro/${one.id}/registrar`} aria-label={`Registrar cobro de ${one.description}`}>Registrar cobro</Link> },
               ]}
             />
           </section>
