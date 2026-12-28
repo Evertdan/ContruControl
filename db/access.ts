@@ -21,6 +21,9 @@ export const findMembership = (db: Database, organizationId: string, userId: str
       left join project_members p on p.organization_id = m.organization_id and p.team_member_id = m.id and p.removed_at is null
       where m.organization_id = ${organizationId} and m.user_id = ${userId}
       group by m.id, m.role, m.status`);
+    // Every ten minutes is enough to know who is around, without a write in each request nor waiting for who edits the member.
+    if (rows[0]?.status === 'active') await tx.execute(sql`
+      update team_members set last_access_at = now() where id in (select id from team_members where id = ${rows[0].id} and (last_access_at is null or last_access_at < now() - interval '10 minutes') for update skip locked)`);
     return rows[0] && { ...rows[0], subscription: await findSubscription(tx, organizationId) };
   });
 

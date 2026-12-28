@@ -216,6 +216,8 @@ CREATE TABLE team_members (LIKE _base INCLUDING ALL,
   accepted_at timestamptz,
   revoked_at timestamptz,
   last_access_at timestamptz,
+  invitation_hash text UNIQUE,
+  invitation_expires_at timestamptz,
   UNIQUE (organization_id, email),
   UNIQUE (organization_id, user_id)
 );
@@ -1298,6 +1300,10 @@ END $$;
 -- Elegir empresa: la persona encuentra sus propias membresías, solo para leerlas.
 CREATE POLICY own_membership ON team_members FOR SELECT USING (user_id = nullif(current_setting('app.user_id', true), ''));
 CREATE INDEX team_members_user_idx ON team_members (user_id);
+
+-- Anotar el último acceso no cuenta como cambio de la persona.
+DROP TRIGGER touch ON team_members;
+CREATE TRIGGER touch BEFORE UPDATE ON team_members FOR EACH ROW WHEN (OLD.last_access_at IS NOT DISTINCT FROM NEW.last_access_at) EXECUTE FUNCTION touch_row();
 ```
 
 ## Uso desde la aplicación

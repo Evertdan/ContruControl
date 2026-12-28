@@ -80,6 +80,7 @@ async function fill(company: Company): Promise<Record<string, string>> {
     simulations: await add('cost_simulations', { name: 'Simulación secreta', price_cents: 100, target_margin: '0.25' }),
     notifications: await add('notifications', { user_id: 'user', type: 'projects', severity: 'info', title: 'Aviso secreto', dedupe_key: 'x' }),
     'push-subscriptions': await device(),
+    'settings/team/invitations': await add('team_members', { email: 'invitada@secreto.test', role: 'resident', invitation_hash: randomUUID() }),
   };
 }
 

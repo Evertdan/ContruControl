@@ -204,6 +204,13 @@
       "when": 1798391493103,
       "tag": "0028_my_companies",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798391494103,
+      "tag": "0029_invitations",
+      "breakpoints": true
     }
   ]
 }
