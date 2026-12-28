@@ -4,7 +4,7 @@ import type { IconName } from '../ui/icon';
 export type Destination = { label: string; href: string; icon: IconName; detail?: string };
 type Guarded = Destination & { needs: Action };
 
-const home: Destination = { label: 'Inicio', href: '/', icon: 'grid' };
+const home: Destination = { label: 'Inicio', href: '/inicio', icon: 'grid' };
 const more: Destination = { label: 'Más', href: '/menu', icon: 'menu' };
 const settings: Destination = { label: 'Ajustes', href: '/ajustes', icon: 'sliders' };
 const profile: Destination = { label: 'Mi perfil', href: '/ajustes/perfil', icon: 'user' };
@@ -59,7 +59,7 @@ export function menu(role: Role): Destination[] {
 
 /** The most specific place that contains the address. */
 export function currentPlace(places: Destination[], pathname: string): string | undefined {
-  const inside = places.filter(({ href }) => pathname === href || (href !== '/' && pathname.startsWith(`${href}/`)));
+  const inside = places.filter(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
   return inside.toSorted((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 

@@ -21,8 +21,7 @@ test('an error is announced, and no access leads back home', async ({ page }) =>
   await page.goto('/componentes/estados/error');
   await expect(page.getByRole('alert').filter({ hasText: 'No pudimos cargar tus obras' })).toBeVisible();
   await page.goto('/componentes/estados/sin-permiso');
-  await page.getByRole('link', { name: 'Volver al inicio' }).click();
-  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('link', { name: 'Volver al inicio' })).toHaveAttribute('href', '/inicio');
 });
 
 test('loading has the shape of the list and stays still if the system asks', async ({ page }, info) => {

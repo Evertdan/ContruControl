@@ -130,7 +130,7 @@ async function register(page, device, take) {
     await photograph('/crear-empresa');
     await press('Crear empresa');
     await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
-    await page.getByText('Constructora de Prueba').waitFor();
+    await page.getByText('Entraste a Constructora de Prueba.').waitFor();
     await photograph('/inicio con empresa');
     await page.getByRole('link', { name: 'Cambiar de empresa' }).click();
     await page.getByText('Admin · 0 obras activas · Abierta').waitFor();

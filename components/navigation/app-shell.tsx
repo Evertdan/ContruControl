@@ -7,18 +7,19 @@ import { Icon, type IconName } from '../ui/icon';
 import { Sheet } from '../ui/sheet';
 import { useCompanyChange } from './company-change';
 import { LinkList } from './link-list';
+import { SignOut } from './sign-out';
 import { currentPlace, currentTab, quickActions, roleNames, sideBar, tabs, type Destination } from './modules';
 
-export type Member = { name: string; company: string; companies: number; role: Role };
-type Props = { member: Member; title?: string; subtitle?: string; children: ReactNode };
+export type Member = { name: string; company: string; companies?: number; role: Role };
+/** `back` is for a screen inside another: on a phone the way back and its main action (`footer`) take the place of the bars. */
+type Props = { member: Member; title?: string; subtitle?: string; back?: string; footer?: ReactNode; children: ReactNode };
 
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
-const account = (companies: number): (Destination & { tone?: 'error' })[] => [
+const account = (companies?: number): Destination[] => [
   { label: 'Mi perfil', detail: 'Datos y firma', href: '/ajustes/perfil', icon: 'user' },
-  { label: 'Cambiar de empresa', detail: companies === 1 ? 'Tienes 1 empresa' : `Tienes ${companies} empresas`, href: '/empresas', icon: 'building' },
+  { label: 'Cambiar de empresa', detail: !companies ? 'Entra a otra o crea una nueva' : companies === 1 ? 'Tienes 1 empresa' : `Tienes ${companies} empresas`, href: '/empresas', icon: 'building' },
   { label: 'Seguridad', detail: 'Contraseña y sesiones', href: '/ajustes/seguridad', icon: 'shield' },
   { label: 'Ayuda', detail: 'Preguntas frecuentes', href: '/ayuda', icon: 'help' },
-  { label: 'Cerrar sesión', href: '/salir', icon: 'close', tone: 'error' },
 ];
 
 function Tool({ href, label, icon }: { href: string; label: string; icon: IconName }) {
@@ -29,7 +30,7 @@ function Tool({ href, label, icon }: { href: string; label: string; icon: IconNa
  * The frame of every private screen: a bar at the bottom of a phone, on the left of a desktop.
  * A phone shows the title in its header; a desktop, over the content.
  */
-export function AppShell({ member: { name, company, companies, role }, title, subtitle, children }: Props) {
+export function AppShell({ member: { name, company, companies, role }, title, subtitle, back, footer, children }: Props) {
   const pathname = usePathname();
   useCompanyChange();
   const [open, setOpen] = useState<'actions' | 'account'>();
@@ -39,7 +40,7 @@ export function AppShell({ member: { name, company, companies, role }, title, su
     <Link key={href} href={href} prefetch={false} aria-current={href === current ? 'page' : undefined}><Icon name={icon} size={24} />{label}</Link>
   );
   return (
-    <div className="cc-shell">
+    <div className={`cc-shell${back ? ' cc-shell--inner' : ''}`}>
       <a href="#contenido" className="cc-skip">Ir al contenido</a>
       <nav className="cc-side" aria-label="Principal">
         {/* eslint-disable-next-line @next/next/no-img-element -- a brand SVG needs no optimization */}
@@ -48,6 +49,7 @@ export function AppShell({ member: { name, company, companies, role }, title, su
       </nav>
       <div className="cc-shell__body">
         <header className="cc-appbar">
+          {back && <span className="cc-appbar__phone cc-appbar__back"><Tool href={back} label="Regresar" icon="back" /></span>}
           <div className="cc-appbar__phone">
             {title ? <h1>{title}</h1>
               // eslint-disable-next-line @next/next/no-img-element -- a brand SVG needs no optimization
@@ -67,6 +69,7 @@ export function AppShell({ member: { name, company, companies, role }, title, su
           {title && <h1 className="cc-shell__title">{title}</h1>}
           {children}
         </main>
+        {footer && <div className="cc-footer" role="region" aria-label="Acción principal">{footer}</div>}
       </div>
       <nav className="cc-tabbar" aria-label="Principal">
         {places.slice(0, 2).map((each) => link(each))}
@@ -80,6 +83,7 @@ export function AppShell({ member: { name, company, companies, role }, title, su
           <div><strong>{name}</strong><p className="cc-note">{company} · {roleNames[role]}</p></div>
         </div>
         <LinkList links={account(companies)} onFollow={close} />
+        <SignOut />
       </Sheet>
     </div>
   );

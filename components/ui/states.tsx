@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Button } from './button';
 import { Icon, type IconName } from './icon';
 
 export function Loading({ label = 'Cargando' }: { label?: string }) {
@@ -37,9 +38,15 @@ export function StatePanel({ icon, tone = 'primary', title, detail, children }: 
 export function NoAccess() {
   return (
     <StatePanel icon="shield" tone="denied" title="No tienes acceso a esta sección" detail="Pídele a un Admin de tu empresa que cambie tus permisos.">
-      <Link href="/" className="cc-btn cc-btn--primary">Volver al inicio</Link>
+      <Link href="/inicio" className="cc-btn cc-btn--primary">Volver al inicio</Link>
     </StatePanel>
   );
+}
+
+/** What did not load, by the answer of the server: `status` is 0 without a signal. */
+export function LoadProblem({ status, title, onRetry }: { status: number; title: string; onRetry: () => void }) {
+  if (status === 403) return <NoAccess />;
+  return <Message error title={title} detail={status === 0 ? 'Conéctate a internet e intenta de nuevo.' : 'Algo falló de nuestro lado. Inténtalo de nuevo.'} action={<Button onClick={onRetry}>Reintentar</Button>} />;
 }
 
 /** The shape of a list while it arrives: cards on a phone, rows on a desktop. */
