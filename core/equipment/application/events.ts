@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
-import { checkBudgetCategory } from '@/core/finance/application/expenses';
+import { addExpense, authorizeExpense, checkBudgetCategory, expenseFields, lockExpenses } from '@/core/finance/application/expenses';
 import { AppError } from '@/core/shared/errors';
 import { dec, decimalText, hourlyCost, usageCharge } from '@/core/shared/money';
 import { authorize, authorizeProject } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import type { Equipment } from '@/db/equipment';
-import { addUse, findEvent, setMeter } from '@/db/equipment-events';
+import { addFuel, addUse, findEvent, isSamePayment, setMeter } from '@/db/equipment-events';
 import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
@@ -19,17 +19,24 @@ const invalid = 'Revisa los datos del uso.';
 const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
 const uuid = z.uuid().toLowerCase();
 const meter = (message: string) => amount(2, 100_000_000, message);
+const day = z.iso.date('Elige la fecha.').refine((one) => one >= '2000-01-01', 'Revisa la fecha.');
 const use = z.strictObject({
   id: uuid, type: z.literal('usage'), meter_start: meter('Escribe lo que marcaba al empezar.'), meter_value: meter('Escribe lo que marca ahora.'),
   // One that counts hours already says them.
-  hours: optional(amount(2, 100_000, 'Escribe cuántas horas trabajó.')).default(null), occurred_on: z.iso.date('Elige la fecha.').refine((day) => day >= '2000-01-01', 'Revisa la fecha.'),
+  hours: optional(amount(2, 100_000, 'Escribe cuántas horas trabajó.')).default(null), occurred_on: day,
   project_id: uuid.nullable().optional(), budget_category_id: uuid.nullable().default(null),
+});
+const load = z.strictObject({
+  id: uuid, type: z.literal('fuel'), liters: amount(3, 1_000_000, 'Escribe cuántos litros.').refine((value) => value !== '0', 'Escribe cuántos litros.'), total_cents: expenseFields.shape.total_cents,
+  payment_method: expenseFields.shape.payment_method, has_invoice: z.boolean().default(false), meter_value: optional(meter('Escribe lo que marca el contador.')).default(null),
+  occurred_on: day, project_id: uuid.nullable().optional(), budget_category_id: uuid.nullable().default(null),
 });
 
 /** Registers what happened to a machine. */
 export async function registerEvent(person: AuthContext, equipmentId: string, input: unknown, db: Database = database()) {
   authorize(person, 'equipment.use');
-  return (input as { type?: unknown } | null)?.type === 'usage' ? registerUse(person, equipmentId, input, db) : reportFailure(person, equipmentId, input, db);
+  const register = { usage: registerUse, fuel: registerFuel }[String((input as { type?: unknown } | null)?.type)] ?? reportFailure;
+  return register(person, equipmentId, input, db);
 }
 
 /** One that a phone captured without a signal. */
@@ -89,6 +96,35 @@ async function registerUse(person: AuthContext, equipmentId: string, input: unkn
     if (!(await addUse(tx, person, { ...asked, hours, equipment_id: one.id, project_id: project?.id ?? null }, usageCharge({ ownership: one.ownership, base }, hours)))) throw taken();
     await setMeter(tx, one.id, asked.meter_value);
     await recordChange(tx, { organizationId, userId, projectId: project?.id, action: 'equipment.use', entityType: 'equipment', entityId: one.id, summary: `Registró ${hours} horas de uso de ${one.name}.` });
+    return { record: await detailOf(tx, person, one.id), created: true };
+  });
+}
+
+/** A load of fuel is one expense, with the limits of any other. The project is not charged for it again when the machine works. */
+async function registerFuel(person: AuthContext, equipmentId: string, input: unknown, db: Database) {
+  const { type: _, total_cents, payment_method, has_invoice, ...asked } = readFields(load, input, 'Revisa los datos de la carga.');
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    const projectId = asked.project_id === undefined ? (await reachEquipment(tx, person, 'equipment.use', equipmentId)).project_id : asked.project_id;
+    authorizeExpense(person, 'expense.create', projectId);
+    const project = await lockExpenses(tx, organizationId, userId, projectId);
+    const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true);
+    const before = await findEvent(tx, asked.id);
+    const taken = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esa carga ya se guardó con otros datos.');
+    if (before) {
+      const isSame = before.type === 'fuel' && before.created_by === userId && before.equipment_id === one.id && (asked.project_id === undefined || before.project_id === asked.project_id) && before.cost_cents === total_cents
+        && (['occurred_on', 'liters', 'meter_value', 'budget_category_id'] as const).every((name) => before[name] === asked[name]) && (await isSamePayment(tx, before.id, { payment_method, has_invoice }));
+      if (!isSame) throw taken();
+      return { record: await detailOf(tx, person, one.id), created: false };
+    }
+    if (asked.meter_value && dec(asked.meter_value) < dec(one.meter_value)) throw new AppError('VALIDATION_FAILED', 'Revisa los datos de la carga.', { meter_value: `El contador ya marcaba ${one.meter_value}.` });
+    // The expense checks its day, its project and its budget line.
+    await addExpense(tx, person, {
+      id: crypto.randomUUID(), type: 'expense', category: 'tools', description: `Combustible de ${one.name}: ${asked.liters} L`, occurred_on: asked.occurred_on, total_cents, payment_method, has_invoice, project_id: projectId, budget_category_id: asked.budget_category_id,
+    }, project, { source_type: 'equipment_event', source_id: asked.id });
+    if (!(await addFuel(tx, person, { ...asked, cost_cents: total_cents, equipment_id: one.id, project_id: projectId }))) throw taken();
+    if (asked.meter_value) await setMeter(tx, one.id, asked.meter_value);
+    await recordChange(tx, { organizationId, userId, projectId: projectId ?? undefined, action: 'equipment.use', entityType: 'equipment', entityId: one.id, summary: `Cargó ${asked.liters} litros a ${one.name}.` });
     return { record: await detailOf(tx, person, one.id), created: true };
   });
 }
