@@ -161,6 +161,7 @@ Las historias de sincronización y de tareas en segundo plano deben dejar estos 
 | --- | --- |
 | `sync_operation` | `outcome`: `applied` o `rejected` |
 | `task` | `outcome`: `done`, `retry` o `failed`; `wait_ms`, el tiempo que esperó |
+| `quote_timing` | `quote_steps`: segundos y toques de cada paso de una cotización nueva. La meta es 120 segundos y 15 toques en total |
 
 ## Publicar y revertir
 

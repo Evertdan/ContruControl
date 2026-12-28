@@ -101,6 +101,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/concepts/import` | El cuerpo es el archivo, Excel o CSV, de hasta 5 MB y 1,000 conceptos. Agrega las filas correctas y responde `rows`, `valid`, `imported` y `problems` por fila; `?dry_run=true` solo valida |
 | `CRUD /api/quote-templates` | Plantillas |
 | `CRUD /api/quotes` | Cotizaciones; solo se edita en borrador. Al consultar una, `tracking` dice cuándo se creó, envió, vio y respondió, y si ya tiene obra |
+| `POST /api/quote-timings` | Segundos y toques de cada uno de los cuatro pasos de una cotización nueva: `{ "steps": [{ "seconds", "taps" }] }`. Solo queda en los registros, sin decir de qué cotización ni de qué cliente |
 | `POST /api/quotes/:id/duplicate` | Nuevo borrador |
 | `POST /api/quotes/:id/share` | Asigna folio la primera vez y crea el enlace; sigue en borrador |
 | `POST /api/quotes/:id/send` | La persona confirma que la envió: congela y pasa a `sent`. Exige un enlace vigente |

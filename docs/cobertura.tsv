@@ -740,6 +740,7 @@ ruta	CRUD /api/concepts	CC-204	1	planeado	Catálogo.
 ruta	POST /api/concepts/import	CC-204	2	planeado	Importación; agregar modo de validación dry_run.
 ruta	CRUD /api/quote-templates	CC-205	1	planeado	Plantillas.
 ruta	CRUD /api/quotes	CC-303	2	planeado	Guardado y recálculo.
+ruta	POST /api/quote-timings	CC-405	1	planeado	Duración y toques, sin datos del cliente.
 ruta	POST /api/quotes/:id/duplicate	CC-304	2	planeado	Duplicar.
 ruta	POST /api/quotes/:id/share	CC-402	1	planeado	Folio, token y enlace.
 ruta	POST /api/quotes/:id/send	CC-403	2	planeado	Confirmar envío.

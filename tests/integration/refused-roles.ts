@@ -153,6 +153,7 @@ export const refused: Record<string, string[]> = {
     'POST quote-templates',
     'POST quote-templates/[id]/archive',
     'POST quote-templates/[id]/unarchive',
+    'POST quote-timings',
     'POST quotes',
     'POST quotes/[id]/cancel',
     'POST quotes/[id]/convert',
