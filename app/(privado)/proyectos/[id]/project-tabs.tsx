@@ -7,6 +7,7 @@ import { type Action, permissions } from '@/core/shared/permissions';
 const tabs: { label: string; path: string; needs: Action }[] = [
   { label: 'Resumen', path: '', needs: 'project.read' },
   { label: 'Presupuesto', path: '/presupuesto', needs: 'project.read_costs' },
+  { label: 'Personal', path: '/personal', needs: 'worker.read' },
 ];
 
 /** The sections of a project that this role can open. */
