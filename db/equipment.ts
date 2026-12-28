@@ -25,13 +25,17 @@ export const equipment: Kind<EquipmentFields> = {
 };
 export const newEquipment: Kind<EquipmentFields & FirstFields> = { ...equipment, fields: [...equipment.fields, 'meter_unit', 'meter_value', 'last_maintenance_meter', 'project_id'] };
 
+export type OpenFailure = { id: string; failure_type: string; severity: 'minor' | 'medium' | 'critical'; description: string; reported_at: string; reported_by: string | null };
 export type EquipmentFilter = { projectIds?: string[] | undefined; id?: string; project_id?: string | undefined; status?: EquipmentStatus | undefined; archived: boolean; q: string };
-export type ListedEquipment = Equipment & { project: string | null; operator: string | null; next_maintenance_meter: string; /** What the operator earns in a day of so many hours. */ wage_cents: number; work_hours: string };
+export type ListedEquipment = Equipment & { project: string | null; operator: string | null; next_maintenance_meter: string; /** The open ones, the most serious first. */ failures: OpenFailure[]; /** What the operator earns in a day of so many hours. */ wage_cents: number; work_hours: string };
 const reached = ({ projectIds, project_id }: Pick<EquipmentFilter, 'projectIds' | 'project_id'>) => sql`${projectIds ? sql`and e.project_id = any(${sql.param(projectIds)}::uuid[])` : sql``} ${project_id ? sql`and e.project_id = ${project_id}` : sql``}`;
 
 export async function listEquipment(tx: Transaction, { after, limit }: Page, { id, status, archived, q, ...places }: EquipmentFilter): Promise<ListedEquipment[]> {
   const { rows } = await tx.execute<ListedEquipment>(sql`
     select e.*, p.name as project, w.name as operator, trim_scale(e.last_maintenance_meter::numeric + e.maintenance_interval::numeric)::text as next_maintenance_meter,
+      (select coalesce(json_agg(json_build_object('id', f.id, 'failure_type', f.failure_type, 'severity', f.severity, 'description', f.description, 'reported_at', to_char(f.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+        'reported_by', (select name from team_members t where t.user_id = f.created_by limit 1)) order by array_position(array['critical', 'medium', 'minor'], f.severity), f.created_at, f.id), '[]')
+        from equipment_events f where f.equipment_id = e.id and f.type = 'failure' and f.resolved_at is null) as failures,
       coalesce(w.daily_wage_cents, 0)::float8 as wage_cents, trim_scale(coalesce(w.work_hours, 8))::text as work_hours
     from (select ${equipment.columns} from equipment) e left join projects p on p.id = e.project_id left join employees w on w.id = e.operator_employee_id
     where ${id ? sql`e.id = ${id}` : sql`(e.archived_at is not null) = ${archived}`} ${reached(places)} ${status ? sql`and e.status = ${status}` : sql``}

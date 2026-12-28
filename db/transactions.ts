@@ -23,6 +23,9 @@ export const expenses: Kind<ExpenseFields> = {
   messages: { missing: 'No encontramos este gasto.', duplicate: 'Ese gasto ya existe con otros datos.', changed: 'Alguien cambió este gasto. Revisa los datos actuales.' },
 };
 
+/** The ones that a person captures and corrects by themselves. The rest follow the payment that they come from. */
+export const ownSources = ['direct', 'equipment_event'];
+
 export const incomes: Kind<ExpenseFields> = {
   ...expenses,
   entityType: 'income',
@@ -34,7 +37,7 @@ export const incomes: Kind<ExpenseFields> = {
 export async function spentOn(tx: Transaction, { userId, projectId, day, except }: { userId: string; projectId: string | null; day: string; except?: string }): Promise<number> {
   const { rows } = await tx.execute<{ total: number }>(sql`
     select coalesce(sum(total_cents), 0)::float8 as total from transactions
-    where type = 'expense' and source_type = 'direct' and created_by = ${userId} and occurred_on = ${day} and project_id is not distinct from ${projectId}::uuid and status in ('pending', 'approved') ${except ? sql`and id <> ${except}` : sql``}`);
+    where type = 'expense' and source_type = any(${sql.param(ownSources)}) and created_by = ${userId} and occurred_on = ${day} and project_id is not distinct from ${projectId}::uuid and status in ('pending', 'approved') ${except ? sql`and id <> ${except}` : sql``}`);
   return rows[0]!.total;
 }
 

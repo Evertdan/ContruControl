@@ -26,6 +26,8 @@ export function noticeOf({ kind, severity, id, project_name, title, amount_cents
       return { ...common, type: 'stock', entityType: 'material', period: 'negative', title: 'Existencia negativa', body: title };
     case 'low':
       return { ...common, type: 'stock', entityType: 'material', period: 'low', title: 'Material bajo', body: title };
+    case 'failure':
+      return { ...common, type: 'equipment', entityType: 'equipment', period: 'failure', title: 'Equipo con falla', body: joined(title, project_name) };
     case 'correction':
       return undefined; // whoever rejected the expense already told its author
   }
