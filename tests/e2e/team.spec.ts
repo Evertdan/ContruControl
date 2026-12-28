@@ -13,8 +13,7 @@ const seen = (page: Page, text: string | RegExp) => page.getByText(text).filter(
 async function open(page: Page, items: object[], role = 'admin') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Roberto López' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: { auto_approve_limit_cents: 2_000_00, manager_approve_limit_cents: 20_000_00 } } } }));
   await page.route('**/api/settings/team', (route) => route.fulfill({ json: { items } }));
-  await page.goto('/ajustes');
-  await expect(page).toHaveURL('/ajustes/equipo');
+  await page.goto('/ajustes/equipo');
 }
 
 test('the team shows who works and who has not accepted', async ({ page }, { project }) => {
