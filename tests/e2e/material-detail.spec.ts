@@ -15,6 +15,7 @@ async function open(page: Page, role = 'manager') {
   ] }], next_cursor: null, places: [] } }));
   await page.route(/\/api\/(inventory\/movements|materials)/, (route) => {
     const request = route.request();
+    if (request.url().endsWith('/prices')) return route.fulfill({ json: { offers: [{ product_id: 'x1', supplier_id: 's1', supplier: 'Materiales López', price_cents: 180_00, over_cheapest_cents: 0 }, { product_id: 'x2', supplier_id: 's2', supplier: 'Ferretería Sur', price_cents: 185_00, over_cheapest_cents: 5_00 }] } });
     if (request.method() === 'GET') return route.fulfill({ json: { data: [{ id: 'v1', type: 'consumption', material_id: material, material: 'Cemento gris 50 kg', unit: 'bultos', quantity: '38', occurred_on: '2026-01-26', reason: 'Losa', author: 'Luis Hernández', from_location_id: garcia, from_name: 'Casa García', to_location_id: null, to_name: null, order_id: null, order_folio: null }], next_cursor: null } });
     server.sent.push({ method: request.method(), path: new URL(request.url()).pathname, body: request.postDataJSON() });
     if (server.problem) return route.fulfill({ status: 422, json: { error: server.problem } });
@@ -71,4 +72,13 @@ test('a resident sees it but does not adjust it', async ({ page }) => {
   await open(page, 'resident');
   await expect(page.getByText('−38 bultos')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ajustar existencia' })).toHaveCount(0);
+});
+
+test('what is running out is ordered from who sells it', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: 'Pedir' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Pedir Cemento gris 50 kg' });
+  await expect(sheet.getByRole('link', { name: /Ferretería Sur.*\$5\.00 más caro/ })).toBeVisible();
+  await expect(sheet.getByRole('link', { name: /Materiales López.*El más barato/ })).toHaveAttribute('href', `/pedidos/nuevo?proveedor=s1&producto=x1&lugar=${garcia}`);
+  expect(await violations(page)).toEqual([]);
 });

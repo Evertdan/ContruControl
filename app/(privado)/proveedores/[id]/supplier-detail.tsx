@@ -6,6 +6,7 @@ import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
@@ -34,8 +35,14 @@ export function SupplierDetail({ id }: { id: string }) {
     if (saved) reload();
   }
   const facts = supplier && [['Contacto', supplier.contact_name], ['Teléfono', formatPhone(supplier.phone)], ['Qué vende', supplier.categories.join(', ')], ['Crédito', supplier.credit_days ? `${creditOf(supplier)}, desde que entrega` : creditOf(supplier)], ['Correo', supplier.email], ['Ciudad', supplier.city], ['Dirección', supplier.address], ['Notas', supplier.notes]].filter(([, value]) => value);
+  const actions = supplier?.archived_at === null && (
+    <>
+      {canEdit && <Link className="cc-btn cc-btn--secondary" href={`/proveedores/${id}/editar`}>Editar proveedor</Link>}
+      {permissions['order.create'][role] && <Link className="cc-btn cc-btn--primary" href={`/pedidos/nuevo?proveedor=${id}`}><Icon name="add" />Hacer pedido</Link>}
+    </>
+  );
   return (
-    <Screen title={supplier?.name ?? 'Proveedor'} subtitle={supplier?.city ?? undefined} back="/proveedores" needs="supplier.read">
+    <Screen title={supplier?.name ?? 'Proveedor'} subtitle={supplier?.city ?? undefined} back="/proveedores" needs="supplier.read" action={actions}>
       {problem && <Alert tone="error">{problem.message}</Alert>}
       {status === undefined && !supplier && <LoadingList label="Cargando al proveedor" />}
       {status === 404 && <Message title="No encontramos este proveedor" detail="Vuelve a la lista para elegir otro." />}
@@ -52,9 +59,9 @@ export function SupplierDetail({ id }: { id: string }) {
           </section>
           <Prices supplierId={id} isArchived={Boolean(supplier.archived_at)} />
           {supplier.orders && <Orders {...supplier.orders} />}
-          {!supplier.archived_at && (canEdit || canArchive) && (
+          {supplier.archived_at === null && (
             <div className="cc-row">
-              {canEdit && <Link className="cc-btn cc-btn--secondary" href={`/proveedores/${id}/editar`}>Editar proveedor</Link>}
+              <div className="cc-only-phone"><div className="cc-row">{actions}</div></div>
               {canArchive && <Button variant="tertiary" onClick={() => { forget(); setIsArchiving(true); }}>Archivar</Button>}
             </div>
           )}

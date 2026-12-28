@@ -91,3 +91,12 @@ test('one that was already sent is not edited here', async ({ page }) => {
   await open(page, `/pedidos/nuevo?id=${saved.id}`, { orders: [{ ...saved, status: 'approved' }] });
   await expect(page.getByText('Este pedido ya no es un borrador')).toBeVisible();
 });
+
+test('from a material that runs out, its supplier, its place and its price are ready', async ({ page }) => {
+  await open(page, `/pedidos/nuevo?proveedor=${uuid(5, 1)}&producto=${uuid(6, 1)}&lugar=${uuid(4, 2)}`);
+  await expect(page.getByLabel('Para', { exact: true })).toHaveValue(uuid(4, 2));
+  await expect(page.getByLabel('Proveedor', { exact: true })).toHaveValue(uuid(5, 1));
+  await expect(page.getByRole('region', { name: 'Cemento gris' })).toBeVisible();
+  await page.getByLabel('Cantidad, bulto').fill('10');
+  await expect(page.getByText('$2,146.00').filter({ visible: true }).first()).toBeVisible();
+});

@@ -28,16 +28,20 @@ export function OrderForm({ draft, suppliers, products, places, onSaved }: Props
   const [company] = useRecords<Company>('company') ?? [];
   const budgets = useRecords<{ id: string; categories: Category[] }>('budget');
   const projects = useRecords<{ id: string; status: string }>('project');
-  const [linkedProject, linkedSupplier] = [useAskedId('obra'), useAskedId('proveedor')];
+  const [linkedProject, linkedPlace, linkedSupplier, linkedProduct] = [useAskedId('obra'), useAskedId('lugar'), useAskedId('proveedor'), useAskedId('producto')];
   const [id] = useState(() => draft?.id ?? crypto.randomUUID());
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
-  const [form, setForm] = useState<FormDraft>(() => ({
-    supplier_id: draft?.supplier_id ?? linkedSupplier ?? '', location_id: draft?.location_id ?? places.find(({ project_id }) => project_id && project_id === linkedProject)?.id ?? '', required_date: draft?.required_date ?? '', notes: draft?.notes ?? '',
-    lines: (draft?.items ?? []).map((one) => {
-      const product = products.find((other) => other.id === one.product_id);
-      return { id: one.id, product_id: one.product_id, name: product?.name ?? 'Material', unit: product?.unit ?? '', quantity: one.quantity, price: written(one.unit_price_cents ?? product?.current_price_cents ?? 0), budget_category_id: one.budget_category_id ?? '' };
-    }),
-  }));
+  const [form, setForm] = useState<FormDraft>(() => {
+    // What it was opened to order, if that supplier still sells it.
+    const asked = products.filter((one) => one.id === linkedProduct && one.supplier_id === linkedSupplier && !one.archived_at).map((one) => ({ id: crypto.randomUUID(), product_id: one.id, quantity: '', unit_price_cents: undefined, budget_category_id: null }));
+    return {
+      supplier_id: draft?.supplier_id ?? linkedSupplier ?? '', location_id: draft?.location_id ?? places.find(({ id: place, project_id }) => place === linkedPlace || (project_id && project_id === linkedProject))?.id ?? '', required_date: draft?.required_date ?? '', notes: draft?.notes ?? '',
+      lines: (draft?.items ?? asked).map((one) => {
+        const product = products.find((other) => other.id === one.product_id);
+        return { id: one.id, product_id: one.product_id, name: product?.name ?? 'Material', unit: product?.unit ?? '', quantity: one.quantity, price: written(one.unit_price_cents ?? product?.current_price_cents ?? 0), budget_category_id: one.budget_category_id ?? '' };
+      }),
+    };
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [hasFailed, setHasFailed] = useState(false);
   const [busy, setBusy] = useState(false);
