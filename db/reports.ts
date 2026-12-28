@@ -1,4 +1,6 @@
 import { sql } from 'drizzle-orm';
+import type { Letterhead } from '@/lib/server/pdf';
+import { letterhead } from './quotes';
 import type { Transaction } from './tenant';
 
 /** `projectIds` limits it to those projects, and `project_id`, to one of them. */
@@ -46,4 +48,10 @@ export async function clientBalances(tx: Transaction, reach: Reach): Promise<Cli
     from clients c left join agreed a on a.client_id = c.id left join income i on i.client_id = c.id left join owed o on o.client_id = c.id
     where a.client_id is not null or i.client_id is not null or o.client_id is not null order by c.name, c.id`);
   return rows;
+}
+
+/** The company as its documents show it, with its date of today. */
+export async function reportCompany(tx: Transaction, organizationId: string): Promise<{ company: Letterhead; today: string }> {
+  const { rows } = await tx.execute<{ company: Letterhead; today: string }>(sql`select ${letterhead} as company, (now() at time zone o.timezone)::date::text as today from organizations o where o.id = ${organizationId}`);
+  return rows[0]!;
 }

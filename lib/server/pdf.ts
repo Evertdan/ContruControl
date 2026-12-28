@@ -92,7 +92,7 @@ export function drawTable({ doc, style, line, room }: Pdf, columns: readonly Col
   }
 }
 
-export function drawTotals({ doc, style, room }: Pdf, color: string, totals: [string, number][], total: number) {
+export function drawTotals({ doc, style, room }: Pdf, color: string, totals: [string, number][], total: number, name = 'Total') {
   room(totals.length * 18 + 60);
   doc.y += 12;
   const amount = (label: string, cents: number, size: number, weight: 'text' | 'bold') => {
@@ -105,7 +105,7 @@ export function drawTotals({ doc, style, room }: Pdf, color: string, totals: [st
   for (const [label, cents] of totals) amount(label, cents, 10, 'text');
   doc.moveTo(margin + 250, doc.y).lineTo(margin + width, doc.y).lineWidth(1.5).strokeColor(color).stroke();
   doc.y += 8;
-  amount('Total', total, 15, 'bold');
+  amount(name, total, 15, 'bold');
 }
 
 /** The same data with the characters that the font can draw. What it cannot draw would leave a hole that nobody notices. */

@@ -53,6 +53,8 @@ const open = async () => {
 
 test('the server draws it in the background, asked once however many times the screen asks', async () => {
   expect(await ask()).toEqual({ status: 202, place: undefined, retry: '2', cache: 'no-store' });
+  // As if the slot of the queue had just changed.
+  await db.execute(sql`update pgboss.job set singleton_on = singleton_on - interval '30 seconds' where name = 'quote.pdf' and data->>'quoteId' = ${id}`);
   await ask();
   expect(await tasks()).toEqual([{ data: { organizationId: company.id, quoteId: id } }]);
   await make();
