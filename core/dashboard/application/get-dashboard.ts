@@ -5,6 +5,7 @@ import { readProjectSummary } from '@/core/finance/application/project-summary';
 import { authorize, authorizeProject, permissions, type Action } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { activeProjects, collected, countEquipment, countWorkers, needsAttention, ownExpenses, payrollToPay, siteDays } from '@/db/dashboard';
+import { countFleet } from '@/db/equipment';
 import { withOrganization } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
@@ -37,6 +38,7 @@ export async function getDashboard(person: AuthContext, query: URLSearchParams, 
       projects: { count, latest: projects },
       people: workers ? { ...(await countWorkers(tx, workers)), payroll_to_pay_cents: payroll ? await payrollToPay(tx, payroll) : null } : null,
       equipment: permissions['equipment.read'][role] === 'organization' ? await countEquipment(tx, projectId) : null,
+      fleet: permissions['equipment.read'][role] === 'organization' ? await countFleet(tx, { project_id: projectId }) : null,
       // The start of a resident is the day of the work, with no money but what they spent.
       day: role === 'resident' ? { projects: await siteDays(tx, today, reachOf('attendance.read')!), expenses: await ownExpenses(tx, userId, reachOf('expense.read')!) } : null,
       attention: await needsAttention(tx, watchedBy(person, projectId)),

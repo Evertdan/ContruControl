@@ -98,6 +98,7 @@ test('each role sees what is for it, and a resident sees no money', async () => 
   const admin = (await ask()).body;
   expect(admin.people).toEqual({ site: 3, office: 1, payroll_to_pay_cents: 400_00 });
   expect(admin.equipment).toMatchObject({ in_use: 1, rented: 0 });
+  expect(admin.fleet).toEqual({ active: 0, failure: 0, maintenance: 0, inactive: 0, in_transit: 0 });
   await as('accountant', []);
   expect((await ask()).body).toMatchObject({ money: { current: { cash_in_cents: 1_000_00 } }, projects: { count: 2 }, people: { payroll_to_pay_cents: 400_00 } });
   await as('manager');

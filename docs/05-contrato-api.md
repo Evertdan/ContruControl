@@ -201,7 +201,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/assets/:id/events` | Según `type`: `transfer` (`to_location_id`, `responsible_employee_id`, `in_transit`), `repair`, `repaired` o `retire` (`retire_reason`: `wear`, `breakage`, `theft`, `sale` u `other`; solo quien administra el inventario). Lleva `version` |
 | `POST /api/assets/:id/rentals` | Rentar: `renter_name`, `rate_period`, `rate_cents`, `starts_on`, `expected_return_on`, `due_date`, `total_cents` y `has_invoice`. Crea la cuenta por cobrar |
 | `POST /api/assets/:id/return` | Devolver: `to_location_id`, `returned_on` y `needs_repair`. No cambia la cuenta por cobrar |
-| `CRUD /api/equipment` | Equipos |
+| `CRUD /api/equipment` | Equipos, con `next_maintenance_meter` y, solo para quien ve costos, `hourly_cost` (`base_cents`, `operator_cents`, `fuel_cents` y `total_cents`; `null` si no hay horas al mes). Filtros `q`, `status`, `project_id` y `archived`; `totals` cuenta los equipos por estado. El contador, la obra y el estado no se editan |
 | `POST /api/equipment/:id/events` | Uso, combustible, falla, mantenimiento o asignación |
 | `POST /api/equipment/:id/failures/:event_id/resolve` | Marcar reparada: qué se hizo, costo y contador |
 | `POST /api/equipment/:id/status` | Cambiar estado con motivo |
