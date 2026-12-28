@@ -82,6 +82,7 @@ export function PendingList() {
                       <div className="cc-row">
                         {one.operation?.type === expense && one.operation.state === 'rejected' && <Link className="cc-btn cc-btn--secondary" href={`/pendientes/gasto?id=${one.operation.payload.id}`} aria-label={`Corregir: ${title}`}>Corregir gasto</Link>}
                         {one.operation?.type === 'attendance.upsert' && one.operation.state === 'conflict' && <Link className="cc-btn cc-btn--secondary" href={`/personal/lista/comparar?id=${one.id}`} aria-label={`Comparar: ${title}`}>Comparar listas</Link>}
+                        {one.operation?.type === 'daily_log.upsert' && one.operation.state === 'conflict' && <Link className="cc-btn cc-btn--secondary" href={`/bitacoras/comparar?id=${one.id}`} aria-label={`Comparar: ${title}`}>Comparar</Link>}
                         {one.operation?.state !== 'conflict' && <Button variant="secondary" aria-label={`Intentar de nuevo: ${title}`} onClick={() => void change(async () => { await retry(store!, one); syncNow(); }, true)}>Intentar de nuevo</Button>}
                         <Button variant="tertiary" aria-label={`Descartar: ${title}`} onClick={() => setDiscarding(one)}>Descartar</Button>
                       </div>

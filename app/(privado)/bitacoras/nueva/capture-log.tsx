@@ -68,12 +68,13 @@ function Done({ saved: { id, photos }, where, onEdit }: { saved: Saved; where: s
     waiting: { title: 'Guardada en este dispositivo', detail: `${where}. Se enviará en cuanto haya señal.` },
     arrived: { title: 'Bitácora guardada', detail: `${where}. Puedes editarla hasta que cierre el día.` },
     refused: { title: 'El servidor no aceptó esta bitácora', detail: problem },
-    conflict: { title: 'Alguien más cambió esta bitácora', detail: 'Lo tuyo sigue guardado en este dispositivo. Revísalo en lo que falta por subir.' },
+    conflict: { title: 'Alguien más cambió esta bitácora', detail: 'Lo tuyo sigue guardado en este dispositivo. Elige qué datos se quedan.' },
   }[state];
   return (
     <StatePanel icon={isWrong ? 'warning' : state === 'waiting' || !id ? 'cloud' : 'check'} title={title} detail={detail}>
       {id && photos > 0 && <p className="cc-note">{photos === 1 ? '1 foto se sube' : `${photos} fotos se suben`} después de la bitácora.</p>}
-      {isWrong ? <Link className="cc-btn cc-btn--primary" href="/pendientes">Ver lo que falta por subir</Link> : <Link className="cc-btn cc-btn--primary" href="/inicio">Volver al inicio</Link>}
+      {state === 'conflict' ? <Link className="cc-btn cc-btn--primary" href={`/bitacoras/comparar?id=${id}`}>Comparar</Link>
+        : isWrong ? <Link className="cc-btn cc-btn--primary" href="/pendientes">Ver lo que falta por subir</Link> : <Link className="cc-btn cc-btn--primary" href="/inicio">Volver al inicio</Link>}
       <Button variant="secondary" onClick={onEdit}>Seguir editando</Button>
     </StatePanel>
   );

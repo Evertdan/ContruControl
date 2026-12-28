@@ -1,16 +1,15 @@
 'use client';
-import { useRouter } from 'next/navigation';
-import { type FormEvent, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ChooseSide } from '@/components/offline/choose-side';
 import { momentName } from '@/components/offline/describe';
 import { useOffline, useRecords } from '@/components/offline/sync';
 import { Screen } from '@/components/navigation/screen';
 import { useAskedId } from '@/components/use-asked-id';
-import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingList, Message } from '@/components/ui/states';
 import type { Entry } from '@/core/people/domain/attendance';
 import { formatDay } from '@/core/shared/dates';
-import { compareLists, decideList, type Difference } from '@/lib/offline/attendance';
+import { compareLists, decideList } from '@/lib/offline/attendance';
 import { listQueue } from '@/lib/offline/queue';
 
 type Clash = ReturnType<typeof compareLists> & { project_id: string; date: string };
@@ -50,59 +49,18 @@ export function CompareLists() {
 }
 
 function Decision({ id, clash: { project_id, differences, equal, mine_at } }: { id: string; clash: Clash }) {
-  const router = useRouter();
-  const { store, syncNow } = useOffline();
   const categories = useRecords<{ id: string; categories: { id: string; name: string }[] }>('budget')?.find((one) => one.id === project_id)?.categories ?? [];
-  const [choices, setChoices] = useState<Record<string, 'mine' | 'theirs'>>({});
-  const [failure, setFailure] = useState<string>();
-  const [busy, setBusy] = useState(false);
   const [now] = useState(() => new Date());
   const others = [...new Set(differences.map(({ author }) => author?.name ?? 'otra persona'))].join(' y ');
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    if (differences.some(({ employee_id }) => !choices[employee_id])) return setFailure('Elige cuál vale para cada persona.');
-    setBusy(true);
-    try {
-      await decideList(store!, id, choices);
-      syncNow();
-      router.replace('/pendientes');
-    } catch {
-      setFailure('No pudimos guardar tu decisión en este dispositivo. Intenta de nuevo.');
-      setBusy(false);
-    }
-  }
-  const option = ({ employee_id }: Difference, side: 'mine' | 'theirs', entry: Entry, who: string) => {
-    const detail = detailOf(entry, categories);
-    return (
-      <label className="cc-choice">
-        <input type="radio" name={employee_id} checked={choices[employee_id] === side} onChange={() => { setFailure(undefined); setChoices((all) => ({ ...all, [employee_id]: side })); }} />
-        <span><strong>{names[entry.day_fraction]}</strong>{detail && <span className="cc-block">{detail}</span>}<span className="cc-note cc-block">{who}</span></span>
-      </label>
-    );
-  };
+  const side = (entry: Entry, who: string) => ({ label: names[entry.day_fraction], detail: detailOf(entry, categories), who });
   return (
-    <form id="compare" className="cc-form" onSubmit={submit} noValidate>
-      {differences.length > 0 && <Alert tone="warning">Tú y {others} pasaron lista el mismo día. Elige cuál vale para cada diferencia.</Alert>}
-      {failure && <Alert tone="error">{failure}</Alert>}
-      {differences.map((one) => (
-        <section key={one.employee_id} className="cc-card">
-          <h2>{one.name}</h2>
-          {differences.length === 1 && <p className="cc-note">La única diferencia entre las dos listas.</p>}
-          <fieldset className="cc-choices">
-            <legend>¿Cómo asistió?</legend>
-            <div className="cc-options">
-              {option(one, 'mine', one.mine, `Tú · ${momentName(mine_at, now)}`)}
-              {option(one, 'theirs', one.theirs, `${one.author?.name ?? 'Otra persona'}${one.author ? ` · ${momentName(one.author.at, now)}` : ''}`)}
-            </div>
-          </fieldset>
-        </section>
-      ))}
-      <section className="cc-card">
-        {equal > 0 && <strong>{differences.length === 0 ? 'Las dos listas coinciden' : equal === 1 ? 'La otra persona coincide' : `Las otras ${equal} personas coinciden`}</strong>}
-        <p className="cc-note">Queda registro de ambas listas y de quién decidió.</p>
-      </section>
-      <Button type="submit" busy={busy} className="cc-desktop-action">Guardar decisión</Button>
-    </form>
+    <ChooseSide
+      form="compare" intro={`Tú y ${others} pasaron lista el mismo día. Elige cuál vale para cada diferencia.`} question="¿Cómo asistió?" note="La única diferencia entre las dos listas." missing="Elige cuál vale para cada persona."
+      differences={differences.map((one) => ({ key: one.employee_id, title: one.name, mine: side(one.mine, `Tú · ${momentName(mine_at, now)}`), theirs: side(one.theirs, one.author ? `${one.author.name ?? 'Otra persona'} · ${momentName(one.author.at, now)}` : 'Otra persona') }))}
+      decide={(store, choices) => decideList(store, id, choices)}
+    >
+      {equal > 0 && <strong>{differences.length === 0 ? 'Las dos listas coinciden' : equal === 1 ? 'La otra persona coincide' : `Las otras ${equal} personas coinciden`}</strong>}
+      <p className="cc-note">Queda registro de ambas listas y de quién decidió.</p>
+    </ChooseSide>
   );
 }

@@ -12,7 +12,7 @@ type Sent = { version: number | null; weather: string | null; workers_present: n
 
 async function open(page: Page, logs: object[] = []) {
   await page.clock.setFixedTime(new Date(`${today}T18:00:00Z`));
-  const phone = { isOffline: false, sent: [] as Sent[] };
+  const phone = { isOffline: false, sent: [] as Sent[], conflict: undefined as object | undefined };
   const records = [['project', garcia], ['attendance', attendance(1, '1')], ['attendance', attendance(2, '0.5')], ['attendance', attendance(3, '0')], ...logs.map((one) => ['daily_log', one])] as [string, { id: string }][];
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
   await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } })));
@@ -20,7 +20,7 @@ async function open(page: Page, logs: object[] = []) {
     if (phone.isOffline) return route.abort();
     const { operations } = route.request().postDataJSON();
     phone.sent.push(...operations.map(({ payload }: { payload: Sent }) => payload));
-    return route.fulfill({ json: { results: operations.map(({ id, payload }: { id: string; payload: { id: string } }) => ({ id, status: 'applied', record: { id: payload.id, version: 1 } })) } });
+    return route.fulfill({ json: { results: operations.map(({ id, payload }: { id: string; payload: { id: string } }) => (phone.conflict ? { id, status: 'conflict', error: { code: 'VERSION_CONFLICT', message: 'Alguien más cambió esta bitácora.' }, current: phone.conflict } : { id, status: 'applied', record: { id: payload.id, version: 1 } })) } });
   });
   await page.goto('/bitacoras/nueva');
   await expect(page.getByLabel('Personas en obra')).toBeVisible();
@@ -127,4 +127,28 @@ test('photos are chosen together and go up after the log, also when nothing else
   await expect(page.getByText('Fotos guardadas en este dispositivo')).toBeVisible();
   await expect.poll(() => uploaded[0]).toBe(saved.id);
   expect(phone.sent).toEqual([]);
+});
+
+test('the same data changed by two people has a choice, and the rest stays', async ({ page }) => {
+  const phone = await open(page, [saved]);
+  phone.conflict = { ...saved, version: 4, weather: 'rainy', entries: [{ ...saved.entries[0], description: 'Colado de trabes', version: 3 }] };
+  await page.getByLabel('Soleado').check();
+  await page.getByRole('button', { name: 'Cambiar Colado de zapatas' }).click();
+  await page.getByRole('dialog').getByLabel('Avance %').fill('80');
+  await page.getByRole('dialog').getByRole('button', { name: 'Aplicar' }).click();
+  await save(page);
+  await page.getByRole('link', { name: 'Comparar', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Clima' })).toBeVisible();
+  await expect(page.getByText('María Ruiz')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  const decide = page.getByRole('button', { name: 'Guardar decisión' }).filter({ visible: true });
+  await decide.click();
+  await expect(page.getByText('Elige cuál vale para cada diferencia.', { exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: /Lluvia/ }).check();
+  await page.getByRole('radio', { name: /80 %/ }).check();
+  phone.conflict = undefined;
+  await decide.click();
+  await page.waitForURL('**/pendientes');
+  await expect(page.getByText('Todo está al día')).toBeVisible();
+  expect(phone.sent.at(-1)).toMatchObject({ version: 4, weather: null, entries: [{ version: 3, payload: { progress: '0.8' } }] });
 });
