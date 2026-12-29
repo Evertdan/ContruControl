@@ -41,11 +41,11 @@ export function createStorage({ endpoint, bucket, accessKeyId, secretAccessKey }
   return {
     /** The size and the type are part of the signature: the bucket refuses any other. */
     uploadLink: (key: string, type: string, size: number) => link('PUT', address(key), { 'content-type': type, 'content-length': String(size) }),
-    downloadLink: (key: string, type: string, name: string) => {
+    downloadLink: (key: string, type: string, name: string, isSaved = false) => {
       const url = address(key);
       url.searchParams.set('response-content-type', type);
-      // Only an image opens in the browser; the rest is downloaded.
-      const place = type.startsWith('image/') ? 'inline' : 'attachment';
+      // Only an image opens in the browser, unless it is asked for to be saved; the rest is downloaded.
+      const place = type.startsWith('image/') && !isSaved ? 'inline' : 'attachment';
       url.searchParams.set('response-content-disposition', `${place}; filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`);
       url.searchParams.set('response-cache-control', 'private, max-age=300');
       return link('GET', url);

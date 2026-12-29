@@ -24,7 +24,7 @@ test('a movement shows its data and receipts, and is cancelled with a reason', a
   await open(page, 'admin', saved);
   for (const text of ['$7,974.14', '$1,275.86', '$9,250.00', 'Aprobado', 'Estructura', 'Materiales del Centro', 'Transferencia', 'Sí, XML adjunto', 'Luis Hernández', 'María Pérez']) await expect(page.getByText(text, { exact: true })).toBeVisible();
   await expect(page.getByAltText('Abrir ticket.jpg')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'factura.xml' })).toHaveAttribute('href', '/api/files/f2');
+  await expect(page.getByRole('link', { name: 'factura.xml' })).toHaveAttribute('href', `/finanzas/${id}/comprobante/f2`);
   await expect(page.getByText('Todavía no termina de subir desde el teléfono de quien lo tomó.')).toBeVisible();
   expect(await violations(page)).toEqual([]);
 
@@ -169,4 +169,24 @@ test('the movements go by day, and are searched and filtered', async ({ page, is
   await expect.poll(() => asked.at(-1)!.toString()).toBe('type=expense&project_id=p&min_cents=50000&max_cents=1000000');
   await page.getByLabel('Buscar movimiento o folio').fill('grava');
   await expect(page.getByText('Ningún movimiento coincide')).toBeVisible();
+});
+
+test('a receipt is seen, downloaded and shared', async ({ page }) => {
+  await page.addInitScript(() => {
+    const shared: string[] = [];
+    Object.assign(window, { shared });
+    Object.assign(navigator, { canShare: () => true, share: async ({ files }: { files: File[] }) => { shared.push(files[0]!.name); } });
+  });
+  await open(page, 'admin', { movement: {} });
+  await page.getByAltText('Abrir ticket.jpg').click();
+  await expect(page.getByAltText('Comprobante ticket.jpg')).toBeVisible();
+  await expect(page.getByText('$9,250.00', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Descargar' }).filter({ visible: true })).toHaveAttribute('href', '/api/files/f1?download=true');
+  await page.getByRole('button', { name: 'Compartir' }).filter({ visible: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['ticket.jpg']);
+  expect(await violations(page)).toEqual([]);
+  await page.goto(`/finanzas/${id}/comprobante/f2`);
+  await expect(page.getByText('Descárgalo para verlo.')).toBeVisible();
+  await page.goto(`/finanzas/${id}/comprobante/f3`);
+  await expect(page.getByText('No encontramos este comprobante')).toBeVisible();
 });

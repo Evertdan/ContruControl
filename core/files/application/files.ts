@@ -163,7 +163,7 @@ export async function completeUpload({ db, storage }: Services, { organizationId
 }
 
 /** A 5-minute address, for whoever can see a record that has the file, or uploaded it and has not linked it. */
-export async function openFile({ db, storage }: Services, person: AuthContext, id: string, { thumbnail = false } = {}): Promise<string> {
+export async function openFile({ db, storage }: Services, person: AuthContext, id: string, { thumbnail = false, download = false } = {}): Promise<string> {
   if (!isId(id)) throw missing();
   const file = await withOrganization(db, person.organizationId, async (tx) => {
     const found = await findFile(tx, id);
@@ -175,5 +175,5 @@ export async function openFile({ db, storage }: Services, person: AuthContext, i
   if (!file) throw missing();
   // Until the task makes it, the list shows the whole image.
   if (thumbnail && file.thumbnailKey) return storage.downloadLink(file.thumbnailKey, 'image/webp', file.name);
-  return storage.downloadLink(file.storageKey, file.type, file.name);
+  return storage.downloadLink(file.storageKey, file.type, file.name, download);
 }
