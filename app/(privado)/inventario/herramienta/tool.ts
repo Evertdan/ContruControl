@@ -7,7 +7,7 @@ export type ToolStatus = 'available' | 'in_use' | 'in_transit' | 'rented' | 'in_
 export type Rental = { id: string; renter_name: string; starts_on: string; expected_return_on: string; is_late: boolean; receivable_id?: string; total_cents?: number; pending_cents?: number };
 export type Tool = {
   id: string; version: number; code: string; name: string; serial_number: string | null; value_cents?: number; status: ToolStatus; location_id: string | null; location: string | null; location_kind: 'warehouse' | 'project' | null;
-  responsible_employee_id: string | null; responsible: string | null; since: string; rental: Rental | null;
+  responsible_employee_id: string | null; responsible: string | null; since: string; rental: Rental | null; photo_id?: string | null;
 };
 export type ToolEvent = { id: string; type: 'created' | 'transferred' | 'rented' | 'returned' | 'repair' | 'retired'; notes: string | null; retire_reason: RetireReason | null; at: string; author: string | null; from: string | null; to: string | null; responsible: string | null };
 export type WholeTool = Tool & { photos: Photo[]; history: ToolEvent[] };

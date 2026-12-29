@@ -39,7 +39,22 @@ test('the cost of an hour adds its parts, and the next service says what is left
   await open(page, '/equipos/q1');
   const cost = page.getByRole('region', { name: 'Costo por hora' });
   for (const part of ['$250.00', '$62.50', '$175.00', '$487.50']) await expect(cost.getByText(part)).toBeVisible();
-  await expect(page.getByText('Faltan 500 h.')).toBeVisible();
+  await expect(page.getByText('A las 3,000 h. Faltan 500 h.')).toBeVisible();
+  // 500 h between services and 500 h left: nothing is used yet.
+  await expect(page.getByRole('progressbar', { name: 'Usado desde el último servicio' })).toHaveAttribute('value', '0');
+  expect(await violations(page)).toEqual([]);
+});
+
+test('the cost of an hour is the figure of the machine, with its meter and what was spent on a desktop', async ({ page, isMobile }) => {
+  await open(page, '/equipos/q1');
+  await page.route(/\/api\/equipment\/q1\/events/, (route) => route.fulfill({ json: { data: [], next_cursor: null, spent_this_month_cents: 9_100_00 } }));
+  await page.reload();
+  if (isMobile) {
+    await expect(page.getByRole('region', { name: 'Cuesta por hora' })).toContainText('$487.50');
+    return;
+  }
+  const figures = page.getByRole('region', { name: 'Resumen' });
+  for (const text of ['$487.50', 'Equipo, operador y diésel', '2,500 h', 'Faltan 500 h para servicio', '$9,100.00']) await expect(figures.getByText(text)).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
 
@@ -48,13 +63,15 @@ test('without hours there is no cost, which is not zero; a serious failure stops
   await expect(page.getByText('Faltan las horas de trabajo al mes para calcularlo.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Costo por hora' }).getByText('Sin datos')).toHaveCount(2);
   await expect(page.getByText('No se puede usar.')).toBeVisible();
-  await expect(page.getByText('Se pasó por 1,000 km.')).toBeVisible();
+  await expect(page.getByText('A los 90,000 km. Se pasó por 1,000 km.')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Usado desde el último servicio' })).toHaveAttribute('value', '500');
+  await expect(page.getByText('Cuesta por hora')).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 });
 
 test('a resident sees where it is and its meter, without costs', async ({ page }) => {
   await open(page, '/equipos/q1', 'resident');
-  await expect(page.getByText('2,500 h')).toBeVisible();
+  await expect(page.getByText('2,500 h', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Costo por hora' })).toHaveCount(0);
 });
 

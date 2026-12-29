@@ -32,7 +32,7 @@ async function open(page: Page, role = 'manager') {
 test('the history brings together its work, fuel, failures and places, with what each one cost', async ({ page }) => {
   const asked = await open(page);
   const history = page.getByRole('region', { name: 'Historial' });
-  await expect(history.getByText('$9,100.00')).toBeVisible();
+  await expect(page.getByText('$9,100.00').filter({ visible: true })).toBeVisible();
   for (const text of ['200 L · Casa García', '8 h · Casa García', 'Fuga de aceite · Reparada: Cambio de manguera', 'Sin obra', 'Otra obra']) await expect(history.getByText(text)).toBeVisible();
   await expect(history.getByRole('link', { name: 'GAS-2026-0008, por aprobar' })).toHaveAttribute('href', '/finanzas/t1');
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);

@@ -10,7 +10,9 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
+import { todayIn } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
+import { money } from '../../finanzas/movement-status';
 import { PhotoList } from '../../inventario/photos';
 import { canWork, type Equipment, type Failure, failureTypes, type HourlyCost, meterOf, ownershipOf, perHour, placeOf, serviceOf, states } from '../equipment';
 import { Assign } from './change';
@@ -22,7 +24,6 @@ export function EquipmentDetail({ id }: { id: string }) {
   const { organization: { role } } = useMember();
   const [canManage, canUse] = [Boolean(permissions['equipment.write'][role]), Boolean(permissions['equipment.use'][role])];
   const { status, data: one, reload } = useLoad<Equipment>(`/api/equipment/${id}`);
-  const service = one && serviceOf(one);
   const canReport = canUse && one && !one.archived_at;
   const report = `/equipos/falla?equipo=${id}`;
   const actions = canReport && (
@@ -36,22 +37,22 @@ export function EquipmentDetail({ id }: { id: string }) {
       {status === undefined && !one && <LoadingList label="Cargando el equipo" />}
       {status === 404 && <Message title="No encontramos este equipo" detail="Vuelve a la lista para elegir otro." />}
       {status !== undefined && status !== 404 && !one && <LoadProblem status={status} title="No pudimos cargar el equipo" onRetry={reload} />}
-      {one && service && (
+      {one && (
         <>
           {one.archived_at && <Alert tone="info">Este equipo está archivado. Su historial se conserva.</Alert>}
           {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} repairHref={canManage ? `/equipos/${id}/falla/${failure.id}` : undefined} />)}
+          <Figures key={one.version} equipment={one} />
           <div className="cc-company">
             <div className="cc-stack">
               <section className="cc-card" aria-label="Datos">
                 <Badge {...states[one.status]}>{states[one.status].label}</Badge>
                 <dl className="cc-facts">
                   <div><dt>Contador</dt><dd>{meterOf(one.meter_value, one)}</dd></div>
-                  <div><dt>Próximo servicio</dt><dd>A los {meterOf(one.next_maintenance_meter, one)}</dd></div>
                   <div><dt>Operador</dt><dd>{one.operator ?? 'Sin operador'}</dd></div>
                 </dl>
-                <p className={service.isDue ? 'cc-field__error' : 'cc-note'}>{service.text}</p>
               </section>
               {one.hourly_cost && <Cost cost={one.hourly_cost} />}
+              <NextService equipment={one} />
             </div>
             <div className="cc-company__main">
               {!one.archived_at && (canUse || canManage) && <Shortcuts equipment={one} canUse={canUse} canManage={canManage} onChange={reload} />}
@@ -62,6 +63,45 @@ export function EquipmentDetail({ id }: { id: string }) {
         </>
       )}
     </Screen>
+  );
+}
+
+/** The cost of an hour, apart. A desktop also has here its meter and what was spent this month, for who sees costs. */
+function Figures({ equipment }: { equipment: Equipment }) {
+  const { data } = useLoad<{ spent_this_month_cents?: number }>(`/api/equipment/${equipment.id}/events?limit=1`);
+  const [month] = useState(() => new Intl.DateTimeFormat('es-MX', { month: 'long', timeZone: 'UTC' }).format(new Date(todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()))));
+  const hour = equipment.hourly_cost?.total_cents;
+  const left = Number(equipment.next_maintenance_meter) - Number(equipment.meter_value);
+  const spent = data?.spent_this_month_cents;
+  return (
+    <>
+      {typeof hour === 'number' && (
+        <div className="cc-only-phone">
+          <section className="cc-card cc-hero" aria-label="Cuesta por hora"><p className="cc-note">Cuesta por hora</p><p className="cc-amount">{money(hour)}</p></section>
+        </div>
+      )}
+      <section className="cc-only-desktop" aria-label="Resumen">
+        <dl className="cc-figures">
+          {typeof hour === 'number' && <div className="cc-card"><dt>Cuesta por hora</dt><dd>{money(hour)}<small className="cc-note cc-block">Equipo, operador y {equipment.kind === 'vehicle' ? 'combustible' : 'diésel'}</small></dd></div>}
+          <div className="cc-card"><dt>Contador</dt><dd>{meterOf(equipment.meter_value, equipment)}<small className="cc-note cc-block">{left > 0 ? `Faltan ${meterOf(left, equipment)} para servicio` : serviceOf(equipment).text}</small></dd></div>
+          {spent !== undefined && <div className="cc-card"><dt>Gasto en {month}</dt><dd>{money(spent)}<small className="cc-note cc-block">Combustible, servicios y reparaciones aprobados</small></dd></div>}
+        </dl>
+      </section>
+    </>
+  );
+}
+
+/** When its next service is due, and how much of the way there it has used since the last one. */
+function NextService({ equipment }: { equipment: Equipment }) {
+  const { isDue, text } = serviceOf(equipment);
+  const interval = Number(equipment.maintenance_interval);
+  const used = Math.min(Math.max(interval - (Number(equipment.next_maintenance_meter) - Number(equipment.meter_value)), 0), interval);
+  return (
+    <section className="cc-card cc-section" aria-labelledby="service">
+      <h2 id="service"><span className="cc-only-phone">Próximo mantenimiento</span><span className="cc-only-desktop">Próximo servicio</span></h2>
+      <p className={isDue ? 'cc-field__error' : 'cc-note'}>{equipment.meter_unit === 'km' ? 'A los' : 'A las'} {meterOf(equipment.next_maintenance_meter, equipment)}. {text}</p>
+      {interval > 0 && <div className={isDue ? 'cc-progress cc-progress--over' : 'cc-progress'}><progress aria-label="Usado desde el último servicio" max={interval} value={used} /></div>}
+    </section>
   );
 }
 

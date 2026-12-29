@@ -15,7 +15,7 @@ async function open(page: Page, path: string, role = 'manager') {
   await page.route(/\/api\/assets/, (route) => {
     const [request, { pathname, search }] = [route.request(), new URL(route.request().url())];
     if (request.method() !== 'GET') { server.sent.push({ method: request.method(), path: pathname, body: request.postDataJSON() }); return route.fulfill({ status: 201, json: mixer }); }
-    if (pathname === '/api/assets') { server.asked.push(search); return route.fulfill({ json: { data: [mixer, drill], next_cursor: null } }); }
+    if (pathname === '/api/assets') { server.asked.push(search); return route.fulfill({ json: { data: [{ ...mixer, photo_id: 'f1' }, drill], next_cursor: null } }); }
     return route.fulfill({ json: { ...(pathname.endsWith('t2') ? drill : mixer), photos: [], history } });
   });
   await page.goto(path);
@@ -31,6 +31,31 @@ test('each piece says where it is, who has it and whether its rental is late', a
   await expect.poll(() => server.asked.at(-1)).toBe('?late=true');
   await page.getByLabel('Estado').selectOption('Disponible');
   await expect.poll(() => server.asked.at(-1)).toBe('?status=available');
+});
+
+test('a piece shows the thumbnail of its photo in the list', async ({ page }) => {
+  await open(page, '/inventario/herramienta');
+  await expect(page.locator('img.cc-thumb').filter({ visible: true })).toHaveAttribute('src', '/api/files/f1?size=thumbnail');
+  await expect(page.locator('span.cc-thumb').filter({ visible: true })).toHaveCount(1);
+});
+
+test('a new piece is saved and then its photo', async ({ page }) => {
+  const server = await open(page, '/inventario/herramienta/nueva');
+  await page.route('**/api/files**', (route) => {
+    server.sent.push({ method: 'POST', path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
+    return route.fulfill({ status: 201, json: { upload: null } });
+  });
+  await page.getByLabel('Nombre').fill('Vibrador');
+  await page.getByLabel('Valor').fill('10,000');
+  await page.getByLabel('Está en').selectOption('Casa García');
+  const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  await page.locator('input[type=file]').last().setInputFiles({ name: 'vibrador.png', mimeType: 'image/png', buffer: pixel });
+  await expect(page.getByRole('img', { name: 'Foto 1' })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Guardar herramienta' }).click();
+  await expect(page).toHaveURL(/\/inventario\/herramienta\/[0-9a-f-]{36}$/);
+  expect(server.sent.map(({ path }) => path)).toEqual(['/api/assets', '/api/files']);
+  expect(server.sent[1]!.body).toMatchObject({ asset_id: server.sent[0]!.body.id, type: 'image/jpeg' });
 });
 
 test('its detail tells what happened to it', async ({ page }) => {

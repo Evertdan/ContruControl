@@ -77,6 +77,6 @@ test('it is edited without its meter or its place, and archived after asking', a
 
 test('a resident does not manage it', async ({ page }) => {
   await open(page, '/equipos/q1', 'resident');
-  await expect(page.getByText('2,500 h')).toBeVisible();
+  await expect(page.getByText('2,500 h', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
 });

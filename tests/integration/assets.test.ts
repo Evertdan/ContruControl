@@ -111,3 +111,14 @@ test('each role sees the pieces that it reaches, and only who sees costs knows w
   await as('accountant');
   expect((await get(other)).body.value_cents).toBe(0);
 });
+
+test('the list says which photo of each piece is ready to show', async () => {
+  const { body } = await create();
+  const [pending, ready] = [randomUUID(), randomUUID()];
+  for (const [file, status] of [[pending, 'pending'], [ready, 'ready']] as const) {
+    await run(sql`insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, sha256, status) values (${file}, ${company.id}, 'user', ${file}, 'foto.jpg', 'image/jpeg', 10, ${'a'.repeat(64)}, ${status})`);
+    await run(sql`insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id) values (${randomUUID()}, ${company.id}, 'user', ${file}, 'asset', ${body.id})`);
+  }
+  await create({ name: 'Sin foto' });
+  expect((await list()).body.data.map(({ photo_id }: { photo_id: string | null }) => photo_id)).toEqual([ready, null]);
+});

@@ -141,6 +141,8 @@ svg { flex: none; }
 .cc-tone--dark { background: var(--cc-nav-bg); color: var(--cc-nav-text); }
 .cc-links strong, .cc-account strong { font-weight: 600; }
 .cc-links span + strong { flex: none; margin-left: auto; text-align: right; }
+.cc-thumb { flex: none; display: grid; place-items: center; width: 56px; height: 56px; object-fit: cover; border-radius: var(--cc-radius-control); background: var(--cc-neutral-bg); color: var(--cc-text-secondary); }
+.cc-named { display: flex; align-items: center; gap: var(--cc-space-3); }
 .cc-modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: var(--cc-space-3); margin: 0; padding: 0; list-style: none; }
 .cc-modules a {
   display: flex; flex-direction: column; justify-content: space-between; gap: 0.625rem; min-height: 104px; padding: 0.875rem; color: var(--cc-text); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; hyphens: auto;

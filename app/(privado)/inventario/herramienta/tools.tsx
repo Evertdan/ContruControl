@@ -12,6 +12,7 @@ import { DataTable } from '@/components/ui/table';
 import { useList, useSettled } from '@/components/use-list';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
+import { Thumb } from '../photos';
 import { usePlaces } from '../places';
 import { Sections } from '../sections';
 import { late, stateOf, states, type Tool, whereIs } from './tool';
@@ -51,6 +52,7 @@ export function Tools() {
             {rows.map((one) => (
               <li key={one.id}>
                 <Link href={`/inventario/herramienta/${one.id}`}>
+                  <Thumb photo={one.photo_id} icon="box" />
                   <span><strong>{one.name}</strong><span className="cc-note cc-block">{[whereIs(one), one.responsible].filter(Boolean).join(' · ')}</span><Badge {...stateOf(one)}>{stateOf(one).label}</Badge></span>
                   <Icon name="chevron" />
                 </Link>
@@ -61,7 +63,7 @@ export function Tools() {
             <DataTable
               caption="Herramienta" rows={rows} rowKey={({ id }) => id} empty={null}
               columns={[
-                { key: 'name', header: 'Herramienta', cell: (one) => <><Link href={`/inventario/herramienta/${one.id}`}>{one.name}</Link><span className="cc-note cc-block">{one.code}</span></> },
+                { key: 'name', header: 'Herramienta', cell: (one) => <span className="cc-named"><Thumb photo={one.photo_id} icon="box" /><span><Link href={`/inventario/herramienta/${one.id}`}>{one.name}</Link><span className="cc-note cc-block">{one.code}</span></span></span> },
                 { key: 'where', header: 'Está en', cell: whereIs },
                 { key: 'who', header: 'Responsable', cell: ({ responsible }) => responsible ?? 'Sin asignar' },
                 ...(hasValue ? [{ key: 'value', header: 'Valor', numeric: true, cell: ({ value_cents }: Tool) => money(value_cents ?? 0) }] : []),
