@@ -13,6 +13,7 @@ import { formatDay } from '@/core/shared/dates';
 import { toPercent } from '@/core/shared/percent';
 import { type Estimate, money, statuses } from '../estimate';
 import { Decide } from './decide';
+import { SignatureSheet } from './signature-sheet';
 
 /** What was built, what it is worth and what the client answered. A resident sees no amount. */
 export function EstimateDetail({ id }: { id: string }) {
@@ -80,17 +81,19 @@ const parties = { client: 'el cliente', contractor: 'el contratista' };
 /** What already happened, in order. Nothing to follow while it is a draft. */
 function Tracking({ estimate: { status, folio, signatures, signed_pdf_file_id, total_cents } }: { estimate: Estimate }) {
   const [now] = useState(() => new Date());
+  const [seen, setSeen] = useState<Estimate['signatures'][number]>();
   if (status === 'draft' || !folio) return null;
   const isApproved = status === 'approved' || status === 'paid';
   return (
     <section className="cc-card" aria-labelledby="tracking">
       <h2 id="tracking">Seguimiento</h2>
       <dl className="cc-facts">
-        {signatures.map(({ party, signer_name, signed_at }) => <div key={party}><dt>Firmó {parties[party]}<span className="cc-note cc-block">{signer_name}</span></dt><dd>{momentName(signed_at, now)}</dd></div>)}
-        {signed_pdf_file_id && <div><dt>Firmada en papel</dt><dd>Documento guardado</dd></div>}
+        {signatures.map((one) => <div key={one.party}><dt>Firmó {parties[one.party]}<span className="cc-note cc-block">{one.signer_name}</span></dt><dd>{momentName(one.signed_at, now)}{total_cents !== undefined && <Button variant="tertiary" aria-label={`Ver firma de ${one.signer_name}`} onClick={() => setSeen(one)}>Ver firma</Button>}</dd></div>)}
+        {signed_pdf_file_id && <div><dt>Firmada en papel</dt><dd>{total_cents === undefined ? 'Documento guardado' : <a href={`/api/files/${signed_pdf_file_id}`} target="_blank" rel="noreferrer">Abrir documento</a>}</dd></div>}
         {isApproved && <div><dt>Aprobada</dt><dd>{total_cents === 0 ? 'El anticipo la cubrió' : 'Se creó la cuenta por cobrar'}</dd></div>}
         {status === 'sent' && signatures.length < 2 && !signed_pdf_file_id && <div><dt>Falta</dt><dd>{signatures.length === 0 ? 'Firman el cliente y el contratista' : `Firma ${parties[signatures[0]!.party === 'client' ? 'contractor' : 'client']}`}</dd></div>}
       </dl>
+      {seen && <SignatureSheet signature={seen} onClose={() => setSeen(undefined)} />}
     </section>
   );
 }

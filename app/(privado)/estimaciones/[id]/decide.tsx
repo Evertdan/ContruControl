@@ -52,6 +52,7 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
       <div className="cc-row">
         {canManage && status === 'draft' && <Button onClick={() => setStep('send')}>Enviar a firma</Button>}
         {canManage && status === 'sent' && isSigned && <Button onClick={() => setStep('approve')}>Aprobada</Button>}
+        {canManage && status === 'sent' && !isSigned && <Link className="cc-btn cc-btn--primary" href={`/estimaciones/${id}/firmar`}>Firmar</Link>}
         {canEdit && <Link className="cc-btn cc-btn--secondary" href={`/estimaciones/${id}/editar`}>Editar</Link>}
         {canManage && status === 'sent' && <Button variant="secondary" onClick={() => setStep('reject')}>Rechazada</Button>}
         {canManage && (status === 'sent' || status === 'rejected') && <Button variant="secondary" onClick={() => setStep('reopen')}>Corregir</Button>}
