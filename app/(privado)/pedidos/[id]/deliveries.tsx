@@ -1,0 +1,67 @@
+'use client';
+import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
+import { momentName } from '@/components/offline/describe';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { TextAreaField } from '@/components/ui/field';
+import { Sheet } from '@/components/ui/sheet';
+import { useSend } from '@/components/use-send';
+import { canDo, type Order, type Reception } from '../order';
+
+const said = ({ ok_quantity, damaged_quantity, missing_quantity, unit }: Reception['items'][number]) =>
+  [`${ok_quantity} ${unit} bien`, damaged_quantity !== '0' && `${damaged_quantity} con daño`, missing_quantity !== '0' && `faltaron ${missing_quantity}`].filter(Boolean).join(' · ');
+
+/** Everything that arrived of an order, the latest first, and the end of one whose rest will not come. */
+export function Deliveries({ order, onChange }: { order: Order; onChange: () => void }) {
+  const member = useMember();
+  const [now] = useState(() => new Date());
+  const [isClosing, setIsClosing] = useState(false);
+  const { receptions, status } = order;
+  const canClose = status === 'partial' && canDo(member, 'order.receive', order);
+  return (
+    <section className="cc-card cc-section" aria-labelledby="deliveries">
+      <div className="cc-split"><h2 id="deliveries">Entregas</h2>{canClose && <Button variant="secondary" onClick={() => setIsClosing(true)}>Cerrar con faltantes</Button>}</div>
+      {receptions.length === 0 && <p className="cc-note">Sin entregas aún.</p>}
+      {receptions.length > 0 && <ul className="cc-stack cc-divided">{receptions.map((one) => <Delivery key={one.id} reception={one} when={momentName(one.received_at, now)} />)}</ul>}
+      {isClosing && <Close order={order} onClose={() => setIsClosing(false)} onDone={() => { setIsClosing(false); onChange(); }} />}
+    </section>
+  );
+}
+
+function Delivery({ reception: { receiver, needs_review, notes, items, files }, when }: { reception: Reception; when: string }) {
+  return (
+    <li aria-label={`Entrega: ${when}`}>
+      <strong>{when}</strong>
+      <span className="cc-note cc-block">Recibió {receiver ?? 'alguien que ya no está'}</span>
+      {needs_review && <Alert tone="warning">Por revisar: llegó más de lo que faltaba, o después de cerrar el pedido.</Alert>}
+      <dl className="cc-facts">{items.map((one) => <div key={one.id}><dt>{one.product_name}{one.reason && <span className="cc-note cc-block">{one.reason}</span>}</dt><dd>{said(one)}</dd></div>)}</dl>
+      {notes && <p>{notes}</p>}
+      {files.length > 0 && (
+        <ul className="cc-files">
+          {files.map((file) => <li key={file.id}>{file.status === 'ready' ? <a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">{file.name}</a> : <span>{file.name}<span className="cc-note cc-block">Todavía no termina de subir desde el teléfono de quien lo tomó.</span></span>}</li>)}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function Close({ order: { id, version, items }, onClose, onDone }: { order: Order; onClose: () => void; onDone: () => void }) {
+  const { busy, problem, send } = useSend();
+  const [reason, setReason] = useState('');
+  const missing = items.filter((one) => Number(one.received_quantity) < Number(one.quantity));
+  async function close() {
+    if (await send('POST', `/api/purchase-orders/${id}/close`, { version, reason: reason.trim() || null })) onDone();
+  }
+  return (
+    <Sheet open title="Cerrar con faltantes" onClose={() => { if (!busy) onClose(); }}>
+      {problem && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' ? <Button variant="tertiary" onClick={onDone}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
+      <p>Ya no se espera lo que falta de {missing.map(({ product_name }) => product_name).join(', ')}, y deja de contar en el presupuesto.</p>
+      <TextAreaField label="Motivo (opcional)" rows={3} maxLength={500} value={reason} error={problem?.fields.reason} onChange={(event) => setReason(event.target.value)} />
+      <div className="cc-row">
+        <Button variant="secondary" disabled={busy} onClick={onClose}>Volver</Button>
+        <Button busy={busy} onClick={() => void close()}>Cerrar pedido</Button>
+      </div>
+    </Sheet>
+  );
+}
