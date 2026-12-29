@@ -22,7 +22,7 @@ export async function readProjectSummaries(tx: Transaction, projectIds: string[]
 }
 
 /** What each of these projects would leave. */
-export async function profitsOf(tx: Transaction, projectIds: string[]): Promise<Map<string, number>> {
+export async function profitsOf(tx: Transaction, projectIds: string[]): Promise<Map<string, number | null>> {
   return new Map((await projectResults(tx, { projectIds }, true)).map((one) => [one.id, estimatedProfit(one)]));
 }
 

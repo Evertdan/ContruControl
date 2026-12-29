@@ -7,7 +7,7 @@ import { type Dashboard, isStartKept, loadDashboard, type Shown } from '@/lib/of
 export type Span = 'month' | 'quarter' | 'year';
 type Flow = { from: string; to: string } & Record<'cash_in_cents' | 'cash_in_count' | 'cash_out_cents' | 'cash_out_count' | 'flow_cents', number>;
 type Owed = { total_cents: number; overdue_cents: number; next_due_date: string | null };
-export type ActiveProject = { id: string; name: string; client_name: string; money: { estimated_profit_cents: number; physical_progress: string | null; financial_progress: string; is_out_of_step: boolean } | null };
+export type ActiveProject = { id: string; name: string; client_name: string; money: { estimated_profit_cents: number | null; physical_progress: string | null; financial_progress: string; is_out_of_step: boolean } | null };
 /** What the role does not see comes empty, and is not shown as zero. */
 export type Home = Dashboard & {
   today: string; money: { current: Flow; previous: Flow; receivable: Owed; payable: Owed } | null; projects: { count: number; latest: ActiveProject[] };

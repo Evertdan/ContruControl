@@ -65,7 +65,8 @@ async function projectReport(tx: Transaction, { project_id, note, with_collected
   if (with_costs) {
     const [result] = await projectResults(tx, { project_id }, true);
     const { contract_cents, budget_cents, spent_cents, committed_cents } = result!;
-    sections.push({ title: 'Costos y utilidad sin IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', contract_cents], ['Presupuesto', budget_cents], ['Ejercido', spent_cents], ['Comprometido', committed_cents], ['Utilidad estimada', estimatedProfit(result!)]].map(([name, cents]) => [name as string, money(cents as number)]) });
+    const profit = estimatedProfit(result!);
+    sections.push({ title: 'Costos y utilidad sin IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', contract_cents], ['Presupuesto', budget_cents], ['Ejercido', spent_cents], ['Comprometido', committed_cents], ['Utilidad estimada', profit]].map(([name, cents]) => [name as string, cents === null ? 'Sin presupuesto' : money(cents as number)]) });
   }
   const progress = [physical_progress === null ? '' : `Avance ejecutado: ${rate(physical_progress)}`, collected].filter(Boolean).join(' · ');
   return { title: 'Reporte de avance', about: project.name, ...(with_costs && { tag: 'Solo para uso interno' }), sections, notes: [progress, note].filter(Boolean) };

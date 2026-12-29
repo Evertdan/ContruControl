@@ -74,6 +74,11 @@ test('wrong data, a project out of reach and a resident get no report', async ()
   expect(await run(sql`select 1 from pgboss.job where name = 'report.pdf' and data ->> 'organizationId' = ${company.id}`)).toEqual([]);
 });
 
+test('a project without a budget prints no estimated profit', async () => {
+  const text = await read({ kind: 'project', project_id: company.project, with_costs: true });
+  expect(text).toContain('Utilidad estimada Sin presupuesto');
+});
+
 describe('of a project and of a client', () => {
   let item = '';
   beforeEach(async () => {

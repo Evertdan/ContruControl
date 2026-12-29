@@ -89,9 +89,9 @@ test('what was ordered and did not arrive is committed, and over the budget it l
 test('each role sees what it may, and a project without movements answers zeros', async () => {
   expect((await summary()).body).toMatchObject({ budget_cents: 0, spent_cents: 0, cash: { flow_cents: 0 }, pending_expenses: { count: 0, total_cents: 0 }, spent_by_category: [] });
   await as('manager');
-  expect((await summary()).body).toHaveProperty('estimated_profit_cents', 100);
+  expect((await summary()).body).toHaveProperty('estimated_profit_cents', null); // without a budget there is no cost to compare
   await as('accountant', []);
-  expect((await summary()).body).toHaveProperty('estimated_profit_cents', 100);
+  expect((await summary()).body).toHaveProperty('estimated_profit_cents', null); // without a budget there is no cost to compare
   await as('resident');
   expect((await summary()).body).toEqual({ id: company.project, status: 'active', start_date: '2026-01-05', execution_days: 30 });
   for (const role of ['manager', 'resident'] as const) {

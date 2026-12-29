@@ -8,8 +8,8 @@ import { StatusBadge } from '../project-status';
 import { BudgetTable, type Report } from './presupuesto/line';
 
 type Money = {
-  is_out_of_step: boolean; physical_progress: string | null; financial_progress: string; pending_expenses: { count: number; total_cents: number }; cash: { in_cents: number; out_cents: number; flow_cents: number };
-} & Record<'contract_cents' | 'budget_cents' | 'spent_cents' | 'committed_cents' | 'available_cents' | 'estimated_profit_cents', number>;
+  is_out_of_step: boolean; estimated_profit_cents: number | null; physical_progress: string | null; financial_progress: string; pending_expenses: { count: number; total_cents: number }; cash: { in_cents: number; out_cents: number; flow_cents: number };
+} & Record<'contract_cents' | 'budget_cents' | 'spent_cents' | 'committed_cents' | 'available_cents', number>;
 
 const money = (cents: number) => formatMxn(BigInt(cents));
 /** How many points were collected above what was done, like the percentages of the screen. */
@@ -40,7 +40,7 @@ export function Summary({ id }: { id: string }) {
           <h2 id="money">Dinero, sin IVA</h2>
           <dl className="cc-facts">
             {facts([['Contrato', data.contract_cents], ['Costo presupuestado', data.budget_cents], ['Ejercido', data.spent_cents], ['Comprometido', data.committed_cents], ['Disponible', data.available_cents]])}
-            <div className="cc-facts__total"><dt>Utilidad estimada</dt><dd>{money(data.estimated_profit_cents)}</dd></div>
+            <div className="cc-facts__total"><dt>Utilidad estimada</dt><dd>{data.estimated_profit_cents === null ? 'Sin presupuesto' : money(data.estimated_profit_cents)}</dd></div>
           </dl>
         </section>
         <section className="cc-card cc-section" aria-labelledby="cash">

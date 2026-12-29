@@ -203,6 +203,8 @@ La pantalla del simulador puede mostrar el precio sugerido sin centavos ($5,653)
 
 La utilidad estimada es una proyección prudente: solo baja cuando el gasto ya rebasa el presupuesto. Se etiqueta "estimada" en toda pantalla y reporte.
 
+Si el costo presupuestado es cero no hay utilidad estimada, ni margen ni costo estimado: las pantallas y el PDF dicen «Sin presupuesto» y la exportación deja la celda vacía.
+
 Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de aprobación se muestran aparte y no afectan los indicadores.
 
 ### IVA

@@ -18,8 +18,11 @@ import { ChoosePeriod, periodTitle } from '../../finanzas/period';
 import { money } from '../../finanzas/movement-status';
 
 type Part = { category: string; total_cents: number };
-type Result = { id: string; name: string; contract_cents: number; cost_cents: number; estimated_profit_cents: number; margin: string };
+type Result = { id: string; name: string; contract_cents: number; cost_cents: number | null; estimated_profit_cents: number | null; margin: string | null };
 type Report = Period & { cash_in_cents: number; cash_out_cents: number; flow_cents: number; advances_cents: number; collected: Part[]; spent: Part[]; projects: Result[] };
+
+/** Without a budget there is nothing to estimate. */
+const estimated = (cents: number | null) => (cents === null ? 'Sin presupuesto' : money(cents));
 
 /** Money that came in and went out. It is never called profit: that is the result of each project, below. */
 export function Flow() {
@@ -73,9 +76,9 @@ function Amounts({ report }: { report: Report }) {
           columns={[
             { key: 'name', header: 'Obra', cell: ({ id, name }) => <Link href={`/proyectos/${id}`}>{name}</Link> },
             { key: 'contract', header: 'Contrato sin IVA', numeric: true, cell: (one) => money(one.contract_cents) },
-            { key: 'cost', header: 'Costo estimado', numeric: true, cell: (one) => money(one.cost_cents) },
-            { key: 'profit', header: 'Utilidad estimada', numeric: true, cell: (one) => money(one.estimated_profit_cents) },
-            { key: 'margin', header: 'Margen', numeric: true, cell: (one) => `${(Number(one.margin) * 100).toFixed(1)}%` },
+            { key: 'cost', header: 'Costo estimado', numeric: true, cell: (one) => estimated(one.cost_cents) },
+            { key: 'profit', header: 'Utilidad estimada', numeric: true, cell: (one) => estimated(one.estimated_profit_cents) },
+            { key: 'margin', header: 'Margen', numeric: true, cell: (one) => (one.margin === null ? 'Sin presupuesto' : `${(Number(one.margin) * 100).toFixed(1)}%`) },
           ]}
         />
       </section>
