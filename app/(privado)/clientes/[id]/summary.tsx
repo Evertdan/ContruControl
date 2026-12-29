@@ -2,16 +2,17 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
+import { Icon, type IconName } from '@/components/ui/icon';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
-import { useLoad } from '@/components/use-load';
+import type { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
+import { toPercent } from '@/core/shared/percent';
 import { type QuoteStatus, StatusBadge as QuoteBadge } from '../../cotizaciones/quote-status';
 import { type ProjectStatus, StatusBadge } from '../../proyectos/project-status';
 
-type Money = {
+export type Money = {
   client_since: string; contract_cents: number; collected_cents: number; pending_cents: number; overdue_cents: number; next_due_date: string | null;
   projects: { id: string; name: string; status: ProjectStatus; physical_progress: string | null; financial_progress: string; is_out_of_step: boolean }[];
   quotes: { id: string; folio: string | null; project_name: string; issued_on: string | null; status: QuoteStatus; total_cents: number }[];
@@ -19,67 +20,108 @@ type Money = {
 };
 const latest = 20;
 const money = (cents: number) => formatMxn(BigInt(cents));
+const percent = (value: string) => `${Math.round(Number(toPercent(value)))}%`;
+const executed = (value: string | null) => (value === null ? 'Sin presupuesto' : percent(value));
 
 /** `children` goes beside the lists on a desktop and after them on a phone, also when they cannot be loaded.
- * Their works, quotes and payments. The contract has no VAT and what is owed does, so each amount says it. */
-export function ClientSummary({ id, children }: { id: string; children: ReactNode }) {
-  const { status, data, reload } = useLoad<Money>(`/api/clients/${id}/summary`);
-  if (status === undefined && !data) return <><LoadingList label="Cargando sus obras y pagos" />{children}</>;
-  if (!data) return <><LoadProblem status={status ?? 0} title="No pudimos cargar sus obras y pagos" onRetry={reload} />{children}</>;
+ * The contract has no VAT and what is owed does, so each amount says it. */
+export function ClientSummary({ summary: { status, data, reload }, children }: { summary: ReturnType<typeof useLoad<Money>>; children: ReactNode }) {
+  const beside = (lists: ReactNode) => <div className="cc-followed"><div>{lists}</div><div>{children}</div></div>;
+  if (status === undefined && !data) return beside(<LoadingList label="Cargando sus obras y pagos" />);
+  if (!data) return beside(<LoadProblem status={status ?? 0} title="No pudimos cargar sus obras y pagos" onRetry={reload} />);
   const { contract_cents, collected_cents, pending_cents, overdue_cents, next_due_date, projects, quotes, payments } = data;
   const share = contract_cents > 0 ? `${Math.floor((collected_cents / contract_cents) * 100)}% del contrato, sin IVA` : 'Sin IVA';
-  const due = overdue_cents > 0 ? <Badge tone="error" icon="warning">{money(overdue_cents)} vencidos</Badge> : next_due_date ? `Con IVA, vence el ${formatDay(next_due_date)}` : 'Con IVA';
+  const due = next_due_date ? `Con IVA, vence el ${formatDay(next_due_date)}` : 'Con IVA';
+  const overdue = overdue_cents > 0 && <Badge tone="error" icon="warning">{money(overdue_cents)} vencidos</Badge>;
   return (
     <>
-      <p className="cc-note">Cliente desde el {formatDay(data.client_since)}</p>
-      <dl className="cc-figures">
-        <div className="cc-card"><dt>Contratado</dt><dd>{money(contract_cents)}<small className="cc-note cc-block">Sin IVA</small></dd></div>
-        <div className="cc-card"><dt>Cobrado</dt><dd>{money(collected_cents)}<small className="cc-note cc-block">{share}</small></dd></div>
-        <div className="cc-card"><dt>Por cobrar hoy</dt><dd>{money(pending_cents)}<small className="cc-note cc-block">{due}</small></dd></div>
-      </dl>
-      <div className="cc-company">
-        <div className="cc-company__main">
-          <section className="cc-section" aria-labelledby="works">
-            <h2 id="works">Obras</h2>
+      <section className="cc-card" aria-label="Importes">
+        <dl className="cc-facts cc-money">
+          <div><dt>Contratado</dt><dd>{money(contract_cents)}<small className="cc-note cc-only-desktop">Sin IVA</small></dd></div>
+          <div><dt>Cobrado</dt><dd>{money(collected_cents)}<small className="cc-note cc-only-desktop">{share}</small></dd></div>
+          <div><dt>Por cobrar hoy</dt><dd>{money(pending_cents)}<small className="cc-note cc-only-desktop">{overdue || due}</small></dd></div>
+        </dl>
+        <div className="cc-only-phone">
+          <p className="cc-note">Contrato y cobrado sin IVA. Por cobrar {due.replace('Con', 'con')}.</p>
+          {overdue && <p>{overdue}</p>}
+        </div>
+      </section>
+      {beside(
+        <>
+          <List
+            id="works" title="Obras" empty="Aún no tiene obras."
+            rows={projects.map((one) => ({ key: one.id, href: `/proyectos/${one.id}`, icon: 'building', name: one.name, detail: one.physical_progress === null ? 'Sin presupuesto' : `${percent(one.physical_progress)} ejecutado`, badge: <StatusBadge status={one.status} isOutOfStep={one.is_out_of_step} /> }))}
+          >
             <DataTable
-              caption="Obras del cliente" rows={projects} rowKey={(one) => one.id} empty={<p className="cc-note">Aún no tiene obras.</p>}
+              caption="Obras del cliente" rows={projects} rowKey={(one) => one.id} empty={null}
               columns={[
-                { key: 'name', header: 'Obra', cell: (one) => <Link href={`/proyectos/${one.id}`}>{one.name}</Link> },
-                { key: 'done', header: 'Ejecutado', cell: (one) => <Progress label={`Ejecutado de ${one.name}`} tone="done" value={one.physical_progress} isLabelHidden /> },
-                { key: 'collected', header: 'Cobrado', cell: (one) => <Progress label={`Cobrado de ${one.name}`} tone="collected" value={one.financial_progress} isLabelHidden /> },
+                { key: 'name', header: 'Obra', cell: (one) => <Link className="cc-breaks" href={`/proyectos/${one.id}`}>{one.name}</Link> },
+                { key: 'done', header: 'Ejecutado', numeric: true, cell: (one) => executed(one.physical_progress) },
+                { key: 'collected', header: 'Cobrado', numeric: true, cell: (one) => percent(one.financial_progress) },
                 { key: 'status', header: 'Estado', cell: (one) => <StatusBadge status={one.status} isOutOfStep={one.is_out_of_step} /> },
               ]}
             />
-          </section>
-          <section className="cc-section" aria-labelledby="quotes">
-            <h2 id="quotes">Cotizaciones</h2>
+          </List>
+          <List
+            id="quotes" title="Cotizaciones" empty="Aún no tiene cotizaciones." more={quotes.length === latest && 'Aparecen las 20 más recientes.'}
+            rows={quotes.map((one) => ({ key: one.id, href: `/cotizaciones/${one.id}`, icon: 'file', name: one.folio ?? 'Borrador', detail: one.issued_on ? formatDay(one.issued_on) : 'Sin enviar', badge: <QuoteBadge status={one.status} />, amount: money(one.total_cents) }))}
+          >
             <DataTable
-              caption="Cotizaciones del cliente" rows={quotes} rowKey={(one) => one.id} empty={<p className="cc-note">Aún no tiene cotizaciones.</p>}
+              caption="Cotizaciones del cliente" rows={quotes} rowKey={(one) => one.id} empty={null}
               columns={[
                 { key: 'folio', header: 'Folio', cell: (one) => <Link href={`/cotizaciones/${one.id}`}>{one.folio ?? 'Borrador'}</Link> },
-                { key: 'name', header: 'Concepto', cell: (one) => one.project_name },
-                { key: 'day', header: 'Emitida', cell: (one) => (one.issued_on ? formatDay(one.issued_on) : 'Sin enviar') },
+                { key: 'name', header: 'Concepto', cell: (one) => <span className="cc-breaks">{one.project_name}</span> },
                 { key: 'total', header: 'Total con IVA', numeric: true, cell: (one) => money(one.total_cents) },
                 { key: 'status', header: 'Estado', cell: (one) => <QuoteBadge status={one.status} /> },
               ]}
             />
-            {quotes.length === latest && <p className="cc-note">Aparecen las 20 más recientes.</p>}
-          </section>
-          <section className="cc-section" aria-labelledby="payments">
-            <h2 id="payments">Pagos</h2>
+          </List>
+          <List
+            id="payments" title="Pagos" empty="Aún no hay pagos." more={payments.length === latest && 'Aparecen los 20 más recientes.'}
+            rows={payments.map((one, place) => ({ key: String(place), icon: 'wallet', name: one.description, detail: `${formatDay(one.occurred_on)} · con IVA`, amount: money(one.total_cents) }))}
+          >
             <DataTable
-              caption="Pagos del cliente" rows={payments.map((one, place) => ({ ...one, place }))} rowKey={(one) => String(one.place)} empty={<p className="cc-note">Aún no hay pagos.</p>}
+              caption="Pagos del cliente" rows={payments.map((one, place) => ({ ...one, place }))} rowKey={(one) => String(one.place)} empty={null}
               columns={[
                 { key: 'day', header: 'Fecha', cell: (one) => formatDay(one.occurred_on) },
-                { key: 'what', header: 'Concepto', cell: (one) => one.description },
+                { key: 'what', header: 'Concepto', cell: (one) => <span className="cc-breaks">{one.description}</span> },
                 { key: 'total', header: 'Importe con IVA', numeric: true, cell: (one) => money(one.total_cents) },
               ]}
             />
-            {payments.length === latest && <p className="cc-note">Aparecen los 20 más recientes.</p>}
-          </section>
-        </div>
-        {children}
-      </div>
+          </List>
+        </>,
+      )}
     </>
+  );
+}
+
+type Row = { key: string; href?: string; icon: IconName; name: string; detail: string; badge?: ReactNode; amount?: string };
+/** One card: rows on a phone, the table of `children` on a desktop. */
+function List({ id, title, rows, empty, more, children }: { id: string; title: string; rows: Row[]; empty: string; more?: string | false; children: ReactNode }) {
+  return (
+    <section className="cc-card cc-list cc-work" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {rows.length === 0 && <p className="cc-note cc-list__empty">{empty}</p>}
+      {rows.length > 0 && (
+        <>
+          <div className="cc-only-phone">
+            <ul className="cc-links">
+              {rows.map(({ key, href, icon, name, detail, badge, amount }) => {
+                const inside = (
+                  <>
+                    <span className="cc-list__icon cc-tone--neutral"><Icon name={icon} size={24} /></span>
+                    <span className="cc-breaks"><strong>{name}</strong><span className="cc-note">{detail}</span>{amount && badge}</span>
+                    {amount ? <strong>{amount}</strong> : badge}
+                  </>
+                );
+                return <li key={key}>{href ? <Link href={href} prefetch={false}>{inside}<Icon name="chevron" /></Link> : <div className="cc-links__still">{inside}</div>}</li>;
+              })}
+            </ul>
+          </div>
+          <div className="cc-only-desktop">{children}</div>
+        </>
+      )}
+      {more && <p className="cc-note cc-list__empty">{more}</p>}
+    </section>
   );
 }

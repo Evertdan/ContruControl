@@ -211,6 +211,8 @@ textarea.cc-control { height: auto; resize: vertical; }
 @media (min-width: 1024px) { .cc-only-phone { display: none; } }
 .cc-list .cc-links { border: 0; border-top: 1px solid var(--cc-border); border-radius: 0 0 calc(var(--cc-radius-card) - 1px) calc(var(--cc-radius-card) - 1px); box-shadow: none; }
 .cc-list .cc-links li { min-height: 0; padding: 0; }
+.cc-list.cc-work .cc-links { border-top: 0; }
+.cc-list.cc-work .cc-links a { gap: var(--cc-space-2); }
 .cc-list .cc-links li > * { flex: 1; }
 .cc-list .cc-links :is(a, button) > span:nth-child(2) { justify-items: start; }
 .cc-list .cc-links li > .cc-notice-action { flex: none; margin-right: var(--cc-space-4); }
@@ -495,6 +497,14 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 .cc-results caption { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .cc-facts__total { padding-top: var(--cc-space-3); border-top: 1px solid var(--cc-border); font-size: 1.125rem; }
 .cc-facts .cc-facts__total dt { color: inherit; font-weight: 600; }
+.cc-breaks { overflow-wrap: anywhere; }
+/* Rows of a phone, columns of a desktop. */
+@media (min-width: 1024px) {
+  .cc-facts.cc-money { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cc-money > div { display: block; }
+  .cc-money > div + div { padding-left: var(--cc-space-5); border-left: 1px solid var(--cc-border); }
+  .cc-money dd { font-size: 1.5rem; }
+}
 .cc-progress--over progress::-webkit-progress-value { background: var(--cc-error-text); }
 .cc-progress--over progress::-moz-progress-bar { background: var(--cc-error-text); }
 .cc-negative { color: var(--cc-error-text); }

@@ -116,7 +116,7 @@ test('a client is edited, archived when it has no active projects, and restored'
   await page.getByRole('link', { name: /Familia García/ }).filter({ visible: true }).click();
   await expect(page.getByText('Prefiere llamadas por la tarde')).toBeVisible();
   expect(await violations(page)).toEqual([]);
-  await page.getByRole('link', { name: 'Editar cliente' }).click();
+  await page.getByRole('link', { name: 'Editar datos' }).click();
   await expect(page.getByRole('textbox', { name: 'Teléfono' })).toHaveValue('771 555 0101');
   await page.getByLabel('Nombre o razón social').fill('Familia García Ruiz');
   await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
@@ -132,9 +132,9 @@ test('a client is edited, archived when it has no active projects, and restored'
   answer = { status: 200, json: client };
   await archive();
   await expect(page.getByText('Este cliente está archivado.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Editar cliente' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Editar datos' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Restaurar' }).click();
-  await expect(page.getByRole('link', { name: 'Editar cliente' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Editar datos' })).toBeVisible();
 });
 
 test('the list is filtered and ordered, and goes back to the start', async ({ page }) => {
@@ -171,16 +171,73 @@ test('a client is called, written to or emailed in one touch', async ({ page }) 
   await expect(page.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', `https://wa.me/527715550101?text=${encodeURIComponent('Hola, Juan. ¿Nos vemos hoy?')}`);
 });
 
-test('everything of a client is in one place, and each amount says if it has VAT', async ({ page }) => {
+test('everything of a client is in one place, and each amount says if it has VAT', async ({ page, isMobile }) => {
   await enter(page);
   await page.route(`**/api/clients/${garcia.id}`, (route) => route.fulfill({ json: garcia }));
   await page.goto(`/clientes/${garcia.id}`);
-  await expect(page.getByText('50% del contrato, sin IVA')).toBeVisible();
-  await expect(page.getByText('Con IVA, vence el 29 ene 2026')).toBeVisible();
+  await expect(seen(page, isMobile ? 'Contrato y cobrado sin IVA' : '50% del contrato, sin IVA')).toBeVisible();
+  await expect(seen(page, 'vence el 29 ene 2026')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Casa García' })).toHaveAttribute('href', '/proyectos/p1');
-  await expect(page.getByRole('progressbar', { name: 'Ejecutado de Casa García' })).toHaveAttribute('aria-valuetext', '38%');
-  await expect(page.getByText('Desfasada')).toBeVisible();
+  await expect(seen(page, '38%')).toBeVisible();
+  await expect(seen(page, 'Desfasada')).toBeVisible();
   await expect(page.getByRole('link', { name: 'COT-2025-0110' })).toHaveAttribute('href', '/cotizaciones/q1');
-  await expect(page.getByText('$308,125.00')).toBeVisible();
+  await expect(seen(page, '$308,125.00')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+const open = async (page: Page, changes: object = {}) => {
+  await enter(page);
+  await page.route(`**/api/clients/${garcia.id}`, (route) => route.fulfill({ json: { ...garcia, email: 'juan@ejemplo.test', notes: 'Prefiere la tarde', ...changes } }));
+  await page.goto(`/clientes/${garcia.id}`);
+};
+const box = async (page: Page, name: string) => (await page.getByRole('region', { name }).boundingBox())!;
+
+test('on a desktop no table goes beyond its card, however long the names are', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await enter(page);
+  const long = `Residencial ${'Supercalifragilistico'.repeat(3)} de la familia García`;
+  await page.route('**/api/clients/*/summary', (route) => route.fulfill({ json: { ...summary, projects: [{ ...summary.projects[0], name: long }], quotes: [{ ...summary.quotes[0], project_name: long }], payments: [{ ...summary.payments[0], description: long }] } }));
+  await page.route(`**/api/clients/${garcia.id}`, (route) => route.fulfill({ json: garcia }));
+  await page.goto(`/clientes/${garcia.id}`);
+  // Measured once everything is in its place.
+  await expect(page.getByRole('region', { name: 'Pagos' }).getByRole('table')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Datos de contacto' })).toBeVisible();
+  const contact = await box(page, 'Datos de contacto');
+  for (const name of ['Obras', 'Cotizaciones', 'Pagos']) {
+    const card = await box(page, name);
+    const table = (await page.getByRole('region', { name }).getByRole('table').boundingBox())!;
+    expect(table.x + table.width, name).toBeLessThanOrEqual(card.x + card.width);
+    expect(card.x + card.width, name).toBeLessThanOrEqual(contact.x);
+  }
+});
+
+test('on a desktop each section is one card, and contact actions go beside the title', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await open(page);
+  await expect(page.getByRole('table', { name: 'Obras del cliente' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Obras/ })).toHaveCount(1);
+  await expect(page.getByText('Obras del cliente')).toHaveCSS('clip-path', 'inset(50%)'); // only for the screen reader
+  await expect(page.getByRole('region', { name: 'Datos de contacto' }).getByRole('link', { name: 'Editar datos' })).toHaveAttribute('href', `/clientes/${garcia.id}/editar`);
+  await expect(page.getByRole('region', { name: 'Notas' })).toContainText('Prefiere la tarde');
+  const title = (await page.getByRole('main').getByRole('heading', { level: 1 }).boundingBox())!;
+  const whatsApp = (await page.getByRole('button', { name: 'WhatsApp' }).boundingBox())!;
+  expect(whatsApp.x).toBeGreaterThan(title.x + title.width);
+  for (const name of ['Estado de cuenta', 'Archivar']) await expect(page.getByRole('button', { name })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Nueva obra' })).toBeVisible();
+});
+
+test('on a phone the amounts are one card, each list is rows and the contact goes last', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await open(page);
+  const amounts = page.getByRole('region', { name: 'Importes' });
+  await expect(amounts).toContainText('$531,250.00');
+  await expect(amounts).toContainText('$30,044.00');
+  await expect(amounts.getByText('Contrato y cobrado sin IVA. Por cobrar con IVA, vence el 29 ene 2026.')).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Obras' }).getByRole('link', { name: /Casa García.*38% ejecutado/ })).toHaveAttribute('href', '/proyectos/p1');
+  await expect(page.getByRole('region', { name: 'Cotizaciones' }).getByRole('link', { name: /COT-2025-0110.*15 dic 2025.*Aceptada.*\$616,250\.00/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Pagos' }).getByRole('listitem')).toContainText(['Anticipo']);
+  expect((await box(page, 'Datos de contacto')).y).toBeGreaterThan((await box(page, 'Pagos')).y);
   expect(await violations(page)).toEqual([]);
 });
