@@ -11,6 +11,7 @@ import { toPercent } from '@/core/shared/percent';
 import { money } from '../../finanzas/movement-status';
 import type { Order } from '../order';
 import { OrderBadge } from '../order-status';
+import { Decide } from './decide';
 import { Share } from './share';
 
 const left = ({ quantity, received_quantity }: Order['items'][number]) => Math.max(0, Number((Number(quantity) - Number(received_quantity)).toFixed(4)));
@@ -37,6 +38,7 @@ export function OrderDetail({ id }: { id: string }) {
             {order.status_reason && <p>Motivo: {order.status_reason}</p>}
             {['partial', 'received', 'closed'].includes(order.status) && <p>Llegó el {receivedShare(order)}% de lo que se pidió.</p>}
           </section>
+          <Decide key={`${order.id} ${order.status}`} order={order} onChange={reload} />
           <Share order={order} onChange={reload} />
           <Materials order={order} />
           {order.notes && <section className="cc-card" aria-labelledby="notes"><h2 id="notes">Nota para el proveedor</h2><p>{order.notes}</p></section>}
