@@ -7,30 +7,32 @@ import { useSent } from '@/components/offline/use-sent';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
+import { type LogType, logTypes } from '@/core/daily-logs/domain/daily-log';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import type { LogOf } from '@/lib/offline/daily-logs';
 import { useLog } from '../use-log';
 import { LogForm } from './log-form';
 
 type Project = { id: string; name: string; status: string };
-type Place = { projectId?: string; date: string };
+/** Several logs of the same day can have the other types, so each place gets its own id. */
+type Place = { projectId?: string; date: string; type: LogType; id: string };
 
 /** The log of a day. It opens and saves the same with and without a signal. */
 export function CaptureLog() {
   const { store, isUnavailable } = useOffline();
   const projects = useRecords<Project>('project')?.filter(({ status }) => status === 'active' || status === 'suspended');
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
-  const [place, setPlace] = useState<Place>({ date: today });
+  const [place, setPlace] = useState<Place>(() => ({ date: today, type: 'daily', id: crypto.randomUUID() }));
   const [saved, setSaved] = useState<string>();
   const active = projects?.filter(({ status }) => status === 'active') ?? [];
   const projectId = place.projectId ?? (active.length === 1 ? active[0]!.id : '');
-  const { date } = place;
-  const log: LogOf | undefined = projectId && date ? { projectId, date, type: 'daily' } : undefined;
+  const { date, type, id } = place;
+  const log: LogOf | undefined = projectId && date ? { projectId, date, type, id } : undefined;
   const shown = useLog(log);
   const name = projects?.find((one) => one.id === projectId)?.name;
-  const change = (part: Partial<Place>) => setPlace({ ...place, ...part });
+  const change = (part: Partial<Place>) => setPlace({ ...place, ...part, id: crypto.randomUUID() });
   const canSave = !saved && shown?.status === 'draft';
-  const title = date === today ? 'Bitácora de hoy' : 'Bitácora';
+  const title = type === 'daily' && date === today ? 'Bitácora de hoy' : 'Bitácora';
   return (
     <Screen title={title} subtitle={name && date && `${name} · ${formatDay(date)}`} back="/inicio" needs="daily_log.create" footer={canSave && <Button type="submit" form="log">Guardar</Button>}>
       {isUnavailable ? <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />
@@ -45,6 +47,9 @@ export function CaptureLog() {
                 {projects.map((one) => <option key={one.id} value={one.id}>{one.name}{one.status === 'suspended' && ' (suspendida)'}</option>)}
               </SelectField>
               <TextField label="Fecha" type="date" max={today} value={date} onChange={(event) => change({ projectId, date: event.target.value })} />
+              <SelectField label="Tipo de bitácora" value={type} onChange={(event) => change({ projectId, type: event.target.value as LogType })}>
+                {Object.entries(logTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </SelectField>
             </div>
             {log && !shown && <LoadingList label="Buscando la bitácora de ese día" />}
             {shown?.status === 'closed' && <Message title="Esta bitácora ya está cerrada" detail="Lo que falte se agrega como nota aclaratoria." />}
