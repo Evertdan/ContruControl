@@ -34,12 +34,17 @@ test('every address with an id has a record here, so a new one is not forgotten'
 test('without a session nothing answers, and neither does it after the access ended', async () => {
   const closed = routes.filter(({ name }) => !open(name));
   expect(closed.length).toBeGreaterThan(150);
-  const answers = async () => Object.fromEntries(await Promise.all(closed.map(async (route) => [label(route), (await call(route, randomUUID())).status] as const)));
+  // As many at once as the connections of the app: the rest would wait and answer that the service is busy.
+  const answers = async () => {
+    const found: [string, number][] = [];
+    for (let from = 0; from < closed.length; from += 10) found.push(...(await Promise.all(closed.slice(from, from + 10).map(async (route) => [label(route), (await call(route, randomUUID())).status] as [string, number]))));
+    return found;
+  };
   vi.mocked(currentIdentity).mockResolvedValue(null);
-  expect(Object.entries(await answers()).filter(([, status]) => status !== 401)).toEqual([]);
+  expect((await answers()).filter(([, status]) => status !== 401)).toEqual([]);
   vi.mocked(currentIdentity).mockResolvedValue(await signIn(mine, 'admin'));
   await mine.run((tx) => tx.execute(sql`update team_members set status = 'revoked'`));
-  expect(Object.entries(await answers()).filter(([, status]) => status !== 403)).toEqual([]);
+  expect((await answers()).filter(([, status]) => status !== 403)).toEqual([]);
 });
 
 test('a record of another company answers as one that does not exist, and nothing of it changes', async () => {
