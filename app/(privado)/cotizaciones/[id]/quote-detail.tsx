@@ -6,6 +6,7 @@ import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
@@ -18,17 +19,20 @@ import { permissions } from '@/core/shared/permissions';
 import { type QuoteStatus, StatusBadge } from '../quote-status';
 import { Convert } from './convert';
 import { Duplicate } from './duplicate';
+import { Options } from './options';
 import { Reject } from './reject';
+import { Remind } from './remind';
+import { type Tracking, TrackingCard } from './tracking';
 
-type Quote = SavedQuote & { status: QuoteStatus; folio: string | null; expires_on: string | null; tax_rate: string; margin_bp: number | null } & Record<'cost_cents' | 'profit_cents' | 'rounding_cents' | 'subtotal_cents' | 'tax_cents' | 'total_cents', number>;
+type Quote = SavedQuote & { tracking?: Tracking; status: QuoteStatus; folio: string | null; expires_on: string | null; tax_rate: string; margin_bp: number | null } & Record<'cost_cents' | 'profit_cents' | 'rounding_cents' | 'subtotal_cents' | 'tax_cents' | 'total_cents', number>;
 const money = (cents: number) => formatMxn(BigInt(cents));
 
 export function QuoteDetail({ id }: { id: string }) {
   const { organization } = useMember();
   const { status, data: quote, reload } = useLoad<Quote>(`/api/quotes/${id}`);
-  const client = useLoad<{ id: string; name: string }>(quote?.client_id ? `/api/clients/${quote.client_id}` : '/api/me');
+  const client = useLoad<{ id: string; name: string; contact_name?: string | null; phone?: string | null }>(quote?.client_id ? `/api/clients/${quote.client_id}` : '/api/me');
   const clientName = quote?.client_id ? client.data?.name : 'Sin cliente';
-  const [open, setOpen] = useState<'copy' | 'accept' | 'reject' | 'convert'>();
+  const [open, setOpen] = useState<'copy' | 'accept' | 'reject' | 'convert' | 'options' | 'remind'>();
   const [notice, setNotice] = useState<string>();
   const { busy, problem, send } = useSend();
   const close = () => setOpen(undefined);
@@ -39,8 +43,15 @@ export function QuoteDetail({ id }: { id: string }) {
   }
   const canConvert = Boolean(permissions['project.create'][organization.role]);
   const canCreate = Boolean(permissions['quote.create'][organization.role]);
+  /** What this quote waits for. */
+  function nextStep({ status, tracking }: Quote) {
+    if (canConvert && status === 'accepted' && !tracking?.has_project) return <Button onClick={() => setOpen('convert')}>Crear la obra</Button>;
+    if (canCreate && (status === 'sent' || status === 'expired')) return <Button onClick={() => setOpen('accept')}><Icon name="check" />Aceptada</Button>;
+    if (canCreate && status === 'draft') return <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/${id}/enviar`}><Icon name="upload" />Enviar al cliente</Link>;
+  }
+  const next = quote && nextStep(quote);
   return (
-    <Screen title={quote ? (quote.folio ?? 'Borrador') : 'Cotización'} subtitle={quote && [clientName, quote.project_name].filter(Boolean).join(' · ')} back="/cotizaciones" needs="quote.read">
+    <Screen title={quote ? (quote.folio ?? 'Borrador') : 'Cotización'} subtitle={quote && [clientName, quote.project_name].filter(Boolean).join(' · ')} back="/cotizaciones" needs="quote.read" footer={next} action={next}>
       {status === undefined && <LoadingList label="Cargando la cotización" />}
       {status === 404 && <Message title="No encontramos esta cotización" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !quote && <LoadProblem status={status} title="No pudimos cargar la cotización" onRetry={reload} />}
@@ -78,17 +89,19 @@ export function QuoteDetail({ id }: { id: string }) {
                 ]}
               />
             </section>
+            {quote.tracking && <TrackingCard status={quote.status} tracking={quote.tracking} />}
           </div>
           <div className="cc-row">
-            {canConvert && quote.status === 'accepted' && <Button onClick={() => setOpen('convert')}>Crear la obra</Button>}
-            {canCreate && (quote.status === 'sent' || quote.status === 'expired') && <Button onClick={() => setOpen('accept')}>Aceptada</Button>}
-            {canCreate && quote.status === 'sent' && <Button variant="secondary" onClick={() => setOpen('reject')}>Marcar como rechazada</Button>}
-            {canCreate && (quote.status === 'draft' || quote.status === 'sent') && <Link className={`cc-btn cc-btn--${quote.status === 'draft' ? 'primary' : 'secondary'}`} href={`/cotizaciones/${id}/enviar`}>{quote.status === 'draft' ? 'Enviar al cliente' : 'Volver a enviar'}</Link>}
+            {canCreate && quote.status === 'sent' && client.data && <Button variant="secondary" onClick={() => setOpen('remind')}>Recordar</Button>}
+            {canCreate && quote.status === 'sent' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/enviar`}>Volver a enviar</Link>}
             <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/cliente`}>Ver como cliente</Link>
             {canCreate && quote.status === 'draft' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/editar`}>Editar borrador</Link>}
             {canCreate && <Button variant="secondary" onClick={() => setOpen('copy')}>Duplicar</Button>}
+            <Button variant="tertiary" onClick={() => setOpen('options')}>Más opciones</Button>
           </div>
           {open === 'copy' && <Duplicate id={id} client={quote.client_id && client.data ? client.data : undefined} onClose={close} />}
+          {open === 'options' && <Options quote={quote} canCreate={canCreate} onClose={close} onReject={() => setOpen('reject')} onCancelled={() => done('Cancelamos la cotización.')} />}
+          {open === 'remind' && client.data && <Remind quote={quote} client={client.data} onClose={close} />}
           {open === 'reject' && <Reject id={id} onClose={close} onDone={() => done('Marcamos la cotización como rechazada.')} />}
           {open === 'convert' && <Convert id={id} name={quote.project_name} location={quote.location ?? ''} onClose={close} onDone={(name) => done(`Creamos la obra ${name} con su presupuesto.`)} />}
           <ConfirmDialog open={open === 'accept'} title="¿El cliente la aceptó?" confirm="Sí, la aceptó" danger={false} busy={busy} onConfirm={() => void accept()} onClose={close}>

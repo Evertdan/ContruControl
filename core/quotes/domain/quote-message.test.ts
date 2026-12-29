@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { quoteMessage } from './quote-message';
+import { quoteMessage, quoteReminder } from './quote-message';
 
 const quote = { folio: 'COT-2026-0025', project_name: 'Casa residencial', total_cents: 616_250_00, expires_on: '2026-02-26' };
 
@@ -13,4 +13,8 @@ test('without a contact it still can be sent', () => {
   const { text, whatsapp } = quoteMessage(quote, 'https://app.test/cotizacion/x');
   expect(text.startsWith('Hola. Te comparto')).toBe(true);
   expect(whatsapp.startsWith('https://wa.me/?text=')).toBe(true);
+});
+
+test('the reminder asks and says until when it is valid', () => {
+  expect(quoteReminder(quote, 'Juan García')).toBe('Hola, Juan. ¿Pudiste revisar la cotización COT-2026-0025? Es válida hasta el 26 feb 2026.');
 });

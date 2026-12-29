@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
 import type { Letterhead } from '@/lib/server/pdf';
 import type { Page } from '@/lib/server/page';
@@ -176,6 +176,19 @@ export async function hasLiveLink(tx: Transaction, quoteId: string): Promise<boo
 
 export async function markSent(tx: Transaction, quoteId: string): Promise<void> {
   await tx.execute(sql`update quotes set status = 'sent', sent_at = now() where id = ${quoteId}`);
+}
+
+export type Tracking = {
+  created_at: string; author: string | null; sent_at: string | null; first_viewed_at: string | null; decided_at: string | null; decision_source: 'client_link' | 'manual' | null; decision_reason: string | null; has_project: boolean;
+};
+/** When each thing happened to a quote. */
+export async function findTracking(tx: Transaction, quoteId: string): Promise<Tracking> {
+  const at = (value: SQL) => sql`to_char(${value} at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+  const { rows } = await tx.execute<Tracking>(sql`
+    select ${at(sql`q.created_at`)} as created_at, m.name as author, ${at(sql`q.sent_at`)} as sent_at, ${at(sql`q.decided_at`)} as decided_at, q.decision_source, q.decision_reason,
+      ${at(sql`(select min(first_viewed_at) from quote_share_links where quote_id = q.id)`)} as first_viewed_at, exists (select 1 from projects where quote_id = q.id) as has_project
+    from quotes q left join team_members m on m.organization_id = q.organization_id and m.user_id = q.created_by where q.id = ${quoteId}`);
+  return rows[0]!;
 }
 
 export type Decision = { status: 'accepted' | 'rejected'; source: 'client_link' | 'manual'; reason: string | null };

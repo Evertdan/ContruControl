@@ -229,7 +229,8 @@ test('a rejection asks why, and who only reads cannot answer for the client', as
   await openQuote(page, 'sent');
   const bodies: object[] = [];
   await page.route(`**/api/quotes/${quote.id}/decide`, (route) => { bodies.push(route.request().postDataJSON()); return route.fulfill({ json: quote }); });
-  await page.getByRole('button', { name: 'Marcar como rechazada' }).click();
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('button', { name: /Marcar como rechazada/ }).click();
   await page.getByRole('button', { name: 'Marcar rechazada' }).click();
   await expect(page.getByText('Elige un motivo.')).toBeVisible();
   expect(bodies).toEqual([]);
@@ -243,4 +244,40 @@ test('a rejection asks why, and who only reads cannot answer for the client', as
   await openQuote(page, 'sent', 'accountant');
   await expect(page.getByRole('link', { name: 'Ver como cliente' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Aceptada' })).toHaveCount(0);
+});
+
+test('a sent quote says what happened, is reminded, renewed and cancelled', async ({ page }) => {
+  await openQuote(page, 'sent');
+  const now = new Date().toISOString();
+  const tracking = { created_at: '2026-01-27T18:48:00.000Z', author: 'Roberto López', sent_at: '2026-01-27T18:55:00.000Z', first_viewed_at: now, decided_at: null, decision_source: null, decision_reason: null, has_project: false };
+  const bodies: Record<string, unknown>[] = [];
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, status: 'sent', client_id: garcia.id, folio: 'COT-2026-0025', expires_on: '2026-02-26', tracking } }));
+  for (const action of ['duplicate', 'cancel']) {
+    await page.route(`**/api/quotes/${quote.id}/${action}`, (route) => {
+      const body = route.request().postDataJSON();
+      bodies.push(body);
+      return body.reason === '' ? route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa el motivo.', fields: { reason: 'Escribe por qué la cancelas.' } } } }) : route.fulfill({ json: quote });
+    });
+  }
+  await page.reload();
+  await expect(page.getByText('Creada por Roberto López')).toBeVisible();
+  await expect(page.locator('.cc-facts dt')).toHaveText(['La vio el cliente', 'Enviada', 'Creada por Roberto López']);
+  await expect(page.getByText(/^Hoy \d\d:\d\d$/)).toBeVisible();
+  await page.getByRole('button', { name: 'Recordar' }).click();
+  await page.getByLabel('Mensaje').fill('Hola, Juan. ¿Cómo vas?');
+  await expect(page.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', `https://wa.me/527715550101?text=${encodeURIComponent('Hola, Juan. ¿Cómo vas?')}`);
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: /Cancelar cotización/ }).click();
+  await page.getByRole('button', { name: 'Cancelar cotización' }).click();
+  await expect(page.getByText('Escribe por qué la cancelas.')).toBeVisible();
+  await page.getByLabel('¿Por qué la cancelas?').fill('Cambió el proyecto');
+  await page.getByRole('button', { name: 'Cancelar cotización' }).click();
+  await expect(page.getByText('Cancelamos la cotización.')).toBeVisible();
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('button', { name: /Crear nueva versión/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/cotizaciones/${String(bodies.at(-1)!.id)}/editar$`));
+  expect(bodies.at(-1)!.client_id).toBe(garcia.id);
 });
