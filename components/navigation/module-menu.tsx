@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import type { Role } from '@/core/shared/permissions';
+import { InstallLink } from '../install-app';
 import { Icon } from '../ui/icon';
 import { LinkList } from './link-list';
 import { menu } from './modules';
@@ -15,6 +16,7 @@ export function ModuleMenu({ role, pending }: { role: Role; pending: number }) {
       </ul>
       <LinkList links={[{ label: 'Pendientes de subir', detail: pending === 1 ? '1 registro' : `${pending} registros`, href: '/pendientes', icon: 'sync', tone: pending > 0 ? 'warning' : 'neutral' }]} />
       <LinkList links={[{ label: 'Ayuda', detail: 'Guías y preguntas frecuentes', href: '/ayuda', icon: 'help' }]} />
+      <InstallLink />
     </>
   );
 }

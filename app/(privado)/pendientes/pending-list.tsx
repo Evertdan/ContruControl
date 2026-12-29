@@ -54,7 +54,7 @@ export function PendingList() {
   const row = (one: Pending) => describe(one, projects, now);
 
   return (
-    <Screen title="Por subir" subtitle={waiting?.synced_at && `Última sincronización: ${momentName(waiting.synced_at, now)}`} back="/inicio">
+    <Screen title="Por subir" subtitle={waiting?.synced_at && `Última sincronización: ${momentName(waiting.synced_at, now)}`} back="/menu">
       {isUnavailable && <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />}
       {!isUnavailable && !waiting && <LoadingList label="Buscando lo que falta por subir" />}
       {hasFailed && <Alert tone="error">No pudimos guardar el cambio en este dispositivo. Intenta de nuevo.</Alert>}

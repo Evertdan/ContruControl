@@ -118,3 +118,22 @@ test('closing the session with something to upload asks first, and then erases i
   await page.waitForURL('**/entrar');
   expect([closed, await bases(), phone.sent]).toEqual([1, [], 0]);
 });
+
+test('the menu says how many are missing and opens each module of the role', async ({ page, isMobile }) => {
+  await open(page);
+  await page.goto('/menu');
+  const status = page.getByRole('banner').getByRole('link', { name: 'Sin conexión' });
+  await expect(status).toBeVisible({ visible: !isMobile });
+  await expect(page.getByText('Constructora de Prueba · Residente').filter({ visible: true })).toBeVisible();
+  const modules = page.getByRole('main');
+  await expect(modules.getByRole('link', { name: /Obras/ })).toHaveAttribute('href', '/proyectos');
+  await expect(modules.getByRole('link', { name: /Clientes|Equipo de trabajo/ })).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  await expect(modules.getByRole('button', { name: /Instalar la app/ })).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: async () => {} })));
+  await modules.getByRole('button', { name: /Instalar la app/ }).click();
+  await page.getByRole('dialog', { name: 'Instala ContruControl' }).getByRole('button', { name: 'Ahora no' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await modules.getByRole('link', { name: /Pendientes de subir/ }).filter({ hasText: '1 registro' }).click();
+  await expect(page.getByText('Gasto · $1,250.00')).toBeVisible();
+});

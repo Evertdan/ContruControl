@@ -1,6 +1,8 @@
 'use client';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import type { Role } from '@/core/shared/permissions';
+// It listens from any screen: the browser offers the installation only once.
+import '../install-offer';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 import { useLoad } from '../use-load';
