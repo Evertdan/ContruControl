@@ -1,5 +1,5 @@
 import { mul, quote, type TemplateRule, templateQuantity } from '@/core/shared/money';
-import { toRate } from '@/core/shared/percent';
+import { toPercent, toRate } from '@/core/shared/percent';
 
 export type Line = {
   id: string;
@@ -34,6 +34,20 @@ export type Draft = {
   validity_days: string;
   notes: string;
 };
+
+/** A quote as the API gives it. */
+export type SavedQuote = {
+  id: string; version: number; client_id: string | null; project_name: string; surface_m2: string | null; levels: number | null; validity_days: number;
+  payment_terms: string | null; advance_rate: string; markup_rate: string; notes: string | null;
+  items: { id: string; concept_id: string | null; name: string; category: string | null; unit: string; quantity: string; quantity_is_manual: boolean; unit_cost_cents: number; total_cents: number }[];
+};
+
+/** To go on with a saved quote. It does not keep the rules of its template: its quantities stay until somebody writes them or chooses a template. */
+export const draftOf = (quote: SavedQuote, client?: Draft['client']): Draft => ({
+  id: quote.id, version: quote.version, client, project_name: quote.project_name, surface_m2: quote.surface_m2 ?? '', levels: String(quote.levels ?? ''),
+  lines: quote.items.map(({ id, concept_id, name, category, unit, unit_cost_cents, quantity, quantity_is_manual }) => ({ id, concept_id, name, category: category ?? '', unit, unit_cost_cents, quantity, isManual: quantity_is_manual })),
+  markup: toPercent(quote.markup_rate), advance: quote.advance_rate === '0' ? '' : toPercent(quote.advance_rate), payment_terms: quote.payment_terms ?? '', validity_days: String(quote.validity_days), notes: quote.notes ?? '',
+});
 
 export const newDraft = (id: string): Draft => ({ id, project_name: '', surface_m2: '', levels: '1', lines: [], markup: '', advance: '', payment_terms: '', validity_days: '', notes: '' });
 
