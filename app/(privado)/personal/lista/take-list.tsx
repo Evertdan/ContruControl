@@ -1,0 +1,142 @@
+'use client';
+import Link from 'next/link';
+import { type FormEvent, useState } from 'react';
+import { Screen } from '@/components/navigation/screen';
+import { useOffline, useRecords } from '@/components/offline/sync';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { SelectField, TextField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
+import { LoadingList, Message, StatePanel } from '@/components/ui/states';
+import { dayProblem } from '@/core/people/domain/attendance';
+import { formatDay, todayIn } from '@/core/shared/dates';
+import { captureList, everybodyFull, type Line } from '@/lib/offline/attendance';
+import { useDay, useSent } from './use-day';
+import { type Choice, WorkerLine } from './worker-line';
+
+type Project = { id: string; name: string; status: string };
+type Budget = { id: string; categories: { id: string; name: string }[] };
+const thisDay = () => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date());
+
+/** With what this phone downloaded, so it opens the same with and without a signal. */
+export function TakeList() {
+  const { store, isUnavailable } = useOffline();
+  const projects = useRecords<Project>('project')?.filter(({ status }) => status === 'active' || status === 'suspended');
+  const [today] = useState(thisDay);
+  const [asked, setAsked] = useState<string>();
+  const [date, setDate] = useState(today);
+  const [saved, setSaved] = useState<string>();
+  const active = projects?.filter(({ status }) => status === 'active') ?? [];
+  const projectId = asked ?? (active.length === 1 ? active[0]!.id : '');
+  const lines = useDay(projectId, date);
+  const name = projects?.find(({ id }) => id === projectId)?.name;
+  const canSave = !saved && lines && lines.some(({ is_paid }) => !is_paid);
+  return (
+    <Screen title="Pase de lista" subtitle={name && date && `${name} · ${formatDay(date)}`} back="/personal" needs="attendance.write" footer={canSave && <Button type="submit" form="list">Guardar lista</Button>}>
+      {isUnavailable ? <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />
+        : !store || !projects ? <LoadingList label="Preparando la lista" />
+        : projects.length === 0 ? <Message title="No tienes obras en curso" detail="Cuando te asignen una, aquí pasarás lista." />
+        : saved ? <Done id={saved} onAnother={() => setSaved(undefined)} />
+        : (
+          <>
+            <div className="cc-pair">
+              <SelectField label="Obra" value={projectId} onChange={(event) => setAsked(event.target.value)}>
+                <option value="">Elige una obra</option>
+                {projects.map((one) => <option key={one.id} value={one.id}>{one.name}{one.status === 'suspended' && ' (suspendida)'}</option>)}
+              </SelectField>
+              <TextField label="Fecha" type="date" max={today} value={date} onChange={(event) => setDate(event.target.value)} />
+            </div>
+            {projectId && date && !lines && <LoadingList label="Buscando al personal de la obra" />}
+            {lines?.length === 0 && <Message title="Esta obra no tiene personal" detail="Pide a tu gerente que asigne a los trabajadores." />}
+            {lines && lines.length > 0 && <List key={`${projectId}:${date}`} projectId={projectId} date={date} isPast={date < today} lines={lines} onSaved={setSaved} />}
+          </>
+        )}
+    </Screen>
+  );
+}
+
+const hours = /^\d{1,2}([.,]\d{1,2})?$/;
+const isSame = (one: Choice, other: Line['entry']) => other !== null && one.day_fraction === other.day_fraction && Number(one.overtime_hours.replace(',', '.')) === Number(other.overtime_hours) && one.budget_category_id === other.budget_category_id;
+
+type ListProps = { projectId: string; date: string; isPast: boolean; lines: Line[]; onSaved: (id: string) => void };
+function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
+  const { store, syncNow } = useOffline();
+  const categories = useRecords<Budget>('budget')?.find(({ id }) => id === projectId)?.categories ?? [];
+  // Only what this person touched: the rest follows what arrives from the server.
+  const [touched, setTouched] = useState<Record<string, Choice>>({});
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState('');
+  const [failure, setFailure] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const choiceOf = ({ employee_id, entry }: Line): Choice | undefined => touched[employee_id] ?? entry ?? undefined;
+  const present = lines.filter((line) => Number(choiceOf(line)?.day_fraction ?? 0) > 0).length;
+  const missing = lines.filter((line) => !choiceOf(line)).length;
+  const changed = lines.filter((line) => touched[line.employee_id] && !isSame(touched[line.employee_id]!, line.entry));
+  // A day that is over is corrected, and that needs a reason. A worker who had no list yet does not.
+  const asksReason = isPast && changed.some(({ entry }) => entry?.version);
+  function everybody() {
+    setErrors({});
+    setTouched(Object.fromEntries(everybodyFull(lines).map(({ employee_id }) => {
+      const before = choiceOf(lines.find((line) => line.employee_id === employee_id)!);
+      return [employee_id, { overtime_hours: '0', budget_category_id: null, ...before, day_fraction: '1' as const }];
+    })));
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !store) return;
+    const wrong: Record<string, string> = {};
+    for (const { employee_id: id, name, pays_overtime } of changed) {
+      const { day_fraction, overtime_hours } = touched[id]!;
+      const problem = !hours.test(overtime_hours.trim()) || Number(overtime_hours.replace(',', '.')) > 16 ? 'Escribe las horas extra, hasta 16.' : dayProblem(name, { day_fraction, overtime_hours: overtime_hours.replace(',', '.') }, '0', pays_overtime);
+      if (problem) wrong[id] = problem;
+    }
+    if (asksReason && reason.trim().length < 3) wrong.reason = 'Escribe por qué corriges ese día.';
+    setErrors(wrong);
+    setFailure(changed.length === 0 ? 'Marca al menos a una persona antes de guardar.' : undefined);
+    if (Object.keys(wrong).length > 0 || changed.length === 0) return;
+    setBusy(true);
+    try {
+      const id = await captureList(store, { projectId, date }, changed.map(({ employee_id }) => ({ ...touched[employee_id]!, employee_id, overtime_hours: touched[employee_id]!.overtime_hours.trim().replace(',', '.') })), reason.trim() || undefined);
+      syncNow();
+      onSaved(id);
+    } catch {
+      setFailure('No pudimos guardar la lista en este dispositivo. Libera espacio e intenta de nuevo.');
+      setBusy(false);
+    }
+  }
+  return (
+    <form id="list" className="cc-form" onSubmit={submit} noValidate>
+      <div className="cc-day__name">
+        <p role="status"><strong className="cc-day__count">{present}</strong> de {lines.length} presentes</p>
+        <Button variant="secondary" onClick={everybody}><Icon name="check" />Todos completos</Button>
+      </div>
+      {failure && <Alert tone="error">{failure}</Alert>}
+      <ul className="cc-days" aria-label="Personal de la obra">
+        {lines.map((line) => <WorkerLine key={line.employee_id} line={line} choice={choiceOf(line)} error={errors[line.employee_id]} categories={categories} onChange={(choice) => { setTouched((all) => ({ ...all, [line.employee_id]: choice })); setErrors({}); }} />)}
+      </ul>
+      {missing > 0 && present > 0 && <p className="cc-note">{missing === 1 ? 'Falta marcar a 1 persona.' : `Falta marcar a ${missing} personas.`} Puedes guardar y completarla después.</p>}
+      {asksReason && <TextField label="Motivo de la corrección" maxLength={500} value={reason} error={errors.reason} onChange={(event) => setReason(event.target.value)} />}
+      <Button type="submit" busy={busy} className="cc-desktop-action">Guardar lista</Button>
+    </form>
+  );
+}
+
+const outcome = {
+  waiting: { icon: 'cloud', title: 'Guardada en este dispositivo', detail: 'Se enviará en cuanto haya señal. Puedes seguir trabajando.' },
+  arrived: { icon: 'check', title: 'Lista guardada', detail: 'Ya cuenta para la prenómina.' },
+  refused: { icon: 'warning', title: 'El servidor no aceptó esta lista', detail: '' },
+  conflict: { icon: 'warning', title: 'Alguien más pasó lista ese día', detail: 'Tu lista sigue guardada en este dispositivo. Revísala en lo que falta por subir.' },
+} as const;
+
+/** It is safe in the phone from the first moment. Here it is seen arriving to the server. */
+function Done({ id, onAnother }: { id: string; onAnother: () => void }) {
+  const { state, problem } = useSent(id);
+  const { icon, title, detail } = outcome[state];
+  return (
+    <StatePanel icon={icon} title={title} detail={state === 'refused' ? `${problem} Corrígela y guárdala de nuevo.` : detail}>
+      {state === 'conflict' && <Link className="cc-btn cc-btn--primary" href="/pendientes">Ver lo que falta por subir</Link>}
+      <Button variant={state === 'conflict' ? 'secondary' : 'primary'} onClick={onAnother}>{state === 'refused' ? 'Corregir la lista' : 'Ver la lista'}</Button>
+      <Link className="cc-btn cc-btn--secondary" href="/inicio">Volver al inicio</Link>
+    </StatePanel>
+  );
+}
