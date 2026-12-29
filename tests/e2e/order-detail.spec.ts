@@ -25,24 +25,71 @@ async function open(page: Page, more: object = {}, role = 'resident', left_out: 
   return server;
 }
 
-test('the detail says what arrived, what is missing and who decided', async ({ page }) => {
+const shareButton = (page: Page) => page.getByRole('button', { name: /^(Compartir|WhatsApp)$/ });
+const options = (page: Page) => page.getByRole('button', { name: 'Más opciones' });
+const row = (page: Page, name: RegExp) => page.getByRole('button', { name }).filter({ visible: true });
+
+test('the order looks as drawn on each size', async ({ page }, info) => {
+  await open(page);
+  const state = page.getByRole('region', { name: 'Estado' });
+  const footer = page.getByRole('region', { name: 'Acción principal' });
+  if (info.project.name === 'phone') {
+    await expect(state.getByText('Entrega el 30 ene 2026 en Casa García')).toBeVisible({ timeout: 5_000 });
+    await expect(footer.getByRole('button', { name: 'WhatsApp' })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'Registrar entrega' })).toBeVisible();
+    await expect(options(page)).toBeVisible();
+  } else {
+    await expect(state.getByText('32%', { exact: true })).toBeVisible({ timeout: 5_000 });
+    await expect(state.getByText('Crédito a 15 días')).toBeVisible();
+    await expect(options(page)).toBeHidden();
+    await expect(footer).toBeHidden();
+  }
+});
+
+test('long names overflow nothing and the columns do not overlap', async ({ page }, info) => {
+  const long = 'Impermeabilizanteacrílicoelastoméricodealtodesempeñoparaazoteas';
+  if (info.project.name === 'phone') await page.setViewportSize({ width: 390, height: 800 });
+  await open(page, { items: [{ ...item, product_name: long, budget_category: long }] });
+  const materials = (await page.getByRole('table', { name: 'Materiales' }).boundingBox())!;
+  const tracking = (await page.getByRole('region', { name: 'Seguimiento' }).boundingBox())!;
+  if (info.project.name === 'desktop') expect(materials.x + materials.width).toBeLessThanOrEqual(tracking.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test('the options of a phone offer only what each person may do', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'A desktop has its buttons on the page.');
+  await open(page, { status: 'approved', receptions: [] }, 'manager');
+  await options(page).click();
+  for (const name of [/^Ver PDF/, /^Repetir pedido/, /^Cancelar pedido/]) await expect(row(page, name)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await row(page, /^Cancelar pedido/).click();
+  await expect(page.getByRole('dialog', { name: 'Cancelar pedido' }).getByLabel('Motivo')).toBeVisible();
+  await open(page, {}, 'accountant');
+  await options(page).click();
+  await expect(row(page, /^Ver PDF/)).toBeVisible();
+  for (const name of [/^Repetir pedido/, /^Cancelar pedido/]) await expect(row(page, name)).toHaveCount(0);
+});
+
+test('the detail says what arrived, what is missing and who decided', async ({ page }, info) => {
   await open(page);
   for (const text of ['Llegó el 32% de lo que se pidió.', 'Recibido en parte', 'María Pérez', 'Antes de las 10']) await expect(page.getByText(text)).toBeVisible();
-  await expect(page.getByRole('row', { name: /Cemento gris/ }).getByRole('cell', { name: /\b30$/ })).toBeVisible();
+  const cement = page.getByRole('row', { name: /Cemento gris/ });
+  if (info.project.name === 'phone') await expect(cement.getByText('Llegó 20 · Falta 30')).toBeVisible();
+  else await expect(cement.getByRole('cell', { name: /\b30$/ })).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
 
 test('an approved order without deliveries says that nothing arrived', async ({ page }) => {
   await open(page, { status: 'approved', receptions: [] });
   await expect(page.getByText('Recibido 0% · Sin entregas aún')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Compartir' })).toHaveCount(1);
+  await expect(shareButton(page)).toHaveCount(1);
 });
 
 test('it is shared with its message ready, and noted', async ({ page, context }) => {
   await context.route('https://wa.me/**', (route) => route.fulfill({ body: 'WhatsApp' }));
   const server = await open(page);
-  await page.getByRole('button', { name: 'Compartir' }).click();
-  const link = page.getByRole('link', { name: /WhatsApp a/ });
+  await shareButton(page).click();
+  const link = page.getByRole('link', { name: /^WhatsApp/ });
   expect(decodeURIComponent((await link.getAttribute('href'))!)).toBe('https://wa.me/527715550133?text=Hola, Juan. Te comparto el pedido PED-2026-0045 para entregar en Casa García el 30 ene 2026. ¿Me confirmas que lo recibiste?');
   expect(await violations(page)).toEqual([]);
   await link.click();
@@ -50,22 +97,25 @@ test('it is shared with its message ready, and noted', async ({ page, context })
   expect(server.sent).toEqual([{ path: 'share', body: { channel: 'whatsapp' } }]);
 });
 
-test('it is repeated, and says what the supplier no longer sells', async ({ page }) => {
+test('it is repeated, and says what the supplier no longer sells', async ({ page }, info) => {
   const server = await open(page, {}, 'manager', ['Grava 3/4']);
-  await page.getByRole('button', { name: 'Repetir pedido' }).click();
+  if (info.project.name === 'phone') await options(page).click();
+  await row(page, /^Repetir pedido/).click();
   await expect(page.getByText(/ya no vende: Grava 3\/4\./)).toBeVisible();
   await page.getByRole('button', { name: 'Ver el borrador' }).click();
   await expect(page).toHaveURL('/pedidos/copia');
   expect(server.sent[0]!.path).toBe('duplicate');
 });
 
-test('one that waits for approval is not shared, and an accountant only sees the PDF', async ({ page }) => {
+test('one that waits for approval is not shared, and an accountant only sees the PDF', async ({ page }, info) => {
   await open(page, { status: 'pending_approval', required_approver: 'admin', approved_at: null, approver: null });
   await expect(page.getByText('Lo autoriza un Admin.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Compartir' })).toHaveCount(0);
+  await expect(shareButton(page)).toHaveCount(0);
   await open(page, {}, 'accountant');
-  await expect(page.getByRole('button', { name: 'Ver PDF' })).toBeVisible();
-  for (const name of ['Compartir', 'Repetir pedido']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+  if (info.project.name === 'phone') await options(page).click();
+  await expect(row(page, /^Ver PDF/)).toBeVisible();
+  await expect(shareButton(page)).toHaveCount(0);
+  await expect(row(page, /^Repetir pedido/)).toHaveCount(0);
 });
 
 test('each delivery says who received it, and the rest is closed', async ({ page }) => {

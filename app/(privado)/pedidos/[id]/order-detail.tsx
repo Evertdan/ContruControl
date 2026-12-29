@@ -14,9 +14,9 @@ import { toPercent } from '@/core/shared/percent';
 import { money } from '../../finanzas/movement-status';
 import { canDo, isOpenToSupplier, type Order } from '../order';
 import { OrderBadge } from '../order-status';
-import { Decide } from './decide';
+import { canCancel, Decide, type Step } from './decide';
 import { Deliveries } from './deliveries';
-import { canShare, Share, type Sharing } from './share';
+import { canRepeat, canShare, Share, type Sharing } from './share';
 
 const left = ({ quantity, received_quantity }: Order['items'][number]) => Math.max(0, Number((Number(quantity) - Number(received_quantity)).toFixed(4)));
 /** Of what it costs, so ten nails do not weigh the same as ten tons. */
@@ -29,50 +29,91 @@ export function OrderDetail({ id }: { id: string }) {
   const { status, data: order, reload } = useLoad<Order>(`/api/purchase-orders/${id}`);
   const receive = order && ['approved', 'partial'].includes(order.status) && canDo(member, 'order.receive', order) && <Link className="cc-btn cc-btn--primary" href={`/pedidos/recibir?id=${id}`}><Icon name="check" />Registrar entrega</Link>;
   const [sharing, setSharing] = useState<Sharing>();
-  const share = order && canShare(member, order) && <Button variant="secondary" onClick={() => setSharing('share')}><Icon name="upload" />Compartir</Button>;
+  const [step, setStep] = useState<Step>();
+  const share = (label: string) => order && canShare(member, order) && <Button variant="secondary" onClick={() => setSharing('share')}><Icon name="upload" />{label}</Button>;
+  const [shareHere, sharePhone] = [share('Compartir'), share(order?.supplier.phone ? 'WhatsApp' : 'Compartir')];
   return (
-    <Screen title={order ? (order.folio ?? 'Borrador') : 'Pedido'} subtitle={order && `${order.supplier.name} · ${order.place_name}`} back="/pedidos" needs="order.read" action={(share || receive) && <>{share}{receive}</>}>
+    <Screen title={order ? (order.folio ?? 'Borrador') : 'Pedido'} subtitle={order && `${order.supplier.name} · ${order.place_name}`} back="/pedidos" needs="order.read" action={(shareHere || receive) && <>{shareHere}{receive}</>} footer={(sharePhone || receive) && <div className={receive ? 'cc-row' : 'cc-row cc-row--fill'}>{sharePhone}{receive}</div>}>
       {status === undefined && !order && <LoadingList label="Cargando el pedido" />}
       {status === 404 && <Message title="No encontramos este pedido" detail="Vuelve a la lista para elegir otro." />}
       {status !== undefined && status !== 404 && !order && <LoadProblem status={status} title="No pudimos cargar el pedido" onRetry={reload} />}
       {order && (
         <>
-          <section className="cc-card cc-hero" aria-label="Estado">
-            <OrderBadge status={order.status} />
-            <p><strong className="cc-amount">{money(order.total_cents)}</strong></p>
-            <p className="cc-note">Total con IVA{order.supplier.credit_days > 0 && ` · crédito a ${order.supplier.credit_days} días`}</p>
-            <p>{order.required_date ? `Se necesita el ${formatDay(order.required_date)}` : 'Sin fecha de entrega'} en {order.place_name}</p>
-            {order.status === 'pending_approval' && <p>Lo autoriza {order.required_approver === 'admin' ? 'un Admin' : 'un gerente o un Admin'}.</p>}
-            {order.status_reason && <p>Motivo: {order.status_reason}</p>}
-            {['partial', 'received', 'closed'].includes(order.status) && <p>Llegó el {receivedShare(order)}% de lo que se pidió.</p>}
-            {order.status === 'approved' && <p>Recibido 0% · Sin entregas aún</p>}
-          </section>
-          <Decide key={`${order.id} ${order.status}`} order={order} onChange={reload} />
-          <div className="cc-only-phone">{receive}</div>
-          <Share order={order} onChange={reload} open={sharing} setOpen={setSharing} />
-          <Materials order={order} />
-          {isOpenToSupplier(order) && <Deliveries order={order} onChange={reload} />}
-          {order.notes && <section className="cc-card" aria-labelledby="notes"><h2 id="notes">Nota para el proveedor</h2><p>{order.notes}</p></section>}
-          <Tracking order={order} />
+          <State order={order} onOptions={isOpenToSupplier(order) || canRepeat(member, order) || canCancel(member, order) ? () => setSharing('options') : undefined} />
+          <Decide key={`${order.id} ${order.status}`} order={order} onChange={reload} step={step} setStep={setStep} />
+          <Share order={order} onChange={reload} open={sharing} setOpen={setSharing} onCancel={canCancel(member, order) ? () => setStep('cancel') : undefined} />
+          <div className="cc-company">
+            <div className="cc-company__main">
+              <Materials order={order} />
+              {isOpenToSupplier(order) && <Deliveries order={order} onChange={reload} />}
+              {order.notes && <section className="cc-card" aria-labelledby="notes"><h2 id="notes">Nota para el proveedor</h2><p>{order.notes}</p></section>}
+            </div>
+            <Tracking order={order} />
+          </div>
         </>
       )}
     </Screen>
   );
 }
 
-function Materials({ order }: { order: Order }) {
-  const isForProject = order.items.some(({ budget_category }) => budget_category);
+/** The dark card of a phone, and the three figures of a desktop. */
+function State({ order, onOptions }: { order: Order; onOptions?: () => void }) {
+  const { status, required_date, place_name, supplier } = order;
+  const share = receivedShare(order);
+  const isArriving = ['partial', 'received', 'closed'].includes(status);
   return (
-    <section className="cc-card">
+    <section className="cc-card cc-figures__main cc-order" aria-label="Estado">
+      {onOptions && <Button variant="icon" className="cc-only-phone" aria-label="Más opciones" aria-haspopup="dialog" onClick={onOptions}><Icon name="menu" size={24} /></Button>}
+      <dl className="cc-facts cc-money">
+        <div>
+          <dt>Total con IVA</dt>
+          <dd><strong className="cc-amount">{money(order.total_cents)}</strong>{supplier.credit_days > 0 && <small className="cc-note">Crédito a {supplier.credit_days} días</small>}</dd>
+        </div>
+        <div>
+          <dt className="cc-view__wide">Entrega</dt>
+          <dd>
+            {required_date ? <><span className="cc-view__narrow">Entrega el </span><strong>{formatDay(required_date)}</strong></> : <><strong className="cc-view__wide">Sin fecha</strong><span className="cc-view__narrow">Sin fecha de entrega</span></>}
+            <span className="cc-view__narrow"> en {place_name}</span>
+            <small className="cc-note cc-view__wide">{place_name}</small>
+          </dd>
+        </div>
+        <div className={isArriving || status === 'approved' ? undefined : 'cc-view__wide'}>
+          <dt className="cc-view__wide">Recibido</dt>
+          <dd>
+            <strong className="cc-view__wide">{share}%</strong>
+            <small className="cc-note">{isArriving ? `Llegó el ${share}% de lo que se pidió.` : <>{status === 'approved' && <span className="cc-view__narrow">Recibido 0% · </span>}Sin entregas aún</>}</small>
+          </dd>
+        </div>
+      </dl>
+      <p><OrderBadge status={status} /></p>
+      {status === 'pending_approval' && <p>Lo autoriza {order.required_approver === 'admin' ? 'un Admin' : 'un gerente o un Admin'}.</p>}
+      {order.status_reason && <p>Motivo: {order.status_reason}</p>}
+    </section>
+  );
+}
+
+function Materials({ order }: { order: Order }) {
+  return (
+    <section className="cc-card cc-lines">
       <DataTable
         caption="Materiales" rows={order.items} rowKey={(one) => one.id} empty={<p className="cc-note">Este borrador aún no tiene materiales.</p>}
         columns={[
-          { key: 'name', header: 'Material', cell: (one) => <Link href={`/proveedores/producto/${one.product_id}`}>{one.product_name}</Link> },
-          ...(isForProject ? [{ key: 'category', header: 'Partida', cell: (one: Order['items'][number]) => one.budget_category }] : []),
+          {
+            key: 'name', header: 'Material', cell: (one) => (
+              <span className="cc-named">
+                <span className="cc-thumb"><Icon name="box" /></span>
+                <span className="cc-grow cc-breaks">
+                  <Link href={`/proveedores/producto/${one.product_id}`}>{one.product_name}</Link>
+                  <span className="cc-note cc-block"><span className="cc-view__narrow">{one.quantity} {one.unit} × </span>{money(one.unit_price_cents)}<span className="cc-view__wide"> por {one.unit}</span></span>
+                  {one.budget_category && <span className="cc-note cc-block">Partida: {one.budget_category}</span>}
+                  {order.receptions.length > 0 && <span className="cc-note cc-block cc-view__narrow">Llegó {one.received_quantity} · Falta {left(one)}</span>}
+                </span>
+              </span>
+            ),
+          },
           { key: 'ordered', header: 'Pedido', numeric: true, cell: (one) => `${one.quantity} ${one.unit}` },
           { key: 'received', header: 'Recibido', numeric: true, cell: (one) => one.received_quantity },
           { key: 'left', header: 'Falta', numeric: true, cell: left },
-          { key: 'price', header: 'Precio', numeric: true, cell: (one) => money(one.unit_price_cents) },
           { key: 'total', header: 'Importe', numeric: true, cell: (one) => money(one.total_cents) },
         ]}
       />
@@ -87,13 +128,22 @@ function Materials({ order }: { order: Order }) {
 
 function Tracking({ order: { created_at, author, approved_at, approver, shared } }: { order: Order }) {
   const [now] = useState(() => new Date());
-  const steps = [['Creado', author, created_at], ['Autorizado', approver, approved_at], [`Compartido ${channels[shared?.channel ?? ''] ?? ''}`.trim(), shared?.by, shared?.at]] as const;
+  const steps = [
+    [`Compartido ${channels[shared?.channel ?? ''] ?? ''}`.trim(), shared?.by, shared?.at, 'upload', 'neutral'],
+    ['Autorizado', approver, approved_at, 'check', 'success'],
+    ['Creado', author, created_at, 'file', 'neutral'],
+  ] as const;
   return (
-    <section className="cc-card" aria-labelledby="tracking">
+    <section className="cc-card cc-list" aria-labelledby="tracking">
       <h2 id="tracking">Seguimiento</h2>
-      <dl className="cc-facts">
-        {steps.map(([name, who, at]) => at && <div key={name}><dt>{name}<span className="cc-note cc-block">{who ?? 'Alguien que ya no está'}</span></dt><dd>{momentName(at, now)}</dd></div>)}
-      </dl>
+      <ul>
+        {steps.map(([name, who, at, icon, tone]) => at && (
+          <li key={name}>
+            <span className={`cc-list__icon cc-tone--${tone}`}><Icon name={icon} /></span>
+            <span className="cc-grow"><strong>{name}</strong><small className="cc-block">{who ?? 'Alguien que ya no está'} · {momentName(at, now)}</small></span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

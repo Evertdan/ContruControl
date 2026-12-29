@@ -9,6 +9,13 @@ const base = {
 };
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+/** A phone offers to cancel among the options of the order; a desktop, on the page. */
+async function cancel(page: Page) {
+  const options = button(page, 'Más opciones');
+  if (await options.isVisible()) await options.click();
+  return page.getByRole('button', { name: /^Cancelar pedido/ }).filter({ visible: true });
+}
+
 async function open(page: Page, more: object = {}, role = 'manager') {
   const server = { order: { ...base, ...more }, sent: [] as { path: string; body: { reason?: string } }[], refusal: undefined as object | undefined };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
@@ -45,7 +52,7 @@ test('a manager authorizes, and rejecting asks for the reason', async ({ page })
 test('nobody authorizes their own order, nor one that is for an Admin', async ({ page }) => {
   await open(page, { created_by: 'luis', submitted_by: 'luis' });
   await expect(button(page, 'Autorizar')).toHaveCount(0);
-  await expect(button(page, 'Cancelar pedido')).toBeVisible();
+  await expect(await cancel(page)).toBeVisible();
   await open(page, { required_approver: 'admin' });
   await expect(button(page, 'Autorizar')).toHaveCount(0);
   await open(page, { required_approver: 'admin' }, 'admin');
@@ -59,14 +66,15 @@ test('an approved order goes back to draft or is cancelled, until something arri
   await button(page, 'Regresar a borrador').click();
   await expect(page.getByRole('link', { name: 'Editar', exact: true })).toHaveAttribute('href', '/pedidos/nuevo?id=o1');
   await open(page, { status: 'approved' });
-  await button(page, 'Cancelar pedido').click();
+  await (await cancel(page)).click();
   await expect(page.getByText(/Se liberan \$9,250\.00 del presupuesto/)).toBeVisible();
   await page.getByLabel('Motivo').fill('Ya no hace falta');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar pedido' }).click();
   await expect(page.getByText('Motivo: Ya no hace falta')).toBeVisible();
-  await expect(button(page, 'Cancelar pedido')).toHaveCount(0);
+  await expect(await cancel(page)).toHaveCount(0);
   await open(page, { status: 'approved', receptions: [{ id: 'r1', received_at: '2026-01-26T17:00:00Z', receiver: null, needs_review: false, notes: null, files: [], items: [] }] });
-  for (const name of ['Editar', 'Cancelar pedido']) await expect(button(page, name)).toHaveCount(0);
+  await expect(button(page, 'Editar')).toHaveCount(0);
+  await expect(await cancel(page)).toHaveCount(0);
 });
 
 test('a resident sends their own draft and corrects it if it is rejected, but not once it is approved', async ({ page }) => {
@@ -80,7 +88,7 @@ test('a resident sends their own draft and corrects it if it is rejected, but no
   server.refusal = undefined;
   await button(page, 'Enviar pedido').click();
   await button(page, 'Enviar').click();
-  await expect(button(page, 'Cancelar pedido')).toHaveCount(0);
+  await expect(await cancel(page)).toHaveCount(0);
   await open(page, { ...mine, status: 'rejected' }, 'resident');
   await expect(button(page, 'Corregir')).toBeVisible();
   await open(page, { ...mine, created_by: 'ana' }, 'resident');
