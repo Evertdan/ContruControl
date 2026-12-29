@@ -1,18 +1,18 @@
 'use client';
 import { type FormEvent, useState } from 'react';
+import { PickPhotos } from '@/components/files/pick-photos';
 import { useOffline } from '@/components/offline/sync';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
-import { closeProblem, type Entry, maxEntries, type Weather, weathers } from '@/core/daily-logs/domain/daily-log';
+import { closeProblem, type Entry, maxEntries, maxPhotos, type Weather, weathers } from '@/core/daily-logs/domain/daily-log';
 import { captureClosing } from '@/lib/offline/close-log';
 import { addLogPhotos, captureLog, LogProblem, type LogOf, type ShownLog } from '@/lib/offline/daily-logs';
 import { FileProblem, type Prepared } from '@/lib/offline/photos';
 import { entryDetail, type Kind, kinds } from '../entry-names';
 import { EntrySheet } from './entry-sheet';
-import { LogPhotos } from './log-photos';
 
 /** The capture that waits in the queue, if something besides the photos changed. */
 export type Saved = { id?: string; photos: number };
@@ -115,7 +115,7 @@ export function LogForm({ log, shown, onSaved, onClosed }: Props) {
             </section>
           );
         })}
-        <LogPhotos files={files} disabled={busy} onChange={(chosen) => { setFiles(chosen); setFailure(undefined); }} />
+        <PickPhotos most={maxPhotos} files={files} disabled={busy} onChange={(chosen) => { setFiles(chosen); setFailure(undefined); }} />
         <div className="cc-row cc-only-desktop"><SaveButtons busy={busy} /></div>
       </form>
       <ConfirmDialog open={isClosing} busy={busy} danger={false} title="Cerrar el día" confirm="Cerrar día" onClose={() => setIsClosing(false)} onConfirm={() => void save(true)}>

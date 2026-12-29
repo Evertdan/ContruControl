@@ -2,23 +2,22 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { maxPhotos } from '@/core/daily-logs/domain/daily-log';
 import { currentPlace, FileProblem, prepareFile, type Prepared } from '@/lib/offline/photos';
 
-type Props = { files: Prepared[]; disabled?: boolean; onChange: (files: Prepared[]) => void };
-/** The photos of a day, from the camera or several at once from the gallery. They are saved with the log. */
-export function LogPhotos({ files, disabled, onChange }: Props) {
+type Props = { /** How many fit. */ most: number; files: Prepared[]; disabled?: boolean; onChange: (files: Prepared[]) => void };
+/** Photos from the camera, or several at once from the gallery. The screen that uses it saves them. */
+export function PickPhotos({ most, files, disabled, onChange }: Props) {
   const id = useId();
   const [withPlace, setWithPlace] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const isFull = files.length >= maxPhotos;
+  const isFull = files.length >= most;
   async function pick(chosen: File[], isCamera: boolean) {
     setBusy(true);
     setProblem(undefined);
     const ready: Prepared[] = [];
     try {
-      if (files.length + chosen.length > maxPhotos) throw new FileProblem(`Una bitácora admite hasta ${maxPhotos} fotos.`);
+      if (files.length + chosen.length > most) throw new FileProblem(`Se admiten hasta ${most} fotos.`);
       // One by one: several large photos together may not fit in the memory of the phone.
       for (const file of chosen) {
         const one = await prepareFile(file);
@@ -37,7 +36,7 @@ export function LogPhotos({ files, disabled, onChange }: Props) {
   );
   return (
     <section className="cc-drop" aria-label="Fotos">
-      <strong>Fotos (opcional)</strong>
+      <strong>Fotos</strong>
       {files.length > 0 && <ul className="cc-photos">{files.map((file, place) => <li key={place}><Thumb file={file} label={`Foto ${place + 1}`} /><Button variant="tertiary" disabled={disabled} aria-label={`Quitar foto ${place + 1}`} onClick={() => onChange(files.filter((one) => one !== file))}>Quitar</Button></li>)}</ul>}
       <div className="cc-row">
         <div className="cc-only-phone">
@@ -50,7 +49,7 @@ export function LogPhotos({ files, disabled, onChange }: Props) {
         </div>
       </div>
       <label className="cc-choice cc-only-phone"><span><input type="checkbox" checked={withPlace} onChange={(event) => setWithPlace(event.target.checked)} /> Guardar el lugar de las fotos que tome</span></label>
-      <p className="cc-note" role="status">{busy ? 'Preparando las fotos…' : isFull ? `Puedes agregar hasta ${maxPhotos}.` : 'Se comprimen antes de subir para gastar menos datos.'}</p>
+      <p className="cc-note" role="status">{busy ? 'Preparando las fotos…' : isFull ? `Puedes agregar hasta ${most}.` : 'Se comprimen antes de subir para gastar menos datos.'}</p>
       {problem && <Alert tone="error">{problem}</Alert>}
     </section>
   );
