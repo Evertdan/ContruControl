@@ -19,7 +19,7 @@ async function open(page: Page, role: string, saved: { movement: Shown }) {
 }
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 
-test('a movement shows its data and receipts, and is cancelled with a reason', async ({ page }) => {
+test('a movement shows its data and receipts, and is cancelled with a reason', async ({ page, isMobile }) => {
   const saved: { movement: Shown } = { movement: {} };
   await open(page, 'admin', saved);
   for (const text of ['$7,974.14', '$1,275.86', '$9,250.00', 'Aprobado', 'Estructura', 'Materiales del Centro', 'Transferencia', 'Sí, XML adjunto', 'Luis Hernández', 'María Pérez']) await expect(page.getByText(text, { exact: true })).toBeVisible();
@@ -35,6 +35,9 @@ test('a movement shows its data and receipts, and is cancelled with a reason', a
     saved.movement = { status: 'cancelled', decision_reason: 'Se registró dos veces' };
     return route.fulfill({ json: {} });
   });
+  await expect(page.getByRole('button', { name: 'Cancelar gasto' })).toHaveCount(1);
+  const isBesideTitle = await page.locator('.cc-shell__title').getByRole('button', { name: 'Cancelar gasto' }).isVisible();
+  expect(isBesideTitle).toBe(!isMobile);
   await page.getByRole('button', { name: 'Cancelar gasto' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('Se quitan $9,250.00 de los gastos de Casa García.')).toBeVisible();
@@ -61,12 +64,18 @@ test('only who corrects the books cancels, and never what comes from a payment',
 
 const pending = { status: 'pending', total_cents: 24_350_00, subtotal_cents: 20_991_38, required_approver: 'manager', budget_line: { name: 'Cimentación', budget_cents: 95_000_00, spent_cents: 98_500_00 }, names: { ...movement.names, decider: null } };
 
-test('who can approve sees the impact, and rejects with a reason or approves', async ({ page }) => {
+test('who can approve sees the impact, and rejects with a reason or approves', async ({ page, isMobile }) => {
   const saved: { movement: Shown } = { movement: pending };
   await open(page, 'manager', saved);
   const press = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).click();
   await expect(page.getByRole('heading', { name: 'Impacto en Cimentación' })).toBeVisible();
   for (const text of ['Ya excedida por', '$3,500.00', 'Con este gasto subirá más.']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  await expect(page.getByText('Lo pide Luis Hernández · Casa García · 18 ene 2026').filter({ visible: true })).toBeVisible();
+  const top = async (name: string) => (await page.getByRole('heading', { name }).boundingBox())!.y;
+  if (isMobile) {
+    expect(await top('Impacto en Cimentación')).toBeLessThan(await top('Comprobante'));
+    expect(await top('Comprobante')).toBeLessThan(await top('Datos'));
+  }
   expect(await violations(page)).toEqual([]);
   const asked: unknown[] = [];
   await page.route(`**/api/transactions/${id}/decide`, (route) => {
@@ -167,6 +176,11 @@ test('the movements go by day, and are searched and filtered', async ({ page, is
   await page.getByLabel('Importe hasta').fill('10,000');
   await page.getByRole('button', { name: 'Aplicar' }).click();
   await expect.poll(() => asked.at(-1)!.toString()).toBe('type=expense&project_id=p&min_cents=50000&max_cents=1000000');
+  await page.getByRole('button', { name: /^Filtrar/ }).click();
+  await page.getByLabel('Desde', { exact: true }).fill('2026-01-01');
+  await page.getByLabel('Hasta', { exact: true }).fill('2026-01-31');
+  await page.getByRole('button', { name: 'Aplicar' }).click();
+  await expect(page.getByText('Enero 2026', { exact: true }).filter({ visible: true })).toBeVisible();
   await page.getByLabel('Buscar movimiento o folio').fill('grava');
   await expect(page.getByText('Ningún movimiento coincide')).toBeVisible();
 });

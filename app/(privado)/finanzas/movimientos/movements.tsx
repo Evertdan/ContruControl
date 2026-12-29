@@ -8,6 +8,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useList, useSettled } from '@/components/use-list';
 import { permissions } from '@/core/shared/permissions';
 import { type ListedMovement, MovementList } from '../movement-list';
+import { periodTitle } from '../period';
 import { type Filter, noFilter } from './empty-filter';
 import { Filters } from './filters';
 
@@ -25,7 +26,7 @@ export function Movements({ initial }: { initial: Partial<Filter> }) {
   // Who does not see incomes has nothing to choose between.
   const seesIncome = Boolean(permissions['income.read'][role]);
   return (
-    <Screen title="Movimientos" back="/finanzas" needs="expense.read">
+    <Screen title="Movimientos" subtitle={filter.from && filter.to ? periodTitle(filter) : undefined} back="/finanzas" needs="expense.read">
       <div className="cc-row">
         <TextField label="Buscar movimiento o folio" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
         <Filters filter={filter} seesIncome={seesIncome} onChange={setFilter} />

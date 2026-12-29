@@ -5,6 +5,7 @@ import { useMember } from '@/components/navigation/member';
 import { ExportList } from '@/components/files/export-list';
 import { Screen } from '@/components/navigation/screen';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { LoadMore } from '@/components/ui/load-more';
@@ -15,6 +16,7 @@ import { formatDay } from '@/core/shared/dates';
 import { money } from '../movement-status';
 import { permissions } from '@/core/shared/permissions';
 import { type ListedAccount, stateOf } from './account';
+import { RemindListed } from './remind';
 
 type Totals = Record<'pending' | 'overdue' | 'soon', { count: number; cents: number }>;
 const views = [['pending', 'Todas'], ['overdue', 'Vencidas'], ['upcoming', 'Próximas'], ['paid', 'Pagadas'], ['cancelled', 'Canceladas']] as const;
@@ -31,6 +33,12 @@ export function Accounts() {
   const q = useSettled(search.trim());
   const [view, setView] = useState<string>('pending');
   const { status, rows, totals, reload, next } = useList<ListedAccount, Totals>('/api/receivables', { q, view });
+  const [reminding, setReminding] = useState<string>();
+  const firstOwed = rows?.find(isOwed);
+  // Of the whole list: the sum once all of it is here, or what the server adds up, which knows no search.
+  const total = view === 'paid' || view === 'cancelled' || !rows ? undefined
+    : !next.isLeft ? rows.reduce((sum, one) => sum + one.pending_cents, 0)
+    : q ? undefined : view === 'pending' ? totals?.pending.cents : view === 'overdue' ? totals?.overdue.cents : undefined;
   const figures = totals && ([['Total', totals.pending, ''], ['Vencido', totals.overdue, 'cc-only-desktop'], ['Vence en 7 días', totals.soon, 'cc-only-desktop']] as const);
   return (
     <Screen title="Por cobrar" subtitle={totals && accounts(totals.pending.count)} back="/finanzas" needs="income.read">
@@ -72,16 +80,18 @@ export function Accounts() {
             <DataTable
               caption="Cuentas" rows={rows} rowKey={(one) => one.id} empty={null}
               columns={[
-                { key: 'account', header: 'Cuenta', cell: (one) => <><Link href={`/finanzas/cobro/${one.id}`}>{one.description}</Link>{one.project_name && <span className="cc-note cc-block">{one.project_name}</span>}</> },
+                { key: 'account', header: 'Cuenta', total: total === undefined ? undefined : 'Total', cell: (one) => <><Link href={`/finanzas/cobro/${one.id}`}>{one.description}</Link>{one.project_name && <span className="cc-note cc-block">{one.project_name}</span>}</> },
                 { key: 'debtor', header: 'Cliente', cell: (one) => one.debtor_name },
                 { key: 'due', header: 'Vence', cell: (one) => formatDay(one.due_date) },
-                { key: 'pending', header: 'Saldo', numeric: true, cell: amount },
+                { key: 'pending', header: 'Saldo', numeric: true, total: total === undefined ? undefined : money(total), cell: amount },
                 { key: 'status', header: 'Estado', cell: (one) => <Badge {...stateOf(one)}>{stateOf(one).label}</Badge> },
                 { key: 'action', header: 'Acción', cell: (one) => canCollect && isOwed(one) && <Link href={`/finanzas/cobro/${one.id}/registrar`} aria-label={`Registrar cobro de ${one.description}`}>Registrar cobro</Link> },
               ]}
             />
           </section>
           <LoadMore {...next} />
+          {firstOwed && <div className="cc-only-phone"><Button variant="secondary" onClick={() => setReminding(firstOwed.id)}><Icon name="upload" />Recordar por WhatsApp</Button></div>}
+          {reminding && <RemindListed id={reminding} onClose={() => setReminding(undefined)} />}
         </>
       )}
     </Screen>
