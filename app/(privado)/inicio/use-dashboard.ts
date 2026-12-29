@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOffline } from '@/components/offline/sync';
 import type { Matter } from '@/core/notifications/domain/attention';
-import { type Dashboard, loadDashboard, type Shown } from '@/lib/offline/dashboard';
+import { type Dashboard, isStartKept, loadDashboard, type Shown } from '@/lib/offline/dashboard';
 
 export type Span = 'month' | 'quarter' | 'year';
 type Flow = { from: string; to: string } & Record<'cash_in_cents' | 'cash_in_count' | 'cash_out_cents' | 'cash_out_count' | 'flow_cents', number>;
@@ -22,7 +22,7 @@ async function ask(query: Record<string, string>): Promise<Shown<Home> | undefin
 
 /** The start with the latest data, again when the person comes back to it or the signal returns. `failed` when there is not even an old one. */
 export function useDashboard(query: Record<string, string>) {
-  const { store, isUnavailable } = useOffline();
+  const { store, state, isUnavailable } = useOffline();
   const asked = String(new URLSearchParams(query));
   const [answer, setAnswer] = useState<{ asked: string; shown: Shown<Home> | undefined }>();
   const [turn, setTurn] = useState(0);
@@ -40,6 +40,13 @@ export function useDashboard(query: Record<string, string>) {
     window.addEventListener('online', look);
     return () => { document.removeEventListener('visibilitychange', look); window.removeEventListener('online', look); };
   }, [reload]);
+  // The first download of a phone erases the start that arrived before it.
+  useEffect(() => {
+    if (!store || state !== 'synced' || asked !== '') return;
+    let isCurrent = true;
+    isStartKept(store).then((isKept) => { if (isCurrent && !isKept) reload(); }, () => {});
+    return () => { isCurrent = false; };
+  }, [store, state, asked, reload]);
   const known = answer?.asked === asked ? answer : undefined;
   return { shown: known?.shown, failed: Boolean(known && !known.shown), reload };
 }
