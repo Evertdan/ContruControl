@@ -51,7 +51,7 @@ test('it brings the contract without VAT, what is owed today, projects, quotes a
   await account(50_00, '2999-01-29');
   await run(sql`insert into quotes (id, organization_id, created_by, client_id, project_name, validity_days, markup_rate, tax_rate, status, folio, items_cents, subtotal_cents, total_cents, sent_at, expires_on) values (${randomUUID()}, ${company.id}, 'user', ${client}, 'Casa residencial', 30, 0, 0, 'accepted', 'COT-2025-0110', 61625000, 61625000, 61625000, now(), '2999-01-01'), (${randomUUID()}, ${company.id}, 'user', null, 'De nadie', 30, 0, 0, 'draft', null, 0, 0, 0, null, null)`);
   const { body } = await summary();
-  expect(body).toMatchObject({ contract_cents: 1_531_250_00, collected_cents: 265_625_00, pending_cents: 174_00, overdue_cents: 116_00, next_due_date: '2026-01-29' });
+  expect(body).toMatchObject({ contract_cents: 1_531_250_00, collected_cents: 265_625_00, pending_cents: 174_00, overdue_cents: 116_00, next_due_date: '2026-01-29', client_since: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
   expect(body.projects.map(({ name, status }: Record<string, string>) => [name, status])).toEqual(expect.arrayContaining([['Casa de prueba', 'active'], ['Bodega', 'suspended'], ['Cancelada', 'cancelled']]));
   expect(body.projects.find(({ id }: { id: string }) => id === company.project)).toMatchObject({ contract_cents: 531_250_00, collected_cents: 265_625_00, financial_progress: '0.5', physical_progress: null });
   expect(body.quotes).toMatchObject([{ folio: 'COT-2025-0110', project_name: 'Casa residencial', status: 'accepted', total_cents: 616_250_00 }]);

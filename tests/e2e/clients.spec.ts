@@ -6,7 +6,14 @@ const north = { ...garcia, id: '10000000-0000-4000-8000-000000000002', name: 'Lo
 
 async function enter(page: Page, role = 'manager') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
+  await page.route('**/api/clients/*/summary', (route) => route.fulfill({ json: summary }));
 }
+const summary = {
+  client_since: '2025-12-03', contract_cents: 531_250_00, collected_cents: 265_625_00, pending_cents: 30_044_00, overdue_cents: 0, next_due_date: '2026-01-29',
+  projects: [{ id: 'p1', name: 'Casa García', status: 'active', physical_progress: '0.38', financial_progress: '0.5', is_out_of_step: true }],
+  quotes: [{ id: 'q1', folio: 'COT-2025-0110', project_name: 'Casa residencial', issued_on: '2025-12-15', status: 'accepted', total_cents: 616_250_00 }],
+  payments: [{ occurred_on: '2025-12-20', description: 'Anticipo', total_cents: 308_125_00 }],
+};
 const totals = { count: 2, contract_cents: 2_021_250_00, balance_cents: 115_044_00 };
 const seen = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
@@ -162,4 +169,18 @@ test('a client is called, written to or emailed in one touch', async ({ page }) 
   await page.getByRole('textbox', { name: 'Mensaje' }).fill('Hola, Juan. ¿Nos vemos hoy?');
   expect(await violations(page)).toEqual([]);
   await expect(page.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', `https://wa.me/527715550101?text=${encodeURIComponent('Hola, Juan. ¿Nos vemos hoy?')}`);
+});
+
+test('everything of a client is in one place, and each amount says if it has VAT', async ({ page }) => {
+  await enter(page);
+  await page.route(`**/api/clients/${garcia.id}`, (route) => route.fulfill({ json: garcia }));
+  await page.goto(`/clientes/${garcia.id}`);
+  await expect(page.getByText('50% del contrato, sin IVA')).toBeVisible();
+  await expect(page.getByText('Con IVA, vence el 29 ene 2026')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Casa García' })).toHaveAttribute('href', '/proyectos/p1');
+  await expect(page.getByRole('progressbar', { name: 'Ejecutado de Casa García' })).toHaveAttribute('aria-valuetext', '38%');
+  await expect(page.getByText('Desfasada')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'COT-2025-0110' })).toHaveAttribute('href', '/cotizaciones/q1');
+  await expect(page.getByText('$308,125.00')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
 });
