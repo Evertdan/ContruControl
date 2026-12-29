@@ -68,6 +68,20 @@ test('every table with a company has row security, and a new one without it is d
   expect(rows).toEqual([{ relname: 'forgotten' }]);
 });
 
+test('who is asking is read once in each query, and not once in each row, also in the tables to come', async () => {
+  const perRow = `select c.relname, polname from pg_policy join pg_class c on c.oid = polrelid where pg_get_expr(polqual, polrelid) !~ '= \\( SELECT .*current_setting'`;
+  expect((await admin.query(perRow)).rows).toEqual([]);
+  await admin.query('begin');
+  try {
+    await admin.query('create table newer (id uuid, organization_id uuid, updated_at timestamptz, version integer)');
+    await admin.query('call maintenance.apply_common_rules()');
+    expect((await admin.query("select polname from pg_policy where polrelid = 'newer'::regclass")).rows).toEqual([{ polname: 'tenant' }]);
+    expect((await admin.query(perRow)).rows).toEqual([]);
+  } finally {
+    await admin.query('rollback');
+  }
+});
+
 test('every protection against deleting lets a closed company be erased', async () => {
   const { rows } = await admin.query(`select tgrelid::regclass::text, tgname from pg_trigger where not tgisinternal and tgtype & 8 = 8 and tgrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace) and pg_get_triggerdef(oid) not like '%WHEN ((NOT is_erasing()))%'`);
   expect(rows).toEqual([]);
