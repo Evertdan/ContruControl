@@ -2,7 +2,9 @@ import { sql } from 'drizzle-orm';
 import type { Action, EntityType } from '@/core/shared/permissions';
 import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
-import type { Transaction } from './tenant';
+import type { Database } from './client';
+import { ownMemberships } from './own-companies';
+import { withOrganization, type Transaction } from './tenant';
 
 type Fields = Record<string, string | number | boolean | null | undefined>;
 export type Change = {
@@ -26,19 +28,37 @@ function differences(before: Fields = {}, after: Fields = {}) {
   return Object.fromEntries(changed.filter(([, { from, to }]) => from !== to));
 }
 
+/** Opening a session needs no permission, so it is not one of the actions of the roles. */
+async function addEvent(tx: Transaction, event: Omit<Change, 'operation' | 'action'> & { action: Action | 'session.open' }): Promise<void> {
+  const { organizationId, userId, action, entityType, entityId, projectId = null, summary } = event;
+  const changes = JSON.stringify(differences(event.before, event.after));
+  await tx.execute(sql`
+    insert into audit_log (id, organization_id, created_by, action, entity_type, entity_id, project_id, summary, changes)
+    values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${action}, ${entityType}, ${entityId}, ${projectId}, ${summary}, ${changes}::jsonb)`);
+}
+
 /**
  * Records who changed what, and marks the record for the phones to download. It takes the
  * transaction of the change itself, so both are saved or neither is.
  */
 export async function recordChange(tx: Transaction, change: Change): Promise<void> {
-  const { organizationId, userId, action, entityType, entityId, projectId = null, summary, operation = 'upsert' } = change;
-  const changes = JSON.stringify(differences(change.before, change.after));
-  await tx.execute(sql`
-    insert into audit_log (id, organization_id, created_by, action, entity_type, entity_id, project_id, summary, changes)
-    values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${action}, ${entityType}, ${entityId}, ${projectId}, ${summary}, ${changes}::jsonb)`);
+  const { organizationId, entityType, entityId, projectId = null, operation = 'upsert' } = change;
+  await addEvent(tx, change);
   await tx.execute(sql`
     insert into change_log (organization_id, project_id, entity_type, entity_id, operation)
     values (${organizationId}, ${projectId}, ${entityType}, ${entityId}, ${operation})`);
+}
+
+/**
+ * Records that a person opened a session, in each company where they work now. Nothing of the company
+ * changed, so the phones have nothing to download. The failure of one company does not leave out the others.
+ */
+export async function recordSignIn(db: Database, userId: string): Promise<void> {
+  const companies = await ownMemberships(db, userId);
+  const event = { userId, action: 'session.open', entityType: 'organization', summary: 'Inició sesión' } as const;
+  const results = await Promise.allSettled(companies.map(({ id }) => withOrganization(db, id, (tx) => addEvent(tx, { ...event, organizationId: id, entityId: id }))));
+  const failed = results.find((one) => one.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 export type Activity = {

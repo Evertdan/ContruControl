@@ -1,6 +1,7 @@
 import { APIError } from 'better-auth/api';
 import { AppError } from '@/core/shared/errors';
 import { forgetUnverified, saveProfile } from '@/db/access';
+import { recordSignIn } from '@/db/activity';
 import { database } from '@/db/client';
 import { auth } from '@/lib/server/auth';
 import { readFields } from '@/lib/server/fields';
@@ -69,6 +70,7 @@ export async function verifyEmail(input: unknown, pending: string | undefined, h
   }
   // The code is already used, so this cannot stop the entry. Signing in completes the profile.
   await saveProfile(database(), person.id).catch(reportError);
+  await recordSignIn(database(), person.id).catch(reportError);
   return cookies;
 }
 
@@ -90,6 +92,7 @@ export async function signIn(input: unknown, headers: Headers, address: string):
     throw new AppError('INVALID_CREDENTIALS', 'El correo o la contraseña no son correctos. Si no verificaste tu correo, crea tu cuenta de nuevo.');
   });
   await saveProfile(database(), response.user.id); // in case it failed when the email was verified
+  await recordSignIn(database(), response.user.id).catch(reportError); // the session is open: this cannot stop the entry
   return cookies;
 }
 
