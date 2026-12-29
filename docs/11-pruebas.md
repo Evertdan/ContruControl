@@ -63,7 +63,7 @@ La lista completa está en [06](06-sincronizacion-offline.md#pruebas-obligatoria
 4. Anticipo → estimación → firmas → aprobación → cobro parcial → cobro total.
 5. Pedido → autorización → recepción incompleta → inventario → pago.
 
-`npm run test:journeys` recorre en el navegador, con el servidor y PostgreSQL reales, los que ya están automatizados: el 1, el 4 y el 5.
+`npm run test:journeys` recorre los cinco en el navegador, con el servidor y PostgreSQL reales. En el 2, el modo avión es el del navegador; en un teléfono se comprueba en la prueba de campo.
 
 ## Prueba de campo por release
 

@@ -17,6 +17,17 @@ export async function expectFacts(page: Page, region: string | undefined, amount
   for (const [name, amount] of Object.entries(amounts)) await expect(scope.locator('dl > div').filter({ has: page.getByText(name, { exact: true }) })).toContainText(amount);
 }
 
+/** Draws a line where somebody signs. */
+export async function sign(page: Page, label: string) {
+  const pad = page.getByRole('img', { name: label });
+  await pad.scrollIntoViewIfNeeded();
+  const box = (await pad.boundingBox())!;
+  await page.mouse.move(box.x + 30, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 60, { steps: 4 });
+  await page.mouse.up();
+}
+
 /** The last thing like this that arrived at this address. Long lines of an email come cut. */
 async function received(email: string, pattern: RegExp): Promise<string> {
   const mail = join(process.env.JOURNEYS_DIR!, `${email}.eml`);

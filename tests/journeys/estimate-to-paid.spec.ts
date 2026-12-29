@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { addProject, expectFacts, openCompany, saved, seen } from './company';
+import { addProject, expectFacts, openCompany, saved, seen, sign } from './company';
 
 const concepts = [{ name: 'Cimentación', unit: 'lote', quantity: '1', unit_price_cents: 33_333_35 }, { name: 'Muros', unit: 'm2', quantity: '120.5', unit_price_cents: 415_75 }];
 
@@ -10,16 +10,6 @@ async function addConcept(page: Page, name: string, percent: string, amount: str
   await sheet.getByLabel('Avance a cobrar %').fill(percent);
   await expect(sheet.getByText(amount)).toBeVisible();
   await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
-}
-
-async function sign(page: Page, label: string) {
-  const pad = page.getByRole('img', { name: label });
-  await pad.scrollIntoViewIfNeeded();
-  const box = (await pad.boundingBox())!;
-  await page.mouse.move(box.x + 30, box.y + 30);
-  await page.mouse.down();
-  await page.mouse.move(box.x + 120, box.y + 60, { steps: 4 });
-  await page.mouse.up();
 }
 
 /** The balance of the account that is open. */
