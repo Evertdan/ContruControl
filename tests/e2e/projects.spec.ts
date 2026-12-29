@@ -33,8 +33,17 @@ test('the list shows how each project goes, and is searched, filtered and sorted
   await page.getByRole('button', { name: 'Suspendidas' }).click();
   await expect(page.getByRole('link', { name: 'Casa García' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Filtrar (1)' }).click();
+  // The button says how many there are, while what is known covers what was chosen.
+  await expect(page.getByRole('button', { name: 'Ver 1 obra', exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: 'Todas' }).check();
+  await expect(page.getByRole('button', { name: 'Ver 4 obras' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Suspendidas' }).check();
   await page.getByLabel('Cliente', { exact: true }).selectOption('Familia García');
-  await page.getByLabel('Ordenar por').selectOption('Avance');
+  const order = page.getByRole('group', { name: 'Ordenar por' });
+  await expect(order.getByRole('radio')).toHaveCount(3);
+  await expect(order.getByRole('radio', { name: 'Recientes' })).toBeChecked();
+  await order.getByText('Avance').click();
+  await expect(order.getByRole('radio', { name: 'Avance' })).toBeChecked();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Ver obras' }).click();
   await expect.poll(() => asked.at(-1)).toBe('status=suspended&client_id=10000000-0000-4000-8000-000000000001&order=progress');
@@ -153,6 +162,9 @@ test('a project is created once with its client, its advance and its people', as
   await page.getByLabel('Residente').selectOption('Luis Hernández');
   await expect(page.getByRole('button', { name: 'Crear obra' }).filter({ visible: true })).toHaveCount(1);
   if (!isMobile) await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/proyectos');
+  await expect(page.getByRole('heading', { name: 'Datos' })).toBeVisible({ visible: !isMobile });
+  const notice = page.getByText('Si vienes de una cotización aceptada, conviértela y no captures dos veces.');
+  expect((await notice.boundingBox())!.y).toBeGreaterThan((await page.getByLabel('Descripción (opcional)').boundingBox())!.y);
   expect(await violations(page)).toEqual([]);
   await save();
   await expect(page).toHaveURL(`/proyectos/${sent[0]!.id}`);
@@ -203,10 +215,10 @@ test('finishing a project says what is missing and asks why, and only an admin r
   for (const text of ['Ejecutado al 38%', 'Falta el 62% por ejecutar', 'Por cobrar $30,044.00', 'No pudimos revisar todo lo que falta.']) await expect(page.getByText(text)).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await expect(page.getByRole('link', { name: /Por cobrar/ })).toHaveAttribute('href', `/finanzas/cobro?obra=${garcia.id}`);
-  await page.getByRole('button', { name: 'Terminar obra' }).click();
+  await page.getByRole('button', { name: 'Terminar de todos modos' }).click();
   await expect(page.getByText('Escribe el motivo.')).toBeVisible();
   await page.getByLabel('Motivo').fill('Se entregó');
-  await page.getByRole('button', { name: 'Terminar obra' }).click();
+  await page.getByRole('button', { name: 'Terminar de todos modos' }).click();
   await expect(page.getByText('Terminamos la obra.')).toBeVisible();
   await expect(page.getByText('Terminada', { exact: true })).toBeVisible();
   expect(sent.at(-1)).toEqual({ status: 'completed', reason: 'Se entregó' });
@@ -286,5 +298,14 @@ test('a suspension has its usual reasons, a cancellation says what was collected
   await expect(page.getByText('La obra ya tiene cobros por $300,000.00 y gastos registrados. Se conservan para tus reportes.')).toBeVisible();
   await page.getByRole('radio', { name: 'Terminar' }).check();
   await expect(page.getByRole('link', { name: /1 pedido por recibir/ })).toHaveAttribute('href', `/proyectos/${garcia.id}/pedidos`);
+  await expect(page.getByRole('button', { name: 'Terminar de todos modos' })).toBeVisible();
   expect(await violations(page)).toEqual([]);
+
+  await page.route(`**/api/projects/${garcia.id}/summary`, (route) => route.fulfill({ json: { ...money, physical_progress: '1' } }));
+  await page.route('**/api/purchase-orders?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
+  await page.reload();
+  await open();
+  await page.getByRole('radio', { name: 'Terminar' }).check();
+  await expect(page.getByText('No queda nada pendiente.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Terminar obra' })).toBeVisible();
 });

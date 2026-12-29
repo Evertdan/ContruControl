@@ -20,6 +20,7 @@ test('the budget shows what was spent and ordered by line, and opens the latest 
     { id: 'a', source_type: 'transaction', transaction_id: 'a', description: 'Renta de retroexcavadora', occurred_on: '2026-01-26', amount_cents: 24_350_00, status: 'pending' },
     { id: 'b', source_type: 'transaction', transaction_id: 'paid', description: 'Colado', occurred_on: '2026-01-18', amount_cents: 500_00, status: 'approved' },
     { id: 'c', source_type: 'payroll_item', transaction_id: null, description: null, occurred_on: '2026-01-17', amount_cents: 17_500_00, status: 'approved' },
+    { id: 'd', source_type: 'equipment_event', transaction_id: null, description: null, occurred_on: '2026-01-16', amount_cents: 625_00, status: 'approved' },
   ];
   await page.route('**/api/projects/*/budget-report*', (route) => route.fulfill({ json: route.request().url().includes('line=') ? { project: report.project, line: foundations, latest } : report }));
   await page.goto(`/proyectos/${id}/presupuesto`);
@@ -31,11 +32,13 @@ test('the budget shows what was spent and ordered by line, and opens the latest 
   await expect(page).toHaveURL(`/proyectos/${id}/presupuesto/${base}`);
   await expect(page.getByText('Excede su presupuesto por $3,500.00.')).toBeVisible();
   await expect(page.getByText(/por autorizar/)).toBeVisible();
-  await expect(page.getByText('Costo de la obra')).toBeVisible();
-  // An expense opens its movement, also once it is spent.
-  await expect(page.getByRole('link', { name: 'Colado' })).toHaveAttribute('href', '/finanzas/paid');
-  await expect(page.getByRole('link', { name: 'Renta de retroexcavadora' })).toHaveAttribute('href', '/finanzas/a');
-  await expect(page.getByRole('link', { name: 'Costo de la obra' })).toHaveCount(0);
+  for (const text of ['Mano de obra', 'Uso de equipo']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  for (const text of ['Presupuestado', 'Disponible']) await expect(page.locator('dt', { hasText: text })).toBeVisible();
+  // An expense opens its movement, also once it is spent; its row has an icon and a chevron.
+  await expect(page.getByRole('link', { name: /Colado/ })).toHaveAttribute('href', '/finanzas/paid');
+  await expect(page.getByRole('link', { name: /Renta de retroexcavadora/ })).toHaveAttribute('href', '/finanzas/a');
+  await expect(page.getByRole('link', { name: /Colado/ }).locator('svg')).toHaveCount(2);
+  await expect(page.getByRole('link', { name: /Mano de obra|Uso de equipo/ })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -110,7 +113,7 @@ test('the budget is changed with one reason, and what fails says in which line',
   expect(sent.at(-1)).toEqual([base, { version: 3, budget_cents: 99_000_00, previous_budget_cents: 98_500_00, reason: 'Acarreo' }]);
 });
 
-test('concepts are added, edited and removed, and a file is reviewed before importing it', async ({ page }) => {
+test('concepts are added, edited and removed, and a file is reviewed before importing it', async ({ page, isMobile }) => {
   await enter(page);
   await page.route('**/api/projects/*/budget-report*', (route) => route.fulfill({ json: route.request().url().includes('line=') ? { project: report.project, line: foundations, latest: [] } : report }));
   const footing = { id: '50000000-0000-4000-8000-000000000001', version: 4, budget_category_id: base, name: 'Zapata corrida', unit: 'm³', quantity: '25', unit_cost_cents: 2_800_00, unit_price_cents: 3_500_00, total_cost_cents: 70_000_00, total_price_cents: 87_500_00 };
@@ -128,7 +131,12 @@ test('concepts are added, edited and removed, and a file is reviewed before impo
     return route.fulfill({ json: { rows: 3, valid: 2, imported: isCheck ? 0 : 2, new_categories: ['Acabados'], cost_cents: 1, problems: [{ row: 3, name: 'Losa', problem: 'Ya existe' }] } });
   });
   await page.goto(`/proyectos/${id}/presupuesto`);
-  await page.getByRole('button', { name: 'Agregar concepto' }).click();
+  const add = page.getByRole('button', { name: 'Agregar concepto' });
+  const lines = isMobile ? page.getByRole('list', { name: 'Partidas' }) : page.getByRole('table', { name: 'Presupuesto por partida' });
+  await expect(lines).toBeVisible();
+  // Below the list on a phone, above the table on a desktop.
+  expect((await add.boundingBox())!.y > (await lines.boundingBox())!.y).toBe(isMobile);
+  await add.click();
   await page.getByLabel('Partida', { exact: true }).selectOption('Cimentación');
   await page.getByLabel('Concepto', { exact: true }).fill('Excavación');
   await page.getByLabel('Unidad').fill('m³');

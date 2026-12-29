@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -43,6 +43,24 @@ export function ChangeStatus({ project: { id, name, status }, isAdmin, onClose, 
   async function change() {
     if (await send('POST', `/api/projects/${id}/status`, { status: next, reason: isPreset ? preset : reason })) onDone(done);
   }
+  /** What follows the choice. Finishing with something open says so in its button. */
+  const rest = (hasPending: boolean) => (
+    <>
+        {next === 'cancelled' && seesCosts && <Collected id={id} />}
+        {next === 'suspended' && (
+          <SelectField label="Motivo" value={preset} error={isPreset ? problem?.fields.reason : undefined} onChange={(event) => setPreset(event.target.value)}>
+            <option value="">Elige uno</option>
+            {reasons.map((one) => <option key={one}>{one}</option>)}
+          </SelectField>
+        )}
+        {!isPreset && <TextAreaField label={next === 'suspended' ? 'Otro motivo' : 'Motivo'} rows={2} maxLength={500} value={reason} error={problem?.fields.reason} onChange={(event) => setReason(event.target.value)} />}
+        <p className="cc-note">{effect}</p>
+        <div className="cc-row">
+          <Button variant="secondary" disabled={busy} onClick={onClose}>Volver</Button>
+          <Button variant={isRed ? 'danger' : 'primary'} busy={busy} onClick={() => void change()}>{hasPending ? 'Terminar de todos modos' : `${action} obra`}</Button>
+        </div>
+    </>
+  );
   return (
     <Sheet open title="Cambiar estado" onClose={() => { if (!busy) onClose(); }}>
       <p>{name}</p>
@@ -51,20 +69,7 @@ export function ChangeStatus({ project: { id, name, status }, isAdmin, onClose, 
         <legend>¿Qué quieres hacer?</legend>
         {options.map((one) => <label key={one} className="cc-choice"><input type="radio" name="status" checked={one === next} onChange={() => setNext(one)} />{targets[one].action}</label>)}
       </fieldset>
-      {next === 'completed' && <Pending id={id} />}
-      {next === 'cancelled' && seesCosts && <Collected id={id} />}
-      {next === 'suspended' && (
-        <SelectField label="Motivo" value={preset} error={isPreset ? problem?.fields.reason : undefined} onChange={(event) => setPreset(event.target.value)}>
-          <option value="">Elige uno</option>
-          {reasons.map((one) => <option key={one}>{one}</option>)}
-        </SelectField>
-      )}
-      {!isPreset && <TextAreaField label={next === 'suspended' ? 'Otro motivo' : 'Motivo'} rows={2} maxLength={500} value={reason} error={problem?.fields.reason} onChange={(event) => setReason(event.target.value)} />}
-      <p className="cc-note">{effect}</p>
-      <div className="cc-row">
-        <Button variant="secondary" disabled={busy} onClick={onClose}>Volver</Button>
-        <Button variant={isRed ? 'danger' : 'primary'} busy={busy} onClick={() => void change()}>{action} obra</Button>
-      </div>
+      {next === 'completed' ? <Pending id={id}>{rest}</Pending> : rest(false)}
     </Sheet>
   );
 }
@@ -82,12 +87,12 @@ function Item({ icon, title, detail }: { icon: IconName; title: string; detail: 
 
 type Order = { id: string; folio: string | null };
 /** What is still open. It warns, but does not stop: sometimes the work ends like this. */
-function Pending({ id }: { id: string }) {
+function Pending({ id, children }: { id: string; children: (hasPending: boolean) => ReactNode }) {
   const summary = useLoad<{ physical_progress: string | null }>(`/api/projects/${id}/summary`);
   const accounts = useLoad<{ totals: { pending: { count: number; cents: number } } }>(`/api/receivables?project_id=${id}&view=pending&limit=1`);
   const orders = useLoad<{ data: Order[]; next_cursor: string | null }>(`/api/purchase-orders?project_id=${id}&status=to_receive&limit=5`);
   const all = [summary, accounts, orders];
-  if (all.some((one) => one.status === undefined)) return <LoadingList label="Revisando qué falta" />;
+  const isLoading = all.some((one) => one.status === undefined);
   const left: { icon: IconName; title: string; detail: string; href?: string }[] = [];
   const done = summary.data?.physical_progress ? Math.floor(Number(summary.data.physical_progress) * 100) : null;
   if (done !== null && done < 100) left.push({ icon: 'warning', title: `Ejecutado al ${done}%`, detail: `Falta el ${100 - done}% por ejecutar` });
@@ -97,14 +102,19 @@ function Pending({ id }: { id: string }) {
   if (waiting.length > 0) left.push({ icon: 'cart', title: waiting.length === 1 ? '1 pedido por recibir' : `${waiting.length}${orders.data!.next_cursor ? ' o más' : ''} pedidos por recibir`, detail: waiting.map(({ folio }) => folio).join(', '), href: `/proyectos/${id}/pedidos` });
   return (
     <>
-      {left.length > 0 && (
-        <section className="cc-card cc-list" aria-label="Lo que falta">
-          <h3>Antes de cerrar, falta esto:</h3>
-          <ul>{left.filter(({ href }) => !href).map((one) => <li key={one.icon}><Item {...one} /></li>)}</ul>
-          <ul className="cc-links">{left.map(({ href, ...one }) => href && <li key={one.icon}><Link href={href}><Item {...one} /><Icon name="chevron" /></Link></li>)}</ul>
-        </section>
+      {isLoading ? <LoadingList label="Revisando qué falta" /> : (
+        <>
+          {left.length > 0 && (
+            <section className="cc-card cc-list" aria-label="Lo que falta">
+              <h3>Antes de cerrar, falta esto:</h3>
+              <ul>{left.filter(({ href }) => !href).map((one) => <li key={one.icon}><Item {...one} /></li>)}</ul>
+              <ul className="cc-links">{left.map(({ href, ...one }) => href && <li key={one.icon}><Link href={href}><Item {...one} /><Icon name="chevron" /></Link></li>)}</ul>
+            </section>
+          )}
+          {all.some((one) => !one.data) ? <Alert tone="warning">No pudimos revisar todo lo que falta.</Alert> : left.length === 0 && <Alert tone="success">No queda nada pendiente.</Alert>}
+        </>
       )}
-      {all.some((one) => !one.data) ? <Alert tone="warning">No pudimos revisar todo lo que falta.</Alert> : left.length === 0 && <Alert tone="success">No queda nada pendiente.</Alert>}
+      {children(!isLoading && left.length > 0)}
     </>
   );
 }

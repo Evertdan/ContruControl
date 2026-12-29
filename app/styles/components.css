@@ -132,6 +132,9 @@ svg { flex: none; }
 .cc-links :is(a, button):focus-visible { outline-offset: -3px; }
 .cc-links :is(a, button) > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
 .cc-links :is(a, button) > svg { color: var(--cc-text-muted); }
+/* A row of the same list that opens nothing. */
+.cc-links .cc-links__still { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.8125rem var(--cc-space-4); }
+.cc-links__still > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
 :is(.cc-links :is(a, button), .cc-list li) > svg:first-child { box-sizing: content-box; flex: none; padding: 10px; border-radius: var(--cc-radius-control); background: var(--cc-neutral-bg); color: var(--cc-text-secondary); }
 /* A row that acts instead of opening an address. */
 .cc-links button { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
@@ -185,8 +188,15 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-choice { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.75rem 0.875rem; border: 2px solid var(--cc-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); cursor: pointer; }
 .cc-choice:has(:checked) { border-color: var(--cc-primary); }
 .cc-choice input { flex: none; width: 22px; height: 22px; accent-color: var(--cc-brand-graphite); }
+/* Three short options in one row, without their circle: the border says which one. */
+.cc-options.cc-options--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cc-options--three .cc-choice { justify-content: center; }
+.cc-options--three .cc-choice input { width: 1px; height: 1px; }
+.cc-options--three .cc-choice:has(:focus-visible) { outline: 3px solid var(--cc-focus); outline-offset: 2px; }
 .cc-btn.cc-desktop-action { justify-self: end; }
 @media (max-width: 1023px) { .cc-btn.cc-desktop-action { display: none; } }
+
+@media (min-width: 1024px) { .cc-desktop-card { max-width: 44rem; padding: var(--cc-space-5); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); box-shadow: var(--cc-shadow-card); } .cc-desktop-card .cc-form { max-width: none; } }
 
 .cc-facts { display: grid; gap: var(--cc-space-3); margin: 0; }
 .cc-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--cc-space-2); }
