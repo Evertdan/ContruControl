@@ -102,3 +102,53 @@ test('the budget is changed with one reason, and what fails says in which line',
   await expect(page.getByText('Guardamos el nuevo presupuesto.')).toBeVisible();
   expect(sent.at(-1)).toEqual([base, { version: 3, budget_cents: 99_000_00, previous_budget_cents: 98_500_00, reason: 'Acarreo' }]);
 });
+
+test('concepts are added, edited and removed, and a file is reviewed before importing it', async ({ page }) => {
+  await enter(page);
+  await page.route('**/api/projects/*/budget-report*', (route) => route.fulfill({ json: route.request().url().includes('line=') ? { project: report.project, line: foundations, latest: [] } : report }));
+  const footing = { id: '50000000-0000-4000-8000-000000000001', version: 4, budget_category_id: base, name: 'Zapata corrida', unit: 'm³', quantity: '25', unit_cost_cents: 2_800_00, unit_price_cents: 3_500_00, total_cost_cents: 70_000_00, total_price_cents: 87_500_00 };
+  const sent: unknown[] = [];
+  await page.route('**/api/projects/*/budget-items?*', (route) => route.fulfill({ json: { data: sent.includes('DELETE 4') ? [] : [footing], next_cursor: null } }));
+  await page.route('**/api/projects/*/budget-items', (route) => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: footing }); });
+  await page.route('**/api/projects/*/budget-items/*', (route) => {
+    const url = new URL(route.request().url());
+    if (route.request().method() === 'DELETE') { sent.push(`DELETE ${url.searchParams.get('version')}`); return route.fulfill({ status: 204 }); }
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: footing });
+  });
+  await page.route('**/api/projects/*/budget-items/import*', (route) => {
+    const isCheck = new URL(route.request().url()).searchParams.get('dry_run') === 'true';
+    return route.fulfill({ json: { rows: 3, valid: 2, imported: isCheck ? 0 : 2, new_categories: ['Acabados'], cost_cents: 1, problems: [{ row: 3, name: 'Losa', problem: 'Ya existe' }] } });
+  });
+  await page.goto(`/proyectos/${id}/presupuesto`);
+  await page.getByRole('button', { name: 'Agregar concepto' }).click();
+  await page.getByLabel('Partida', { exact: true }).selectOption('Cimentación');
+  await page.getByLabel('Concepto', { exact: true }).fill('Excavación');
+  await page.getByLabel('Unidad').fill('m³');
+  await page.getByLabel('Cantidad').fill('40.5');
+  await page.getByLabel('Costo unitario').fill('200');
+  await page.getByLabel('Precio unitario').fill('250.00');
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Agregamos Excavación al presupuesto.')).toBeVisible();
+  expect(sent.pop()).toEqual({ id: expect.any(String), budget_category_id: base, name: 'Excavación', unit: 'm³', quantity: '40.5', unit_cost_cents: 200_00, unit_price_cents: 250_00 });
+
+  await page.getByRole('button', { name: 'Importar Excel' }).click();
+  await page.locator('input[type=file]').setInputFiles({ name: 'presupuesto.csv', mimeType: 'text/csv', buffer: Buffer.from('algo') });
+  await page.getByRole('button', { name: 'Revisar' }).click();
+  await expect(page.getByText('Partidas nuevas: Acabados.')).toBeVisible();
+  await page.getByRole('button', { name: 'Importar 2' }).click();
+  await expect(page.getByText('Importamos 2 conceptos. Quedó 1 fila sin importar.')).toBeVisible();
+
+  await page.goto(`/proyectos/${id}/presupuesto/${base}`);
+  await page.getByRole('button', { name: /Zapata corrida/ }).click();
+  await expect(page.getByLabel('Cantidad')).toHaveValue('25');
+  await page.getByLabel('Cantidad').fill('30');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Guardamos los cambios de Zapata corrida.')).toBeVisible();
+  expect(sent.pop()).toEqual({ version: 4, budget_category_id: base, name: 'Zapata corrida', unit: 'm³', quantity: '30', unit_cost_cents: 2_800_00, unit_price_cents: 3_500_00 });
+  await page.getByRole('button', { name: /Zapata corrida/ }).click();
+  await page.getByRole('button', { name: 'Quitar concepto' }).click();
+  await page.getByRole('button', { name: 'Sí, quitarlo' }).click();
+  await expect(page.getByText('Aún no hay conceptos en esta partida.')).toBeVisible();
+});
