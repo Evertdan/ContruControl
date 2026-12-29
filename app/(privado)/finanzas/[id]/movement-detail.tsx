@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
@@ -11,7 +12,7 @@ import { expenseCategories, incomeCategories, paymentMethods } from '@/core/fina
 import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money, type Movement, MovementBadge } from '../movement-status';
-import { canAskCorrection, canDecide, Impact, RequestCorrection, useDecision } from './decide';
+import { canAskCorrection, canDecide, correctionOf, Impact, RequestCorrection, useDecision } from './decide';
 import { CancelMovement } from './cancel-movement';
 
 export type Receipt = { id: string; name: string; type: string; status: string };
@@ -45,6 +46,7 @@ export function MovementDetail({ id }: { id: string }) {
           {panel}
           {decides && <div className="cc-only-desktop"><div className="cc-row">{buttons}</div></div>}
           {data.decision_reason && <Alert tone={data.status === 'rejected' ? 'error' : 'info'}>Motivo: {data.decision_reason}</Alert>}
+          {correctionOf(data, { userId, role }) && <Link className={`cc-btn cc-btn--${data.status === 'rejected' ? 'primary' : 'secondary'}`} href={`/finanzas/${id}/corregir`}>{data.status === 'rejected' ? 'Corregir y reenviar' : 'Editar gasto'}</Link>}
           <div className="cc-columns">
             <Receipts files={data.files} />
             <Amounts movement={data} />
