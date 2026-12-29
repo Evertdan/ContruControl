@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
+import { ExportList } from '@/components/files/export-list';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -33,10 +34,13 @@ export function PayrollDetail({ id }: { id: string }) {
   const shown = payroll && payroll.status === 'draft' ? withAgreed(payroll, agreed) : payroll;
   const canClose = canWrite && payroll?.status === 'draft' && payroll.employees.length > 0;
   const hasStarted = payroll?.employees.some(({ signed_at, paid_at }) => signed_at || paid_at);
-  const closeButton = (className?: string) => canClose && <Button className={className} onClick={() => { setNotice(undefined); setOpen('close'); }}>Cerrar periodo</Button>;
+  const isLate = payroll?.status === 'draft' && payroll.employees.some(({ missing_days }) => missing_days.length > 0);
+  const closeButton = (variant: 'primary' | 'secondary' = 'primary') => canClose && <Button variant={variant} onClick={() => { setNotice(undefined); setOpen('close'); }}>Cerrar periodo</Button>;
+  const exporting = payroll && payroll.employees.length > 0 && <ExportList type="payroll" title="Prenómina" filters={{ period_id: id }} />;
+  const complete = isLate && <Link className="cc-btn cc-btn--primary" href="/personal/asistencia">Completar asistencia</Link>;
   const done = () => { setOpen(undefined); setAgreed({}); reload(); };
   return (
-    <Screen title="Prenómina" subtitle={payroll && `${spanOf(payroll)} · ${whereOf(payroll)}`} back="/personal/nomina" needs="payroll.read" footer={closeButton() || undefined}>
+    <Screen title="Prenómina" subtitle={payroll && `${spanOf(payroll)} · ${whereOf(payroll)}`} back="/personal/nomina" needs="payroll.read" footer={closeButton() || undefined} action={exporting && <>{exporting}{complete}</>}>
       {status === undefined && <LoadingList label="Calculando la prenómina" />}
       {status === 404 && <Message title="No encontramos esta prenómina" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !payroll && <LoadProblem status={status} title="No pudimos cargar la prenómina" onRetry={reload} />}
@@ -46,13 +50,14 @@ export function PayrollDetail({ id }: { id: string }) {
             <Badge {...statuses[payroll.status]}>{statuses[payroll.status].label}</Badge>
             {canWrite && payroll.status === 'draft' && <Button variant="secondary" onClick={() => setIsChanging(true)}>Cambiar periodo</Button>}
             {canWrite && (payroll.status === 'draft' || (payroll.status === 'closed' && !hasStarted)) && <Button variant="tertiary" onClick={() => setOpen('cancel')}>Cancelar periodo</Button>}
+            {exporting && <div className="cc-only-phone">{exporting}</div>}
           </div>
           {notice && <Alert tone="warning">{notice}</Alert>}
           {payroll.status === 'closed' && <Alert tone="info">{hasStarted ? 'Ya hay recibos firmados. Si falta corregir algo, haz el ajuste en el siguiente periodo.' : 'Periodo cerrado. Ya puedes pagar y recoger firmas.'}</Alert>}
           <Summary payroll={shown!} />
           {payroll.employees.length === 0 ? <Message title="No hay días por pagar" detail="En estas fechas nadie tiene días sin pagar. Elige otras o pasa lista." /> : <Payslips payroll={shown!} canDeduct={(one) => canClose && agreeable(payroll, one)} onDeduct={(one) => setOpen(payroll.employees.find(({ employee_id }) => employee_id === one.employee_id))} />}
-          {closeButton('cc-desktop-action')}
           <p className="cc-note">Es un control interno. No sustituye el recibo fiscal CFDI de nómina.</p>
+          {canClose && <div className="cc-only-desktop"><div className="cc-row">{closeButton(isLate ? 'secondary' : 'primary')}</div></div>}
           {isChanging && <ChoosePeriod period={payroll} onClose={() => setIsChanging(false)} onDone={() => { setIsChanging(false); done(); }} />}
           {open === 'close' && <ClosePeriod payroll={shown!} agreed={agreed} onClose={() => setOpen(undefined)} onDone={done} onChanged={(message) => { setNotice(message); done(); }} />}
           {open === 'cancel' && <CancelPeriod payroll={payroll} onClose={() => setOpen(undefined)} onDone={done} />}
@@ -73,7 +78,7 @@ function Summary({ payroll: { employees, net_cents, status } }: { payroll: Payro
         <strong className="cc-amount">{money(net_cents)}</strong>
         <p className="cc-note">{late > 0 ? `${ready} de ${employees.length} personas con todos sus días` : employees.length === 1 ? '1 persona' : `${employees.length} personas`}</p>
       </section>
-      {late > 0 && <Alert tone="warning" action={<Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Completar listas</Link>}>{late === 1 ? 'A 1 persona le falta' : `A ${late} personas les falta`} asistencia. Completa sus listas antes de cerrar.</Alert>}
+      {late > 0 && <Alert tone="warning" action={<div className="cc-only-phone"><Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Completar listas</Link></div>}>{late === 1 ? 'A 1 persona le falta' : `A ${late} personas les falta`} asistencia. Completa sus listas antes de cerrar.</Alert>}
     </>
   );
 }

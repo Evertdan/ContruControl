@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { ExportList } from '@/components/files/export-list';
 import { PdfSheet } from '@/components/files/pdf-sheet';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
@@ -39,6 +40,7 @@ export function Flow() {
           <option value="">Todas las obras</option>
           {projects.rows?.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
         </SelectField>
+        <ExportList type="flow" title="Flujo del periodo" filters={{ from, to, project_id: project }} />
       </div>
       {open === 'period' && <ChoosePeriod period={period} today={today} onChange={(one) => { setPeriod(one); setOpen(undefined); }} onClose={() => setOpen(undefined)} />}
       {open === 'pdf' && <PdfSheet title="Reporte en PDF" address="/api/reports" ask={JSON.stringify({ kind: 'flow', from, to, ...(project && { project_id: project }) })} gone="No encontramos esta obra." name={`Flujo ${periodTitle(period)}`} onClose={() => setOpen(undefined)} />}

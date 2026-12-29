@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { ExportList } from '@/components/files/export-list';
 import { Screen } from '@/components/navigation/screen';
 import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
@@ -19,6 +20,7 @@ export function ClientBalances() {
     <Screen title="Por cliente" subtitle="Con IVA" back="/reportes" needs="project.read_costs">
       {status === undefined && !data && <LoadingList label="Cargando el reporte" />}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar el reporte" onRetry={reload} />}
+      {data && data.data.length > 0 && <div className="cc-row"><ExportList type="client_balances" title="Saldos por cliente" /></div>}
       {data && (
         <DataTable
           caption="Contratado, cobrado y saldo de cada cliente" rows={data.data} rowKey={({ id }) => id} empty={<Message title="Aún no hay clientes con obras o cobros" detail="Aquí verás cuánto contrató, pagó y debe cada uno." />}

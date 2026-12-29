@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
+import { ExportList } from '@/components/files/export-list';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -37,12 +38,14 @@ export function Clients() {
   const [notice, setNotice] = useState<string>();
   const canWrite = Boolean(permissions['client.write'][organization.role]);
   const add = canWrite && <Link className="cc-btn cc-btn--primary" href="/clientes/nuevo"><Icon name="add" />Agregar cliente</Link>;
+  const exporting = rows && rows.length > 0 && <ExportList type="clients" title="Clientes" filters={{ q, ...filter }} all={isFiltered ? {} : undefined} />;
   return (
-    <Screen title="Clientes" subtitle={totals && (totals.count === 1 ? '1 cliente' : `${totals.count} clientes`)} needs="client.read" action={canWrite && <Button onClick={() => { setNotice(undefined); setIsAdding(true); }}><Icon name="add" />Nuevo cliente</Button>}>
+    <Screen title="Clientes" subtitle={totals && (totals.count === 1 ? '1 cliente' : `${totals.count} clientes`)} needs="client.read" action={<>{exporting}{canWrite && <Button onClick={() => { setNotice(undefined); setIsAdding(true); }}><Icon name="add" />Nuevo cliente</Button>}</>}>
       {notice && <Alert tone="success">{notice}</Alert>}
       <div className="cc-row">
         <TextField label="Buscar por nombre, contacto, teléfono o correo" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
         <Filters filter={filter} onChange={setFilter} />
+        {exporting && <div className="cc-only-phone">{exporting}</div>}
       </div>
       {status === undefined && <LoadingList label="Cargando tus clientes" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar tus clientes" onRetry={reload} />}

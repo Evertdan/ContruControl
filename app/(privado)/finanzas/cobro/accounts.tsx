@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
+import { ExportList } from '@/components/files/export-list';
 import { Screen } from '@/components/navigation/screen';
 import { Badge } from '@/components/ui/badge';
 import { TextField } from '@/components/ui/field';
@@ -33,7 +34,10 @@ export function Accounts() {
   const figures = totals && ([['Total', totals.pending, ''], ['Vencido', totals.overdue, 'cc-only-desktop'], ['Vence en 7 días', totals.soon, 'cc-only-desktop']] as const);
   return (
     <Screen title="Por cobrar" subtitle={totals && accounts(totals.pending.count)} back="/finanzas" needs="income.read">
-      {canCollect && <Link className="cc-btn cc-btn--secondary" href="/finanzas/cobro/nueva">Nueva cuenta</Link>}
+      <div className="cc-row">
+        {canCollect && <Link className="cc-btn cc-btn--secondary" href="/finanzas/cobro/nueva">Nueva cuenta</Link>}
+        {rows && rows.length > 0 && <ExportList type="receivables" title="Cuentas por cobrar" filters={{ q, view }} all={{ view: 'all' }} />}
+      </div>
       {figures && (
         <dl className="cc-figures">
           {figures.map(([label, { count, cents }, only]) => (

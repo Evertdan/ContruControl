@@ -56,12 +56,15 @@ test('the periods are listed by state, and a new one takes the usual dates', asy
   expect(server.sent[0]!.body).toMatchObject({ starts_on: '2026-01-01', ends_on: '2026-01-15', project_id: garcia.id });
 });
 
-test('a draft shows what each person is paid and which lists are missing', async ({ page }) => {
+test('a draft shows what each person is paid and which lists are missing', async ({ page, isMobile }) => {
   const server = await open(page, [jose, miguel, pedro]);
   await expect(page.getByText('2 de 3 personas con todos sus días')).toBeVisible();
   await expect(page.getByText('A 1 persona le falta asistencia.')).toBeVisible();
   for (const text of ['$5,300.00', '$3,525.00', '$500.00', 'Sin calcular', 'Falta la lista del 24 ene 2026']) await expect(seen(page, text).first()).toBeVisible();
   await expect(page.getByText('No sustituye el recibo fiscal CFDI de nómina.')).toBeVisible();
+  // One button to complete the lists: beside the title of a desktop, and in the notice of a phone.
+  await expect(page.getByRole('link', { name: /^Completar/ })).toHaveText(isMobile ? 'Completar listas' : 'Completar asistencia');
+  await expect(page.getByRole('button', { name: 'Exportar' })).toHaveCount(1);
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Cambiar periodo' }).click();
   await page.getByRole('dialog').getByLabel('Hasta').fill('2026-01-25');
