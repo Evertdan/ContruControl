@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
+import { Receipts } from '@/components/files/receipts';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { useOffline, useOwnExpenses, useRecords } from '@/components/offline/sync';
@@ -14,6 +15,7 @@ import { todayIn } from '@/core/shared/dates';
 import { centsOf, formatMxn, splitTaxIncluded } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { spentThatDay, type } from '@/lib/offline/expenses';
+import type { Prepared } from '@/lib/offline/photos';
 import { capture } from '@/lib/offline/queue';
 import { keepLastUsed, lastUsed } from '../last-used';
 
@@ -54,6 +56,7 @@ function ExpenseForm({ projects, onSaved }: { projects: Project[]; onSaved: (id:
     return { ...last, project_id, total: '', category: '', description: '', budget_category_id: '', has_invoice: false };
   });
   const [id] = useState(() => crypto.randomUUID());
+  const [files, setFiles] = useState<Prepared[]>([]);
   const [errors, setErrors] = useState<ReturnType<typeof checkExpense>>({});
   const [failure, setFailure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,7 +77,7 @@ function ExpenseForm({ projects, onSaved }: { projects: Project[]; onSaved: (id:
     setBusy(true);
     setFailure(false);
     try {
-      await capture(store, type, expenseOf(id, draft));
+      await capture(store, type, expenseOf(id, draft), [], files);
     } catch {
       setFailure(true);
       return setBusy(false);
@@ -119,6 +122,7 @@ function ExpenseForm({ projects, onSaved }: { projects: Project[]; onSaved: (id:
           {lines.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
         </SelectField>
       )}
+      <Receipts files={files} disabled={busy} onChange={setFiles} />
       <Button type="submit" busy={busy} className="cc-desktop-action">Guardar gasto</Button>
     </form>
   );
