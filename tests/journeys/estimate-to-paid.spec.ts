@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { addProject, openCompany, saved, seen } from './company';
+import { addProject, expectFacts, openCompany, saved, seen } from './company';
 
 const concepts = [{ name: 'Cimentación', unit: 'lote', quantity: '1', unit_price_cents: 33_333_35 }, { name: 'Muros', unit: 'm2', quantity: '120.5', unit_price_cents: 415_75 }];
 
@@ -24,9 +24,8 @@ async function sign(page: Page, label: string) {
 
 /** The balance of the account that is open. */
 async function expectBalance(page: Page, state: string, amounts: Record<string, string>) {
-  const card = page.getByRole('region', { name: 'Saldo' });
-  await expect(card.getByText(state, { exact: true })).toBeVisible();
-  for (const [name, amount] of Object.entries(amounts)) await expect(card.locator('dl > div').filter({ has: page.getByText(name, { exact: true }) })).toContainText(amount);
+  await expect(page.getByRole('region', { name: 'Saldo' }).getByText(state, { exact: true })).toBeVisible();
+  await expectFacts(page, 'Saldo', amounts);
 }
 
 test('advance, estimate, signatures, approval, a partial payment and the last one', async ({ page }) => {

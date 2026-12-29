@@ -1,32 +1,46 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page } from '@playwright/test';
+import { type Browser, expect, type Page } from '@playwright/test';
 import pg from 'pg';
 
 /** A phone and a desktop write the same thing twice, and only one is seen. */
 export const seen = (page: Page, role: Parameters<Page['getByRole']>[0], name: string | RegExp) => page.getByRole(role, { name, exact: typeof name === 'string' }).filter({ visible: true }).first();
 
-/** The last code that arrived at this address. */
-async function codeOf(email: string): Promise<string> {
+/** The row of a list that says this, as a card on a phone or in the table of a desktop. */
+export const row = (page: Page, text: string | RegExp) => page.locator('li, tr').filter({ hasText: text, visible: true }).first();
+export const expectText = (page: Page, text: string) => expect(page.getByText(text, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+
+/** Each amount beside its name, in one part of the screen or in all of it. */
+export async function expectFacts(page: Page, region: string | undefined, amounts: Record<string, string>) {
+  const scope = region ? page.getByRole('region', { name: region }) : page.locator('body');
+  for (const [name, amount] of Object.entries(amounts)) await expect(scope.locator('dl > div').filter({ has: page.getByText(name, { exact: true }) })).toContainText(amount);
+}
+
+/** The last thing like this that arrived at this address. Long lines of an email come cut. */
+async function received(email: string, pattern: RegExp): Promise<string> {
   const mail = join(process.env.JOURNEYS_DIR!, `${email}.eml`);
-  const read = () => (existsSync(mail) ? [...readFileSync(mail, 'utf8').matchAll(/ es (\d{6})\./g)].at(-1)?.[1] : undefined);
-  await expect.poll(read, { message: `the code of ${email}` }).toBeDefined();
+  const read = () => (existsSync(mail) ? [...readFileSync(mail, 'utf8').replace(/=\r\n/g, '').matchAll(pattern)].at(-1)?.[1] : undefined);
+  await expect.poll(read, { message: `${pattern} for ${email}` }).toBeDefined();
   return read()!;
 }
 
-/** A person registers with the code of their email and creates a company, all on the screen. Gives its id. */
-export async function openCompany(page: Page, person: string, company: string): Promise<string> {
-  const email = `${randomUUID()}@ejemplo.test`;
+/** A person registers on the screen with the code of their email. */
+async function register(page: Page, person: string, email: string) {
   await page.goto('/crear-cuenta');
   for (const [label, value] of [['Nombre completo', person], ['Correo', email], ['Teléfono', '5500000000'], ['Contraseña', 'Solo-para-pruebas-1']] as const) await page.getByLabel(label).fill(value);
   await page.getByLabel('Acepto los términos').check();
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   await page.waitForURL('**/verificar');
-  await page.getByLabel('Código de 6 dígitos').fill(await codeOf(email));
+  await page.getByLabel('Código de 6 dígitos').fill(await received(email, / es (\d{6})\./g));
   await page.getByRole('button', { name: 'Verificar' }).click();
   // Going elsewhere before the app settles races with its own navigation.
   await page.getByRole('heading', { name: 'Elige una empresa' }).waitFor();
+}
+
+/** A person registers and creates a company, all on the screen. Gives its id. */
+export async function openCompany(page: Page, person: string, company: string): Promise<string> {
+  await register(page, person, `${randomUUID()}@ejemplo.test`);
   await page.goto('/crear-empresa');
   await page.getByLabel('Nombre de la empresa').fill(company);
   await page.getByRole('button', { name: 'Crear empresa' }).click();
@@ -42,6 +56,18 @@ export async function api<T = { id: string }>(page: Page, method: string, path: 
   }, [method, path, body && JSON.stringify(body)] as const);
   expect(status, `${method} ${path}: ${JSON.stringify(answer)}`).toBeLessThan(300);
   return answer;
+}
+
+/** Somebody else of the team, in their own browser, with the invitation of their email. */
+export async function joinCompany(admin: Page, browser: Browser, person: string, role: string, project_ids: string[]): Promise<Page> {
+  const email = `${randomUUID()}@ejemplo.test`;
+  await api(admin, 'POST', '/api/settings/team', { email, role, project_ids });
+  const page = await (await browser.newContext()).newPage();
+  await register(page, person, email);
+  await page.goto(await received(email, /(\/invitacion\/[\w.-]+)/g));
+  await page.getByRole('button', { name: 'Aceptar invitación' }).click();
+  await page.waitForURL('**/inicio');
+  return page;
 }
 
 export type Concept = { name: string; unit: string; quantity: string; unit_price_cents: number };
