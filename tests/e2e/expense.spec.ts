@@ -105,7 +105,7 @@ test('a receipt is reviewed, travels after its expense and a wrong file says why
   await pick('Elegir archivo', { name: 'notas.txt', mimeType: 'text/plain', buffer: Buffer.from('hola') });
   await expect(page.getByText('Usa una foto, un PDF o un XML.')).toBeVisible();
   await pick(isMobile ? 'Tomar foto' : 'Elegir archivo', photo);
-  await expect(page.getByAltText('Vista previa del comprobante')).toBeVisible();
+  await expect(page.getByAltText('Vista previa')).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Repetir' }).click();
   await expect(receipts.getByRole('listitem')).toHaveCount(0);

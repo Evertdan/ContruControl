@@ -29,15 +29,15 @@ export async function readExpected(store: LocalStore, orderId: string): Promise<
   };
 }
 
-/** Saves what arrived in the phone, with its photos. It says the hour of the delivery and not the one of the signal. */
+/** Saves what arrived in the phone, with its photos, and answers what waits to be sent. It says the hour of the delivery and not the one of the signal. */
 export async function captureReception(store: LocalStore, delivery: Delivery, files: Prepared[] = []): Promise<string> {
   // The form already says it to the person; here it would stop the whole order.
   for (const { ok_quantity, damaged_quantity = '0' } of delivery.items) [ok_quantity, damaged_quantity].forEach((one) => dec(one));
   if (delivery.items.length === 0) throw new Error('A delivery has something');
-  const [id, now] = [crypto.randomUUID(), new Date().toISOString()];
+  const [operation, id, now] = [crypto.randomUUID(), crypto.randomUUID(), new Date().toISOString()];
   await store.write(['outbox', 'blobs'], async (stores) => {
-    await request(stores('outbox').add({ id: crypto.randomUUID(), type, created_at: now, depends_on: [], payload: { ...delivery, id, received_at: now }, state: 'pending' } satisfies Omit<Captured, 'place'>));
+    await request(stores('outbox').add({ id: operation, type, created_at: now, depends_on: [], payload: { ...delivery, id, received_at: now }, state: 'pending' } satisfies Omit<Captured, 'place'>));
     await addPhotos(stores, { reception_id: id }, files);
   });
-  return id;
+  return operation;
 }
