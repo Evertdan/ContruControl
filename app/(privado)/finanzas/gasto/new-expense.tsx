@@ -86,7 +86,12 @@ function ExpenseForm({ projects, onSaved }: { projects: Project[]; onSaved: (id:
       {failure && <Alert tone="error">No pudimos guardar el gasto en este dispositivo. Libera espacio e intenta de nuevo.</Alert>}
       <ExpenseFields draft={draft} errors={errors} today={today} projects={projects} needsProject={needsProject} notice={notice} onChange={change} />
       <Receipts files={files} disabled={busy} onChange={setFiles} />
-      <Button type="submit" busy={busy} className="cc-desktop-action">Guardar gasto</Button>
+      <div className="cc-only-desktop">
+        <div className="cc-row">
+          <Link className="cc-btn cc-btn--secondary" href="/finanzas">Cancelar</Link>
+          <Button type="submit" busy={busy}>Guardar gasto</Button>
+        </div>
+      </div>
     </form>
   );
 }
@@ -101,6 +106,7 @@ function Done({ id, onAnother }: { id: string; onAnother: () => void }) {
       detail={isRefused ? `${one.problem} Sigue guardado en este dispositivo.` : one?.status === 'pending' ? `Espera la autorización de ${one.required_approver === 'admin' ? 'un administrador' : 'tu gerente'}.` : hasArrived ? 'Ya cuenta en los gastos.' : 'Se enviará en cuanto haya señal. Puedes seguir trabajando.'}>
       {isRefused && <Link className="cc-btn cc-btn--primary" href={`/pendientes/gasto?id=${id}`}>Corregir gasto</Link>}
       <Button variant={isRefused ? 'secondary' : 'primary'} onClick={onAnother}>Registrar otro gasto</Button>
+      {!hasArrived && !isRefused && <Link className="cc-btn cc-btn--secondary" href="/pendientes">Ver pendientes</Link>}
       <Link className="cc-btn cc-btn--secondary" href="/finanzas">Ver mis gastos</Link>
     </StatePanel>
   );

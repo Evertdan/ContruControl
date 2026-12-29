@@ -22,7 +22,8 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze
 test('a movement shows its data and receipts, and is cancelled with a reason', async ({ page, isMobile }) => {
   const saved: { movement: Shown } = { movement: {} };
   await open(page, 'admin', saved);
-  for (const text of ['$7,974.14', '$1,275.86', '$9,250.00', 'Aprobado', 'Estructura', 'Materiales del Centro', 'Transferencia', 'Sí, XML adjunto', 'Luis Hernández', 'María Pérez']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  for (const text of ['$7,974.14', '$1,275.86', '$9,250.00', 'Aprobado']) await expect(page.getByText(text, { exact: true }).filter({ visible: true })).toBeVisible();
+  for (const text of ['Estructura', 'Materiales del Centro', 'Transferencia', 'Sí, XML adjunto', 'Luis Hernández', 'María Pérez']) await expect(page.getByText(text, { exact: true })).toBeVisible();
   await expect(page.getByAltText('Abrir ticket.jpg')).toBeVisible();
   await expect(page.getByRole('link', { name: 'factura.xml' })).toHaveAttribute('href', `/finanzas/${id}/comprobante/f2`);
   await expect(page.getByText('Todavía no termina de subir desde el teléfono de quien lo tomó.')).toBeVisible();
@@ -35,6 +36,17 @@ test('a movement shows its data and receipts, and is cancelled with a reason', a
     saved.movement = { status: 'cancelled', decision_reason: 'Se registró dos veces' };
     return route.fulfill({ json: {} });
   });
+  const options = page.getByRole('button', { name: 'Más opciones' });
+  if (isMobile) {
+    await expect(page.getByRole('region', { name: 'Importe' }).filter({ visible: true })).toHaveClass(/cc-hero/);
+    await options.click();
+    const rows = page.getByRole('dialog', { name: 'Cemento, 50 bultos' });
+    await expect(rows.getByRole('link', { name: 'Ver comprobante ticket.jpg' })).toHaveAttribute('href', `/finanzas/${id}/comprobante/f1`);
+    await expect(rows.getByRole('button', { name: 'Pedir corrección Escribe qué hay que corregir' })).toBeVisible();
+    await expect(rows.getByRole('button', { name: 'Cancelar gasto Queda en el historial' })).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+    await rows.getByRole('button', { name: 'Cerrar' }).click();
+  } else await expect(options).toBeHidden();
   await expect(page.getByRole('button', { name: 'Cancelar gasto' })).toHaveCount(1);
   const isBesideTitle = await page.locator('.cc-shell__title').getByRole('button', { name: 'Cancelar gasto' }).isVisible();
   expect(isBesideTitle).toBe(!isMobile);
@@ -47,7 +59,7 @@ test('a movement shows its data and receipts, and is cancelled with a reason', a
   await sheet.getByLabel('Motivo').fill('Se registró dos veces');
   await sheet.getByRole('button', { name: 'Cancelar gasto' }).click();
   await expect(page.getByText('Motivo: Se registró dos veces')).toBeVisible();
-  await expect(page.getByText('Cancelado', { exact: true })).toBeVisible();
+  await expect(page.getByText('Cancelado', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancelar gasto' })).toHaveCount(0);
   expect(asked[1]).toEqual({ version: 3, reason: 'Se registró dos veces' });
 });
@@ -93,7 +105,11 @@ test('who can approve sees the impact, and rejects with a reason or approves', a
   saved.movement = pending;
   await page.reload();
   await press('Autorizar');
-  await expect(page.getByText('Gasto autorizado. Se cargó a Casa García.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Gasto autorizado' })).toBeVisible();
+  await expect(page.getByText('Se cargó a Casa García.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Volver a Finanzas' })).toHaveAttribute('href', '/finanzas');
+  await expect(page.getByRole('link', { name: 'Ver la obra' })).toHaveAttribute('href', '/proyectos/p');
+  expect(await violations(page)).toEqual([]);
   await expect(page.getByRole('button', { name: 'Autorizar', exact: true })).toHaveCount(0);
   expect(asked).toEqual([{ version: 3, decision: 'rejected', reason: 'Precio alto: Pide otra cotización, por favor.' }, { version: 3, decision: 'approved' }]);
 });
@@ -107,7 +123,7 @@ test('a manager does not decide their own expense, nor one that needs an Admin',
   await expect(page.getByText('Solo un administrador puede autorizarlo.')).toBeVisible();
 });
 
-test('a manager asks for a correction of an approved one', async ({ page }) => {
+test('a manager asks for a correction of an approved one', async ({ page, isMobile }) => {
   const saved: { movement: Shown } = { movement: {} };
   await open(page, 'manager', saved);
   let asked: unknown;
@@ -116,6 +132,7 @@ test('a manager asks for a correction of an approved one', async ({ page }) => {
     saved.movement = { status: 'cancelled', decision_reason: 'Comprobante: La foto no se lee' };
     return route.fulfill({ json: {} });
   });
+  if (isMobile) await page.getByRole('button', { name: 'Más opciones' }).click();
   await page.getByRole('button', { name: 'Pedir corrección' }).click();
   await page.getByRole('radio', { name: 'Comprobante' }).check();
   await page.getByLabel('Mensaje para Luis (opcional)').fill('La foto no se lee');
@@ -148,6 +165,13 @@ test('whoever captured a rejected expense corrects it and sends it again', async
   await page.getByRole('button', { name: 'Enviar a autorizar' }).filter({ visible: true }).click();
   await expect(page.getByText('Lo autoriza el gerente de la obra o un administrador.')).toBeVisible();
   expect(asked).toEqual({ version: 3, total_cents: 8_120_00, has_invoice: true, category: 'materials', payment_method: 'transfer', description: 'Cemento, 50 bultos', occurred_on: '2026-01-18', project_id: project.id, budget_category_id: null });
+});
+
+test('an Admin who corrects a rejected expense is not told that it will be approved', async ({ page }) => {
+  await open(page, 'admin', { movement: { status: 'rejected', decision_reason: 'Falta el ticket' } });
+  await page.getByRole('link', { name: 'Corregir y reenviar' }).click();
+  await expect(page.getByText('Vuelve a esperar autorización, aunque el importe sea menor.')).toBeVisible();
+  await expect(page.getByText('Como administrador, queda aprobado al guardar.')).toHaveCount(0);
 });
 
 test('the movements go by day, and are searched and filtered', async ({ page, isMobile }) => {

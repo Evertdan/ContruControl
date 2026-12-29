@@ -453,6 +453,7 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 @media (min-width: 1024px) { .cc-figures { grid-template-columns: repeat(3, 1fr); } }
 .cc-card.cc-hero { padding-top: 2.5rem; border: 0; background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') top left / auto 24px repeat-x; color: var(--cc-nav-text); }
 .cc-hero .cc-note { color: inherit; }
+.cc-hero .cc-btn--icon { color: inherit; }
 @media (max-width: 1023px) {
   .cc-card.cc-figures__main { padding-top: 2.5rem; border: 0; background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') top left / auto 24px repeat-x; color: var(--cc-nav-text); }
   .cc-figures__main .cc-note { color: inherit; }

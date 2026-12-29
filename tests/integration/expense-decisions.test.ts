@@ -98,6 +98,15 @@ test('each one approves up to their limit, and nobody their own except the Admin
   expect(await notices()).toHaveLength(3); // not to oneself
 });
 
+test('without a manager in the project, the Admin approves what a manager would', async () => {
+  const { id, status } = await spend(3_000_00);
+  expect([status, await run(sql`select required_approver from transactions where id = ${id}`)]).toEqual(['pending', [{ required_approver: 'manager' }]]);
+  expect(await run(sql`select 1 from team_members where role = 'manager'`)).toEqual([]);
+  await as('admin');
+  expect((await decide(id)).body).toMatchObject({ status: 'approved', version: 2 });
+  expect(await costs()).toHaveLength(1);
+});
+
 test('a change that the person did not see stops the approval', async () => {
   const { id } = await spend(5_000_00);
   await run(sql`update transactions set total_cents = 900000, subtotal_cents = 900000, tax_cents = 0 where id = ${id}`);

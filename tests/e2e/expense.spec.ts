@@ -25,8 +25,11 @@ async function open(page: Page, role = 'resident', expenses: { id: string }[] = 
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar gasto' }).filter({ visible: true }).click();
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
-test('an expense is saved without a signal, says who approves it and leaves when it comes back', async ({ page }) => {
+test('an expense is saved without a signal, says who approves it and leaves when it comes back', async ({ page, isMobile }) => {
   const phone = await open(page);
+  const cancel = page.getByRole('link', { name: 'Cancelar', exact: true });
+  if (isMobile) await expect(cancel).toBeHidden();
+  else await expect(cancel).toHaveAttribute('href', '/finanzas');
   phone.isOffline = true;
   // Nothing passes the edge of the screen: a phone would shrink the page and move its buttons.
   expect(await page.evaluate(() => [...document.querySelectorAll('body *')].filter((one) => one.getBoundingClientRect().right > document.documentElement.clientWidth + 1).map((one) => `${one.tagName}.${one.className}`))).toEqual([]);
@@ -44,6 +47,7 @@ test('an expense is saved without a signal, says who approves it and leaves when
   await page.getByLabel('¿Tienes factura?').selectOption('Sí, IVA $480.00');
   await save(page);
   await expect(page.getByText('Guardado en este dispositivo')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver pendientes' })).toHaveAttribute('href', '/pendientes');
   expect(await violations(page)).toEqual([]);
   expect(phone.sent).toEqual([]);
 
