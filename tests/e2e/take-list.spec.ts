@@ -88,3 +88,29 @@ test('correcting a day that is over asks why, and a paid day does not change', a
   expect(phone.sent[0]).toMatchObject({ date: '2026-01-24', reason: 'Se fue temprano' });
   expect(phone.sent[0]!.entries.map(({ version }) => version).sort()).toEqual([3, null]);
 });
+
+test('two lists of the same day are compared, and each difference has a choice', async ({ page }) => {
+  const phone = await open(page);
+  const saved = { version: 4, day_fraction: '0.5', overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null };
+  phone.answer = { status: 'conflict', error: { code: 'VERSION_CONFLICT', message: 'Otra persona pasó lista ese día.' }, current: { employees: [{ ...raul, saved }, { ...miguel, saved: { ...saved, day_fraction: '1' } }], authors: { [raul.employee_id]: { name: 'María Ruiz', at: '2026-01-26T18:40:00Z' } } } };
+  await day(page, 'Raúl Gómez', 'Falta').click();
+  await day(page, 'Miguel Torres', 'Completo').click();
+  await save(page);
+  await expect(page.getByText('Alguien más pasó lista ese día')).toBeVisible();
+  await page.goto('/pendientes');
+  await page.getByRole('link', { name: /^Comparar/ }).click();
+  await expect(page.getByText('Tú y María Ruiz pasaron lista el mismo día. Elige cuál vale para cada diferencia.')).toBeVisible();
+  await expect(page.getByText('La otra persona coincide')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  const decide = page.getByRole('button', { name: 'Guardar decisión' }).filter({ visible: true });
+  await decide.click();
+  await expect(page.getByText('Elige cuál vale para cada persona.')).toBeVisible();
+  await page.getByRole('radio', { name: /Medio día/ }).check();
+  phone.answer = { status: 'applied' };
+  await decide.click();
+  await page.waitForURL('**/pendientes');
+  await expect(page.getByText('Todo está al día')).toBeVisible();
+  const last = phone.sent.at(-1)!;
+  expect(last.reason).toBe('Comparó las dos listas.');
+  expect(last.entries.find(({ employee_id }) => employee_id === raul.employee_id)).toMatchObject({ day_fraction: '0.5', version: 4 });
+});
