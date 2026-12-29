@@ -2,15 +2,17 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useOffline, useOwnExpenses, useRecords } from '@/components/offline/sync';
-import { Badge } from '@/components/ui/badge';
+import { Badge, type Tone } from '@/components/ui/badge';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { LoadingList, Message } from '@/components/ui/states';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
+import { readExpected } from '@/lib/offline/receptions';
 import { readSiteDay, type SiteDay } from '@/lib/offline/site-day';
 import { expenseStates } from '../finanzas/own-expenses';
 
 type Project = { id: string; name: string; status: string };
+type Order = { id: string; folio: string | null; status: string; project_id: string | null; required_date: string | null };
 
 /** The day of the work, from the phone: it is the same with and without a signal, and has no amounts but what this person spent. */
 export function SiteDays() {
@@ -30,6 +32,7 @@ export function SiteDays() {
 
 function ProjectDay({ project: { id, name }, today }: { project: Project; today: string }) {
   const { store, state } = useOffline();
+  const orders = useRecords<Order>('purchase_order')?.filter((one) => one.project_id === id && ['approved', 'partial'].includes(one.status));
   const [day, setDay] = useState<SiteDay>();
   useEffect(() => {
     let isCurrent = true;
@@ -56,17 +59,32 @@ function ProjectDay({ project: { id, name }, today }: { project: Project; today:
             icon="tasks" title="Bitácora de hoy" isDone={log?.status === 'closed'} href={log?.status === 'closed' ? `/bitacoras/${log.id}` : `/bitacoras/nueva?obra=${id}`}
             detail={!log ? 'Captura clima, actividades y fotos' : log.status === 'closed' ? 'Cerrada' : log.isWaiting ? 'Empezada, falta subirla' : 'Empezada, falta cerrarla'}
           />
+          {orders?.map((one) => <Delivery key={one.id} order={one} />)}
         </ul>
       </div>
     </section>
   );
 }
 
-function Task({ icon, title, detail, href, isDone }: { icon: IconName; title: string; detail: string; href: string; isDone: boolean }) {
+/** Not the ones that already arrived complete and only wait to be sent. */
+function Delivery({ order: { id, folio, required_date } }: { order: Order }) {
+  const { store, state } = useOffline();
+  const [isDue, setIsDue] = useState(false);
+  useEffect(() => {
+    let isCurrent = true;
+    if (store) readExpected(store, id).then((one) => { if (isCurrent) setIsDue(Boolean(one?.items.some(({ pending_quantity }) => pending_quantity !== '0'))); }, () => {});
+    return () => { isCurrent = false; };
+  }, [store, state, id]);
+  if (!isDue) return null;
+  return <Task icon="truck" tone="info" title="Entrega por recibir" href={`/pedidos/recibir?id=${id}`} detail={[folio, required_date && formatDay(required_date)].filter(Boolean).join(' · ')} />;
+}
+
+type TaskProps = { icon: IconName; title: string; detail: string; href: string; isDone?: boolean; tone?: Tone };
+function Task({ icon, title, detail, href, isDone = false, tone = isDone ? 'success' : 'warning' }: TaskProps) {
   return (
     <li>
       <Link href={href}>
-        <span className={`cc-list__icon cc-tone--${isDone ? 'success' : 'warning'}`}><Icon name={icon} size={24} /></span>
+        <span className={`cc-list__icon cc-tone--${tone}`}><Icon name={icon} size={24} /></span>
         <span><strong>{title}</strong><span className="cc-note cc-block">{detail}</span></span>
         {isDone ? <Badge tone="success" icon="check">Hecha</Badge> : <Icon name="chevron" />}
       </Link>

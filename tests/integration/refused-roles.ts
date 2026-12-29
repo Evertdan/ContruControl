@@ -88,6 +88,7 @@ export const refused: Record<string, string[]> = {
     'GET concepts/[id]',
     'GET estimates/[id]/pdf',
     'GET finance/summary',
+    'GET employees/[id]/payslips',
     'GET payroll-items/[id]',
     'GET payroll-items/[id]/pdf',
     'GET payroll-periods',

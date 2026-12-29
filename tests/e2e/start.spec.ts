@@ -13,10 +13,10 @@ const home = {
 };
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
-async function open(page: Page, answer: () => object | null, role = 'admin') {
+async function open(page: Page, answer: () => object | null, role = 'admin', project_ids: string[] = []) {
   const asked: string[] = [];
   await page.clock.setFixedTime(new Date('2026-01-28T18:00:00Z'));
-  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: ana, profile: { name: 'Roberto' }, organization: { id: one, name: 'Constructora López', role, project_ids: [], limits: {} } } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: ana, profile: { name: 'Roberto' }, organization: { id: one, name: 'Constructora López', role, project_ids, limits: {} } } }));
   await page.route(/\/api\/dashboard/, (route) => {
     asked.push(new URL(route.request().url()).search);
     const json = answer();
@@ -112,4 +112,26 @@ test('one project alone, its latest activity, and an expense decided from the de
   await expect(page.getByText('Gasto autorizado. Se cargó a Casa García.')).toBeVisible();
   await expect(row).toHaveCount(0);
   expect(decided).toEqual([{ version: 3, decision: 'approved' }]);
+});
+
+test('the orders that this person may authorize join the expenses, and each one opens', async ({ page, isMobile }) => {
+  const order = (id: string) => ({ kind: 'order', severity: 'warning', id, project_id: 'p1', project_name: 'Casa García', title: `PED-${id} · Ferretería`, amount_cents: 44_080_00, date: null });
+  await page.route('**/api/purchase-orders/o1', (route) => route.fulfill({ json: { id: 'o1', author: 'María Pérez' } }));
+  await page.route('**/api/purchase-orders/o2', (route) => route.fulfill({ status: 500, json: {} }));
+  await open(page, () => ({ ...home, attention: { count: 2, items: [order('o1'), order('o2')] } }), 'manager', ['p1']);
+  const region = page.getByRole('region', { name: 'Por autorizar' });
+  if (isMobile) return expect(region).toBeHidden();
+  await expect(region.getByRole('link', { name: 'PED-o1 · Ferretería' })).toHaveAttribute('href', '/pedidos/o1');
+  await expect(region.getByText('María Pérez · Casa García')).toBeVisible();
+  // One that does not load its author does not hide, nor hides the others.
+  await expect(region.getByRole('listitem', { name: 'PED-o2 · Ferretería' }).getByText('$44,080.00')).toBeVisible();
+  await expect(region.getByRole('listitem')).toHaveCount(2);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('the desktop quotes and takes the report from beside the title, only who can', async ({ page, isMobile }) => {
+  await open(page, () => home);
+  await expect(page.getByRole('link', { name: 'Nueva cotización' })).toHaveAttribute('href', '/cotizaciones/nueva');
+  await expect(page.getByRole('link', { name: 'Descargar reporte' })).toHaveCount(isMobile ? 0 : 1);
+  if (!isMobile) await expect(page.getByRole('link', { name: 'Descargar reporte' })).toHaveAttribute('href', '/reportes');
 });
