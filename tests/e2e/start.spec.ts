@@ -67,3 +67,28 @@ test('who does not see amounts gets none, not a zero', async ({ page }) => {
   await expect(page.getByText('Casa García')).toBeVisible();
   await expect(page.getByText(/\$\d/)).toHaveCount(0);
 });
+
+test('one project alone, its latest activity, and an expense decided from the desktop', async ({ page }, { project }) => {
+  let answer: object = home;
+  const decided: object[] = [];
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [{ id: 'p1', name: 'Casa García' }, { id: 'p2', name: 'Bodega Norte' }], next_cursor: null } }));
+  await page.route('**/api/audit?*', (route) => route.fulfill({ json: { data: [{ id: 'e1', at: '2026-01-28T17:00:00Z', author: 'Ana Ruiz', summary: 'Registró un cobro' }], next_cursor: null } }));
+  await page.route('**/api/transactions/m-approval', (route) => route.fulfill({ json: { id: 'm-approval', version: 3, type: 'expense', status: 'pending', created_by: 'luis', required_approver: 'admin', project_id: 'p1', description: 'Renta de retroexcavadora', total_cents: 24_350_00, names: { author: 'Luis Hernández', project: 'Casa García' } } }));
+  await page.route('**/api/transactions/m-approval/decide', (route) => {
+    decided.push(route.request().postDataJSON());
+    answer = { ...home, attention: { count: 0, items: [] } };
+    return route.fulfill({ json: {} });
+  });
+  const asked = await open(page, () => answer);
+  await expect(page.getByRole('region', { name: 'Actividad reciente' }).getByText(/^Ana Ruiz · hoy/)).toBeVisible();
+  await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
+  await expect.poll(() => asked.at(-1)).toBe('?project_id=p1');
+  const row = page.getByRole('listitem', { name: 'Renta de retroexcavadora' });
+  if (project.name !== 'desktop') return expect(row).toBeHidden();
+  await expect(row.getByText('Luis Hernández · Casa García')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await row.getByRole('button', { name: 'Autorizar' }).click();
+  await expect(page.getByText('Gasto autorizado. Se cargó a Casa García.')).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect(decided).toEqual([{ version: 3, decision: 'approved' }]);
+});

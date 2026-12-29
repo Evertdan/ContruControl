@@ -6,12 +6,16 @@ import { Screen } from '@/components/navigation/screen';
 import { momentName } from '@/components/offline/describe';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { SelectField } from '@/components/ui/field';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
+import { useLoad } from '@/components/use-load';
 import { permissions } from '@/core/shared/permissions';
 import { ActiveProjects } from './active-projects';
 import { Attention } from './attention';
 import { Amounts, Team } from './figures';
+import { Recent } from './recent';
 import { SiteDays } from './site-days';
+import { ToApprove } from './to-approve';
 import { type Span, useDashboard } from './use-dashboard';
 
 const spans: [Span, string][] = [['month', 'Mes'], ['quarter', 'Trimestre'], ['year', 'Año']];
@@ -38,8 +42,10 @@ function SiteStart() {
 function OfficeStart() {
   const { name, organization } = useMember();
   const [period, setPeriod] = useState<Span>('month');
+  const [projectId, setProjectId] = useState('');
+  const projects = useLoad<{ data: { id: string; name: string }[] }>('/api/projects?status=active&limit=100').data?.data ?? [];
   // Without a filter it is the one that the phone keeps for when there is no signal.
-  const { shown, failed, reload } = useDashboard(period === 'month' ? {} : { period });
+  const { shown, failed, reload } = useDashboard({ ...(period !== 'month' && { period }), ...(projectId && { project_id: projectId }) });
   const data = shown?.data;
   const updated = data && momentName(data.generated_at, new Date());
   return (
@@ -49,6 +55,12 @@ function OfficeStart() {
         <div className="cc-pills" role="group" aria-label="Periodo">
           {spans.map(([value, label]) => <button key={value} type="button" className="cc-pill" aria-pressed={value === period} onClick={() => setPeriod(value)}>{label}</button>)}
         </div>
+      )}
+      {projects.length > 1 && (
+        <SelectField label="Obra" value={projectId} onChange={(event) => setProjectId(event.target.value)}>
+          <option value="">Todas las obras</option>
+          {projects.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+        </SelectField>
       )}
       {!data && !failed && <LoadingList label="Cargando tu resumen" />}
       {failed && <LoadProblem status={navigator.onLine ? 500 : 0} title="No pudimos cargar tu resumen" onRetry={reload} />}
@@ -60,7 +72,9 @@ function OfficeStart() {
           <ActiveProjects projects={data.projects} />
         </div>
       )}
+      {data && !shown.isSaved && <ToApprove items={data.attention.items} onDecide={reload} />}
       {data && <Team people={data.people} equipment={data.equipment} />}
+      <Recent key={projectId} projectId={projectId} />
     </Screen>
   );
 }
