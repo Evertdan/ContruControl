@@ -12,6 +12,7 @@ export function WorkStep({ draft, errors, isApplying, onChange, onTemplate }: Pr
   return (
     <>
       <TextField label="Nombre de la obra" maxLength={200} value={draft.project_name} error={errors.project_name} onChange={(event) => onChange({ project_name: event.target.value })} />
+      <TextField label="Ubicación (opcional)" autoComplete="off" maxLength={300} value={draft.location} error={errors.location} onChange={(event) => onChange({ location: event.target.value })} />
       <SelectField label="Tipo de obra" value={draft.template?.id ?? ''} hint={status !== undefined && !rows ? 'No pudimos cargar tus plantillas. Puedes seguir sin una.' : 'Cada tipo es una de tus plantillas.'} disabled={isApplying} onChange={(event) => onTemplate(event.target.value)}>
         <option value="">Sin plantilla</option>
         {options.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}

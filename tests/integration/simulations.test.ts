@@ -128,9 +128,9 @@ test('the price does not change when it becomes a quote, until its concepts are 
   expect(quote).toMatchObject({ id: quoteId, status: 'draft', project_name: 'Parrilla de block', client_id: null, notes: null, markup_rate: '0.179245', cost_cents: 4_240_00, target_subtotal_cents: 5_000_00, subtotal_cents: 5_000_00, tax_cents: 800_00, total_cents: 5_800_00, margin_bp: 1520 });
   expect(quote.items_cents + quote.rounding_cents).toBe(5_000_00);
   expect((await get(id)).body.quote_id).toBe(quoteId);
-  const { version, validity_days, client_id, project_name, surface_m2, levels, payment_terms, advance_rate, markup_rate, notes } = quote;
+  const { version, validity_days, client_id, project_name, location, surface_m2, levels, payment_terms, advance_rate, markup_rate, notes } = quote;
   const items = quote.items.map(({ unit_price_cents: _, total_cents: __, ...one }: Record<string, unknown>) => one);
-  const change = async (more: object) => read(await EDIT_QUOTE(request('PATCH', { version, validity_days, client_id, project_name, surface_m2, levels, payment_terms, advance_rate, markup_rate, notes, items, ...more }), on(quoteId)));
+  const change = async (more: object) => read(await EDIT_QUOTE(request('PATCH', { version, validity_days, client_id, project_name, location, surface_m2, levels, payment_terms, advance_rate, markup_rate, notes, items, ...more }), on(quoteId)));
   const renamed = await change({ project_name: 'Parrilla de la casa' });
   expect(renamed.body).toMatchObject({ subtotal_cents: 5_000_00, target_subtotal_cents: 5_000_00 });
   const freed = (await change({ version: renamed.body.version, markup_rate: '0.2' })).body;

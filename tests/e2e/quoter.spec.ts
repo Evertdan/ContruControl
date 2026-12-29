@@ -70,12 +70,13 @@ test('a new client is added without leaving the quote, and the draft is saved on
   if (isMobile) await press(page, 'Ver qué corregir');
   await expect(page.getByLabel('Nombre de la obra')).toHaveAccessibleDescription(/Escribe este dato/);
   await page.getByLabel('Nombre de la obra').fill('Casa López');
+  await page.getByLabel('Ubicación').fill('Pachuca, Hidalgo');
   for (let left = isMobile ? 2 : 0; left > 0; left--) await press(page, 'Continuar');
   await press(page, 'Guardar borrador');
   await expect(page.getByText('Guardamos el borrador')).toBeVisible();
   await press(page, 'Guardar borrador');
   await expect.poll(() => sent.map(({ method }) => method)).toEqual(['POST', 'POST', 'PATCH']);
-  expect(sent[1]!.body).toMatchObject({ id: sent[0]!.body.id, client_id: lopez.id, project_name: 'Casa López', surface_m2: '1210.5', levels: 2, items: [{ concept_id: wall.concept_id, quantity: '2427', quantity_is_manual: false, unit_cost_cents: 420_00 }] });
+  expect(sent[1]!.body).toMatchObject({ id: sent[0]!.body.id, client_id: lopez.id, project_name: 'Casa López', location: 'Pachuca, Hidalgo', surface_m2: '1210.5', levels: 2, items: [{ concept_id: wall.concept_id, quantity: '2427', quantity_is_manual: false, unit_cost_cents: 420_00 }] });
   expect(sent[2]!.body).toMatchObject({ version: 2 });
 });
 

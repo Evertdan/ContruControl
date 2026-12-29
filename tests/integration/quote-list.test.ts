@@ -36,7 +36,7 @@ const line = (changes = {}) => ({ id: randomUUID(), concept_id: null, name: 'Fle
 async function create(name: string, client: string | null, changes = {}) {
   const id = randomUUID();
   const items = [line({ concept_id: concept, name: 'Cimentación', unit: 'm³', quantity: '25', unit_cost_cents: 280_000 }), line()];
-  const answer = await POST(request('POST', { id, client_id: client, project_name: name, surface_m2: '120', levels: 2, validity_days: 20, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.25', notes: 'Sin permisos', items, ...changes }));
+  const answer = await POST(request('POST', { id, client_id: client, project_name: name, location: 'Pachuca, Hidalgo', surface_m2: '120', levels: 2, validity_days: 20, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.25', notes: 'Sin permisos', items, ...changes }));
   expect(answer.status).toBe(201);
   return id;
 }
@@ -83,7 +83,7 @@ test('a copy is a new draft for the chosen client with the current costs', async
   const body = { id: randomUUID(), client_id: lopez };
   const first = await copy(id, body);
   expect(first).toMatchObject({ status: 201, body: {
-    id: body.id, client_id: lopez, status: 'draft', folio: null, version: 1, project_name: 'Casa residencial', validity_days: 20, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.25', notes: 'Sin permisos',
+    id: body.id, client_id: lopez, status: 'draft', folio: null, version: 1, project_name: 'Casa residencial', location: 'Pachuca, Hidalgo', validity_days: 20, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.25', notes: 'Sin permisos',
     items: [{ name: 'Cimentación', quantity: '25', unit_cost_cents: 300_000, unit_price_cents: 375_000 }, { name: 'Flete', unit_cost_cents: 100_000 }], subtotal_cents: 9_500_000,
   } });
   await run(sql`update concepts set cost_cents = 310000 where id = ${concept}`);

@@ -32,6 +32,7 @@ const itemsOf = <T extends typeof item>(line: T) =>
 const fields = {
   client_id: id.nullable(),
   project_name: requiredText(200),
+  location: optional(text(300)),
   surface_m2: quantity.nullable(),
   levels: z.int().min(0, 'Escribe de 0 a 200 niveles.').max(200, 'Escribe de 0 a 200 niveles.').nullable(),
   payment_terms: optional(text(500)),
@@ -46,7 +47,7 @@ const days = z.int().min(1, 'Escribe de 1 a 365 días.').max(365, 'Escribe de 1 
 const orNone = <T extends z.ZodType>(field: T) => z.preprocess((value) => value ?? null, field);
 const newItem = item.extend({ concept_id: orNone(item.shape.concept_id), category: orNone(item.shape.category), quantity_is_manual: z.boolean().default(false) });
 const newQuote = z.strictObject({
-  id, validity_days: days.optional(), ...fields, client_id: orNone(fields.client_id), surface_m2: orNone(fields.surface_m2), levels: orNone(fields.levels),
+  id, validity_days: days.optional(), ...fields, client_id: orNone(fields.client_id), location: orNone(fields.location), surface_m2: orNone(fields.surface_m2), levels: orNone(fields.levels),
   payment_terms: orNone(fields.payment_terms), notes: orNone(fields.notes), items: itemsOf(newItem as unknown as typeof item),
 });
 const quoteChanges = z.strictObject({ version: z.int().positive(), validity_days: days, ...fields });
@@ -167,7 +168,7 @@ export async function createPricedQuote(tx: Transaction, person: AuthContext, qu
   authorize(person, 'quote.create');
   const company = await findOrganization(tx, person.organizationId);
   const draft: Draft = {
-    ...priced, client_id: null, surface_m2: null, levels: null, payment_terms: null, notes: null, advance_rate: '0', validity_days: company.quote_validity_days,
+    ...priced, client_id: null, location: null, surface_m2: null, levels: null, payment_terms: null, notes: null, advance_rate: '0', validity_days: company.quote_validity_days,
     items: items.map((one, index) => ({ ...one, id: copiedId(quoteId, String(index)), concept_id: null, category: null, quantity_is_manual: true })),
   };
   const { quote, lines } = calculate(draft, company.tax_rate, price_cents);
@@ -187,9 +188,9 @@ export async function duplicateQuote(person: AuthContext, sourceId: string, inpu
     const lines = saved ? await quoteItems(tx, quoteId) : [];
     if (saved && saved.client_id === client_id && (lines.length === 0 || lines.some((line) => items.some(({ id: copied }) => copied === line.id)))) return { record: await complete(tx, saved as Quote), created: false };
     const costs = await conceptCosts(tx, items.flatMap(({ concept_id }) => concept_id ?? []));
-    const { project_name, surface_m2, levels, validity_days, payment_terms, advance_rate, markup_rate, notes } = source;
+    const { project_name, location, surface_m2, levels, validity_days, payment_terms, advance_rate, markup_rate, notes } = source;
     const draft = {
-      client_id, project_name, surface_m2, levels, validity_days, payment_terms, advance_rate, markup_rate, notes,
+      client_id, project_name, location, surface_m2, levels, validity_days, payment_terms, advance_rate, markup_rate, notes,
       items: items.map(({ unit_price_cents: _, total_cents: __, ...one }) => ({ ...one, unit_cost_cents: costs.get(one.concept_id ?? '') ?? one.unit_cost_cents })),
     };
     await checkReferences(tx, draft);

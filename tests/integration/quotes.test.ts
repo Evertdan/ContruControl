@@ -37,7 +37,7 @@ const request = (method: string, body?: unknown) => new Request('https://app.tes
 const on = (id: string) => ({ params: Promise.resolve({ id }) });
 const line = (changes = {}) => ({ id: randomUUID(), concept_id: null, name: 'Obra completa', category: null, unit: 'lote', quantity: '1', quantity_is_manual: true, unit_cost_cents: 42_500_000, ...changes });
 const data = () => ({
-  client_id: client, project_name: 'Casa residencial García', surface_m2: '120', levels: 2, payment_terms: '50% anticipo, 50% al finalizar',
+  client_id: client, project_name: 'Casa residencial García', location: 'Pachuca, Hidalgo', surface_m2: '120', levels: 2, payment_terms: '50% anticipo, 50% al finalizar',
   advance_rate: '0.5', markup_rate: '0.25', notes: 'No incluye permisos.', items: [line()],
 });
 const create = async (body: object) => { const answer = await POST(request('POST', body)); return { status: answer.status, body: await answer.json() }; };
@@ -48,7 +48,7 @@ test('the server calculates profit, margin, VAT and total', async () => {
   const body = { id, ...data() };
   const first = await create(body);
   expect(first).toMatchObject({ status: 201, body: {
-    status: 'draft', folio: null, version: 1, validity_days: 30, advance_rate: '0.5', payment_terms: '50% anticipo, 50% al finalizar', notes: 'No incluye permisos.',
+    status: 'draft', folio: null, version: 1, location: 'Pachuca, Hidalgo', validity_days: 30, advance_rate: '0.5', payment_terms: '50% anticipo, 50% al finalizar', notes: 'No incluye permisos.',
     cost_cents: 42_500_000, profit_cents: 10_625_000, margin_bp: 2000, subtotal_cents: 53_125_000, tax_cents: 8_500_000, total_cents: 61_625_000, rounding_cents: 0,
     items: [{ unit_price_cents: 53_125_000, total_cents: 53_125_000 }],
   } });
@@ -63,7 +63,7 @@ test('the server calculates profit, margin, VAT and total', async () => {
 
 test('the example of the contract is a valid quote', async () => {
   const answer = await create({ id: randomUUID(), client_id: client, project_name: 'Casa residencial García', surface_m2: '120', levels: 2, validity_days: 30, advance_rate: '0.5', markup_rate: '0.25', items: [{ id: randomUUID(), name: 'Zanja', unit: 'm', quantity: '25', unit_cost_cents: 280_000 }] });
-  expect(answer).toMatchObject({ status: 201, body: { payment_terms: null, notes: null, items: [{ concept_id: null, category: null, quantity_is_manual: false, unit_price_cents: 350_000, total_cents: 8_750_000 }] } });
+  expect(answer).toMatchObject({ status: 201, body: { location: null, payment_terms: null, notes: null, items: [{ concept_id: null, category: null, quantity_is_manual: false, unit_price_cents: 350_000, total_cents: 8_750_000 }] } });
 });
 
 test('editing replaces the lines, calculates again and keeps history', async () => {
@@ -71,7 +71,7 @@ test('editing replaces the lines, calculates again and keeps history', async () 
   await create({ id, ...data() });
   const changes = { ...data(), validity_days: 15, items: [line({ name: 'Cimentación', unit: 'm³', quantity: '25', unit_cost_cents: 280_000 }), line({ quantity: '1.5', unit_cost_cents: 333 })] };
   const edited = await edit(id, { version: 1, ...changes });
-  expect(edited).toMatchObject({ status: 200, body: { version: 2, items: [{ name: 'Cimentación', unit_price_cents: 350_000, total_cents: 8_750_000 }, { unit_price_cents: 416, total_cents: 624 }], subtotal_cents: 8_750_624 } });
+  expect(edited).toMatchObject({ status: 200, body: { version: 2, location: 'Pachuca, Hidalgo', items: [{ name: 'Cimentación', unit_price_cents: 350_000, total_cents: 8_750_000 }, { unit_price_cents: 416, total_cents: 624 }], subtotal_cents: 8_750_624 } });
   expect((await edit(id, { version: 2, ...changes })).body.version).toBe(2);
   expect(await edit(id, { version: 1, ...changes })).toMatchObject({ status: 409, body: { error: { code: 'VERSION_CONFLICT', current: { version: 2, items: [{ name: 'Cimentación' }, {}] } } } });
   expect((await edit(id, { version: 2, ...changes, items: [] })).body).toMatchObject({ version: 3, total_cents: 0, margin_bp: null, items: [] });
