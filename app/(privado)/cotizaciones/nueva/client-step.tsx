@@ -16,7 +16,7 @@ type Props = { client: Draft['client']; error?: string; onChange: (client: NonNu
 export function ClientStep({ client, error, onChange }: Props) {
   const [search, setSearch] = useState('');
   const q = useSettled(search.trim());
-  const { status, rows, reload } = useList<Client>('/api/clients', { q, order: 'recent', limit: '5' });
+  const { status, rows, reload } = useList<Client>('/api/clients', { q, order: 'recent', limit: '5' }, { type: 'client', text: ({ name, contact_name, phone }) => `${name} ${contact_name} ${phone}` });
   const [isAdding, setIsAdding] = useState(false);
   const isListed = rows?.some(({ id }) => id === client?.id);
   const option = (one: Pick<Client, 'id' | 'name'>, detail: string) => (
@@ -33,7 +33,7 @@ export function ClientStep({ client, error, onChange }: Props) {
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar tus clientes" onRetry={reload} />}
       {rows && (
         <fieldset className="cc-choices">
-          <legend>{q ? 'Clientes que coinciden' : 'Clientes recientes'}</legend>
+          <legend>{q ? 'Clientes que coinciden' : status === 0 ? 'Clientes en este teléfono' : 'Clientes recientes'}</legend>
           {client && !isListed && option(client, 'Elegido')}
           {rows.map((one) => option(one, `${one.contact_name} · ${formatPhone(one.phone)}`))}
         </fieldset>

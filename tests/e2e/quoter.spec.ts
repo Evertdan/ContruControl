@@ -1,5 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import type * as Records from '@/lib/offline/records';
+import type * as Store from '@/lib/offline/store';
+import { loadOffline } from './offline';
+
+declare const offline: typeof Records & typeof Store;
 
 const garcia = { id: '10000000-0000-4000-8000-000000000001', name: 'Familia García', contact_name: 'Juan García', phone: '7715550101', version: 1 };
 const lopez = { ...garcia, id: '10000000-0000-4000-8000-000000000002', name: 'Familia López', contact_name: 'Eva López' };
@@ -8,7 +13,7 @@ const wall = { concept_id: '20000000-0000-4000-8000-000000000001', name: 'Muro d
 
 async function open(page: Page, path = '/cotizaciones/nueva') {
   const clients = [garcia];
-  await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'manager', project_ids: [], limits: {} } } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'manager', project_ids: [], limits: {} } } }));
   await page.route(/\/api\/clients(\?.*)?$/, (route) => {
     if (route.request().method() === 'POST') { clients.unshift(lopez); return route.fulfill({ status: 201, json: lopez }); }
     return route.fulfill({ json: { data: clients, next_cursor: null } });
@@ -178,4 +183,36 @@ test('the profit, the margin and the price of the guide, and its conditions are 
   await press(page, 'Guardar borrador');
   await expect(page.getByText('Total para el cliente: $616,250.00')).toBeVisible();
   expect(quote).toMatchObject({ markup_rate: '0.25', advance_rate: '0.5', payment_terms: 'Quincenal', validity_days: 30, notes: 'No incluye mobiliario' });
+});
+
+test('it is quoted without a signal with what the phone downloaded', async ({ page, isMobile }) => {
+  await open(page);
+  let isOffline = false;
+  const down = (path: string | RegExp) => page.route(path, (route) => (isOffline ? route.abort() : route.fallback()));
+  for (const path of [/\/api\/clients/, /\/api\/quote-templates/, /\/api\/concepts/, '**/api/settings/organization', '**/api/me', '**/api/sync/push']) await down(path);
+  const records = [['company', { id: 'a', tax_rate: '0.16' }], ['client', { ...garcia, archived_at: null }], ['client', { ...lopez, archived_at: '2026-01-01T00:00:00Z' }], ['quote_template', { ...house, archived_at: null, items: [wall] }]] as const;
+  await page.route('**/api/sync/pull**', (route) => (isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [], is_first: true } })));
+  await page.reload();
+  await loadOffline(page);
+  // The answer arrived is not enough: it must be saved in the phone.
+  await expect.poll(() => page.evaluate(async () => {
+    const store = await offline.LocalStore.open({ userId: 'luis', organizationId: 'a' });
+    try { return (await offline.listRecords(store, 'client')).length; } finally { store.close(); }
+  })).toBe(2);
+  isOffline = true;
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole('button', { name: /Familia García/ })).toBeVisible({ timeout: 3000 });
+  }).toPass();
+  await expect(page.getByRole('button', { name: /Familia López/ })).toHaveCount(0);
+  await page.getByLabel('Busca un cliente').fill('garcia');
+  await page.getByRole('button', { name: /Familia García/ }).click();
+  if (isMobile) await press(page, 'Continuar');
+  await page.getByRole('textbox', { name: 'Superficie' }).fill('100');
+  await page.getByLabel('Tipo de obra').selectOption('Casa residencial');
+  if (isMobile) await press(page, 'Continuar');
+  await expect(page.getByRole('textbox', { name: 'Cantidad de Muro de block' })).toHaveValue('203');
+  if (isMobile) await press(page, 'Continuar');
+  await page.getByLabel('Utilidad sobre costo %').fill('25');
+  await expect(page.getByText('IVA 16 %')).toBeVisible();
 });

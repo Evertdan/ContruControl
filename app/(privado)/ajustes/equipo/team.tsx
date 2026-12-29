@@ -20,13 +20,13 @@ import { InviteForm } from './invite-form';
 import { MemberForm } from './member-form';
 import { SettingsTabs } from '../tabs';
 import { RemoveAccess } from './remove-access';
+import { plain } from '@/core/shared/text';
 import { RoleTable } from './role-table';
 
 export type TeamMember = { id: string; name: string | null; email: string; role: Role; status: 'pending' | 'active'; last_access_at: string | null; invited_at: string; expires_at: string | null; project_ids: string[]; version: number; is_me: boolean };
 export type Notice = { tone: 'success' | 'warning'; text: string };
 
 const initials = (text: string) => text.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
-const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const count = (people: number) => (people === 1 ? '1 persona' : `${people} personas`);
 
 export function Team() {
