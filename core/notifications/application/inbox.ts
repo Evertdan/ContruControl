@@ -5,6 +5,7 @@ import { database, type Database } from '@/db/client';
 import { countUnread, inboxViews, listNotices, markRead, noticeTypes, preferencesOf, savePreferences, type Preferences } from '@/db/notifications';
 import { withOrganization } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
+import { pushKey } from '@/lib/server/push';
 import { readPage, toPage } from '@/lib/server/page';
 
 // Every person of the company has their own notices and preferences: no role is needed, and nobody reads those of another.
@@ -32,7 +33,7 @@ export async function readAllNotices({ organizationId, userId }: AuthContext, in
 }
 
 const choice = z.strictObject({ types: z.array(z.enum(noticeTypes, 'Elige un tipo de aviso.')), push: z.boolean(), email: z.boolean() }).partial();
-export const getPreferences = ({ organizationId, userId }: AuthContext, db: Database = database()): Promise<Preferences> => withOrganization(db, organizationId, (tx) => preferencesOf(tx, userId));
+export const getPreferences = async ({ organizationId, userId }: AuthContext, db: Database = database()): Promise<Preferences & { push_key: string | null }> => ({ ...(await withOrganization(db, organizationId, (tx) => preferencesOf(tx, userId))), push_key: pushKey() });
 
 /** Changes only what is sent. */
 export async function editPreferences({ organizationId, userId }: AuthContext, input: unknown, db: Database = database()): Promise<Preferences> {

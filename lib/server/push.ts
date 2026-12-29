@@ -13,6 +13,9 @@ export function isPushAddress(address: string): boolean {
   return url?.protocol === 'https:' && url.port === '' && url.username === '' && url.password === '' && services.test(url.hostname);
 }
 
+/** What a browser needs to accept notices, once both keys exist. */
+export const pushKey = (): string | null => (process.env.VAPID_PRIVATE_KEY && process.env['NEXT_PUBLIC_VAPID_PUBLIC_KEY']) || null;
+
 const DAY = 86_400;
 /** Nothing until the keys exist: the rest of the app works without them. */
 export function pushSender(): SendPush | undefined {

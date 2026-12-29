@@ -55,5 +55,6 @@ test('a push always shows something, and touching it opens the app', async () =>
   await fire('notificationclick', { notification: { close } });
   windows = [{ focus }];
   await fire('notificationclick', { notification: { close } });
+  expect(openWindow).toHaveBeenCalledWith('/avisos');
   expect([openWindow.mock.calls.length, focus.mock.calls.length, close.mock.calls.length]).toEqual([1, 1, 2]);
 });
