@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
@@ -37,6 +38,7 @@ export function ProjectDetail({ id }: { id: string }) {
           <section className="cc-card" aria-labelledby="about">
             <h2 id="about">Datos de la obra</h2>
             <dl className="cc-facts">{facts!.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+            {permissions['project.update'][organization.role] && <Link className="cc-btn cc-btn--tertiary" href={`/proyectos/${id}/editar`}>Editar datos</Link>}
           </section>
           <People id={id} />
         </>
