@@ -24,10 +24,10 @@ const reasons = {
 };
 
 /** Collecting what was approved: beside the title of a desktop, among the next steps of a phone. */
-export function CollectLink({ estimate: { status, receivable_id } }: { estimate: Estimate }) {
+export function CollectLink({ estimate: { status, receivable_id }, isShort = false }: { estimate: Estimate; isShort?: boolean }) {
   const { organization: { role } } = useMember();
   if (status !== 'approved' || !receivable_id || !permissions['income.create'][role]) return null;
-  return <Link className="cc-btn cc-btn--primary" href={`/finanzas/cobro/${receivable_id}/registrar`}><Icon name="wallet" />Registrar cobro</Link>;
+  return <Link className="cc-btn cc-btn--primary" href={`/finanzas/cobro/${receivable_id}/registrar`}>{isShort ? 'Cobrar' : <><Icon name="wallet" />Registrar cobro</>}</Link>;
 }
 
 /** The next steps of an estimate, for who runs the project. The server checks each one again. */
@@ -39,7 +39,7 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
   const [isMissing, setIsMissing] = useState(false);
   // Until the new state arrives, these steps are those of the old one.
   const [isOld, setIsOld] = useState(false);
-  const { id, version, receivable_id, status, project_id, created_by, signatures, signed_pdf_file_id } = estimate;
+  const { id, version, status, project_id, created_by, signatures, signed_pdf_file_id } = estimate;
   const person = { userId, role: organization.role, projectIds: organization.project_ids };
   const canManage = Boolean(permissions['estimate.send'][organization.role]);
   const canEdit = status === 'draft' && reaches(person, 'estimate.update', { projectId: project_id, createdBy: created_by });
@@ -58,8 +58,7 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
   }
   const ask = step && step in asks ? (step as keyof typeof asks) : undefined;
   const why = step && step in reasons ? (step as keyof typeof reasons) : undefined;
-  const canCollect = status === 'approved' && receivable_id && permissions['income.create'][organization.role];
-  if (!canManage && !canEdit && !canCollect) return null;
+  if (!canManage && !canEdit) return null;
   return (
     <>
       {problem && !why && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' ? <Button variant="tertiary" onClick={onChange}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
@@ -67,7 +66,6 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
         {canManage && status === 'draft' && <Button disabled={isOld} onClick={() => setStep('send')}>Enviar a firma</Button>}
         {canManage && status === 'sent' && isSigned && <Button disabled={isOld} onClick={() => setStep('approve')}>Aprobada</Button>}
         {canManage && status === 'sent' && !isSigned && <Link className="cc-btn cc-btn--primary" href={`/estimaciones/${id}/firmar`}>Firmar</Link>}
-        {canCollect && <span className="cc-only-phone"><CollectLink estimate={estimate} /></span>}
         {canEdit && <Link className="cc-btn cc-btn--secondary" href={`/estimaciones/${id}/editar`}>Editar</Link>}
         {canManage && status === 'sent' && <Button variant="secondary" disabled={isOld} onClick={() => setStep('reject')}>Rechazada</Button>}
         {canManage && (status === 'sent' || status === 'rejected') && <Button variant="secondary" disabled={isOld} onClick={() => setStep('reopen')}>Corregir</Button>}

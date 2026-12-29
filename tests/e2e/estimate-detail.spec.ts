@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 const sign = (party: string, signer_name: string) => ({ party, signer_name, signed_at: '2026-01-22T17:00:00Z', signature_file_id: party });
 const base = {
   id: 'e1', version: 3, folio: 'EST-2026-0003' as string | null, status: 'sent', status_reason: null, created_by: 'ana', project_id: 'p1', issue_date: '2026-01-22', due_date: '2026-01-29', notes: 'Avance de enero',
-  subtotal_cents: 37_000_00, amortization_rate: '0.3', amortization_cents: 11_100_00, tax_rate: '0.16', tax_cents: 4_144_00, total_cents: 30_044_00, signed_pdf_file_id: null, photos: [], signatures: [sign('client', 'Juan García'), sign('contractor', 'Roberto López')],
+  subtotal_cents: 37_000_00, amortization_rate: '0.3', amortization_cents: 11_100_00, tax_rate: '0.16', tax_cents: 4_144_00, total_cents: 30_044_00, signed_pdf_file_id: null, sent_at: '2026-01-22T16:00:00Z', approved_at: null as string | null, photos: [], signatures: [sign('client', 'Juan García'), sign('contractor', 'Roberto López')],
   items: [{ budget_item_id: 'c1', name: 'Cimentación', unit: 'lote', category: 'Obra negra', quantity: '1', budget_quantity: '1', total_cents: 25_000_00 }, { budget_item_id: 'c2', name: 'Muros planta baja', unit: 'm²', category: 'Obra negra', quantity: '80', budget_quantity: '100', total_cents: 12_000_00 }],
 };
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
@@ -23,7 +23,7 @@ async function open(page: Page, more: object = {}, role = 'manager') {
     server.sent.push({ path, body: route.request().postDataJSON() });
     if (server.refuse) return route.fulfill({ status: 409, json: { error: { code: 'INVALID_TRANSITION', message: server.refuse } } });
     const status = { send: 'sent', reopen: 'draft', cancel: 'cancelled', decide: route.request().postDataJSON().decision }[path];
-    Object.assign(server.estimate, { status, version: server.estimate.version + 1 });
+    Object.assign(server.estimate, { status, version: server.estimate.version + 1, approved_at: status === 'approved' ? '2026-01-23T16:00:00Z' : null });
     return route.fulfill({ json: server.estimate });
   });
   await page.goto('/estimaciones/e1');
@@ -32,12 +32,13 @@ async function open(page: Page, more: object = {}, role = 'manager') {
 
 test('a signed estimate is approved and says what is left to collect', async ({ page }) => {
   const server = await open(page);
-  for (const text of ['80%', '−$11,100.00', 'Juan García', 'Roberto López', 'Avance de enero']) await expect(page.getByText(text, { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/^80%/).filter({ visible: true })).toBeVisible();
+  for (const text of ['−$11,100.00', 'Avance de enero', 'Enviada', 'Firmada por ambas partes']) await expect(page.getByText(text, { exact: true }).filter({ visible: true }).first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Aprobada' }).click();
   await page.getByRole('button', { name: 'Sí, la aprobó' }).click();
-  await expect(page.getByText('Se creó la cuenta por cobrar')).toBeVisible();
-  await expect(page.getByText('Vence el 29 ene 2026')).toBeVisible();
+  await expect(page.getByText('23 ene 2026 · se creó la cuenta por cobrar')).toBeVisible();
+  await expect(page.getByText(/vence el 29 ene 2026/i).filter({ visible: true })).toBeVisible();
   expect(server.sent).toEqual([{ path: 'decide', body: { version: 3, decision: 'approved' } }]);
 });
 
@@ -72,21 +73,38 @@ test('a resident only edits the own draft, without amounts', async ({ page }) =>
   const hidden = { subtotal_cents: undefined, amortization_cents: undefined, tax_cents: undefined, total_cents: undefined, items, signatures: [] };
   await open(page, { ...hidden, status: 'draft', folio: null }, 'resident');
   await expect(page.getByRole('link', { name: 'Editar' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Enviar a firma|Compartir PDF|Cancelar/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Enviar a firma|Compartir|Cancelar/ })).toHaveCount(0);
   await expect(page.getByText(/\$/)).toHaveCount(0);
   await open(page, { ...hidden, status: 'draft', folio: null, created_by: 'otra' }, 'resident');
-  await expect(page.getByText('80%')).toBeVisible();
+  await expect(page.getByText('80%').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
 });
 
-test('what is collected and the PDF are offered once, beside the title of a desktop', async ({ page, isMobile }) => {
+test('what is collected and the PDF are offered once: at the foot of a phone, beside the title of a desktop', async ({ page, isMobile }) => {
   await open(page, { status: 'approved', receivable_id: 'r1' }, 'admin');
-  const collect = page.getByRole('link', { name: 'Registrar cobro' });
+  const collect = page.getByRole('link', { name: isMobile ? 'Cobrar' : 'Registrar cobro' });
   await expect(collect).toHaveCount(1);
   await expect(collect).toHaveAttribute('href', '/finanzas/cobro/r1/registrar');
-  const pdf = page.getByRole('button', { name: /(Compartir|Descargar) PDF/ });
+  const pdf = page.getByRole('button', { name: isMobile ? 'Compartir' : 'Descargar PDF' });
   await expect(pdf).toHaveCount(1);
-  await expect(pdf).toHaveText(isMobile ? 'Compartir PDF' : 'Descargar PDF');
-  if (!isMobile) for (const one of [collect, pdf]) await expect(page.locator('.cc-shell__title').locator(one)).toBeVisible();
+  for (const one of [collect, pdf]) await expect(page.locator(isMobile ? '.cc-footer' : '.cc-shell__title').locator(one)).toBeVisible();
   expect(await violations(page)).toEqual([]);
+});
+
+test('a phone lists what was built, and a desktop shows it with its figures and the signatures', async ({ page, isMobile }) => {
+  await page.route('**/api/files/*', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120"><path d="M20 90 90 20 160 90" stroke="#000" fill="none"/></svg>' }));
+  await open(page);
+  await expect(page.getByRole('list', { name: 'Trabajo ejecutado' })).toBeVisible({ visible: isMobile });
+  const table = page.getByRole('table', { name: 'Trabajo ejecutado' });
+  await expect(table).toBeVisible({ visible: !isMobile });
+  await expect(page.getByRole('img', { name: 'Firma de Juan García' })).toBeVisible({ visible: !isMobile });
+  await expect(page.getByRole('button', { name: 'Ver firma de Juan García' })).toBeVisible();
+  const top = async (name: string) => (await page.getByRole('region', { name, exact: true }).boundingBox())!.y;
+  if (isMobile) {
+    expect(await top('Importes')).toBeLessThan(await top('Seguimiento'));
+    expect(await top('Seguimiento')).toBeLessThan(await top('Cliente'));
+    return expect(page.getByRole('listitem').filter({ hasText: 'Muros planta baja' })).toContainText('$12,000.00');
+  }
+  await expect(table.getByRole('row', { name: 'Total' })).toContainText('$37,000.00');
+  for (const text of ['Con IVA', 'Sin IVA', '30%']) await expect(page.getByText(text, { exact: true })).toBeVisible();
 });

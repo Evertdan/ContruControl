@@ -132,7 +132,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/daily-logs/:id/close` | Cerrar |
 | `POST /api/daily-logs/:id/notes` | Nota aclaratoria |
 | `GET /api/daily-logs/:id/pdf` | PDF con fotos, notas y folio; `202` mientras se prepara, como el de la cotización |
-| `CRUD /api/estimates` | Estimaciones; solo se editan en borrador. Se captura la cantidad de cada concepto y el servidor calcula los importes, que el residente no recibe. La lista admite `status`, `project_id` y `q`, y dice cuántas hay en cada estado |
+| `CRUD /api/estimates` | Estimaciones; solo se editan en borrador. Se captura la cantidad de cada concepto y el servidor calcula los importes, que el residente no recibe. La lista admite `status`, `project_id` y `q`, y dice cuántas hay en cada estado. `sent_at` y `approved_at` dicen cuándo se envió y se aprobó por última vez |
 | `GET /api/projects/:id/estimable` | Pendiente por concepto, anticipo disponible y ajuste por redondeo que falta cobrar; `?except=` deja fuera el borrador que se edita |
 | `POST /api/estimates/:id/send` | Enviar, con `version`; da el folio |
 | `POST /api/estimates/:id/signatures` | Firmar una enviada: `version`, `party`, `signer_name` y `signature_file_id`. Un Admin puede mandar en su lugar `signed_document_file_id`, el documento firmado en papel |

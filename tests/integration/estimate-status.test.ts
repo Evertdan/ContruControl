@@ -71,6 +71,10 @@ test('approving needs both signatures and opens a single account', async () => {
   const both = await Promise.all([1, 2].map(() => ask(DECIDE, id, { version: last.version, decision: 'approved' })));
   expect(both.map(({ status, body }) => [status, body.status])).toEqual([[200, 'approved'], [200, 'approved']]);
   expect(both[0]!.body.receivable_id).toMatch(/^[0-9a-f-]{36}$/);
+  // When it was sent and approved comes from the activity, as each person sees the estimate.
+  const moment = expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:]{8}Z$/);
+  expect(last).toMatchObject({ sent_at: moment, approved_at: null });
+  expect(both[0]!.body).toMatchObject({ sent_at: moment, approved_at: moment });
   expect(await accounts()).toEqual([{ source_id: id, status: 'open', description: expect.stringMatching(/^Estimación EST-\d{4}-001 de Casa de prueba$/), due_date: '2026-01-29', subtotal: 4_000_00, tax: 640_00, total: 4_640_00 }]);
 });
 
