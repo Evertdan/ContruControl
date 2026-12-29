@@ -211,6 +211,9 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-list .cc-links li { min-height: 0; padding: 0; }
 .cc-list .cc-links li > * { flex: 1; }
 .cc-list .cc-links :is(a, button) > span:nth-child(2) { justify-items: start; }
+.cc-list .cc-links li > .cc-notice-action { flex: none; margin-right: var(--cc-space-4); }
+@media (max-width: 1023px) { .cc-list .cc-links li > .cc-notice-action { display: none; } }
+@media (min-width: 1024px) { .cc-list .cc-links a:has(+ .cc-notice-action) > svg { display: none; } }
 .cc-block { display: block; }
 
 /* Only for screen readers. */

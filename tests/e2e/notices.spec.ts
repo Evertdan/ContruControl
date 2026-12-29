@@ -24,7 +24,14 @@ test('the notices are read one by one or all at once, and the bell counts them',
   });
   await page.goto('/avisos');
   await expect(page.getByRole('link', { name: 'Avisos, 2 sin leer' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Hoy' }).getByRole('link')).toHaveCount(2);
+  // On a desktop, a notice also says what there is to do, when the design names it.
+  await expect(page.getByRole('region', { name: 'Hoy' }).getByRole('link')).toHaveCount(isMobile ? 2 : 3);
+  const actions = [page.getByRole('link', { name: 'Ver obra' }), page.getByRole('link', { name: 'Ver cotización' })];
+  if (isMobile) for (const one of actions) await expect(one).toBeHidden();
+  else {
+    await expect(actions[0]!).toHaveAttribute('href', '/proyectos/p1/presupuesto/c1');
+    await expect(actions[1]!).toHaveAttribute('href', '/cotizaciones/q1');
+  }
   await expect(page.getByRole('region', { name: 'Ayer' }).getByRole('link', { name: /Cotización aceptada/ })).toHaveAttribute('href', '/cotizaciones/q1');
   await expect(page.getByRole('link', { name: /Falta pasar lista/ })).toHaveAttribute('href', '/personal/lista?obra=p2');
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);

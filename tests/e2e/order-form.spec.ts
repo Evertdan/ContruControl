@@ -71,6 +71,25 @@ test('without a signal it stays as a draft, also with nothing in it yet', async 
   expect(phone.submitted).toEqual([]);
 });
 
+test('one that waited for a signal stays as a draft when it arrives', async ({ page }) => {
+  const phone = await open(page);
+  await page.getByLabel('Proveedor', { exact: true }).selectOption('Materiales del Centro');
+  await page.getByLabel('Para', { exact: true }).selectOption('Bodega Norte');
+  await add(page, /Cemento gris/);
+  await page.getByLabel('Cantidad, bulto').fill('50');
+  phone.isOffline = true;
+  const failed = page.waitForEvent('requestfailed', (request) => request.url().includes('/api/sync/'));
+  await page.getByRole('button', { name: 'Crear pedido' }).click();
+  await expect(page.getByText('Guardado en este dispositivo')).toBeVisible();
+  await failed;
+  phone.isOffline = false;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText('Borrador guardado')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver pedido' })).toBeVisible();
+  expect(phone.sent).toHaveLength(1);
+  expect(phone.submitted).toEqual([]);
+});
+
 test('a draft opens with the price it had, and one that somebody else changed is kept as another', async ({ page }) => {
   const phone = await open(page, `/pedidos/nuevo?id=${saved.id}`, { orders: [saved] });
   await expect(page.getByLabel('Precio sin IVA')).toHaveValue('180.00');
