@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
 import { useOffline, useRecords } from '@/components/offline/sync';
 import { useSent } from '@/components/offline/use-sent';
+import { useAskedId } from '@/components/use-asked-id';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
@@ -22,7 +23,12 @@ export function CaptureLog() {
   const { store, isUnavailable } = useOffline();
   const projects = useRecords<Project>('project')?.filter(({ status }) => status === 'active' || status === 'suspended');
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
-  const [place, setPlace] = useState<Place>(() => ({ date: today, type: 'daily', id: crypto.randomUUID() }));
+  const [own] = useState(() => crypto.randomUUID());
+  // One that was already started opens again by its id. Without it, the day of today.
+  const askedId = useAskedId();
+  const asked = useRecords<{ id: string; project_id: string; type: LogType; log_date: string }>('daily_log')?.find((one) => one.id === askedId);
+  const [chosen, setPlace] = useState<Place>();
+  const place = chosen ?? (asked ? { projectId: asked.project_id, date: asked.log_date, type: asked.type, id: asked.id } : { date: today, type: 'daily', id: own });
   const [saved, setSaved] = useState<Saved>();
   const active = projects?.filter(({ status }) => status === 'active') ?? [];
   const projectId = place.projectId ?? (active.length === 1 ? active[0]!.id : '');
