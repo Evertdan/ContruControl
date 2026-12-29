@@ -74,7 +74,7 @@ test('it shows what is left of each concept, the contract and the advance', asyn
   const { body } = await create({ amortization_rate: '0' });
   expect(await estimable()).toEqual({
     items: [{ id: walls, name: 'Muros planta baja', unit: 'lote', category: 'Obra negra', quantity: '1', unit_price_cents: 15_000_00, total_price_cents: 15_000_00, estimated_quantity: '0.8', pending_quantity: '0.2', estimated_cents: 12_000_00, pending_cents: 3_000_00 }],
-    contract: { total_cents: 40_000_00, collected_cents: 6_000_00, pending_cents: 34_000_00 }, tax_rate: '0.16',
+    contract: { total_cents: 40_000_00, collected_cents: 6_000_00, pending_cents: 34_000_00 }, tax_rate: '0.16', rounding_cents: 0,
     advance: { rate: '0.3', collected_cents: 6_000_00, amortized_cents: 0, pending_cents: 6_000_00 },
   });
   // The draft being edited does not compete with itself, and a cancelled one gives everything back.

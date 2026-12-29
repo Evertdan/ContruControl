@@ -158,12 +158,12 @@ export async function getEstimable(person: AuthContext, asked: string, query: UR
   authorizeProject(person, 'estimate.read', projectId);
   const { except } = readFields(z.object({ except: uuid.optional() }), Object.fromEntries(query), 'No pudimos leer el avance. Vuelve a abrirlo.');
   return withOrganization(db, person.organizationId, async (tx) => {
-    const { contract_cents, advance_rate, tax_rate } = await findProject(tx, projectId);
+    const { contract_cents, rounding_cents, advance_rate, tax_rate } = await findProject(tx, projectId);
     const open = (await budgetedItems(tx, projectId, except)).map(({ taken, ...item }) => ({ ...item, ...pendingOf({ ...item, taken }) })).filter(({ pending_quantity }) => pending_quantity !== '0');
     if (!seesMoney(person)) return { items: open.map(({ id, name, unit, category, quantity, estimated_quantity, pending_quantity }) => ({ id, name, unit, category, quantity, estimated_quantity, pending_quantity })) };
-    const [collected, advance, { amortized }] = [Number(await collectedOf(tx, projectId)), Number(await collectedAdvance(tx, projectId)), await estimatedMoney(tx, projectId, except)];
+    const [collected, advance, { amortized, rounding }] = [Number(await collectedOf(tx, projectId)), Number(await collectedAdvance(tx, projectId)), await estimatedMoney(tx, projectId, except)];
     return {
-      items: open, contract: { total_cents: contract_cents, collected_cents: collected, pending_cents: contract_cents - collected }, tax_rate,
+      items: open, contract: { total_cents: contract_cents, collected_cents: collected, pending_cents: contract_cents - collected }, tax_rate, rounding_cents: rounding_cents - rounding,
       advance: { rate: advance_rate, collected_cents: advance, amortized_cents: Number(amortized), pending_cents: Math.max(0, advance - Number(amortized)) },
     };
   });

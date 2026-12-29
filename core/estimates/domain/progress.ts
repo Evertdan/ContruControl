@@ -51,3 +51,18 @@ export function measure(budget: BudgetedItem[], asked: Progress[], { rounding_ce
   const { amortization, tax, total } = isLast && byRate.amortization > 0n && left < 100n ? estimate(subtotal, '1', pending_advance, tax_rate) : byRate;
   return { items, amounts: { rounding_cents: rounding, subtotal_cents: Number(subtotal), amortization_cents: Number(amortization), tax_cents: Number(tax), total_cents: Number(total) } };
 }
+
+type Whole = { quantity: string; pending_quantity: string };
+/** What part of the whole concept a quantity is, with up to 2 decimals: "80" is 80 %. */
+export const percentOf = (quantity: string, whole: string): string => plain(((dec(quantity) * 10_000n + dec(whole) / 2n) / dec(whole)) * 10_000n);
+/**
+ * The quantity of a typed percentage, with 4 decimals as it is saved. All that is left is taken exactly, although
+ * its percentage was rounded. Without a quantity when it is not a percentage, is nothing or is more than what is left.
+ */
+export function quantityOf(percent: string, { quantity, pending_quantity: left }: Whole): string | undefined {
+  const typed = percent.trim().replace(',', '.');
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(typed)) return undefined;
+  if (dec(typed) === dec(percentOf(left, quantity))) return left;
+  const asked = ((dec(quantity) * dec(typed) + 5_000_000_000n) / 10_000_000_000n) * 100n;
+  return asked > 0n && asked <= dec(left) ? plain(asked) : undefined;
+}

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { measure, pendingOf, problemOf, type BudgetedItem } from './progress.ts';
+import { measure, pendingOf, problemOf, percentOf, quantityOf, type BudgetedItem } from './progress.ts';
 
 const terms = { rounding_cents: 0, amortization_rate: '0', tax_rate: '0.16', pending_advance: 0n };
 const item = (id: string, more: Partial<BudgetedItem> = {}): BudgetedItem => ({ id, name: id, unit: 'm²', category: 'Obra', quantity: '1', unit_price_cents: 100_00, total_price_cents: 100_00, taken: [], ...more });
@@ -37,4 +37,13 @@ test('the last estimate returns the cents of the advance that rounding left, and
   expect(amortized(90_01n, '0', '0')).toBe(30_00);
   expect(amortized(30_01n, '2', '20002')).toBe(30_01);
   expect(amortized(40_00n, '2', '20002')).toBe(30_00);
+});
+
+test('a percentage becomes the quantity that is saved, and all that is left is taken exactly', () => {
+  expect(percentOf('0.8', '1')).toBe('80');
+  expect(percentOf('1', '3')).toBe('33.33');
+  expect(quantityOf('80', { quantity: '1', pending_quantity: '1' })).toBe('0.8');
+  expect(quantityOf('12,5', { quantity: '33.33', pending_quantity: '33.33' })).toBe('4.1663');
+  expect(quantityOf('66.67', { quantity: '3', pending_quantity: '2' })).toBe('2');
+  for (const wrong of ['', '0', '-1', '66.68', '101', 'todo', '1.234']) expect(quantityOf(wrong, { quantity: '3', pending_quantity: '2' }), wrong).toBeUndefined();
 });
