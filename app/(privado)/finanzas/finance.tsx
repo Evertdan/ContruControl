@@ -70,10 +70,11 @@ function Flow({ summary: { current, previous } }: { summary: Summary }) {
 }
 
 function Amounts({ summary: { receivable, payable } }: { summary: Summary }) {
+  const { organization: { role } } = useMember();
   return (
     <div className="cc-stack">
       <Owes id="receivable" title="Por cobrar" owed={receivable} href="/finanzas/cobro" />
-      <Owes id="payable" title="Por pagar" owed={payable} />
+      <Owes id="payable" title="Por pagar" owed={payable} {...(permissions['payable.read'][role] && { href: '/finanzas/pagar' })} />
     </div>
   );
 }

@@ -1,0 +1,10 @@
+import type { PaymentMethod } from '@/core/finance/domain/expense';
+
+export type Payable = {
+  id: string; version: number; supplier_id: string; supplier: string; project_id: string | null; project_name: string | null; order_id: string | null; order_folio: string | null; due_date: string;
+  subtotal_cents: number; tax_cents: number; total_cents: number; paid_cents: number; pending_cents: number; status: 'open' | 'partial' | 'paid' | 'cancelled';
+};
+/** `due` only comes while something is owed. */
+export type ListedPayable = Payable & { due: 'overdue' | 'soon' | 'later' | null };
+export type Payment = { id: string; version: number; paid_on: string; amount_cents: number; payment_method: PaymentMethod; transaction_id: string | null; cancelled_at: string | null; cancel_reason: string | null };
+export type WholePayable = Payable & { payments: Payment[] };
