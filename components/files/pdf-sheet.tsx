@@ -8,22 +8,22 @@ import { Sheet } from '../ui/sheet';
 import { LoadingList } from '../ui/states';
 
 type Ready = { url: string; /** Only if this phone can share it. */ file?: File | undefined };
-async function prepare(address: string, gone: string, name: string): Promise<Ready | { problem: string }> {
-  const answer = await askPdf(address, gone);
+async function prepare(address: string, gone: string, name: string, ask?: string): Promise<Ready | { problem: string }> {
+  const answer = await askPdf(address, gone, ask);
   return 'problem' in answer ? answer : { ...answer, file: await fileToShare(answer.url, `${name}.pdf`, 'application/pdf') };
 }
 
-type Props = { title: string; /** The route that gives the address of the PDF. */ address: string; gone: string; name: string; onClose: () => void };
+type Props = { title: string; /** The route that gives the address of the PDF. */ address: string; /** What it asks for, as JSON. */ ask?: string; gone: string; name: string; onClose: () => void };
 /** Prepares a PDF and then offers it: the phone only opens its menu to share right after a tap. */
-export function PdfSheet({ title, address, gone, name, onClose }: Props) {
+export function PdfSheet({ title, address, ask, gone, name, onClose }: Props) {
   const [turn, setTurn] = useState(0);
   const [found, setFound] = useState<{ turn: number; result: Ready | { problem: string } }>();
   const [failure, setFailure] = useState<string>();
   useEffect(() => {
     let isCurrent = true;
-    prepare(address, gone, name).then((result) => { if (isCurrent) setFound({ turn, result }); });
+    prepare(address, gone, name, ask).then((result) => { if (isCurrent) setFound({ turn, result }); });
     return () => { isCurrent = false; };
-  }, [address, gone, name, turn]);
+  }, [address, ask, gone, name, turn]);
   const result = found?.turn === turn ? found.result : undefined;
   const ready = result && 'url' in result ? result : undefined;
   return (
