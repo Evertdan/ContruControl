@@ -5,6 +5,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { LogoField } from './logo-field';
+import { goToSignIn } from '@/components/navigation/remembered';
 
 type Problem = { message: string; fields: Record<string, string> };
 const failed = 'Algo falló de nuestro lado. Inténtalo de nuevo.';
@@ -18,7 +19,7 @@ export function CompanyForm() {
   const [problem, setProblem] = useState<Problem>();
   const [logo, setLogo] = useState<File>();
   useEffect(() => {
-    fetch('/api/me', { cache: 'no-store' }).then(({ status }) => status === 401 && window.location.replace('/entrar'), () => {});
+    fetch('/api/me', { cache: 'no-store' }).then(({ status }) => status === 401 && goToSignIn(), () => {});
   }, []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,7 +30,7 @@ export function CompanyForm() {
     let created: { version: number; is_same: boolean };
     try {
       const answer = await fetch('/api/organizations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
-      if (answer.status === 401) return window.location.replace('/entrar');
+      if (answer.status === 401) return goToSignIn();
       const { error, ...rest } = await answer.json();
       created = rest;
       if (!answer.ok) {

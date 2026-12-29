@@ -13,6 +13,12 @@ export function remember(me: Me | null): void {
   } catch { /* private mode or no space */ }
 }
 
+/** The session ended. Whoever finds out first forgets the person: the phone must not open again as them without a signal. */
+export function goToSignIn(): void {
+  remember(null);
+  window.location.replace('/entrar');
+}
+
 export function recall(): Me | null {
   try { return JSON.parse(localStorage.getItem(place) ?? 'null'); } catch { return null; }
 }

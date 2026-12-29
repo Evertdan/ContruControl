@@ -85,3 +85,18 @@ test('a private screen opens without a signal for who used it last, until the se
   await expect(page).toHaveURL(/\/entrar$/);
   expect(await page.evaluate(() => localStorage.getItem('cc_member'))).toBeNull();
 });
+
+test('any answer that says the session ended forgets who used the phone', async ({ page, context }) => {
+  // Only the answer of the search says it: nothing else can take the person out before.
+  await context.route('**/api/**', (route) => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (pathname === '/api/me') return route.fulfill({ json: member });
+    return searchParams.get('q') ? route.fulfill({ status: 401, json: { error: { code: 'UNAUTHENTICATED', message: 'Entra de nuevo.' } } }) : route.fulfill({ json: { data: [], next_cursor: null } });
+  });
+  const isKnown = () => page.evaluate(() => localStorage.getItem('cc_member') !== null);
+  await page.goto('/finanzas/movimientos');
+  await expect.poll(isKnown).toBe(true);
+  await page.getByRole('searchbox').filter({ visible: true }).first().fill('Ana');
+  await expect(page).toHaveURL(/\/entrar$/);
+  expect(await isKnown()).toBe(false);
+});

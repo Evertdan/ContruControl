@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { goToSignIn } from './navigation/remembered';
 
 type Answer<Data> = { url: string; status: number; data?: Data };
 
@@ -17,7 +18,7 @@ export function useLoad<Data>(url: string) {
     return () => { isCurrent = false; };
   }, [url, tries]);
   const known = answer?.url === url ? answer : undefined;
-  useEffect(() => { if (known?.status === 401) window.location.replace('/entrar'); }, [known]);
+  useEffect(() => { if (known?.status === 401) goToSignIn(); }, [known]);
   /** What was already there stays while the new answer arrives. */
   const reload = useCallback(() => {
     setAnswer((one) => (one?.data ? one : undefined));
