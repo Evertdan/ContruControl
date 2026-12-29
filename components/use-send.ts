@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { goToSignIn } from './navigation/remembered';
 
 export type Problem = { code?: string; message: string; fields: Record<string, string> };
 const offline = 'Sin conexión. Conéctate a internet e intenta de nuevo.';
@@ -16,7 +17,7 @@ export function useSend() {
       const answer = await fetch(url, { method, ...(body && (body instanceof File ? { body } : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })), signal: AbortSignal.timeout(body instanceof File ? 60_000 : 20_000) });
       const content = answer.status === 204 ? {} : await answer.json();
       if (answer.ok) return content;
-      if (content.error?.code === 'UNAUTHENTICATED') window.location.replace('/entrar');
+      if (content.error?.code === 'UNAUTHENTICATED') goToSignIn();
       setProblem({ code: content.error?.code, message: content.error?.message ?? failed, fields: content.error?.fields ?? {} });
     } catch {
       setProblem({ message: navigator.onLine ? failed : offline, fields: {} });

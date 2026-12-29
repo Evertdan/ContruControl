@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import type { Role } from '@/core/shared/permissions';
 import { AccessPage } from '../access-page';
+import { goToSignIn } from '@/components/navigation/remembered';
 
 type Company = { id: string; name: string; role: Role; active_projects: number; current: boolean };
 type Mine = { name: string | null; items: Company[] };
@@ -24,13 +25,13 @@ export function Companies() {
     setProblem(undefined);
     const status = await fetch(`/api/organizations/${id}/enter`, { method: 'POST', signal: AbortSignal.timeout(20_000) }).then((answer) => answer.status, () => 0);
     if (status === 200) return openCompany(id);
-    if (status === 401) return window.location.replace('/entrar');
+    if (status === 401) return goToSignIn();
     setEntering(undefined);
     setProblem(status === 404 ? 'Ya no tienes acceso a esta empresa.' : 'No pudimos abrir la empresa. Conéctate a internet e intenta de nuevo.');
   }, []);
   useEffect(() => {
     fetch('/api/organizations', { cache: 'no-store' }).then(async (answer) => {
-      if (answer.status === 401) return window.location.replace('/entrar');
+      if (answer.status === 401) return goToSignIn();
       if (!answer.ok) return setMine('failed');
       const found: Mine = await answer.json();
       setMine(found);
