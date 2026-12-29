@@ -6,6 +6,7 @@ import { makeCollectionPdf } from '@/core/finance/application/collection-pdf';
 import { makeExport } from '@/core/exports/application/export-list';
 import { makeThumbnail } from '@/core/files/application/make-thumbnail';
 import { makeReport } from '@/core/finance/application/report-pdf';
+import { sendNoticeMail } from '@/core/notifications/application/mail';
 import { sendPush } from '@/core/notifications/application/push';
 import { watchAll } from '@/core/notifications/application/watch';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
@@ -27,6 +28,7 @@ const handlers: TaskHandlers = {
   'collection.pdf': (data) => makeCollectionPdf(data),
   'order.pdf': (data) => makeOrderPdf(data),
   'notification.push': (data) => sendPush(data),
+  'notification.mail': (data) => sendNoticeMail(data),
   'report.pdf': (data) => makeReport(data),
   'export.pdf': (data) => makeExport(data),
   'account.export': (data, save) => makeAccountPart(data, save),
