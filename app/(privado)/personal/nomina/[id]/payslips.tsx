@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { DataTable } from '@/components/ui/table';
 import { formatDay } from '@/core/shared/dates';
 import { money, type Payroll, type Payslip } from '../payroll';
@@ -12,7 +13,8 @@ function StateOf({ slip: { missing_days, signed_at, paid_at }, status }: { slip:
 }
 
 /** What each person is paid, in the order of their names. */
-export function Payslips({ payroll }: { payroll: Payroll }) {
+type Props = { payroll: Payroll; canDeduct: (slip: Payslip) => boolean; onDeduct: (slip: Payslip) => void };
+export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
   const count = (value?: number | string) => value ?? '–';
   return (
     <section className="cc-card">
@@ -23,7 +25,7 @@ export function Payslips({ payroll }: { payroll: Payroll }) {
           { key: 'days', header: 'Días', numeric: true, cell: ({ pay }) => count(pay?.full_days) },
           { key: 'half', header: 'Medios', numeric: true, cell: ({ pay }) => count(pay?.half_days) },
           { key: 'extra', header: 'H. extra', numeric: true, cell: ({ pay }) => count(pay?.overtime_hours) },
-          { key: 'advances', header: 'Adelantos', numeric: true, cell: ({ pay }) => (pay ? money(pay.deductions_cents) : '–') },
+          { key: 'advances', header: 'Adelantos', numeric: true, cell: (one) => { const amount = one.pay ? money(one.pay.deductions_cents) : '–'; return canDeduct(one) ? <Button variant="tertiary" aria-label={`Descontar ${amount} a ${one.name}. Cambiar`} onClick={() => onDeduct(one)}>{amount}</Button> : amount; } },
           { key: 'net', header: 'A pagar', numeric: true, total: money(payroll.net_cents), cell: ({ pay }) => (pay ? <strong>{money(pay.net_cents)}</strong> : 'Sin calcular') },
           { key: 'state', header: 'Estado', cell: (one) => <StateOf slip={one} status={payroll.status} /> },
         ]}

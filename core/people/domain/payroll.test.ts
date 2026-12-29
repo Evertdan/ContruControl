@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { payOf, type UnpaidDay } from './payroll';
+import { withDeduction, payOf, type UnpaidDay } from './payroll';
 
 const days = (count: number, change: Partial<UnpaidDay> = {}): UnpaidDay[] =>
   Array.from({ length: count }, (_, i) => ({ id: `${i}`, employee_id: 'jose', project_id: 'casa', budget_category_id: null, day_fraction: '1', overtime_hours: '0', daily_wage_cents: 40_000, overtime_rate_cents: 5_000, ...change }));
@@ -19,4 +19,11 @@ test('each day is charged where it was worked, with the wage that it had, and th
   // Half of $333.33 and 1.25 h at $33.33 are rounded one by one.
   expect(charges).toEqual([{ project_id: 'casa', budget_category_id: null, amount_cents: 80_000 }, { project_id: 'casa', budget_category_id: 'muros', amount_cents: 40_000 }, { project_id: 'nave', budget_category_id: null, amount_cents: 16_667 + 40_000 + 4_166 }]);
   expect(charges.reduce((total, one) => total + one.amount_cents, 0)).toBe(pay.gross_cents);
+});
+
+test('agreeing to take less gives the same as calculating it that way', () => {
+  const day: UnpaidDay = { id: 'd', employee_id: 'e', project_id: 'p', budget_category_id: null, day_fraction: '1', overtime_hours: '0', daily_wage_cents: 400_00, overtime_rate_cents: 0 };
+  const advances = [{ id: 'one', pending_cents: 300_00 }, { id: 'two', pending_cents: 300_00 }];
+  const all = payOf([day], advances).pay;
+  for (const asked of [0, 150_00, 400_00, 900_00]) expect(withDeduction(all, asked)).toEqual(payOf([day], advances, asked).pay);
 });
