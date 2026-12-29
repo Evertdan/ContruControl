@@ -1,0 +1,92 @@
+'use client';
+import { type FormEvent, useState } from 'react';
+import { useOffline } from '@/components/offline/sync';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { TextField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
+import { type Entry, maxEntries, type Weather, weathers } from '@/core/daily-logs/domain/daily-log';
+import { captureLog, LogProblem, type LogOf, type ShownLog } from '@/lib/offline/daily-logs';
+import { entryDetail, type Kind, kinds } from '../entry-names';
+import { EntrySheet } from './entry-sheet';
+
+type Props = { log: LogOf; shown: ShownLog; onSaved: (id: string) => void };
+/** Only what this person touched is saved: the rest follows what arrives from others. */
+export function LogForm({ log, shown, onSaved }: Props) {
+  const { store, syncNow } = useOffline();
+  const [weather, setWeather] = useState<Weather>();
+  const [people, setPeople] = useState<string>();
+  const [touched, setTouched] = useState<Entry[]>([]);
+  const [removed, setRemoved] = useState<string[]>([]);
+  const [open, setOpen] = useState<{ kind: Kind; entry?: Entry }>();
+  const [failure, setFailure] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const entries: ShownLog['entries'] = [
+    ...shown.entries.filter(({ id }) => !removed.includes(id)).map((one) => ({ ...one, ...touched.find(({ id }) => id === one.id) })),
+    ...touched.filter(({ id }) => !shown.entries.some((one) => one.id === id)),
+  ];
+  const chosen = weather ?? shown.weather;
+  const present = people ?? String(shown.workers_present ?? shown.present);
+  const hint = present === String(shown.present) && shown.present > 0 ? 'Tomado del pase de lista.' : shown.present > 0 ? `El pase de lista dice ${shown.present}.` : 'Aún no hay pase de lista de ese día.';
+  function keep(entry: Entry) {
+    setTouched((all) => (all.some(({ id }) => id === entry.id) ? all.map((one) => (one.id === entry.id ? entry : one)) : [...all, entry]));
+    setFailure(undefined);
+    setOpen(undefined);
+  }
+  function remove({ id }: Entry) {
+    setTouched((all) => all.filter((one) => one.id !== id));
+    if (shown.entries.some((one) => one.id === id)) setRemoved((all) => [...all, id]);
+    setOpen(undefined);
+  }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !store) return;
+    if (!chosen) return setFailure('Elige el clima del día.');
+    if (!/^\d{1,4}$/.test(present.trim())) return setFailure('Escribe cuántas personas hay en obra.');
+    if (shown.id && !weather && people === undefined && touched.length + removed.length === 0) return setFailure('No has cambiado nada todavía.');
+    setBusy(true);
+    try {
+      const id = await captureLog(store, log, { ...(weather && { weather }), ...(people !== undefined && { workers_present: Number(people) }), entries: touched, removed });
+      syncNow();
+      onSaved(id);
+    } catch (error) {
+      setFailure(error instanceof LogProblem ? error.message : 'No pudimos guardar la bitácora en este dispositivo. Libera espacio e intenta de nuevo.');
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <form id="log" className="cc-form" onSubmit={submit} noValidate>
+        {failure && <Alert tone="error">{failure}</Alert>}
+        <fieldset className="cc-choices">
+          <legend>Clima</legend>
+          <div className="cc-options">
+            {Object.entries(weathers).map(([value, label]) => <label key={value} className="cc-choice"><input type="radio" name="weather" checked={chosen === value} onChange={() => { setWeather(value as Weather); setFailure(undefined); }} />{label}</label>)}
+          </div>
+        </fieldset>
+        <TextField label="Personas en obra" inputMode="numeric" value={present} hint={hint} onChange={(event) => setPeople(event.target.value)} />
+        {(Object.keys(kinds) as Kind[]).map((kind) => {
+          const own = entries.filter((one) => one.kind === kind);
+          return (
+            <section key={kind} className="cc-card cc-section" aria-labelledby={`log-${kind}`}>
+              <h2 id={`log-${kind}`}>{kinds[kind].title}</h2>
+              {own.length > 0 && (
+                <ul className="cc-files">
+                  {own.map((one) => (
+                    <li key={one.id}>
+                      <div className="cc-grow"><strong>{one.description}</strong><span className="cc-note cc-block">{[entryDetail(one), one.author].filter(Boolean).join(' · ')}</span></div>
+                      <Button variant="tertiary" aria-label={`Cambiar ${one.description}`} onClick={() => setOpen({ kind, entry: one })}>Cambiar</Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Button variant="secondary" disabled={entries.length >= maxEntries} onClick={() => setOpen({ kind })}><Icon name="add" />{kinds[kind].add}</Button>
+            </section>
+          );
+        })}
+        <Button type="submit" busy={busy} className="cc-desktop-action">Guardar</Button>
+      </form>
+      {open && <EntrySheet {...open} onSave={keep} onRemove={open.entry && (() => remove(open.entry!))} onClose={() => setOpen(undefined)} />}
+    </>
+  );
+}

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
 import { useOffline, useRecords } from '@/components/offline/sync';
+import { useSent } from '@/components/offline/use-sent';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
@@ -11,7 +12,7 @@ import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { dayProblem } from '@/core/people/domain/attendance';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import { captureList, everybodyFull, type Line } from '@/lib/offline/attendance';
-import { useDay, useSent } from './use-day';
+import { useDay } from './use-day';
 import { type Choice, WorkerLine } from './worker-line';
 
 type Project = { id: string; name: string; status: string };

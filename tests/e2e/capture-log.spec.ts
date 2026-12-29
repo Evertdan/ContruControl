@@ -1,0 +1,84 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
+const today = '2026-01-27';
+const attendance = (last: number, day_fraction: string) => ({ id: `50000000-0000-4000-8000-00000000000${last}`, project_id: garcia.id, work_date: today, employee_id: `20000000-0000-4000-8000-00000000000${last}`, name: `Persona ${last}`, category: 'Ayudante', pays_overtime: false, version: 1, is_paid: false, day_fraction, overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null });
+const saved = { id: '60000000-0000-4000-8000-000000000001', version: 3, project_id: garcia.id, type: 'daily', log_date: today, weather: 'cloudy', workers_present: 4, status: 'draft', entries: [{ id: '70000000-0000-4000-8000-000000000001', kind: 'activity', description: 'Colado de zapatas', payload: { progress: '0.5', location: 'Eje A', result: 'advanced' }, version: 2, author: 'María Ruiz' }] };
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+const save = (page: Page) => page.getByRole('button', { name: 'Guardar', exact: true }).filter({ visible: true }).click();
+type Sent = { version: number | null; weather: string | null; workers_present: number | null; type: string; entries: { description: string; version: number | null; payload: object }[]; removed: object[] };
+
+async function open(page: Page, logs: object[] = []) {
+  await page.clock.setFixedTime(new Date(`${today}T18:00:00Z`));
+  const phone = { isOffline: false, sent: [] as Sent[] };
+  const records = [['project', garcia], ['attendance', attendance(1, '1')], ['attendance', attendance(2, '0.5')], ['attendance', attendance(3, '0')], ...logs.map((one) => ['daily_log', one])] as [string, { id: string }][];
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
+  await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } })));
+  await page.route('**/api/sync/push', (route) => {
+    if (phone.isOffline) return route.abort();
+    const { operations } = route.request().postDataJSON();
+    phone.sent.push(...operations.map(({ payload }: { payload: Sent }) => payload));
+    return route.fulfill({ json: { results: operations.map(({ id, payload }: { id: string; payload: { id: string } }) => ({ id, status: 'applied', record: { id: payload.id, version: 1 } })) } });
+  });
+  await page.goto('/bitacoras/nueva');
+  await expect(page.getByLabel('Personas en obra')).toBeVisible();
+  return phone;
+}
+
+test('a day is captured without a signal, with the people of the list', async ({ page }) => {
+  const phone = await open(page);
+  await expect(page.getByRole('heading', { name: 'Bitácora de hoy' })).toBeVisible();
+  await expect(page.getByLabel('Personas en obra')).toHaveValue('2');
+  await expect(page.getByText('Tomado del pase de lista.')).toBeVisible();
+  phone.isOffline = true;
+  await save(page);
+  await expect(page.getByText('Elige el clima del día.')).toBeVisible();
+  await page.getByLabel('Clima extremo').check();
+  const sheet = page.getByRole('dialog');
+  await page.getByRole('button', { name: 'Agregar actividad' }).click();
+  await sheet.getByLabel('Avance %').fill('160');
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
+  await expect(sheet.getByText('Escribe al menos 3 letras.')).toBeVisible();
+  await expect(sheet.getByText('Escribe un avance de 0 a 100.')).toBeVisible();
+  await sheet.getByRole('textbox', { name: 'Actividad' }).fill('Armado de cimbra');
+  await sheet.getByLabel('Lugar').fill('Segundo nivel');
+  await sheet.getByLabel('Avance %').fill('60');
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
+  await expect(page.getByText('60 % · Segundo nivel · Avanzó')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await save(page);
+  await expect(page.getByText('Guardada en este dispositivo')).toBeVisible();
+  await page.getByRole('button', { name: 'Seguir editando' }).click();
+  await expect(page.getByText('60 % · Segundo nivel · Avanzó')).toBeVisible();
+  phone.isOffline = false;
+  await page.getByLabel('Personas en obra').fill('6');
+  await expect(page.getByText('El pase de lista dice 2.')).toBeVisible();
+  await save(page);
+  await expect(page.getByText('Bitácora guardada')).toBeVisible();
+  // Everything went up together.
+  expect(phone.sent).toHaveLength(1);
+  expect(phone.sent[0]).toMatchObject({ version: null, weather: 'extreme', workers_present: 6, type: 'daily' });
+  expect(phone.sent[0]!.entries.map(({ payload }) => payload)).toEqual([{ progress: '0.6', location: 'Segundo nivel', result: 'advanced' }]);
+});
+
+test('what others wrote is seen, and only the change is sent', async ({ page }) => {
+  const phone = await open(page, [saved]);
+  await expect(page.getByLabel('Nublado')).toBeChecked();
+  await expect(page.getByText('50 % · Eje A · Avanzó · María Ruiz')).toBeVisible();
+  await save(page);
+  await expect(page.getByText('No has cambiado nada todavía.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cambiar Colado de zapatas' }).click();
+  await page.getByRole('dialog').getByLabel('Terminado').check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Aplicar' }).click();
+  await save(page);
+  await expect(page.getByText('Bitácora guardada')).toBeVisible();
+  expect(phone.sent[0]).toMatchObject({ weather: null, workers_present: null, removed: [], entries: [{ version: 2, payload: { progress: '0.5', location: 'Eje A', result: 'finished' } }] });
+});
+
+test('a closed day is not changed', async ({ page }) => {
+  void open(page, [{ ...saved, status: 'closed' }]).catch(() => {});
+  await expect(page.getByText('Esta bitácora ya está cerrada')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
+});
