@@ -47,9 +47,10 @@ ssh -fN -M -S "$work/ssh" -i "${LAB_SSH_KEY:-$HOME/.ssh/contrucontrol_lab}" -o I
 "${lab[@]}" -fN -M -S "$work/mail" -o ExitOnForwardFailure=yes -L "127.0.0.1:$MAIL_PORT:127.0.0.1:8025"
 
 version=$(node -p "require('@playwright/test/package.json').version")
-browser=$(docker run -d --rm --init --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+# In a network of its own, like in scripts/test-e2e.sh.
+browser=$(docker run -d --rm --init -p "127.0.0.1:$port:3000" --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/node_modules:/work/node_modules:ro" -w /work "mcr.microsoft.com/playwright:v$version-noble" \
-  node node_modules/playwright/cli.js run-server --host 127.0.0.1 --port "$port")
+  node node_modules/playwright/cli.js run-server --host 0.0.0.0 --port 3000)
 timeout 30 bash -c "until docker logs $browser 2>&1 | grep -q 'Listening on'; do sleep 0.5; done"
 
 ADB_PORT=$ADB_PORT MAIL_PORT=$MAIL_PORT DESKTOP_WS=ws://127.0.0.1:$port/ LAB_HOST=$LAB_HOST OUT=$out node infra/lab/evidence.mjs "${paths[@]}"
