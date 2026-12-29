@@ -127,3 +127,27 @@ test('a receipt is reviewed, travels after its expense and a wrong file says why
   await expect.poll(() => uploads.length).toBeGreaterThan(0);
   expect(uploads[0]).toMatchObject({ transaction_id: phone.sent[0]!.id, name: 'ticket.jpg', type: 'image/jpeg' });
 });
+
+test('a receipt is dropped on its place, one at a time and up to five', async ({ page, isMobile }) => {
+  await open(page);
+  const receipts = page.getByRole('region', { name: 'Comprobantes' });
+  const drop = async (...names: string[]) => receipts.dispatchEvent('drop', { dataTransfer: await page.evaluateHandle((all) => {
+    const data = new DataTransfer();
+    for (const name of all) data.items.add(new File([name.endsWith('.pdf') ? '%PDF-1.7 factura' : 'hola'], name, { type: name.endsWith('.pdf') ? 'application/pdf' : 'text/plain' }));
+    return data;
+  }, names) });
+  if (!isMobile) await expect(receipts.getByText('Arrastra un archivo aquí o elígelo.')).toBeVisible();
+  await drop('a.pdf', 'b.pdf');
+  await expect(receipts.getByText('Arrastra un archivo a la vez.')).toBeVisible();
+  await drop('notas.txt');
+  await expect(receipts.getByText('Usa una foto, un PDF o un XML.')).toBeVisible();
+  for (const [place, name] of ['1.pdf', '2.pdf', '3.pdf', '4.pdf', '5.pdf'].entries()) {
+    await drop(name);
+    await expect(receipts.getByRole('listitem')).toHaveCount(place + 1);
+  }
+  await expect(receipts.getByRole('alert')).toHaveCount(0);
+  await drop('6.pdf');
+  await expect(receipts.getByText('Puedes agregar hasta 5.')).toBeVisible();
+  await expect(receipts.getByRole('listitem')).toHaveCount(5);
+  expect(await violations(page)).toEqual([]);
+});
