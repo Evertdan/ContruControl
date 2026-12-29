@@ -1,0 +1,39 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import { Screen } from '@/components/navigation/screen';
+import { Button } from '@/components/ui/button';
+import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { DataTable } from '@/components/ui/table';
+import { useLoad } from '@/components/use-load';
+import { money } from '../../finanzas/movement-status';
+import { Statement } from './statement';
+
+type Balance = { id: string; name: string; projects: number; contract_cents: number; collected_cents: number; pending_cents: number };
+
+/** What each client agreed, paid and owes, and their account to send it. */
+export function ClientBalances() {
+  const { status, data, reload } = useLoad<{ data: Balance[] }>('/api/reports/clients');
+  const [chosen, setChosen] = useState<Balance>();
+  return (
+    <Screen title="Por cliente" subtitle="Con IVA" back="/reportes" needs="project.read_costs">
+      {status === undefined && !data && <LoadingList label="Cargando el reporte" />}
+      {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar el reporte" onRetry={reload} />}
+      {data && (
+        <DataTable
+          caption="Contratado, cobrado y saldo de cada cliente" rows={data.data} rowKey={({ id }) => id} empty={<Message title="Aún no hay clientes con obras o cobros" detail="Aquí verás cuánto contrató, pagó y debe cada uno." />}
+          columns={[
+            { key: 'name', header: 'Cliente', cell: ({ id, name }) => <Link href={`/clientes/${id}`}>{name}</Link> },
+            { key: 'projects', header: 'Obras', numeric: true, cell: (one) => one.projects },
+            { key: 'contract', header: 'Contratado', numeric: true, cell: (one) => money(one.contract_cents) },
+            { key: 'collected', header: 'Cobrado', numeric: true, cell: (one) => money(one.collected_cents) },
+            { key: 'pending', header: 'Por cobrar', numeric: true, cell: (one) => money(one.pending_cents) },
+            { key: 'action', header: 'Estado de cuenta', cell: (one) => <Button variant="tertiary" aria-label={`Enviar estado de cuenta de ${one.name}`} onClick={() => setChosen(one)}>Enviar</Button> },
+          ]}
+        />
+      )}
+      {data && data.data.length > 0 && <p className="cc-note">«Por cobrar» es lo que ya tiene una cuenta, no lo que falta por estimar.</p>}
+      {chosen && <Statement client={chosen} onClose={() => setChosen(undefined)} />}
+    </Screen>
+  );
+}

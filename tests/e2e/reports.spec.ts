@@ -20,6 +20,7 @@ async function open(page: Page, path: string, role = 'accountant') {
     return route.fulfill({ json: query.from === '2025-12-01' ? { ...report, cash_in_cents: 0, cash_out_cents: 0, flow_cents: 0, advances_cents: 0, collected: [], spent: [] } : report });
   });
   await page.route('**/api/reports', (route) => { printed.push(route.request().postDataJSON()); return route.fulfill({ json: { url: '/brand/app-icon-192.png' } }); });
+  await page.route('**/api/reports/clients', (route) => route.fulfill({ json: { data: [{ id: 'c1', name: 'Familia García', projects: 1, contract_cents: 616_250_00, collected_cents: 300_000_00, pending_cents: 25_000_00 }] } }));
   await page.goto(path);
   return { asked, printed };
 }
@@ -52,4 +53,38 @@ test('a period without movements says it, and keeps the result of each project',
 test('who does not see costs has no reports', async ({ page }) => {
   await open(page, '/reportes/flujo', 'resident');
   await expect(page.getByText('$173,000.00')).toHaveCount(0);
+});
+
+test('the account of a client is prepared with a note, without costs', async ({ page }) => {
+  const { printed } = await open(page, '/reportes/clientes');
+  await expect(page.getByText('$25,000.00').filter({ visible: true })).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await page.getByRole('button', { name: 'Enviar estado de cuenta de Familia García' }).click();
+  await page.getByLabel('Nota (opcional)').fill('Gracias por su confianza');
+  await page.getByRole('button', { name: 'Preparar PDF' }).click();
+  await expect(page.getByText('El PDF está listo.')).toBeVisible();
+  expect(printed).toEqual([{ kind: 'client', client_id: 'c1', note: 'Gracias por su confianza' }]);
+});
+
+test('the report of a project leaves without amounts unless they are added', async ({ page }) => {
+  const { printed } = await open(page, '/reportes/obra');
+  await page.getByRole('button', { name: 'Preparar PDF' }).click();
+  await expect(page.getByText('Elige una obra.')).toBeVisible();
+  await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
+  await page.getByRole('button', { name: 'Preparar PDF' }).click();
+  await expect(page.getByText('El PDF está listo.')).toBeVisible();
+  expect(printed).toEqual([{ kind: 'project', project_id: 'p1', note: '', with_collected: false, with_costs: false }]);
+  await page.keyboard.press('Escape');
+  await page.getByLabel('Incluir importes cobrados').check();
+  await page.getByLabel('Incluir costos y utilidad').check();
+  await expect(page.getByText('Solo para uso interno: no lo mandes al cliente.')).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await page.getByRole('button', { name: 'Preparar PDF' }).click();
+  await expect.poll(() => printed.at(-1)).toMatchObject({ with_collected: true, with_costs: true });
+});
+
+test('a resident prepares the report of their project, and is not offered amounts', async ({ page }) => {
+  await open(page, '/reportes/obra?obra=p1', 'resident');
+  await expect(page.getByLabel('Obra', { exact: true })).toHaveValue('p1');
+  await expect(page.getByLabel('Incluir costos y utilidad')).toHaveCount(0);
 });

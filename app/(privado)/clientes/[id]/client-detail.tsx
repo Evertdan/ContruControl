@@ -12,12 +12,14 @@ import { useSend } from '@/components/use-send';
 import { formatPhone } from '@/core/shared/contact';
 import { permissions } from '@/core/shared/permissions';
 import type { Client } from '../client-form';
+import { Statement } from '../../reportes/clientes/statement';
 import { Contact } from './contact';
 
 export function ClientDetail({ id }: { id: string }) {
   const { organization } = useMember();
   const { status, data: client, reload } = useLoad<Client>(`/api/clients/${id}`);
   const { busy, problem, send, forget } = useSend();
+  const [isBilling, setIsBilling] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const canWrite = Boolean(permissions['client.write'][organization.role]);
   async function archive(action: 'archive' | 'unarchive') {
@@ -40,6 +42,8 @@ export function ClientDetail({ id }: { id: string }) {
           <dl className="cc-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         </section>
       )}
+      {client && permissions['income.read'][organization.role] && <div className="cc-row"><Button variant="secondary" onClick={() => setIsBilling(true)}>Estado de cuenta</Button></div>}
+      {client && isBilling && <Statement client={client} onClose={() => setIsBilling(false)} />}
       {client && canWrite && !client.archived_at && (
         <div className="cc-row">
           <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/nueva?cliente=${id}`}>Nueva cotización</Link>
