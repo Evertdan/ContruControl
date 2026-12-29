@@ -42,7 +42,11 @@ function ProjectDay({ project: { id, name }, today }: { project: Project; today:
   if (!day) return <LoadingList label={`Preparando el día de ${name}`} />;
   const { crew: { expected, present, absent, isWaiting }, log } = day;
   const list = `/personal/lista?obra=${id}`;
-  const missing = absent && (absent.length === 0 ? 'Nadie falta' : `${absent.length} ${absent.length === 1 ? 'falta' : 'faltan'}: ${absent.join(', ')}`);
+  const left = absent ? expected - present - absent.length : 0; // a list can be saved before it is finished
+  const missing = absent && ([
+    absent.length > 0 && `${absent.length} ${absent.length === 1 ? 'falta' : 'faltan'}: ${absent.join(', ')}`,
+    left > 0 && `${left} sin registrar`,
+  ].filter(Boolean).join('. ') || 'Nadie falta');
   return (
     <section aria-label={`Hoy en ${name}`} className="cc-section">
       <div className="cc-flow">

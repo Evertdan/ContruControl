@@ -31,6 +31,14 @@ test('the resident starts with who works today and what is left to do', async ({
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
 });
 
+test('a list that is not finished says who is left, not that nobody is missing', async ({ page }) => {
+  await open(page, [garcia], [['attendance', attended(1, '1')]]);
+  const day = page.getByRole('region', { name: 'Hoy en Casa García' });
+  await expect(day.getByText('1 de 2 en obra')).toBeVisible();
+  await expect(day.getByText('1 sin registrar')).toBeVisible();
+  await expect(day.getByText('Nadie falta')).toHaveCount(0);
+});
+
 test('with two projects each one leads to its own list, and what was taken without a signal counts', async ({ page }) => {
   const phone = await open(page, [garcia, norte]);
   await expect(page.getByRole('region', { name: 'Hoy en Bodega Norte' }).getByText('Sin personal asignado')).toBeVisible();

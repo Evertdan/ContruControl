@@ -58,6 +58,7 @@ test('another account may be of anybody, and without an invoice it has no VAT', 
   expect((await create(await other({ source_type: 'estimate' }))).status).toBe(422);
   await run(sql`update projects set status = 'cancelled' where id = ${company.project}`);
   expect((await create(await advance())).body.error.code).toBe('INVALID_TRANSITION');
+  expect((await create(await advance({ project_id: '' }))).body.error.fields).toEqual({ project_id: 'Elige la obra.' });
 });
 
 test('the late ones and the next ones go apart, with the totals of today', async () => {
