@@ -7,9 +7,9 @@ const walls = { id: '40000000-0000-4000-8000-000000000001', name: 'Albañilería
 const company = { id: 'a', tax_rate: '0.16', auto_approve_limit_cents: 2_000_00, manager_approve_limit_cents: 20_000_00 };
 
 /** A phone with its data downloaded. `isOffline` cuts what is sent and `answer` is what the server says of each expense. */
-async function open(page: Page, role = 'resident') {
+async function open(page: Page, role = 'resident', expenses: { id: string }[] = [], path = '/finanzas/gasto') {
   const phone = { isOffline: false, sent: [] as Record<string, unknown>[], answer: { status: 'applied' } as object };
-  const records = [['company', company], ['project', garcia], ['project', nave], ['budget', { id: garcia.id, categories: [walls], items: [] }]] as const;
+  const records = [['company', company], ['project', garcia], ['project', nave], ['budget', { id: garcia.id, categories: [walls], items: [] }], ...expenses.map((one) => ['expense', one] as const)] as const;
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [garcia.id, nave.id], limits: company } } }));
   await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id, nave.id], is_first: true } })));
   await page.route('**/api/sync/push', (route) => {
@@ -18,8 +18,8 @@ async function open(page: Page, role = 'resident') {
     phone.sent.push(...operations.map(({ payload }) => payload));
     return route.fulfill({ json: { results: operations.map(({ id, payload }) => ({ id, record: { id: payload.id, version: 1 }, ...phone.answer })) } });
   });
-  await page.goto('/finanzas/gasto');
-  await expect(page.getByLabel('¿Cuánto pagaste?')).toBeVisible();
+  await page.goto(path);
+  if (path === '/finanzas/gasto') await expect(page.getByLabel('¿Cuánto pagaste?')).toBeVisible();
   return phone;
 }
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar gasto' }).filter({ visible: true }).click();
@@ -71,4 +71,26 @@ test('what the server refuses stays in the phone with its reason', async ({ page
   await save(page);
   await expect(page.getByText('El servidor no aceptó este gasto')).toBeVisible();
   await expect(page.getByText('Esta obra está detenida. Sigue guardado en este dispositivo.')).toBeVisible();
+});
+
+test('each person sees their own expenses, also the ones that wait in the phone', async ({ page }) => {
+  const one = { id: '60000000-0000-4000-8000-000000000001', type: 'expense', description: 'Renta de retroexcavadora', category: 'machinery_rental', occurred_on: '2026-01-26', total_cents: 24_350_00, project_id: garcia.id, status: 'pending', required_approver: 'admin', decision_reason: null as string | null, created_by: 'luis' };
+  const phone = await open(page, 'resident', [
+    one,
+    { ...one, id: '60000000-0000-4000-8000-000000000002', description: 'Grava y arena', occurred_on: '2026-01-25', total_cents: 1_250_00, status: 'rejected', decision_reason: 'Falta el ticket' },
+    { ...one, id: '60000000-0000-4000-8000-000000000003', description: 'De otra persona', created_by: 'ana' },
+  ], '/finanzas');
+  await expect(page.getByText('26 ene 2026 · Casa García · autoriza un administrador')).toBeVisible();
+  for (const text of ['Por autorizar', 'Rechazado', 'Falta el ticket', '$1,250.00']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  await expect(page.getByText('De otra persona')).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  phone.isOffline = true;
+  await page.getByRole('link', { name: 'Registrar gasto' }).click();
+  await page.getByLabel('¿Cuánto pagaste?').fill('860');
+  await page.getByRole('radio', { name: 'Materiales' }).check();
+  await page.getByLabel('Descripción').fill('Clavo y alambre');
+  await save(page);
+  await page.getByRole('link', { name: 'Ver mis gastos' }).click();
+  await expect(page.getByText('Por subir')).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Clavo y alambre' })).toContainText('$860.00');
 });
