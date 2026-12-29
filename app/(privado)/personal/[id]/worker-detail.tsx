@@ -60,6 +60,7 @@ export function WorkerDetail({ id }: { id: string }) {
           {seesPay && <Owed id={id} />}
         </div>
       )}
+      {worker && <Link className="cc-btn cc-btn--secondary" href={`/personal/${id}/asistencia`}>Ver su asistencia</Link>}
       {worker && canWrite && (
         <div className="cc-row">
           <Link className="cc-btn cc-btn--primary" href={`/personal/${id}/editar`}>Editar</Link>
