@@ -17,16 +17,19 @@ import { todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { ProjectTabs } from '../project-tabs';
+import { useProjectHeader } from '../use-project-header';
 
 type Worker = { id: string; name: string; category: string; status: WorkerStatus; days: number; daily_wage_cents?: number };
 type CrewOf = { version: number; employees: Worker[]; /** Only for whoever can assign them. */ available?: Worker[] };
 type Today = { employees: { employee_id: string; saved: { day_fraction: DayFraction } | null }[] };
 
+const attendance = <Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Asistencia</Link>;
+
 /** The people of a project and who came today. */
 export function Crew({ id }: { id: string }) {
   const { role } = useMember().organization;
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
-  const project = useLoad<{ name: string }>(`/api/projects/${id}`).data;
+  const { name, place, changeStatus, change } = useProjectHeader(id);
   const { status, data: crew, reload } = useLoad<CrewOf>(`/api/projects/${id}/employees`);
   const list = useLoad<Today>(`/api/attendance?project_id=${id}&date=${today}`).data;
   const [isEditing, setIsEditing] = useState(false);
@@ -38,8 +41,9 @@ export function Crew({ id }: { id: string }) {
     return !fraction ? <Badge tone="neutral" icon="clock">Sin lista</Badge> : fraction === '0' ? <Badge tone="error" icon="warning">Falta</Badge> : <Badge tone="success" icon="check">{fraction === '1' ? 'En obra' : 'Medio día'}</Badge>;
   };
   return (
-    <Screen title={project?.name ?? 'Obra'} back={`/proyectos/${id}`} needs="worker.read">
+    <Screen title={name ?? 'Obra'} subtitle={place} back={`/proyectos/${id}`} needs="worker.read" action={<>{changeStatus}{attendance}</>}>
       <ProjectTabs id={id} />
+      {change}
       {status === undefined && <LoadingList label="Cargando al personal de la obra" />}
       {status === 404 && <Message title="No encontramos esta obra" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !crew && <LoadProblem status={status} title="No pudimos cargar al personal" onRetry={reload} />}
@@ -47,7 +51,7 @@ export function Crew({ id }: { id: string }) {
       {crew && (
         <div className="cc-row">
           {permissions['attendance.write'][role] && <Link className="cc-btn cc-btn--primary" href="/personal/lista">Pasar lista</Link>}
-          <Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Asistencia</Link>
+          <div className="cc-only-phone">{attendance}</div>
           {crew.available && <Button variant="secondary" onClick={() => setIsEditing(true)}>Cambiar personal</Button>}
         </div>
       )}

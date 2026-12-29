@@ -9,7 +9,7 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze
 
 async function open(page: Page, role: string, crew: object) {
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [id], limits: {} } } }));
-  await page.route(`**/api/projects/${id}`, (route) => route.fulfill({ json: { id, name: 'Casa García' } }));
+  await page.route(`**/api/projects/${id}`, (route) => route.fulfill({ json: { id, name: 'Casa García', status: 'active', client_name: 'Familia García', location: 'Pachuca' } }));
   await page.route('**/api/attendance?*', (route) => route.fulfill({ json: { employees: [{ employee_id: jose.id, saved: { day_fraction: '1' } }, { employee_id: tomas.id, saved: { day_fraction: '0' } }] } }));
   const sent: unknown[] = [];
   await page.route(`**/api/projects/${id}/employees`, (route) => {
@@ -39,10 +39,19 @@ test('the project says who came today, and its people are changed together', asy
   expect(sent[1]).toEqual({ version: 5, employees: [jose.id, ivan.id] });
 });
 
+test('the desktop says whose the project is and changes its status', async ({ page, isMobile }) => {
+  await open(page, 'manager', { version: 5, employees: [jose] });
+  await expect(page.getByText('Familia García · Pachuca').filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Asistencia', exact: true }).filter({ visible: true })).toHaveCount(1);
+  if (isMobile) return;
+  await page.getByRole('button', { name: 'Cambiar estado' }).click();
+  await expect(page.getByRole('dialog', { name: 'Cambiar estado' })).toBeVisible();
+});
+
 test('a resident sees who works there, without wages nor changes', async ({ page }) => {
   const { daily_wage_cents: _, ...shown } = jose;
   await open(page, 'resident', { version: 5, employees: [shown] });
   await expect(page.getByRole('link', { name: 'José Martínez' })).toBeVisible();
   await expect(page.getByText(/Sueldo|\$/)).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Cambiar personal' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Cambiar/ })).toHaveCount(0);
 });

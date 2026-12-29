@@ -2,16 +2,16 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import sharp from 'sharp';
 
-const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
+const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active', client_name: 'Familia García', location: 'Pachuca' };
 const categories = [{ id: '40000000-0000-4000-8000-000000000001', name: 'Estructura' }, { id: '40000000-0000-4000-8000-000000000002', name: 'Muros' }];
 const photo = (last: number, day: string, more = {}) => ({ id: `80000000-0000-4000-8000-00000000000${last}`, description: null, place: null, latitude: null, longitude: null, budget_category_id: null, category: null, day, taken_at: null, author: 'Luis Hernández', width: 5, height: 4, daily_log_id: null, ...more });
 const losa = photo(1, '2026-01-25', { description: 'Cimbra de losa', place: 'Segundo nivel', budget_category_id: categories[0]!.id, category: 'Estructura', taken_at: '2026-01-25T22:10:00Z', daily_log_id: '60000000-0000-4000-8000-000000000001', latitude: 20.1, longitude: -98.7 });
 const photos = [photo(2, '2026-01-26'), losa];
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
-async function open(page: Page) {
+async function open(page: Page, role = 'resident') {
   const server = { status: 200, asked: [] as URLSearchParams[] };
-  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [garcia.id], limits: {} } } }));
   await page.route('**/api/sync/pull**', (route) => route.fulfill({ json: { changes: [], next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } }));
   await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: garcia }));
   await page.route('**/api/files/*', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400"/>' }));
@@ -31,7 +31,7 @@ test('the photos of a project are filtered by budget line and date', async ({ pa
   const server = await open(page);
   await expect(page.getByRole('heading', { name: '26 ene 2026' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cimbra de losa' })).toBeVisible();
-  const count = page.getByText('Casa García · 2 fotos').filter({ visible: true });
+  const count = page.getByText('Casa García · Familia García · Pachuca · 2 fotos').filter({ visible: true });
   await expect(count).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Estructura', exact: true }).click();
@@ -84,4 +84,12 @@ test('photos of the gallery of the phone are uploaded with what they show', asyn
   await expect(page.getByText('2 fotos guardadas en este dispositivo.')).toBeVisible();
   await expect.poll(() => asked.length).toBe(2);
   expect(asked[0]).toMatchObject({ project_id: garcia.id, description: 'Muro norte', budget_category_id: categories[1]!.id });
+});
+
+test('the desktop changes the status of the project from its photos', async ({ page, isMobile }) => {
+  await open(page, 'manager');
+  await expect(page.getByRole('button', { name: 'Cimbra de losa' })).toBeVisible();
+  if (isMobile) return;
+  await page.getByRole('button', { name: 'Cambiar estado' }).click();
+  await expect(page.getByRole('dialog', { name: 'Cambiar estado' })).toBeVisible();
 });
