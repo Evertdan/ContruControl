@@ -73,7 +73,9 @@ test('editing replaces the lines, calculates again and keeps history', async () 
   const edited = await edit(id, { version: 1, ...changes });
   expect(edited).toMatchObject({ status: 200, body: { version: 2, location: 'Pachuca, Hidalgo', items: [{ name: 'Cimentación', unit_price_cents: 350_000, total_cents: 8_750_000 }, { unit_price_cents: 416, total_cents: 624 }], subtotal_cents: 8_750_624 } });
   expect((await edit(id, { version: 2, ...changes })).body.version).toBe(2);
-  expect(await edit(id, { version: 1, ...changes })).toMatchObject({ status: 409, body: { error: { code: 'VERSION_CONFLICT', current: { version: 2, items: [{ name: 'Cimentación' }, {}] } } } });
+  // The same edit again, because its answer was lost, is not a change of somebody else.
+  expect(await edit(id, { version: 1, ...changes })).toMatchObject({ status: 200, body: { version: 2 } });
+  expect(await edit(id, { version: 1, ...changes, project_name: 'Otra' })).toMatchObject({ status: 409, body: { error: { code: 'VERSION_CONFLICT', current: { version: 2, items: [{ name: 'Cimentación' }, {}] } } } });
   expect((await edit(id, { version: 2, ...changes, items: [] })).body).toMatchObject({ version: 3, total_cents: 0, margin_bp: null, items: [] });
   expect((await run(sql`select summary from audit_log order by created_at`)).rows.map(({ summary }) => summary)).toEqual(['Creó la cotización Casa residencial García.', 'Editó la cotización Casa residencial García.', 'Editó la cotización Casa residencial García.']);
 });

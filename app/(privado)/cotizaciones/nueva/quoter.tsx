@@ -7,6 +7,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useRecords } from '@/components/offline/sync';
+import { useAskedId } from '@/components/use-asked-id';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { asCopy, bodyOf, type Draft, draftOf, newDraft, type SavedQuote, type Template, withLine, withoutLine, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
@@ -28,6 +29,9 @@ const stepOf = (field: string) => (field === 'client_id' ? 0 : field.startsWith(
 type Start = { clientId?: string; templateId?: string };
 /** The one that was being written on this phone goes first, also without a signal. */
 export function Quoter(start: Start) {
+  // Without a signal only this address opens, so a saved one that was being edited goes on here.
+  const kept = useAskedId('borrador');
+  if (kept) return <EditQuote key={kept} id={kept} />;
   return <Kept place="quote:new" back="/cotizaciones" resume={({ draft, taxRate }) => <Wizard from={draft} taxRate={taxRate} place="quote:new" />}><NewQuote {...start} /></Kept>;
 }
 export function EditQuote({ id }: { id: string }) {
@@ -125,7 +129,8 @@ function Wizard({ from, taxRate, place, back = '/cotizaciones' }: WizardProps) {
     setDraft(copy);
     void save(copy);
   }
-  const hasConflict = problem?.code === 'VERSION_CONFLICT' || problem?.code === 'IDEMPOTENCY_CONFLICT';
+  // Also when somebody sent it meanwhile: it is not edited any more, but what was written here is not lost.
+  const hasConflict = ['VERSION_CONFLICT', 'IDEMPOTENCY_CONFLICT', 'INVALID_TRANSITION'].includes(problem?.code ?? '');
   const isLast = at === steps.length - 1;
   const footer = (
     <div className="cc-row">
@@ -139,7 +144,7 @@ function Wizard({ from, taxRate, place, back = '/cotizaciones' }: WizardProps) {
         {steps.map((name, index) => <li key={name} aria-current={index === at ? 'step' : undefined} data-done={index <= at}><span>{index + 1}. {name}</span></li>)}
       </ol>
       {saved && <Alert tone="success" action={<Link className="cc-btn cc-btn--tertiary" href={`/cotizaciones/${draft.id}/enviar`}>Enviar al cliente</Link>}>Guardamos el borrador. Total para el cliente: {formatMxn(BigInt(saved.total_cents))}.</Alert>}
-      {problem && <Alert tone="error" action={hasConflict ? <Button variant="tertiary" busy={busy} onClick={saveCopy}>Guardar la mía como copia</Button> : wrong !== undefined && wrong !== at && <Button variant="tertiary" className="cc-only-phone" onClick={() => go(wrong)}>Ver qué corregir</Button>}>{problem.message}{!problem.code && !cannotKeep && ' Tus cambios siguen en este teléfono.'}</Alert>}
+      {problem && <Alert tone="error" action={hasConflict ? <Button variant="tertiary" busy={busy} onClick={saveCopy}>Guardar la mía como copia</Button> : wrong !== undefined && wrong !== at && <Button variant="tertiary" className="cc-only-phone" onClick={() => go(wrong)}>Ver qué corregir</Button>}>{problem.message}{!problem.code && !cannotKeep && ' Tus cambios siguen en este dispositivo.'}</Alert>}
       {cannotKeep && <Alert tone="warning">Este teléfono no pudo guardar tus cambios. Guarda el borrador antes de salir.</Alert>}
       {reading.problem && <Alert tone="error">No pudimos leer esa plantilla. {reading.problem.message}</Alert>}
       <div className="cc-quoter">

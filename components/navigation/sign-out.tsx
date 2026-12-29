@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
+import { listDrafts } from '@/lib/offline/drafts';
 import { countWaiting } from '@/lib/offline/pending';
 import { eraseAccount, LocalStore, type Account } from '@/lib/offline/store';
 import { recall, remember } from './remembered';
@@ -13,12 +14,12 @@ function thisAccount(): Account | undefined {
   const me = recall();
   return me?.organization ? { userId: me.user_id, organizationId: me.organization.id } : undefined;
 }
-/** How many captures would be lost. A browser that keeps nothing has none. */
+/** How many captures would be lost, with the quotes that were not saved. A browser that keeps nothing has none. */
 async function countLost(account: Account | undefined): Promise<number> {
   if (!account) return 0;
   try {
     const store = await LocalStore.open(account);
-    try { return await countWaiting(store); } finally { store.close(); }
+    try { return (await countWaiting(store)) + (await listDrafts(account)).length; } finally { store.close(); }
   } catch { return 0; }
 }
 
@@ -51,7 +52,7 @@ export function SignOut() {
       {lost > 0 && (
         <Sheet open title="Cerrar sesión" onClose={() => setLost(0)}>
           <div className="cc-form">
-            <Alert tone="warning">{lost === 1 ? 'Tienes 1 registro sin subir. Si sales ahora, se borra de este dispositivo.' : `Tienes ${lost} registros sin subir. Si sales ahora, se borran de este dispositivo.`}</Alert>
+            <Alert tone="warning">{lost === 1 ? 'Tienes 1 registro sin guardar en el servidor. Si sales ahora, se borra de este dispositivo.' : `Tienes ${lost} registros sin guardar en el servidor. Si sales ahora, se borran de este dispositivo.`}</Alert>
             <Link className="cc-btn cc-btn--primary" href="/pendientes" onClick={() => setLost(0)}>Ver pendientes</Link>
             <Button variant="danger" busy={state === 'busy'} onClick={() => void leave()}>Salir y borrar</Button>
             <Button variant="tertiary" onClick={() => setLost(0)}>Cancelar</Button>

@@ -25,7 +25,7 @@ export function Kept({ place, back, resume, children }: Props) {
   return (
     <Screen title="Cotización" back={back} needs="quote.create">
       {!kept ? <LoadingList label="Buscando lo que dejaste sin guardar" /> : (
-        <StatePanel icon="file" title="Tienes cambios sin guardar" detail={`${kept.draft.project_name || 'Una cotización sin nombre'}${kept.draft.client ? `, para ${kept.draft.client.name}` : ''}. Están solo en este teléfono.`}>
+        <StatePanel icon="file" title="Tienes cambios sin guardar" detail={`${kept.draft.project_name || 'Una cotización sin nombre'}${kept.draft.client ? `, para ${kept.draft.client.name}` : ''}. Están solo en este dispositivo.`}>
           <Button onClick={() => setIsResumed(true)}>Seguir con esos cambios</Button>
           <Button variant="secondary" onClick={() => void discard()}>Descartarlos</Button>
         </StatePanel>

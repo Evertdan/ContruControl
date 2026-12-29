@@ -107,7 +107,7 @@ test('what was not saved survives closing the app without a signal, and a confli
   await page.getByLabel('Nombre de la obra').fill('Casa sin señal');
   await next(2);
   await save();
-  await expect(page.getByText('Tus cambios siguen en este teléfono')).toBeVisible();
+  await expect(page.getByText('Tus cambios siguen en este dispositivo')).toBeVisible();
   await page.goto('/cotizaciones');
   await page.goto(`/cotizaciones/${quote.id}/editar`);
   await expect(page.getByText(/Casa sin señal, para Familia García/)).toBeVisible();
@@ -123,6 +123,39 @@ test('what was not saved survives closing the app without a signal, and a confli
   // The server has it: there is nothing left to go on with.
   await page.reload();
   await expect(page.getByLabel('Nombre de la obra')).toHaveValue('Casa residencial');
+});
+
+test('an unsaved quote is found without a signal, counts before leaving, and is not lost if somebody sent the saved one', async ({ page, isMobile }) => {
+  await openQuote(page, 'draft');
+  const names: string[] = [];
+  await page.route(/\/api\/quotes(\/[^/]*)?$/, (route) => {
+    const method = route.request().method();
+    if (method === 'GET') return route.fallback();
+    names.push(`${method} ${route.request().postDataJSON().project_name}`);
+    return method === 'PATCH' ? route.fulfill({ status: 409, json: { error: { code: 'INVALID_TRANSITION', message: 'Esta cotización ya no se puede editar. Duplícala para cambiarla.' } } }) : route.fulfill({ status: 201, json: { version: 1, total_cents: 616_250_00 } });
+  });
+  await page.goto(`/cotizaciones/${quote.id}/editar`);
+  await page.getByLabel('Nombre de la obra').fill('Casa sin guardar');
+  await expect(async () => {
+    await page.goto('/pendientes');
+    await expect(page.getByRole('heading', { name: 'Cotizaciones sin guardar' })).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await expect(page.getByText('Todo está al día')).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  const link = page.getByRole('link', { name: 'Seguir: Casa sin guardar' });
+  await expect(link).toHaveAttribute('href', `/cotizaciones/nueva?borrador=${quote.id}`);
+
+  await page.goto('/ajustes');
+  await page.getByRole('button', { name: 'Cerrar sesión' }).filter({ visible: true }).first().click();
+  await expect(page.getByRole('dialog', { name: 'Cerrar sesión' })).toContainText('Tienes 1 registro sin guardar en el servidor.');
+  await page.getByRole('link', { name: 'Ver pendientes' }).click();
+  await link.click();
+  await page.getByRole('button', { name: 'Seguir con esos cambios' }).click();
+  for (let left = isMobile ? 2 : 0; left > 0; left--) await page.getByRole('button', { name: 'Continuar' }).click();
+  await page.getByRole('button', { name: 'Guardar borrador' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Guardar la mía como copia' }).click();
+  await expect(page.getByText('Guardamos el borrador')).toBeVisible();
+  expect(names).toEqual(['PATCH Casa sin guardar', 'POST Casa sin guardar (copia)']);
 });
 
 test('it is seen as the client will, without costs, and downloaded', async ({ page }) => {

@@ -73,9 +73,10 @@ export async function createRecord<Fields extends Values>(tx: Transaction, kind:
 /** The version proves that the person saw the current data. The table's trigger counts it. */
 export async function editRecord<Fields extends Values>(tx: Transaction, kind: Kind<Fields>, author: Author, id: string, version: number, fields: Fields, summary: string, lines?: Lines) {
   const before = await findRecord(tx, kind, id, true);
-  if (before.version !== version) throw new AppError('VERSION_CONFLICT', kind.messages.changed, undefined, lines ? await lines.attach(before) : before);
   const saved = await lines?.read();
+  // Before the version: what is asked again because its answer was lost is already here, and nobody changed it.
   if (isSame(kind, before, fields) && saved === lines?.value) return before;
+  if (before.version !== version) throw new AppError('VERSION_CONFLICT', kind.messages.changed, undefined, lines ? await lines.attach(before) : before);
   const columns = sql.join(kind.fields.map((name) => sql`${sql.identifier(name)} = ${param(fields[name]!)}`), sql`, `);
   await tx.execute(sql`update ${sql.identifier(kind.table)} set ${columns} where id = ${id}`);
   if (saved !== lines?.value) await lines?.save();

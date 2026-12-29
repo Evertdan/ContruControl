@@ -104,7 +104,7 @@ test('closing the session with something to upload asks first, and then erases i
   const leave = () => page.getByRole('button', { name: 'Cerrar sesión' }).filter({ visible: true }).first().click();
   await leave();
   const dialog = page.getByRole('dialog', { name: 'Cerrar sesión' });
-  await expect(dialog).toContainText('Tienes 1 registro sin subir. Si sales ahora, se borra de este dispositivo.');
+  await expect(dialog).toContainText('Tienes 1 registro sin guardar en el servidor. Si sales ahora, se borra de este dispositivo.');
   expect(await violations(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
   await expect(dialog).toHaveCount(0);
