@@ -1,7 +1,7 @@
 import { closeProblem, weathers, type Entry } from '@/core/daily-logs/domain/daily-log';
 import { downloaded, isOf, LogProblem, queued, readLog, type, type Captured, type LogOf, type Note, type SavedLog } from './daily-logs.ts';
 import { movePhotos } from './photos.ts';
-import { closing, savedLogOf, type Queued } from './queue.ts';
+import { closing, discard, savedLogOf, type Queued } from './queue.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
 const writing = 'daily_log.note';
@@ -25,6 +25,13 @@ export async function captureClosing(store: LocalStore, log: LogOf): Promise<voi
     if (!id) throw new LogProblem('La bitácora se está sincronizando. Intenta de nuevo.');
     await add(stores, closing, { id, project_id: log.projectId, type: log.type, log_date: log.date }, before ? [before.id] : []);
   });
+}
+
+/** Opens again a day that this phone had not sent yet. The notes that waited for its closing go with it. */
+export async function cancelClosing(store: LocalStore, log: LogOf): Promise<void> {
+  const close = closingOf(await store.read(['outbox'], all), log);
+  if (!close) throw new LogProblem('Esta bitácora ya se cerró. Agrega lo que falta como nota aclaratoria.');
+  await discard(store, close.id);
 }
 
 /** The server asks for the same, and a refused note would be one more thing to solve. */

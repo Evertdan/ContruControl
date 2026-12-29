@@ -12,7 +12,8 @@ import { type LogType, logTypes } from '@/core/daily-logs/domain/daily-log';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import type { LogOf } from '@/lib/offline/daily-logs';
 import { useLog } from '../use-log';
-import { LogForm, type Saved } from './log-form';
+import { ClosedDay } from './closed-day';
+import { LogForm, SaveButtons, type Saved } from './log-form';
 
 type Project = { id: string; name: string; status: string };
 /** Several logs of the same day can have the other types, so each place gets its own id. */
@@ -34,13 +35,15 @@ export function CaptureLog() {
   const projectId = place.projectId ?? (active.length === 1 ? active[0]!.id : '');
   const { date, type, id } = place;
   const log: LogOf | undefined = projectId && date ? { projectId, date, type, id } : undefined;
-  const shown = useLog(log);
+  const [turn, setTurn] = useState(0);
+  const shown = useLog(log, turn);
+  const isClosed = shown?.status === 'closed' || shown?.isClosing;
   const name = projects?.find((one) => one.id === projectId)?.name;
   const change = (part: Partial<Place>) => setPlace({ ...place, ...part, id: crypto.randomUUID() });
-  const canSave = !saved && shown?.status === 'draft';
+  const canSave = !saved && shown && !isClosed;
   const title = type === 'daily' && date === today ? 'Bitácora de hoy' : 'Bitácora';
   return (
-    <Screen title={title} subtitle={name && date && `${name} · ${formatDay(date)}`} back="/inicio" needs="daily_log.create" footer={canSave && <Button type="submit" form="log">Guardar</Button>}>
+    <Screen title={title} subtitle={name && date && `${name} · ${formatDay(date)}`} back="/inicio" needs="daily_log.create" footer={canSave && <div className="cc-row"><SaveButtons /></div>}>
       {isUnavailable ? <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />
         : !store || !projects ? <LoadingList label="Preparando la bitácora" />
         : projects.length === 0 ? <Message title="No tienes obras en curso" detail="Cuando te asignen una, aquí llevarás su bitácora." />
@@ -58,8 +61,8 @@ export function CaptureLog() {
               </SelectField>
             </div>
             {log && !shown && <LoadingList label="Buscando la bitácora de ese día" />}
-            {shown?.status === 'closed' && <Message title="Esta bitácora ya está cerrada" detail="Lo que falte se agrega como nota aclaratoria." />}
-            {log && canSave && <LogForm key={JSON.stringify(log)} log={log} shown={shown} onSaved={setSaved} />}
+            {log && shown && isClosed && <ClosedDay log={log} shown={shown} onChange={() => setTurn(turn + 1)} />}
+            {log && canSave && <LogForm key={JSON.stringify(log)} log={log} shown={shown} onSaved={setSaved} onClosed={() => setTurn(turn + 1)} />}
           </>
         )}
     </Screen>

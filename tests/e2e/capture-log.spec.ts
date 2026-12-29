@@ -152,3 +152,40 @@ test('the same data changed by two people has a choice, and the rest stays', asy
   await expect(page.getByText('Todo está al día')).toBeVisible();
   expect(phone.sent.at(-1)).toMatchObject({ version: 4, weather: null, entries: [{ version: 3, payload: { progress: '0.8' } }] });
 });
+
+test('a day is closed without a signal, clarified, opened again and closed for good', async ({ page }) => {
+  const phone = await open(page, [{ ...saved, entries: [] }]);
+  phone.isOffline = true;
+  const close = page.getByRole('button', { name: 'Cerrar día' }).filter({ visible: true });
+  await close.click();
+  await expect(page.getByText('Agrega al menos una actividad o un incidente antes de cerrar.')).toBeVisible();
+  await page.getByRole('button', { name: 'Agregar actividad' }).click();
+  await page.getByRole('dialog').getByRole('textbox', { name: 'Actividad' }).fill('Colado de losa');
+  await page.getByRole('dialog').getByRole('button', { name: 'Agregar' }).click();
+  await close.click();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('dialog', { name: 'Cerrar el día' }).getByRole('button', { name: 'Cerrar día' }).click();
+  await expect(page.getByText('Día cerrado en este dispositivo')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toHaveCount(0);
+  const note = async (body: string) => {
+    await page.getByRole('button', { name: 'Agregar nota aclaratoria' }).click();
+    await page.getByRole('dialog').getByLabel('Nota').fill(body);
+    await page.getByRole('dialog').getByRole('button', { name: 'Agregar' }).click();
+  };
+  await note('No');
+  await expect(page.getByRole('dialog').getByText('Escribe entre 3 y 2,000 letras.')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click();
+  await note('La olla llegó a las 11.');
+  await expect(page.getByRole('region', { name: 'Notas aclaratorias' }).getByText('Por subir')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Cancelar el cierre' }).click();
+  await expect(page.getByText('Las notas que esperan se descartan.')).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancelar el cierre' }).click();
+  await expect(page.getByText('Colado de losa')).toBeVisible();
+  phone.isOffline = false;
+  await close.click();
+  await page.getByRole('dialog', { name: 'Cerrar el día' }).getByRole('button', { name: 'Cerrar día' }).click();
+  await expect.poll(() => phone.sent.length).toBe(2);
+  expect(phone.sent[0]!.entries).toHaveLength(1);
+  expect(phone.sent[1]).toMatchObject({ id: saved.id, project_id: garcia.id });
+});
