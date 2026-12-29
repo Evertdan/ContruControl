@@ -662,3 +662,47 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-lines .cc-table tr { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--cc-space-3); }
   .cc-lines .cc-table td::before, .cc-lines .cc-table td:not(:first-child, :last-child) { display: none; }
 }
+/* A new purchase order: one card for each material on a phone, a table beside the total on a desktop. */
+.cc-form.cc-purchase { max-width: none; }
+.cc-purchase > *, .cc-purchase .cc-section { align-content: start; grid-template-columns: minmax(0, 1fr); }
+.cc-purchase__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cc-space-4); align-items: start; }
+.cc-purchase__fields > * { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.cc-purchase__fields input { min-width: 0; }
+.cc-purchase__fields > :first-child { grid-column: 1 / -1; }
+.cc-purchase__materials, .cc-purchase__lines { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); }
+.cc-purchase caption { position: absolute; clip-path: inset(50%); }
+.cc-purchase__total .cc-alert p { flex-basis: 8rem; }
+.cc-purchase__picture { display: grid; place-items: center; min-height: 7rem; border-radius: var(--cc-radius-control); background: var(--cc-neutral-bg); color: var(--cc-text-secondary); }
+@media (max-width: 1023px) {
+  .cc-card:is(.cc-purchase__data, .cc-purchase__materials, .cc-purchase__note, .cc-purchase__total) { padding: 0; border: 0; background: none; }
+  .cc-purchase__total dl { padding: var(--cc-space-4); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); }
+  .cc-purchase .cc-table, .cc-purchase .cc-table tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); }
+  .cc-purchase .cc-table thead { display: none; }
+  .cc-purchase .cc-table tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cc-space-3); align-items: start; padding: var(--cc-space-4); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); }
+  .cc-purchase .cc-table td { display: block; padding: 0; border: 0; text-align: start; }
+  .cc-purchase .cc-table td::before, .cc-purchase .cc-table td:nth-child(3) { display: none; }
+  .cc-purchase .cc-table td:first-child { grid-column: 1 / -1; }
+  .cc-purchase .cc-table td:first-child strong { padding-right: 3rem; }
+  .cc-purchase .cc-table td:nth-child(5) { grid-column: 1 / -1; text-align: end; }
+  .cc-purchase .cc-table td:nth-child(5)::before { display: inline; content: 'Importe '; }
+  .cc-purchase .cc-table td:last-child { position: absolute; inset: var(--cc-space-2) var(--cc-space-2) auto auto; }
+}
+@media (min-width: 1024px) {
+  .cc-card.cc-purchase__materials { grid-template: 'title add' auto 'lines lines' auto / minmax(0, 1fr) auto; align-items: center; gap: 0; padding: 0; }
+  .cc-purchase__materials > h2 { grid-area: title; padding: var(--cc-space-4) var(--cc-space-5); }
+  .cc-purchase__materials > .cc-btn { grid-area: add; margin: var(--cc-space-3) var(--cc-space-5); }
+  .cc-purchase__lines { grid-area: lines; gap: 0; }
+  .cc-purchase__lines > p { padding: var(--cc-space-3) var(--cc-space-5); }
+  .cc-purchase .cc-table :is(th, td) { padding: var(--cc-space-3) var(--cc-space-2); vertical-align: middle; }
+  .cc-purchase .cc-table :is(th, td):first-child { padding-left: var(--cc-space-5); }
+  .cc-purchase .cc-table th:last-child { font-size: 0; }
+  .cc-purchase td:not(:first-child) label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cc-purchase .cc-table .cc-control { min-width: 5.5rem; max-width: 7rem; padding-inline: var(--cc-space-2); }
+  .cc-purchase .cc-table td:first-child .cc-control { max-width: none; }
+  .cc-purchase__note { display: grid; gap: var(--cc-space-3); }
+}
+@media (min-width: 1280px) {
+  .cc-form.cc-purchase { grid-template-columns: minmax(0, 1fr) 18rem; align-items: start; }
+  .cc-purchase > .cc-alert { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) { .cc-purchase__fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cc-purchase__fields > :first-child { grid-column: auto; } }

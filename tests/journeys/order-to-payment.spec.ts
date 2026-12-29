@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { addProject, api, expectFacts, expectText, joinCompany, openCompany, row, saved, seen } from './company';
 
 const supplier = 'Materiales del Centro';
-const materials = [{ name: 'Cemento gris', unit: 'bulto', price_cents: 187_35, option: 'Cemento gris, bulto · $187.35', quantity: '75' }, { name: 'Arena', unit: 'm³', price_cents: 433_33, option: 'Arena, m³ · $433.33', quantity: '12.5' }];
+const materials = [{ name: 'Cemento gris', unit: 'bulto', price_cents: 187_35, option: 'Cemento gris, bulto', quantity: '75' }, { name: 'Arena', unit: 'm³', price_cents: 433_33, option: 'Arena, m³', quantity: '12.5' }];
 
 /** A supplier that sells two materials of the inventory. */
 async function addSupplier(page: Page) {
@@ -60,10 +60,13 @@ test('order, authorization, a short delivery, the rest, inventory and payment', 
   await resident.getByLabel('Proveedor', { exact: true }).selectOption(supplier);
   await resident.getByLabel('Para', { exact: true }).selectOption('Casa Nieto');
   for (const { name, option, quantity } of materials) {
-    await resident.getByLabel('Agregar material').selectOption(option);
-    const line = resident.getByRole('region', { name });
-    await line.getByLabel(/^Cantidad/).fill(quantity);
-    await line.getByLabel('Partida').selectOption('Obra negra');
+    await resident.getByRole('button', { name: 'Agregar material' }).click();
+    const panel = resident.getByRole('dialog', { name: 'Agregar material' });
+    await panel.getByLabel('Material', { exact: true }).selectOption(option);
+    await panel.getByLabel('Cantidad').fill(quantity);
+    await panel.getByLabel('Partida').selectOption('Obra negra');
+    await panel.getByRole('button', { name: 'Agregar' }).click();
+    await expect(resident.getByRole('row').filter({ hasText: name })).toBeVisible();
   }
   await expectFacts(resident, 'Total', { Subtotal: '$19,467.88', 'IVA 16%': '$3,114.86', Total: '$22,582.74' });
   await expect(resident.getByText('Pasa de $20,000. Lo autoriza un administrador.')).toBeVisible();
