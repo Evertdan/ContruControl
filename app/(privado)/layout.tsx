@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { MemberProvider } from '@/components/navigation/member';
+import { OpenOffline } from '@/components/open-offline';
 
 export default function PrivateLayout({ children }: { children: ReactNode }) {
-  return <MemberProvider>{children}</MemberProvider>;
+  return <><OpenOffline /><MemberProvider>{children}</MemberProvider></>;
 }

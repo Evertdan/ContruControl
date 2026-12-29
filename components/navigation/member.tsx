@@ -1,15 +1,15 @@
 'use client';
-import { createContext, type ReactNode, useContext, useEffect } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import type { Role } from '@/core/shared/permissions';
 import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 import { useLoad } from '../use-load';
+import { type Me, offlinePages, recall, remember } from './remembered';
 import { SignOut } from './sign-out';
 
 export type Limits = { auto_approve_limit_cents: number; manager_approve_limit_cents: number };
-type Organization = { id: string; name: string; role: Role; project_ids: string[]; read_only_since: string | null; limits: Limits };
-type Me = { profile: { name: string } | null; organization: Organization | null };
-export type Member = { name: string; organization: Organization; /** Reads it again after changing what every screen shows. */ reload: () => void };
+export type Organization = { id: string; name: string; role: Role; project_ids: string[]; read_only_since: string | null; limits: Limits };
+export type Member = { name: string; organization: Organization; userId: string; /** What is shown is what the phone remembers. */ isOffline: boolean; /** Reads it again after changing what every screen shows. */ reload: () => void };
 
 const Context = createContext<Member | null>(null);
 /** Who is using the screen and in which company. */
@@ -23,8 +23,20 @@ export function useMember(): Member {
 export function MemberProvider({ children }: { children: ReactNode }) {
   const { status, data, reload } = useLoad<Me>('/api/me');
   const isWithout = status === 403 || data?.organization === null; // the access to this company ended, or there is none
-  useEffect(() => { if (isWithout) window.location.replace('/empresas'); }, [isWithout]);
-  if (data?.organization) return <Context value={{ name: data.profile?.name ?? '', organization: data.organization, reload }}>{children}</Context>;
+  const [kept, setKept] = useState<Me | null>();
+  // Without a signal the screens open with who used them last here. The server still decides each thing they do.
+  if (kept === undefined && (status === 0 || (status ?? 0) >= 500)) setKept(recall());
+  useEffect(() => {
+    if (data || status === 401 || status === 403) remember(data?.organization ? data : null);
+    if (data?.organization) void navigator.serviceWorker?.ready.then(({ active }) => active?.postMessage({ keep: offlinePages }));
+    if (isWithout) window.location.replace('/empresas');
+  }, [data, status, isWithout]);
+  useEffect(() => {
+    window.addEventListener('online', reload);
+    return () => window.removeEventListener('online', reload);
+  }, [reload]);
+  const me = data ?? (status === 401 || status === 403 ? undefined : kept);
+  if (me?.organization) return <Context value={{ name: me.profile?.name ?? '', organization: me.organization, userId: me.user_id, isOffline: !data, reload }}>{children}</Context>;
   return (
     <main className="cc-start">
       <h1>ContruControl</h1>

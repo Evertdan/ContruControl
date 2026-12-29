@@ -8,7 +8,8 @@ type Answer = (request: { url: string }, options: { signal?: AbortSignal }) => P
 /** Runs public/sw.js with the given network and a start page that says "saved". */
 function navigate(path: string, network: Answer) {
   const listeners: Record<string, (event: object) => void> = {};
-  const caches = { match: async () => new Response('saved'), open: async () => ({ match: async () => undefined, add: async () => {}, put: async () => {} }), keys: async () => [] };
+  // Only the start page is kept here, asked by its address or by its request.
+  const caches = { match: async (page: string | { url: string }) => (new URL(typeof page === 'string' ? page : page.url, site).pathname === '/' ? new Response('saved') : undefined), open: async () => ({ match: async () => undefined, add: async () => {}, put: async () => {} }), keys: async () => [] };
   const self = { location: new URL(`${site}/sw.js?v=1`), addEventListener: (name: string, listener: (event: object) => void) => { listeners[name] = listener; } };
   runInContext(readFileSync('public/sw.js', 'utf8'), createContext({ self, caches, fetch: network, Response, URL, AbortController, setTimeout, clearTimeout }));
   return new Promise<Response>((resolve) => {

@@ -1,6 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
 import { permissions, type Action } from '@/core/shared/permissions';
+import { Alert } from '../ui/alert';
 import { NoAccess } from '../ui/states';
 import { AppShell } from './app-shell';
 import { useMember } from './member';
@@ -9,10 +10,11 @@ type Props = { title: string; subtitle?: string; back?: string; footer?: ReactNo
 
 /** A private screen with its frame. `needs` says what the role must be able to do to see it. */
 export function Screen({ needs, footer, action, children, ...frame }: Props) {
-  const { name, organization } = useMember();
+  const { name, organization, isOffline } = useMember();
   const isAllowed = !needs || Boolean(permissions[needs][organization.role]);
   return (
     <AppShell member={{ name, company: organization.name, role: organization.role }} {...frame} footer={isAllowed ? footer : undefined} action={isAllowed ? action : undefined}>
+      {isOffline && <Alert tone="info">Sin conexión. Lo que consultas y guardas en el servidor vuelve al recuperar la señal.</Alert>}
       {isAllowed ? children : <NoAccess />}
     </AppShell>
   );

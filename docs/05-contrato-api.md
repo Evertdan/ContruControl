@@ -55,7 +55,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | --- | --- |
 | `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at` |
 | `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue. Solo acepta peticiones de su propio sitio |
-| `GET /api/me` | `profile` y `organization`: empresa activa, rol, proyectos, límites y desde cuándo es de solo lectura. Sin empresa elegida, `organization` es nulo |
+| `GET /api/me` | `user_id`, `profile` y `organization`: empresa activa, rol, proyectos, límites y desde cuándo es de solo lectura. Sin empresa elegida, `organization` es nulo |
 | `GET, PATCH /api/settings/profile` | Perfil propio: nombre y teléfono se editan, el correo no |
 | `GET, PUT, DELETE /api/settings/profile/photo` | Foto propia. `PUT` recibe la imagen, PNG, JPG o WebP de hasta 10 MB |
 | `GET, PUT, DELETE /api/settings/profile/signature` | Firma propia guardada. `PUT` recibe el PNG dibujado, de hasta 1 MB. Lo ya firmado no cambia |

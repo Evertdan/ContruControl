@@ -64,3 +64,24 @@ test('it keeps no answer of the API nor a quote of a client', async ({ page, con
   await context.setOffline(true);
   await expect(page.goto('/cotizacion/no-existe')).rejects.toThrow('ERR_INTERNET_DISCONNECTED');
 });
+
+const member = { user_id: 'ana', profile: { name: 'Ana', email: 'ana@example.test' }, organization: { id: 'one', name: 'Constructora de Prueba', role: 'manager', project_ids: [], read_only_since: null, limits: {} } };
+const kept = (page: Page) => page.evaluate(async () => { const names: string[] = []; for (const name of await caches.keys()) for (const { url } of await (await caches.open(name)).keys()) names.push(new URL(url).pathname); return names; });
+
+test('a private screen opens without a signal for who used it last, until the session ends', async ({ page, context }) => {
+  let status = 200;
+  await context.route('**/api/me', (route) => (status === 0 ? route.abort() : route.fulfill({ status, json: status === 200 ? member : { error: { code: 'UNAUTHENTICATED' } } })));
+  await page.goto('/inicio');
+  await expect.poll(() => kept(page), { timeout: 20_000 }).toEqual(expect.arrayContaining(['/inicio', '/cotizaciones/nueva']));
+  expect(await page.evaluate(() => localStorage.getItem('cc_member'))).not.toContain('ana@example.test');
+  status = 0;
+  await context.setOffline(true);
+  await page.goto('/cotizaciones/nueva');
+  await expect(page.getByText('Sin conexión. Lo que consultas')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nueva cotización' })).toBeVisible();
+  // The signal comes back and the session had ended: nobody stays inside.
+  status = 401;
+  await context.setOffline(false);
+  await expect(page).toHaveURL(/\/entrar$/);
+  expect(await page.evaluate(() => localStorage.getItem('cc_member'))).toBeNull();
+});

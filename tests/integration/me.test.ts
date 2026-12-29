@@ -26,7 +26,7 @@ test('it says who entered, and in the chosen company the role, the projects and 
   const userId = randomUUID();
   await db.execute(sql`insert into user_settings (user_id, name, phone) values (${userId}, 'Persona de Prueba', '7715550100')`);
   session.current = { userId, organizationId: null };
-  expect(await me()).toEqual({ status: 200, body: { profile: { name: 'Persona de Prueba', email: null, phone: '7715550100' }, organization: null } });
+  expect(await me()).toEqual({ status: 200, body: { user_id: userId, profile: { name: 'Persona de Prueba', email: null, phone: '7715550100' }, organization: null } });
 
   const company = await createCompany(db);
   session.current = await signIn(company, 'resident');
