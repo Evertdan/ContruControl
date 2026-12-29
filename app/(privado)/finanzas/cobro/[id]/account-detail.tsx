@@ -1,6 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { PdfSheet } from '@/components/files/pdf-sheet';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -10,14 +12,21 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { paymentMethods } from '@/core/finance/domain/expense';
 import { addDays, formatDay, todayIn } from '@/core/shared/dates';
+import { permissions } from '@/core/shared/permissions';
 import { money } from '../../movement-status';
 import { type Payment, stateOf, type WholeAccount } from '../account';
+import { Cancel } from './cancel';
 
 /** What is owed of one account, and each payment that already came in. */
 export function AccountDetail({ id }: { id: string }) {
   const { status, data: account, reload } = useLoad<WholeAccount>(`/api/receivables/${id}`);
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const { organization: { role } } = useMember();
+  const [canCollect, canCancel] = [Boolean(permissions['income.create'][role]), Boolean(permissions['income.update'][role])];
   const [isReminding, setIsReminding] = useState(false);
+  /** The account itself, or one of its payments. */
+  const [cancelling, setCancelling] = useState<{ payment?: Payment }>();
+  const [printing, setPrinting] = useState<Payment>();
   const state = account && stateOf({ status: account.status, due: account.due_date < today ? 'overdue' : account.due_date <= addDays(today, 7) ? 'soon' : 'later' });
   return (
     <Screen title={account?.description ?? 'Cuenta por cobrar'} subtitle={account?.debtor_name} back="/finanzas/cobro" needs="income.read">
@@ -36,12 +45,18 @@ export function AccountDetail({ id }: { id: string }) {
             </dl>
             {account.project_id && <Link href={`/proyectos/${account.project_id}`}>Ver la obra</Link>}
           </section>
-          {account.reminder && <div className="cc-row"><Button variant="secondary" onClick={() => setIsReminding(true)}>Recordar por WhatsApp</Button></div>}
+          <div className="cc-row">
+            {canCollect && account.pending_cents > 0 && <Link className="cc-btn cc-btn--primary" href={`/finanzas/cobro/${id}/registrar`}>Registrar cobro</Link>}
+            {account.reminder && <Button variant="secondary" onClick={() => setIsReminding(true)}>Recordar por WhatsApp</Button>}
+            {canCancel && account.source_type !== 'estimate' && account.status === 'open' && <Button variant="tertiary" onClick={() => setCancelling({})}>Cancelar cuenta</Button>}
+          </div>
           <section className="cc-card cc-section" aria-labelledby="payments">
             <h2 id="payments">Cobros</h2>
             {account.payments.length === 0 && <p className="cc-note">Aún no hay cobros.</p>}
-            <ul className="cc-divided">{account.payments.map((one) => <li key={one.id}><Received payment={one} /></li>)}</ul>
+            <ul className="cc-divided">{account.payments.map((one) => <li key={one.id}><Received payment={one} onPrint={() => setPrinting(one)} {...(canCancel && !one.cancelled_at && { onCancel: () => setCancelling({ payment: one }) })} /></li>)}</ul>
           </section>
+          {cancelling && <Cancel account={account} {...cancelling} onClose={() => setCancelling(undefined)} onDone={() => { setCancelling(undefined); reload(); }} />}
+          {printing && <PdfSheet title="Recibo de cobro" address={`/api/receivables/${id}/payments/${printing.id}/pdf`} gone="No encontramos este cobro." name={`Recibo ${account.description} ${printing.paid_on}`} onClose={() => setPrinting(undefined)} />}
           {isReminding && account.reminder && <Remind reminder={account.reminder} name={account.debtor_name} onClose={() => setIsReminding(false)} />}
         </>
       )}
@@ -49,7 +64,7 @@ export function AccountDetail({ id }: { id: string }) {
   );
 }
 
-function Received({ payment: { transaction_id, paid_on, amount_cents, payment_method, cancelled_at, cancel_reason } }: { payment: Payment }) {
+function Received({ payment: { transaction_id, paid_on, amount_cents, payment_method, cancelled_at, cancel_reason }, onPrint, onCancel }: { payment: Payment; onPrint: () => void; onCancel?: () => void }) {
   return (
     <div className="cc-split">
       <div>
@@ -57,7 +72,11 @@ function Received({ payment: { transaction_id, paid_on, amount_cents, payment_me
         <p className="cc-note">{paymentMethods[payment_method]}</p>
         {cancelled_at && <p><Badge tone="neutral" icon="close">Cancelado</Badge> {cancel_reason}</p>}
       </div>
-      <strong>{money(amount_cents)}</strong>
+      <div>
+        <strong>{money(amount_cents)}</strong>
+        <Button variant="tertiary" aria-label={`Recibo del ${formatDay(paid_on)}`} onClick={onPrint}>Recibo</Button>
+        {onCancel && <Button variant="tertiary" aria-label={`Cancelar el cobro del ${formatDay(paid_on)}`} onClick={onCancel}>Cancelar</Button>}
+      </div>
     </div>
   );
 }
