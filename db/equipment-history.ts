@@ -4,7 +4,7 @@ import type { Transaction } from './tenant';
 
 export const eventTypes = ['usage', 'fuel', 'failure', 'maintenance', 'assignment'] as const;
 export type HistoryLine = {
-  id: string; type: (typeof eventTypes)[number]; occurred_on: string; until_on: string | null; author: string | null; /** Without a name when it is out of reach. */ project: string | null;
+  id: string; type: (typeof eventTypes)[number]; occurred_on: string; until_on: string | null; author: string | null; /** Without a name when it is out of reach. */ project: string | null; is_elsewhere: boolean;
   hours: string | null; liters: string | null; meter_value: string | null; description: string | null; service_type: string | null; failure_type: string | null; severity: string | null; resolution: string | null; photo_count: number;
   /** What it cost today: the one of its expense, also if somebody corrected it. */ cost_cents: number; expense: { id: string; folio: string; status: string } | null;
 };
@@ -19,7 +19,7 @@ const expense = sql`left join lateral (
 export async function historyOfEquipment(tx: Transaction, equipmentId: string, { after, limit }: Page, { type, projectIds }: { type?: HistoryLine['type'] | undefined; projectIds?: string[] | undefined }): Promise<(HistoryLine & { place: string })[]> {
   const place = sql`(e.occurred_on::text || to_char(e.created_at at time zone 'utc', ' YYYY-MM-DD HH24:MI:SS.US')) collate "C"`;
   const { rows } = await tx.execute<HistoryLine & { place: string }>(sql`
-    select e.id, e.type, e.occurred_on::text as occurred_on, e.until_on::text as until_on, (select name from team_members t where t.user_id = e.created_by limit 1) as author, p.name as project,
+    select e.id, e.type, e.occurred_on::text as occurred_on, e.until_on::text as until_on, (select name from team_members t where t.user_id = e.created_by limit 1) as author, p.name as project, (e.project_id is not null and p.id is null) as is_elsewhere,
       trim_scale(e.hours)::text as hours, trim_scale(e.liters)::text as liters, trim_scale(e.meter_value)::text as meter_value, e.description, e.service_type, e.failure_type, e.severity, e.resolution,
       (select count(*) from file_links l where l.entity_type = 'equipment_event' and l.entity_id = e.id)::int as photo_count,
       (case when x.id is null then e.cost_cents when x.status in ('approved', 'pending') then x.total_cents else 0 end)::float8 as cost_cents,

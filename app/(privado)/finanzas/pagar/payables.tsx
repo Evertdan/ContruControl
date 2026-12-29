@@ -63,7 +63,7 @@ function List({ supplier }: { supplier: string }) {
       </div>
       {status === undefined && <LoadingList label="Cargando las cuentas" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar las cuentas" onRetry={reload} />}
-      {rows?.length === 0 && (q || view !== 'pending' ? <Message title="Ninguna cuenta coincide" detail="Prueba con otra búsqueda o elige otras cuentas." /> : <Message title="No debes nada" detail="Al recibir un pedido, su cuenta aparece aquí." />)}
+      {rows?.length === 0 && (q || view !== 'pending' ? <Message title="Ninguna cuenta coincide" detail="Prueba con otra búsqueda o elige otras cuentas." /> : <Message title={supplier ? 'No le debes nada a este proveedor' : 'No debes nada'} detail="Al recibir un pedido, su cuenta aparece aquí." />)}
       {rows && rows.length > 0 && (
         <>
           <ul className="cc-links cc-only-phone" aria-label="Cuentas por pagar">

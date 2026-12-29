@@ -82,3 +82,10 @@ test('a resident registers use and fuel, but does not service or assign', async 
   await expect(page.getByRole('link', { name: 'Servicio', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Asignar', exact: true })).toHaveCount(0);
 });
+
+test('one stopped machine is said in singular', async ({ page }) => {
+  await open(page, '/equipos');
+  await page.route(/\/api\/equipment(\?|$)/, (route) => route.fulfill({ json: { data: [], next_cursor: null, totals: { active: 0, failure: 0, maintenance: 0, inactive: 1, in_transit: 0 } } }));
+  await page.reload();
+  await expect(page.getByText('1 inactivo', { exact: true }).filter({ visible: true })).toBeVisible();
+});

@@ -16,7 +16,7 @@ import { permissions } from '@/core/shared/permissions';
 import { type Equipment, meterOf, perHour, placeOf, states, type Status } from './equipment';
 
 const shown: { status: Status | ''; label: string }[] = [{ status: '', label: 'Todos' }, { status: 'active', label: 'Operando' }, { status: 'failure', label: 'Con falla' }, { status: 'maintenance', label: 'En mantenimiento' }, { status: 'inactive', label: 'Inactivos' }, { status: 'in_transit', label: 'En tránsito' }];
-const counted = (totals: Record<Status, number>) => shown.filter(({ status }) => status && totals[status] > 0).map(({ status, label }) => `${totals[status as Status]} ${label.toLowerCase()}`).join(' · ');
+const counted = (totals: Record<Status, number>) => shown.filter(({ status }) => status && totals[status] > 0).map(({ status, label }) => `${totals[status as Status]} ${status === 'inactive' && totals[status] === 1 ? 'inactivo' : label.toLowerCase()}`).join(' · ');
 
 /** The machines and vehicles, with what each one shows in its meter. */
 export function Fleet() {

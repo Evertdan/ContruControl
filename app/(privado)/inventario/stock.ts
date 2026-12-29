@@ -8,14 +8,16 @@ export type PlaceLevel = { location_id: string; name: string; kind: 'warehouse' 
 export type Stock = { id: string; name: string; unit: string; category: string | null; quantity: string; value_cents?: number; places: PlaceLevel[] };
 export type Place = { id: string; name: string; kind: 'warehouse' | 'project'; project_id: string | null };
 
-export const levels: Record<LevelStatus, { tone: Tone; icon: IconName; label: string }> = {
+export const levels: Record<LevelStatus | 'none', { tone: Tone; icon: IconName; label: string }> = {
   negative: { tone: 'error', icon: 'warning', label: 'Negativo' },
   low: { tone: 'warning', icon: 'warning', label: 'Bajo' },
   enough: { tone: 'success', icon: 'check', label: 'Suficiente' },
+  none: { tone: 'neutral', icon: 'minus', label: 'Sin existencias' },
 };
 const worst: LevelStatus[] = ['negative', 'low', 'enough'];
 /** The worst of its places: one that is running out is not hidden by another that is full. */
-export const statusOf = (places: PlaceLevel[]): LevelStatus => worst.find((status) => places.some((one) => one.status === status)) ?? 'enough';
+/** Without any place, there is none of it and nobody said how much there should be. */
+export const statusOf = (places: PlaceLevel[]): LevelStatus | 'none' => worst.find((status) => places.some((one) => one.status === status)) ?? 'none';
 
 export type Movement = {
   id: string; type: 'reception' | 'consumption' | 'transfer' | 'adjustment'; material_id: string; material: string; unit: string; quantity: string; occurred_on: string; reason: string | null; author: string | null;

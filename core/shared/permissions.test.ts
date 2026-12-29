@@ -157,6 +157,7 @@ test('without a plan everything can be read and nothing changed', () => {
   const open = (Object.keys(permissions) as Action[]).filter((action) => { if (!permissions[action].admin) return false; try { return authorize(ended, action); } catch (error) { expect(error).toMatchObject({ code: 'SUBSCRIPTION_READ_ONLY', status: 402 }); return false; } });
   expect(open.filter((action) => !/\.read(_|$)/.test(action)).sort()).toEqual(['organization.close', 'organization.export', 'profile.update', 'simulator.use']);
   expect(open).toContain('expense.read');
+  expect(() => authorize(ended, 'project.create')).toThrow('todavía no se puede contratar desde la app');
   expect([reaches(ended, 'expense.read', { projectId: 'p', createdBy: 'u' }), reaches(ended, 'expense.approve', { projectId: 'p', createdBy: 'u' })]).toEqual([true, false]);
   expect(() => authorize({ ...ended, role: 'accountant' }, 'project.create')).toThrow('Tu rol');
   expect([asOf(ended, '2026-01-30T12:00:00-06:00').readOnlySince, asOf(ended, '2026-01-31T00:00:00Z').readOnlySince, asOf(ended, undefined).readOnlySince]).toEqual([undefined, ended.readOnlySince, ended.readOnlySince]);

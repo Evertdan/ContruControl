@@ -46,7 +46,7 @@ function Delivery({ reception: { receiver, needs_review, notes, items, files }, 
   );
 }
 
-function Close({ order: { id, version, items }, onClose, onDone }: { order: Order; onClose: () => void; onDone: () => void }) {
+function Close({ order: { id, version, items, project_id }, onClose, onDone }: { order: Order; onClose: () => void; onDone: () => void }) {
   const { busy, problem, send } = useSend();
   const [reason, setReason] = useState('');
   const missing = items.filter((one) => Number(one.received_quantity) < Number(one.quantity));
@@ -56,7 +56,7 @@ function Close({ order: { id, version, items }, onClose, onDone }: { order: Orde
   return (
     <Sheet open title="Cerrar con faltantes" onClose={() => { if (!busy) onClose(); }}>
       {problem && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' ? <Button variant="tertiary" onClick={onDone}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
-      <p>Ya no se espera lo que falta de {missing.map(({ product_name }) => product_name).join(', ')}, y deja de contar en el presupuesto.</p>
+      <p>Ya no se espera lo que falta de {missing.map(({ product_name }) => product_name).join(', ')}{project_id && ', y deja de contar en el presupuesto'}.</p>
       <TextAreaField label="Motivo (opcional)" rows={3} maxLength={500} value={reason} error={problem?.fields.reason} onChange={(event) => setReason(event.target.value)} />
       <div className="cc-row">
         <Button variant="secondary" disabled={busy} onClick={onClose}>Volver</Button>

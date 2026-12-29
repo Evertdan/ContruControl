@@ -54,6 +54,17 @@ test('a resident is not sent where they cannot enter', async ({ page }) => {
   for (const name of ['Cotizar ahora', 'Ir a mi equipo', 'Cambiar los límites']) await expect(page.getByRole('link', { name })).toHaveCount(0);
 });
 
+for (const role of ['resident', 'accountant']) {
+  test(`who does not quote is not told to, as ${role}`, async ({ page }) => {
+    await openHelp(page, role);
+    for (const title of ['Crear una cotización', 'Trabajar sin conexión']) await page.locator('summary').filter({ hasText: title }).click();
+    await expect(page.getByText('Las cotizaciones las crea el Admin o el Gerente.')).toBeVisible();
+    await expect(page.getByText('Toca «Cotizar»', { exact: false })).toHaveCount(0);
+    await expect(page.getByText(/Borradores de cotización/)).toHaveCount(0);
+    await expect(page.getByText('Borradores de pedido.')).toHaveCount(role === 'resident' ? 1 : 0);
+  });
+}
+
 test('the help is filtered by what is needed, without accents or capital letters', async ({ page }) => {
   await openHelp(page, 'admin');
   const field = page.getByRole('searchbox', { name: '¿Qué necesitas?' });
@@ -63,6 +74,8 @@ test('the help is filtered by what is needed, without accents or capital letters
   await expect(topics.filter({ hasText: 'Autorizar gastos' })).toHaveCount(0);
   await field.fill('prenomina');
   await expect(topics).toHaveText([/Trabajar sin conexión/]);
+  await field.fill('contador');
+  await expect(topics).toHaveText([/Invitar a tu equipo/]);
   await field.fill('zzz');
   await expect(topics).toHaveCount(0);
   await expect(page.getByText('No encontramos ese tema')).toBeVisible();

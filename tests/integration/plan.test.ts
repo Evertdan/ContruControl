@@ -52,7 +52,7 @@ test('a full plan refuses another project, and keeps the ones that there are', a
   await subscribe('independent');
   await add(2);
   expect((await create()).status).toBe(201);
-  expect(await create()).toMatchObject({ status: 402, body: { error: { code: 'PLAN_LIMIT_REACHED', message: expect.stringContaining('4 obras activas') } } });
+  expect(await create()).toMatchObject({ status: 402, body: { error: { code: 'PLAN_LIMIT_REACHED', message: expect.stringMatching(/4 obras activas\. Todavía no se puede cambiar de plan desde la app/) } } });
   expect((await plan()).body.usage.projects).toBe(4);
   expect(await move('suspended')).toBe(200);
   expect((await create()).status).toBe(201);

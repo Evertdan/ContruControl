@@ -24,7 +24,7 @@ const event = z.discriminatedUnion('type', [
   z.strictObject({ id: uuid, version, type: z.literal('repaired'), to_location_id: place, notes }),
   z.strictObject({ id: uuid, version, type: z.literal('retire'), retire_reason: z.enum(['wear', 'breakage', 'theft', 'sale', 'other'], 'Elige el motivo.'), responsible_employee_id: uuid.nullable().default(null), notes }),
 ], 'Elige qué vas a registrar.');
-const reasons: Record<RetireReason, string> = { wear: 'desgaste', breakage: 'rotura', theft: 'robo o extravío', sale: 'venta', other: 'otro motivo' };
+const reasons: Record<RetireReason, string> = { wear: 'desgaste', breakage: 'daño', theft: 'robo o extravío', sale: 'venta', other: 'otro motivo' };
 
 /** Saves the change of a piece, if it can pass to that state. Each project reads only what happened in it. */
 export async function changeAsset(tx: Transaction, person: AuthContext, action: Action, { asset, from, to }: { asset: Asset; from: Place | undefined; to: Place | undefined }, one: Omit<AssetEvent, 'asset_id' | 'from_location_id' | 'to_location_id'>, summary: string): Promise<void> {

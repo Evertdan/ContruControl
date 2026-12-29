@@ -74,7 +74,7 @@ test('each delivery says who received it, and the rest is closed', async ({ page
   for (const text of ['Recibió Luis Hernández', '20 bulto bien · 2 con daño · faltaron 28', 'Bolsas rotas', 'Traen el resto el viernes']) await expect(deliveries.getByText(text)).toBeVisible();
   await expect(deliveries.getByRole('link', { name: 'remision.jpg' })).toHaveAttribute('href', '/api/files/f1');
   await deliveries.getByRole('button', { name: 'Cerrar con faltantes' }).click();
-  await expect(page.getByText(/lo que falta de Cemento gris, Grava 3\/4/)).toBeVisible();
+  await expect(page.getByText('Ya no se espera lo que falta de Cemento gris, Grava 3/4, y deja de contar en el presupuesto.')).toBeVisible();
   expect(await violations(page)).toEqual([]);
   server.order = { ...server.order, status: 'closed', status_reason: 'Ya no lo tienen' };
   await page.getByLabel('Motivo (opcional)').fill('Ya no lo tienen');
@@ -94,4 +94,10 @@ test('on a desktop nothing covers the amounts of the materials', async ({ page, 
   const tracking = (await page.getByRole('region', { name: 'Seguimiento' }).boundingBox())!;
   expect(table.x + table.width).toBeLessThanOrEqual(card.x + card.width);
   expect(card.x + card.width <= tracking.x || card.y + card.height <= tracking.y).toBe(true);
+});
+
+test('closing an order of a warehouse says nothing of a budget', async ({ page }) => {
+  await open(page, { project_id: null, place_name: 'Bodega central' });
+  await page.getByRole('button', { name: 'Cerrar con faltantes' }).click();
+  await expect(page.getByText('Ya no se espera lo que falta de Cemento gris, Grava 3/4.', { exact: true })).toBeVisible();
 });

@@ -22,8 +22,8 @@ export async function getSubscription(person: AuthContext, db: Database = databa
 }
 
 const full: Record<keyof Limits, (limit: number) => string> = {
-  users: (limit) => `Tu plan incluye ${limit} usuarios. Cambia de plan para agregar más.`,
-  projects: (limit) => `Tu plan incluye ${limit} obras activas. Cambia de plan, o termina o suspende una obra.`,
+  users: (limit) => `Tu plan incluye ${limit} usuarios y todavía no se puede cambiar de plan desde la app. Para agregar a alguien, quita un acceso o cancela una invitación.`,
+  projects: (limit) => `Tu plan incluye ${limit} obras activas. Todavía no se puede cambiar de plan desde la app: para agregar otra, termina o suspende una obra.`,
 };
 /** Call it after adding, in the same transaction: if it does not fit, nothing is added. */
 export async function stayWithinPlan(tx: Transaction, organizationId: string, kind: keyof Limits): Promise<void> {
