@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
@@ -11,16 +11,17 @@ import { money } from '../finanzas/movement-status';
 import { OrderBadge, type OrderStatus } from './order-status';
 
 type Listed = { id: string; folio: string | null; status: OrderStatus; supplier: string; place_name: string; required_date: string | null; total_cents: number };
-type Counts = { pending_approval: number; to_receive: number };
+export type Counts = { pending_approval: number; to_receive: number };
 type Group = '' | 'draft' | 'received' | keyof Counts;
 const groups: [Group, string][] = [['', 'Todos'], ['draft', 'Borradores'], ['pending_approval', 'Por autorizar'], ['to_receive', 'Por recibir'], ['received', 'Recibidos']];
 const folio = (one: Listed) => one.folio ?? 'Sin folio';
 const needed = ({ required_date }: Listed) => (required_date ? formatDay(required_date) : 'Sin fecha');
 
 /** Every one, or those of a project. */
-export function OrderList({ q = '', projectId = '' }: { q?: string; projectId?: string }) {
+export function OrderList({ q = '', projectId = '', onCounts }: { q?: string; projectId?: string; onCounts?: (counts: Counts) => void }) {
   const [group, setGroup] = useState<Group>('');
   const { status, rows, first, reload, next } = useList<Listed, undefined, { counts: Counts }>('/api/purchase-orders', { q, project_id: projectId, status: group });
+  useEffect(() => { if (first) onCounts?.(first.counts); }, [first, onCounts]);
   const waiting = (one: Group) => (one === 'pending_approval' || one === 'to_receive' ? (first?.counts[one] ?? 0) : 0);
   return (
     <>
@@ -36,7 +37,7 @@ export function OrderList({ q = '', projectId = '' }: { q?: string; projectId?: 
             {rows.map((one) => (
               <li key={one.id}>
                 <Link href={`/pedidos/${one.id}`}>
-                  <span><strong>{folio(one)}</strong><span className="cc-note cc-block">{[one.supplier, projectId ? needed(one) : one.place_name].join(' · ')}</span><OrderBadge status={one.status} /></span>
+                  <span><strong>{folio(one)}</strong><span className="cc-note cc-block">{[one.supplier, projectId ? needed(one) : one.place_name, !projectId && one.required_date && formatDay(one.required_date).replace(/ \d{4}$/, '')].filter(Boolean).join(' · ')}</span><OrderBadge status={one.status} /></span>
                   <strong>{money(one.total_cents)}</strong>
                   <Icon name="chevron" />
                 </Link>

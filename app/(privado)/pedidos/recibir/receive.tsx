@@ -1,11 +1,13 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { useSent } from '@/components/offline/use-sent';
 import { useOffline } from '@/components/offline/sync';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { useAskedId } from '@/components/use-asked-id';
+import { permissions } from '@/core/shared/permissions';
 import { readExpected } from '@/lib/offline/receptions';
 import { DeliveryForm } from './delivery-form';
 
@@ -37,6 +39,7 @@ export function Receive() {
 
 function Saved({ id }: { id: string }) {
   const { state, problem } = useSent(id);
+  const canSeeStock = Boolean(permissions['inventory.read'][useMember().organization.role]);
   if (state === 'refused' || state === 'conflict') {
     return (
       <StatePanel icon="warning" title="El servidor no aceptó esta entrega" detail={`${problem} Sigue guardada en este dispositivo.`}>
@@ -47,6 +50,7 @@ function Saved({ id }: { id: string }) {
   return (
     <StatePanel icon={state === 'arrived' ? 'check' : 'cloud'} title="Entrega registrada" detail={state === 'arrived' ? 'El inventario ya se actualizó.' : 'Guardada en este dispositivo. El inventario se actualiza al subirla.'}>
       <Link className="cc-btn cc-btn--primary" href="/pedidos">Volver a pedidos</Link>
+      {canSeeStock && <Link className="cc-btn cc-btn--secondary" href="/inventario">Ver inventario</Link>}
     </StatePanel>
   );
 }

@@ -32,4 +32,5 @@ const hidden = 'otra obra';
 export const whereOf = ({ type, from_name, to_name }: Movement) => (type === 'transfer' ? `De ${from_name ?? hidden} a ${to_name ?? hidden}` : (from_name ?? to_name ?? hidden));
 /** Less only when it leaves for good: a transfer changes the place and not how much there is. */
 export const signedQuantity = ({ type, from_location_id, quantity, unit }: Movement) => `${type === 'transfer' ? '' : from_location_id ? '−' : '+'}${quantity} ${unit}`;
-export const detailOf = (one: Movement) => [formatDay(one.occurred_on), one.type === 'transfer' && one.reason ? `lo llevó ${one.reason}` : one.reason, one.author].filter(Boolean).join(' · ');
+export const notesOf = (one: Movement) => [one.type === 'transfer' && one.reason ? `lo llevó ${one.reason}` : one.reason, one.author].filter(Boolean).join(' · ');
+export const detailOf = (one: Movement) => [formatDay(one.occurred_on), notesOf(one)].filter(Boolean).join(' · ');

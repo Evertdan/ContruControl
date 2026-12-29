@@ -19,8 +19,10 @@ async function open(page: Page, path: string, { role = 'manager', orders = [orde
   return asked;
 }
 
-test('the list says where each order goes and how it is, and is filtered', async ({ page }) => {
+test('the list says where each order goes and how it is, and is filtered', async ({ page, isMobile }) => {
   const asked = await open(page, '/pedidos');
+  await expect(seen(page, '2 por recibir · 1 por autorizar')).toBeVisible();
+  if (isMobile) await expect(seen(page, 'Concretos Hidalgo · Casa García · 2 feb')).toBeVisible();
   for (const text of ['PED-2026-0047', 'Sin folio', 'Bodega Norte', '$44,080.00', 'Por autorizar']) await expect(seen(page, text)).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Por recibir (2)' }).click();

@@ -22,6 +22,7 @@ async function open(page: Page, path: string) {
     phone.sent.push(...operations.map(({ payload }) => payload));
     return route.fulfill({ json: { results: operations.map(({ id }) => (phone.refuse ? { id, status: 'rejected', error: { code: 'INVALID_TRANSITION', message: 'Esta obra está detenida.' } } : { id, status: 'applied', record: { id: 'v1' } })) } });
   });
+  await page.route('**/api/assets?*', (route) => route.fulfill({ json: { data: new URL(route.request().url()).searchParams.get('location_id') === central ? [{ id: 't1', name: 'Vibrador de concreto', code: 'HER-0001', status: 'available' }, { id: 't2', name: 'Rotomartillo', code: 'HER-0002', status: 'in_repair' }] : [], next_cursor: null } }));
   await page.goto(path);
   return phone;
 }
@@ -44,6 +45,9 @@ test('material is used without a signal, and warns when it goes under its minimu
 test('a transfer says who carries it and how each place ends', async ({ page }) => {
   const phone = await open(page, `/inventario/trasladar?material=${material}`);
   await page.getByLabel('De', { exact: true }).selectOption('Bodega central');
+  const tools = page.getByRole('region', { name: 'Herramienta en Bodega central' });
+  await expect(tools.getByRole('link', { name: 'Vibrador de concreto' })).toHaveAttribute('href', '/inventario/herramienta/t1');
+  await expect(tools.getByRole('link', { name: 'Rotomartillo' })).toHaveCount(0);
   await page.getByLabel('A', { exact: true }).selectOption('Bodega central');
   await page.getByLabel('Cantidad').fill('20');
   await page.getByRole('button', { name: 'Registrar traslado' }).click();

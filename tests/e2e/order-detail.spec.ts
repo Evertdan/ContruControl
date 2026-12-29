@@ -32,6 +32,12 @@ test('the detail says what arrived, what is missing and who decided', async ({ p
   expect(await violations(page)).toEqual([]);
 });
 
+test('an approved order without deliveries says that nothing arrived', async ({ page }) => {
+  await open(page, { status: 'approved', receptions: [] });
+  await expect(page.getByText('Recibido 0% · Sin entregas aún')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Compartir' })).toHaveCount(1);
+});
+
 test('it is shared with its message ready, and noted', async ({ page, context }) => {
   await context.route('https://wa.me/**', (route) => route.fulfill({ body: 'WhatsApp' }));
   const server = await open(page);

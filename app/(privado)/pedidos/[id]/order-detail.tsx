@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { momentName } from '@/components/offline/describe';
+import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
@@ -15,7 +16,7 @@ import { canDo, isOpenToSupplier, type Order } from '../order';
 import { OrderBadge } from '../order-status';
 import { Decide } from './decide';
 import { Deliveries } from './deliveries';
-import { Share } from './share';
+import { canShare, Share, type Sharing } from './share';
 
 const left = ({ quantity, received_quantity }: Order['items'][number]) => Math.max(0, Number((Number(quantity) - Number(received_quantity)).toFixed(4)));
 /** Of what it costs, so ten nails do not weigh the same as ten tons. */
@@ -27,8 +28,10 @@ export function OrderDetail({ id }: { id: string }) {
   const member = useMember();
   const { status, data: order, reload } = useLoad<Order>(`/api/purchase-orders/${id}`);
   const receive = order && ['approved', 'partial'].includes(order.status) && canDo(member, 'order.receive', order) && <Link className="cc-btn cc-btn--primary" href={`/pedidos/recibir?id=${id}`}><Icon name="check" />Registrar entrega</Link>;
+  const [sharing, setSharing] = useState<Sharing>();
+  const share = order && canShare(member, order) && <Button variant="secondary" onClick={() => setSharing('share')}><Icon name="upload" />Compartir</Button>;
   return (
-    <Screen title={order ? (order.folio ?? 'Borrador') : 'Pedido'} subtitle={order && `${order.supplier.name} · ${order.place_name}`} back="/pedidos" needs="order.read" action={receive}>
+    <Screen title={order ? (order.folio ?? 'Borrador') : 'Pedido'} subtitle={order && `${order.supplier.name} · ${order.place_name}`} back="/pedidos" needs="order.read" action={(share || receive) && <>{share}{receive}</>}>
       {status === undefined && !order && <LoadingList label="Cargando el pedido" />}
       {status === 404 && <Message title="No encontramos este pedido" detail="Vuelve a la lista para elegir otro." />}
       {status !== undefined && status !== 404 && !order && <LoadProblem status={status} title="No pudimos cargar el pedido" onRetry={reload} />}
@@ -42,10 +45,11 @@ export function OrderDetail({ id }: { id: string }) {
             {order.status === 'pending_approval' && <p>Lo autoriza {order.required_approver === 'admin' ? 'un Admin' : 'un gerente o un Admin'}.</p>}
             {order.status_reason && <p>Motivo: {order.status_reason}</p>}
             {['partial', 'received', 'closed'].includes(order.status) && <p>Llegó el {receivedShare(order)}% de lo que se pidió.</p>}
+            {order.status === 'approved' && <p>Recibido 0% · Sin entregas aún</p>}
           </section>
           <Decide key={`${order.id} ${order.status}`} order={order} onChange={reload} />
           <div className="cc-only-phone">{receive}</div>
-          <Share order={order} onChange={reload} />
+          <Share order={order} onChange={reload} open={sharing} setOpen={setSharing} />
           <Materials order={order} />
           {isOpenToSupplier(order) && <Deliveries order={order} onChange={reload} />}
           {order.notes && <section className="cc-card" aria-labelledby="notes"><h2 id="notes">Nota para el proveedor</h2><p>{order.notes}</p></section>}
