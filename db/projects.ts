@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
+import { doneOfBudget } from './progress';
 import { findRecord, type Kind, type Saved } from './records';
 import type { Transaction } from './tenant';
 
@@ -105,6 +106,7 @@ export const findProject = async (tx: Transaction, id: string, lock = false) => 
 
 const orders = {
   recent: { key: sql`created_at`, type: sql`timestamptz`, accepts: (place: string) => /^\d{4}-/.test(place) && !Number.isNaN(Date.parse(place)) },
+  progress: { key: sql`coalesce(${doneOfBudget(sql`projects.id`)}, 0)`, type: sql`numeric`, accepts: (place: string) => /^\d{1,12}(\.\d{1,6})?$/.test(place) },
   value: { key: sql`contract_cents`, type: sql`bigint`, accepts: (place: string) => /^\d{1,18}$/.test(place) },
 };
 export type ProjectFilter = { projectIds?: string[]; search: string; status: 'all' | SavedProject['status']; client_id?: string; order: keyof typeof orders };

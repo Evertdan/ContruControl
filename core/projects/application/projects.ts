@@ -1,5 +1,6 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { stayWithinPlan } from '@/core/billing/application/subscription';
+import { profitsOf } from '@/core/finance/application/project-summary';
 import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
@@ -63,11 +64,12 @@ export async function getProjects(person: AuthContext, query: URLSearchParams, d
   const projectIds = authorize(person, 'project.read') === 'organization' ? undefined : person.projectIds;
   const page = readPage(query);
   const { q: search, ...filter } = readFields(projectQuery, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
-  if (filter.order === 'value') authorize(person, 'project.read_costs'); // the order would tell which one is worth more
+  if (filter.order !== 'recent') authorize(person, 'project.read_costs'); // the order would tell which one is worth or advanced more
   return withOrganization(db, person.organizationId, async (tx) => {
     const { data, next_cursor } = toPage(await listProjects(tx, page, { ...filter, search, projectIds }), page, ({ place }) => place);
-    const progress = permissions['project.read_costs'][person.role] ? await progressOf(tx, data.map(({ id }) => id)) : undefined;
-    return { data: data.map(({ place: _, ...project }) => ({ ...shownProject(person, project), ...progress?.get(project.id) })), next_cursor, counts: await countProjects(tx, projectIds) };
+    const ids = data.map(({ id }) => id);
+    const seen = permissions['project.read_costs'][person.role] ? { progress: await progressOf(tx, ids), profits: await profitsOf(tx, ids) } : undefined;
+    return { data: data.map(({ place: _, ...project }) => ({ ...shownProject(person, project), ...seen?.progress.get(project.id), ...(seen && { estimated_profit_cents: seen.profits.get(project.id)! }) })), next_cursor, counts: await countProjects(tx, projectIds) };
   });
 }
 

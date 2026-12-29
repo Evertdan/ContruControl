@@ -40,5 +40,5 @@ export const projectQuery = z.object({
   q: text(100).default(''),
   status: z.enum(['all', 'active', 'suspended', 'completed', 'cancelled'], invalid).default('all'),
   client_id: z.uuid(invalid).optional(),
-  order: z.enum(['recent', 'value'], invalid).default('recent'),
+  order: z.enum(['recent', 'progress', 'value'], invalid).default('recent'),
 });
