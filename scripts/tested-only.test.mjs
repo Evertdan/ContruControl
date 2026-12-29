@@ -120,7 +120,7 @@ test('the evidence branch accepts only images', (t) => {
 });
 
 const app = (over = {}) => {
-  const scripts = { lint: 'true', typecheck: 'true', test: 'true', 'test:integration': 'true', build: 'true', 'test:e2e': 'true' };
+  const scripts = { lint: 'true', typecheck: 'true', test: 'true', 'test:integration': 'true', build: 'true', 'test:e2e': 'true', 'test:journeys': 'true' };
   return {
     'package.json': JSON.stringify({ name: 'x', version: '1.0.0', scripts: { ...scripts, ...over } }),
     'package-lock.json': JSON.stringify({ name: 'x', version: '1.0.0', lockfileVersion: 3, packages: { '': { name: 'x', version: '1.0.0' } } }),

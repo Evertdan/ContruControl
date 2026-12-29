@@ -46,6 +46,8 @@ if [[ -f package.json ]]; then
     exit 1
   fi
   npm run test:e2e
+  # With the app that the previous one built.
+  npm run test:journeys
 fi
 
 if [[ -n $(git status --porcelain) ]]; then
