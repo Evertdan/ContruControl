@@ -9,6 +9,7 @@ const tabs: { label: string; path: string; needs: Action }[] = [
   { label: 'Presupuesto', path: '/presupuesto', needs: 'project.read_costs' },
   { label: 'Personal', path: '/personal', needs: 'worker.read' },
   { label: 'Bitácora', path: '/bitacora', needs: 'daily_log.read' },
+  { label: 'Fotos', path: '/fotos', needs: 'daily_log.read' },
 ];
 
 /** The sections of a project that this role can open. */
