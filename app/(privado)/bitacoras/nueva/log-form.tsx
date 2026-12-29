@@ -115,7 +115,7 @@ export function LogForm({ log, shown, onSaved, onClosed }: Props) {
             </section>
           );
         })}
-        <PickPhotos most={maxPhotos} files={files} disabled={busy} onChange={(chosen) => { setFiles(chosen); setFailure(undefined); }} />
+        <PickPhotos opener="Agregar fotos" most={maxPhotos} files={files} disabled={busy} onChange={(chosen) => { setFiles(chosen); setFailure(undefined); }} />
         <div className="cc-row cc-only-desktop"><SaveButtons busy={busy} /></div>
       </form>
       <ConfirmDialog open={isClosing} busy={busy} danger={false} title="Cerrar el día" confirm="Cerrar día" onClose={() => setIsClosing(false)} onConfirm={() => void save(true)}>

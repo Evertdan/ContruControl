@@ -410,7 +410,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-drop { display: grid; justify-items: center; gap: var(--cc-space-2); padding: var(--cc-space-4); border: 2px dashed var(--cc-border); border-radius: var(--cc-radius-control); text-align: center; overflow-wrap: anywhere; }
 .cc-drop { position: relative; }
 /* As small as possible: at its own size it passes the edge of a phone. */
-.cc-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.cc-drop input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .cc-drop input:focus-visible + label { outline: 3px solid var(--cc-focus); outline-offset: 2px; }
 .cc-drop input:disabled + label { opacity: 0.6; }
 .cc-photo { display: block; max-width: 100%; max-height: 55vh; margin: 0 auto; border-radius: var(--cc-radius-control); }
@@ -616,3 +616,10 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-followed { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); grid-template-rows: auto 1fr; align-items: start; }
   .cc-followed > :nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
 }
+/* On a phone the button is what is dashed, and it asks where the photo comes from. */
+@media (max-width: 1023px) { .cc-drop.cc-drop--asks { justify-items: stretch; padding: 0; border: 0; } }
+.cc-drop__opener > button { width: 100%; min-height: 56px; border: 2px dashed var(--cc-text-muted); background: var(--cc-surface); color: var(--cc-text); }
+.cc-sources { width: 100%; text-align: left; }
+.cc-sources li { position: relative; }
+.cc-sources label { cursor: pointer; }
+.cc-sources label > svg { color: var(--cc-text-muted); }

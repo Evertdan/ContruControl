@@ -6,6 +6,7 @@ const paths = {
   box: 'm3 7 9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10M7 5l9 4',
   building: 'M3 21h18M5 21V3h10v18M15 9h4v12M8 7h1m2 0h1M8 11h1m2 0h1M8 15h1m2 0h1',
   calculator: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM8 7h8M8 11h2m4 0h2M8 15h2m4 0h2M8 18h2m4 0h2',
+  camera: 'M3 7h4l2-3h6l2 3h4v13H3zM8.5 13a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0 -7 0',
   cart: 'M3 4h2l2 13h13l2-9H6M8 20a1 1 0 1 0 2 0 1 1 0 1 0 -2 0M17 20a1 1 0 1 0 2 0 1 1 0 1 0 -2 0',
   chart: 'M5 3h10l4 4v14H5zM15 3v4h4M8 17v-3m4 3v-6m4 6v-4',
   check: 'M5 12.5l4.5 4.5L19 7.5',

@@ -123,20 +123,25 @@ test('a closed day is not changed, and another type of log starts empty', async 
   expect(phone.sent[0]).toMatchObject({ type: 'visit', version: null, weather: 'sunny' });
 });
 
-test('photos are chosen together and go up after the log, also when nothing else changed', async ({ page }) => {
+test('photos are chosen together and go up after the log, also when nothing else changed', async ({ page, isMobile }) => {
   const phone = await open(page, [saved]);
   const uploaded: string[] = [];
   await page.route('**/api/files**', (route) => { if (route.request().method() === 'POST') uploaded.push(route.request().postDataJSON().daily_log_id); return route.abort(); });
   const picture = async (name: string) => ({ name, mimeType: 'image/png', buffer: await sharp({ create: { width: 60, height: 40, channels: 3, background: 'orange' } }).png().toBuffer() });
   const photos = page.getByRole('region', { name: 'Fotos' });
-  await photos.getByLabel('Elegir fotos').setInputFiles([await picture('a.png'), await picture('b.png')]);
+  // A phone asks first where they come from.
+  const choose = async (files: Parameters<ReturnType<typeof page.getByLabel>['setInputFiles']>[0]) => {
+    if (isMobile) await photos.getByRole('button', { name: 'Agregar fotos' }).click();
+    await photos.getByLabel(isMobile ? 'Elegir de la galería' : 'Elegir fotos').setInputFiles(files);
+  };
+  await choose([await picture('a.png'), await picture('b.png')]);
   await expect(photos.getByRole('img', { name: 'Foto 2' })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await photos.getByRole('button', { name: 'Quitar foto 1' }).click();
   await expect(photos.getByRole('img')).toHaveCount(1);
-  await photos.getByLabel('Elegir fotos').setInputFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  await choose({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
   await expect(photos.getByText('Aquí solo se admiten fotos.')).toBeVisible();
-  await photos.getByLabel('Elegir fotos').setInputFiles(await Promise.all(Array.from({ length: 20 }, (_, one) => picture(`${one}.png`))));
+  await choose(await Promise.all(Array.from({ length: 20 }, (_, one) => picture(`${one}.png`))));
   await expect(photos.getByText('Se admiten hasta 20 fotos.')).toBeVisible();
   await save(page);
   await expect(page.getByText('Fotos guardadas en este dispositivo')).toBeVisible();
@@ -224,4 +229,24 @@ test('what arrives after the closing goes as a note, with the words of this pers
   await page.getByRole('dialog').getByRole('button', { name: 'Agregar' }).click();
   await expect(page.getByText('Todo está al día')).toBeVisible();
   expect(phone.sent.at(-1)).toMatchObject({ body: 'Se decidió colar el lunes', log: { id: saved.id } });
+});
+
+test('a phone offers the camera, the gallery or a file, and says how many fit', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a desktop chooses files directly');
+  await open(page, [saved]);
+  const photos = page.getByRole('region', { name: 'Fotos' });
+  const buffer = await sharp({ create: { width: 60, height: 40, channels: 3, background: 'orange' } }).png().toBuffer();
+  const sheet = page.getByRole('dialog', { name: 'Agregar foto' });
+  await photos.getByRole('button', { name: 'Agregar fotos' }).click();
+  await expect(sheet.getByLabel('Tomar foto')).toHaveAttribute('capture', 'environment');
+  await expect(sheet.getByText('Hasta 20 fotos')).toBeVisible();
+  await expect(sheet.getByLabel('Guardar el lugar de las fotos que tome')).not.toBeChecked();
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByLabel('Elegir un archivo').setInputFiles({ name: 'muro.png', mimeType: 'image/png', buffer });
+  await expect(sheet).toBeHidden();
+  await expect(photos.getByRole('img', { name: 'Foto 1' })).toBeVisible();
+  await photos.getByRole('button', { name: 'Agregar fotos' }).click();
+  await expect(sheet.getByText('Hasta 19 fotos')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(photos.getByRole('button', { name: 'Agregar fotos' })).toBeFocused();
 });

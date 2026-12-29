@@ -13,6 +13,7 @@ test('a collection says how close it is, and each step is another notice', () =>
 
 test('the rest say what happened and where', () => {
   expect(read({ kind: 'budget', title: 'Cimentación', amount_cents: 3_500_00, date: null })).toEqual(['projects', 'Cimentación excede su presupuesto', 'Casa García · $3,500.00 arriba', 'over']);
+  expect(read({ kind: 'progress', title: 'Físico 40 %, financiero 65 %', amount_cents: null, date: null })).toEqual(['projects', 'Avance desfasado', 'Casa García · Físico 40 %, financiero 65 %', 'progress']);
   expect(read({ kind: 'attendance', title: 'Casa García', amount_cents: null, date: '2026-01-23' })).toEqual(['attendance', 'Falta pasar lista', 'Casa García', '2026-01-23']);
   expect(read({ kind: 'approval', title: 'Renta de retroexcavadora', project_name: null })).toEqual(['approvals', 'Gasto por autorizar', 'Renta de retroexcavadora · $30,044.00', 'pending']);
   expect(read({ kind: 'stock', title: 'Cemento · -3 bulto en Bodega central', amount_cents: null, date: null })).toEqual(['stock', 'Existencia negativa', 'Cemento · -3 bulto en Bodega central', 'negative']);
