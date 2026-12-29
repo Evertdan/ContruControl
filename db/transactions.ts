@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { isDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
+import { plain } from './clients';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
@@ -91,7 +92,7 @@ export async function copyToCorrect(tx: Transaction, { organizationId, userId }:
 
 /** `projectIds` limits the list to those projects; `userId`, to what that person captured. */
 export type ExpenseFilter = { projectIds?: string[]; userId?: string; project_id?: string };
-export type MovementFilter = ExpenseFilter & { types: MovementType[]; status?: Status; category?: string; budget_category_id?: string; from?: string; to?: string; min_cents?: number; max_cents?: number };
+export type MovementFilter = ExpenseFilter & { types: MovementType[]; status?: Status; category?: string; budget_category_id?: string; from?: string; to?: string; min_cents?: number; max_cents?: number; q?: string };
 
 const within = ({ projectIds, userId, project_id }: ExpenseFilter, types: MovementType[] = ['expense']) => sql`type = any(${sql.param(types)}::text[])
   ${projectIds ? sql`and (project_id = any(${sql.param(projectIds)}::uuid[]) ${userId ? sql`or project_id is null` : sql``})` : sql``}
@@ -110,12 +111,14 @@ export async function expensesAfter(tx: Transaction, after: string, limit: numbe
   return rows.map(({ id }) => id);
 }
 
-/** The latest date first. */
-export async function listMovements(tx: Transaction, { after, limit }: Page, filter: MovementFilter): Promise<Expense[]> {
+export type ListedMovement = Expense & { project_name: string | null };
+/** The latest date first. `q` looks in the description and the folio. */
+export async function listMovements(tx: Transaction, { after, limit }: Page, filter: MovementFilter): Promise<ListedMovement[]> {
   if (after && !isDay(after[0])) throw new AppError('VALIDATION_FAILED', 'No pudimos leer esta lista. Vuelve a abrirla.');
-  const { rows } = await tx.execute<Expense>(sql`
-    select ${expenses.columns} from transactions
+  const { rows } = await tx.execute<ListedMovement>(sql`
+    select ${expenses.columns}, (select p.name from projects p where p.id = transactions.project_id) as project_name from transactions
     where ${within(filter, filter.types)}
+      ${filter.q ? sql`and (position(${plain(sql`${filter.q}::text`)} in ${plain(sql`description`)}) > 0 or position(${plain(sql`${filter.q}::text`)} in ${plain(sql`coalesce(folio, '')`)}) > 0)` : sql``}
       ${filter.status ? sql`and status = ${filter.status}` : sql``} ${filter.category ? sql`and category = ${filter.category}` : sql``}
       ${filter.budget_category_id ? sql`and budget_category_id = ${filter.budget_category_id}` : sql``}
       ${filter.from ? sql`and transactions.occurred_on >= ${filter.from}` : sql``} ${filter.to ? sql`and transactions.occurred_on <= ${filter.to}` : sql``}

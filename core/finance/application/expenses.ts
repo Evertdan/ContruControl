@@ -194,7 +194,7 @@ const cents = z.string().regex(/^\d{1,15}$/).transform(Number).optional();
 const day = z.iso.date().refine((one) => one >= '2000-01-01').optional();
 const filters = z.object({
   type: z.enum(['expense', 'income']).optional(), status: z.enum(['pending', 'approved', 'rejected', 'cancelled']).optional(), category: z.string().optional(),
-  project_id: uuid.optional(), budget_category_id: uuid.optional(), from: day, to: day, min_cents: cents, max_cents: cents,
+  project_id: uuid.optional(), budget_category_id: uuid.optional(), from: day, to: day, min_cents: cents, max_cents: cents, q: text(100).default(''),
 });
 
 /** Who cannot see incomes gets only expenses. The scope of both is the same for everyone else. */
