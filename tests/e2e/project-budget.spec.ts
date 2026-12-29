@@ -48,3 +48,57 @@ test('an empty budget, a lost signal and a resident are told apart', async ({ pa
   await expect(page.getByRole('main')).toBeVisible();
   await expect(page.getByText('Esta obra no tiene presupuesto')).toHaveCount(0);
 });
+
+test('the budget is changed with one reason, and what fails says in which line', async ({ page }) => {
+  await enter(page);
+  const walls = '40000000-0000-4000-8000-000000000002';
+  const categories = [{ id: base, version: 2, name: 'Cimentación', budget_cents: 95_000_00 }, { id: walls, version: 5, name: 'Estructura', budget_cents: 140_000_00 }];
+  const sent: [string, Record<string, unknown>][] = [];
+  await page.route('**/api/projects/*/budget-report*', (route) => route.fulfill({ json: route.request().url().includes('line=') ? { project: report.project, line: foundations, latest: [] } : report }));
+  await page.route('**/api/projects/*/budget-categories', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { data: categories, budget_cents: 235_000_00 } });
+    sent.push(['new', route.request().postDataJSON()]);
+    return route.fulfill({ status: 201, json: {} });
+  });
+  await page.route('**/api/projects/*/budget-categories/*', (route) => {
+    const body = route.request().postDataJSON();
+    const line = route.request().url().split('/').at(-1)!;
+    sent.push([line, body]);
+    if (typeof body.budget_cents !== 'number') return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos de la partida.', fields: { budget_cents: 'Escribe el presupuesto.' } } } });
+    const saved = categories.find(({ id: one }) => one === line)!;
+    Object.assign(saved, { version: saved.version + 1, budget_cents: body.budget_cents });
+    return route.fulfill({ json: saved });
+  });
+  await page.goto(`/proyectos/${id}/presupuesto`);
+  await page.getByRole('link', { name: 'Editar presupuesto' }).click();
+  const save = page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true });
+  await expect(save).toBeDisabled();
+  await page.getByLabel('Presupuesto de Cimentación').fill('98,500.00');
+  await expect(page.getByText('Ahora: $95,000.00')).toBeVisible();
+  await page.getByLabel('Presupuesto de Estructura').fill('mucho');
+  await page.getByLabel('Motivo del cambio').fill('Más excavación de la prevista');
+  expect(await violations(page)).toEqual([]);
+  await save.click();
+  await expect(page.getByText('Estructura: Revisa los datos de la partida.')).toBeVisible();
+  await expect(page.getByText('Escribe el presupuesto.')).toBeVisible();
+  await expect(page.getByText('Ahora: $95,000.00')).toHaveCount(0);
+  await page.getByLabel('Presupuesto de Estructura').fill('150000');
+  await save.click();
+  await expect(page).toHaveURL(`/proyectos/${id}/presupuesto`);
+  const reason = 'Más excavación de la prevista';
+  expect(sent).toEqual([
+    [base, { version: 2, budget_cents: 98_500_00, previous_budget_cents: 95_000_00, reason }],
+    [walls, { version: 5, budget_cents: 'mucho', previous_budget_cents: 140_000_00, reason }],
+    [walls, { version: 5, budget_cents: 150_000_00, previous_budget_cents: 140_000_00, reason }],
+  ]);
+
+  await page.getByRole('link', { name: 'Cimentación' }).filter({ visible: true }).click();
+  await page.getByRole('button', { name: 'Ajustar presupuesto' }).click();
+  await expect(page.getByLabel('Presupuesto de Cimentación')).toHaveValue('98,500.00');
+  await page.getByLabel('Presupuesto de Cimentación').fill('99000');
+  await page.getByLabel('Motivo del cambio').fill('Acarreo');
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByText('Guardamos el nuevo presupuesto.')).toBeVisible();
+  expect(sent.at(-1)).toEqual([base, { version: 3, budget_cents: 99_000_00, previous_budget_cents: 98_500_00, reason: 'Acarreo' }]);
+});
