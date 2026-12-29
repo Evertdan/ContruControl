@@ -1,10 +1,12 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
@@ -45,8 +47,9 @@ function ProjectForm({ from }: { from: Client | undefined }) {
       {(team.data?.items ?? []).filter((one) => one.role === role && one.status === 'active' && !one.is_me).map((one) => <option key={one.id} value={one.id}>{one.name ?? one.email}</option>)}
     </SelectField>
   );
+  const actions = <><Link className="cc-btn cc-btn--secondary" href="/proyectos">Cancelar</Link><Button type="submit" form="project" busy={busy}><Icon name="check" />Crear obra</Button></>;
   return (
-    <Screen title="Nueva obra" back="/proyectos" needs="project.create" footer={<Button type="submit" form="project" busy={busy}>Crear obra</Button>}>
+    <Screen title="Nueva obra" back="/proyectos" needs="project.create" action={actions} footer={<Button type="submit" form="project" busy={busy}>Crear obra</Button>}>
       <Alert tone="info">Si vienes de una cotización aceptada, conviértela y no captures dos veces.</Alert>
       {problem && <Alert tone="error">{problem.fields.members ?? problem.message}</Alert>}
       {client ? (
@@ -64,7 +67,6 @@ function ProjectForm({ from }: { from: Client | undefined }) {
           <div className="cc-row">{people('manager', 'Gerente', 'manager')}{people('resident', 'Residente', 'resident')}</div>
           {team.status !== undefined && !team.data && <p className="cc-note">No pudimos cargar a tu equipo. Puedes asignarlo después.</p>}
         </WorkFields>
-        <Button type="submit" busy={busy} className="cc-desktop-action">Crear obra</Button>
       </form>
     </Screen>
   );

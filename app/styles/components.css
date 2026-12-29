@@ -15,6 +15,7 @@ svg { flex: none; }
 .cc-grid { display: grid; gap: var(--cc-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .cc-grid--small { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.25rem), 1fr)); }
 .cc-row { display: flex; flex-wrap: wrap; gap: var(--cc-space-5); align-items: end; }
+.cc-row--fill > * { flex: 1; }
 .cc-note { color: var(--cc-text-secondary); font-size: 0.875rem; }
 .cc-center { display: flex; justify-content: center; align-items: center; gap: var(--cc-space-6); min-height: 9rem; }
 .cc-center img { max-width: 100%; }

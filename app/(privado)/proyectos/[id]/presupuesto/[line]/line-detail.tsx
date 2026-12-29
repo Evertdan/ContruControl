@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
@@ -12,8 +13,14 @@ import { type Line, LineAmounts, LineBadge, money, Used } from '../line';
 import { Adjust } from './adjust';
 import { Items } from './items';
 
-type Cost = { id: string; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
+type Cost = { id: string; source_type: string; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
 type Detail = { project: { name: string }; line: Line; latest: Cost[] };
+
+/** A pending expense comes with its own id; a spent one comes with the id of its cost, which opens nothing. */
+function nameOf({ id, source_type, status, description }: Cost) {
+  const name = description ?? 'Costo de la obra';
+  return source_type === 'transaction' && status === 'pending' ? <Link href={`/finanzas/${id}`}>{name}</Link> : name;
+}
 
 export function LineDetail({ id, line }: { id: string; line: string }) {
   const { organization } = useMember();
@@ -35,7 +42,7 @@ export function LineDetail({ id, line }: { id: string; line: string }) {
           <section className="cc-card cc-section" aria-labelledby="latest">
             <h2 id="latest">Últimos gastos</h2>
             {data.latest.length === 0 && <p className="cc-note">Todavía no hay gastos en esta partida.</p>}
-            <dl className="cc-facts">{data.latest.map((one) => <div key={one.id}><dt>{one.description ?? 'Costo de la obra'}<span className="cc-note cc-block">{formatDay(one.occurred_on)}{one.status === 'pending' && ' · por autorizar'}</span></dt><dd>{money(one.amount_cents)}</dd></div>)}</dl>
+            <dl className="cc-facts">{data.latest.map((one) => <div key={one.id}><dt>{nameOf(one)}<span className="cc-note cc-block">{formatDay(one.occurred_on)}{one.status === 'pending' && ' · por autorizar'}</span></dt><dd>{money(one.amount_cents)}</dd></div>)}</dl>
           </section>
         </>
       )}

@@ -63,6 +63,11 @@ test('without projects, or without a signal, it says what to do', async ({ page 
   isDown = false;
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByText('Aún no tienes obras')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver cotizaciones' })).toHaveAttribute('href', '/cotizaciones');
+  await enter(page, 'resident');
+  await page.reload();
+  await expect(page.getByText('Aún no tienes obras')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver cotizaciones' })).toHaveCount(0);
 });
 
 const detail = { ...garcia, version: 3, status_reason: null, description: null, start_date: '2026-01-05', execution_days: 90, payment_terms: null };
@@ -146,6 +151,8 @@ test('a project is created once with its client, its advance and its people', as
   await page.getByLabel('Anticipo %').fill('30');
   await page.getByLabel('Gerente').selectOption('María Pérez');
   await page.getByLabel('Residente').selectOption('Luis Hernández');
+  await expect(page.getByRole('button', { name: 'Crear obra' }).filter({ visible: true })).toHaveCount(1);
+  if (!isMobile) await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/proyectos');
   expect(await violations(page)).toEqual([]);
   await save();
   await expect(page).toHaveURL(`/proyectos/${sent[0]!.id}`);
@@ -208,4 +215,75 @@ test('finishing a project says what is missing and asks why, and only an admin r
   await page.getByRole('button', { name: 'Cambiar estado' }).click();
   await expect(page.getByRole('radio')).toHaveCount(1);
   await expect(page.getByRole('radio', { name: 'Reactivar' })).toBeChecked();
+});
+
+test('a project offers its shortcuts by role and state, and the budget on a desktop', async ({ page, isMobile }) => {
+  await enter(page);
+  let status = 'active';
+  const line = { id: null, name: 'Sin partida', budget_cents: 0, spent_cents: 9_00, committed_cents: 0, available_cents: -9_00, status: 'over' };
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: { ...detail, status } }));
+  await page.route(`**/api/projects/${garcia.id}/summary`, (route) => route.fulfill({ json: money }));
+  await page.route(`**/api/projects/${garcia.id}/budget-report`, (route) => route.fulfill({ json: { project: garcia, lines: [line], totals: line } }));
+  await page.route(`**/api/projects/${garcia.id}/members`, (route) => route.fulfill({ json: { version: 3, members: [maria], available: [] } }));
+  await page.goto(`/proyectos/${garcia.id}`);
+  const link = (name: string) => page.getByRole('link', { name, exact: true }).filter({ visible: true });
+  const estimate = link(isMobile ? 'Estimación' : 'Nueva estimación');
+  await expect(estimate).toHaveAttribute('href', `/estimaciones/nueva?obra=${garcia.id}`);
+  if (isMobile) await expect(link('Gasto')).toHaveAttribute('href', `/finanzas/gasto?obra=${garcia.id}`);
+  else {
+    await expect(link('Editar presupuesto')).toHaveAttribute('href', `/proyectos/${garcia.id}/presupuesto/editar`);
+    await expect(page.getByRole('table', { name: 'Presupuesto por partida' })).toBeVisible();
+    await expect(link('Gasto')).toHaveCount(0);
+  }
+  expect(await violations(page)).toEqual([]);
+
+  status = 'suspended';
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Datos de la obra' })).toBeVisible();
+  await expect(estimate).toHaveCount(0);
+  if (isMobile) await expect(link('Gasto')).toHaveCount(1);
+  status = 'cancelled';
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Datos de la obra' })).toBeVisible();
+  await expect(link('Gasto')).toHaveCount(0);
+  status = 'active';
+  await enter(page, 'accountant');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Datos de la obra' })).toBeVisible();
+  await expect(estimate).toHaveCount(0);
+  await expect(link('Editar presupuesto')).toHaveCount(0);
+});
+
+test('a suspension has its usual reasons, a cancellation says what was collected, and what is missing has its list', async ({ page }) => {
+  await enter(page);
+  const sent: unknown[] = [];
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: detail }));
+  await page.route(`**/api/projects/${garcia.id}/summary`, (route) => route.fulfill({ json: money }));
+  await page.route('**/api/receivables?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, totals: { pending: { count: 0, cents: 0 } } } }));
+  await page.route('**/api/purchase-orders?*', (route) => route.fulfill({ json: { data: [{ id: 'p', folio: 'PED-2026-0045' }], next_cursor: null } }));
+  await page.route(`**/api/projects/${garcia.id}/status`, (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: detail });
+  });
+  await page.goto(`/proyectos/${garcia.id}`);
+  const open = () => page.getByRole('button', { name: 'Cambiar estado' }).click();
+  await open();
+  const reason = page.getByLabel('Motivo', { exact: true });
+  await expect(reason.locator('option')).toHaveText(['Elige uno', 'Falta de pago', 'Clima', 'Permisos', 'Otro']);
+  await expect(reason).toHaveValue(''); // nobody saves a reason without choosing it
+  expect(await violations(page)).toEqual([]);
+  await reason.selectOption('Clima');
+  await page.getByRole('button', { name: 'Suspender obra' }).click();
+  await open();
+  await reason.selectOption('Otro');
+  await page.getByLabel('Otro motivo').fill('Huelga');
+  await page.getByRole('button', { name: 'Suspender obra' }).click();
+  await expect.poll(() => sent).toEqual([{ status: 'suspended', reason: 'Clima' }, { status: 'suspended', reason: 'Huelga' }]);
+
+  await open();
+  await page.getByRole('radio', { name: 'Cancelar' }).check();
+  await expect(page.getByText('La obra ya tiene cobros por $300,000.00 y gastos registrados. Se conservan para tus reportes.')).toBeVisible();
+  await page.getByRole('radio', { name: 'Terminar' }).check();
+  await expect(page.getByRole('link', { name: /1 pedido por recibir/ })).toHaveAttribute('href', `/proyectos/${garcia.id}/pedidos`);
+  expect(await violations(page)).toEqual([]);
 });

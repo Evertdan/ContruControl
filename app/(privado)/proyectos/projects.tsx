@@ -51,7 +51,7 @@ export function Projects() {
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar tus obras" onRetry={reload} />}
       {rows?.length === 0 && (q || filter.status || filter.client_id
         ? <Message title="Ninguna obra coincide" detail="Prueba con otra búsqueda o cambia los filtros." />
-        : <Message title="Aún no tienes obras" detail={canCreate ? 'Crea la primera o convierte una cotización aceptada.' : 'Aquí aparecen las obras que te asignen.'} />)}
+        : <Message title="Aún no tienes obras" detail={canCreate ? 'Crea la primera o convierte una cotización aceptada.' : 'Aquí aparecen las obras que te asignen.'} action={permissions['quote.read'][organization.role] && <Link className="cc-btn cc-btn--secondary" href="/cotizaciones">Ver cotizaciones</Link>} />)}
       {rows && rows.length > 0 && (
         <>
           <ul className="cc-stack cc-only-phone" aria-label="Obras">

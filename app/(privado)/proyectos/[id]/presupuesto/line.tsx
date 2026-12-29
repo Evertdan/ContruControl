@@ -1,5 +1,7 @@
+import Link from 'next/link';
 import { Badge, type Tone } from '@/components/ui/badge';
 import type { IconName } from '@/components/ui/icon';
+import { DataTable } from '@/components/ui/table';
 import { centsOf, formatMxn } from '@/core/shared/money';
 
 export type Amounts = Record<'budget_cents' | 'spent_cents' | 'committed_cents' | 'available_cents', number>;
@@ -37,4 +39,19 @@ export function Used({ line }: { line: Line }) {
   const used = line.spent_cents + line.committed_cents;
   const percent = line.budget_cents > 0 ? Math.min(100, Math.round((used * 100) / line.budget_cents)) : used > 0 ? 100 : 0;
   return <div className={`cc-progress${line.status === 'over' ? ' cc-progress--over' : ''}`}><progress aria-label={`Usado de ${line.name}`} aria-valuetext={`${percent}%`} max={100} value={percent} /></div>;
+}
+
+/** Every line with its amounts, on a desktop. */
+export function BudgetTable({ id, data }: { id: string; data: Report }) {
+  const amount = (key: keyof Amounts, header: string) => ({ key, header, numeric: true, total: money(data.totals[key]), cell: (one: Line) => <span className={one[key] < 0 ? 'cc-negative' : undefined}>{money(one[key])}</span> });
+  return (
+    <DataTable
+      caption="Presupuesto por partida" rows={data.lines} rowKey={(one) => one.id ?? 'none'} empty={null}
+      columns={[
+        { key: 'name', header: 'Partida', total: 'Total', cell: (one) => <Link href={pathOf(id, one)}>{one.name}</Link> },
+        amount('budget_cents', 'Presupuestado'), amount('spent_cents', 'Ejercido'), amount('committed_cents', 'Comprometido'), amount('available_cents', 'Disponible'),
+        { key: 'status', header: 'Estado', cell: (one) => <LineBadge status={one.status} /> },
+      ]}
+    />
+  );
 }

@@ -1,10 +1,12 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
@@ -54,8 +56,14 @@ export function EditBudget({ id }: { id: string }) {
   }
   const status = lines.status === 200 ? report.status : lines.status;
   const wrong = changed.find((row) => row.id === failed);
+  const actions = (
+    <>
+      <Link className="cc-btn cc-btn--secondary" href={back}>Cancelar</Link>
+      {rows && rows.length > 0 && <Button type="submit" form="budget" busy={isSaving || busy} disabled={changed.length === 0}><Icon name="check" />Guardar cambios</Button>}
+    </>
+  );
   return (
-    <Screen title="Editar presupuesto" subtitle={report.data && `${report.data.project.name} · sin IVA`} back={back} needs="budget.update" footer={rows && rows.length > 0 && <Button type="submit" form="budget" busy={isSaving} disabled={changed.length === 0}>Guardar cambios</Button>}>
+    <Screen title="Editar presupuesto" subtitle={report.data && `${report.data.project.name} · sin IVA`} back={back} needs="budget.update" action={actions} footer={rows && rows.length > 0 && <Button type="submit" form="budget" busy={isSaving} disabled={changed.length === 0}>Guardar cambios</Button>}>
       {status === undefined && <LoadingList label="Cargando las partidas" />}
       {status === 404 && <Message title="No encontramos esta obra" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !rows && <LoadProblem status={status} title="No pudimos cargar las partidas" onRetry={reload} />}
@@ -86,7 +94,6 @@ export function EditBudget({ id }: { id: string }) {
           </section>
           {rows.some((row) => row.committed_cents > 0) && <p className="cc-note">El disponible ya descuenta {total((row) => row.committed_cents)} comprometidos en pedidos.</p>}
           {rows.length > 0 && <TextField label="Motivo del cambio" maxLength={500} value={reason} error={problem?.fields.reason} onChange={(event) => setReason(event.target.value)} />}
-          {rows.length > 0 && <Button type="submit" busy={isSaving || busy} disabled={changed.length === 0} className="cc-desktop-action">Guardar cambios</Button>}
         </form>
       )}
       {isAdding && <AddLine project={id} onClose={() => setIsAdding(false)} onDone={() => { setIsAdding(false); reload(); }} />}

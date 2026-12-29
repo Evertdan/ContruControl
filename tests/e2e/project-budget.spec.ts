@@ -17,8 +17,8 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze
 test('the budget shows what was spent and ordered by line, and opens the latest costs of one', async ({ page, isMobile }) => {
   await enter(page);
   const latest = [
-    { id: 'a', description: 'Renta de retroexcavadora', occurred_on: '2026-01-26', amount_cents: 24_350_00, status: 'pending' },
-    { id: 'b', description: null, occurred_on: '2026-01-17', amount_cents: 17_500_00, status: 'approved' },
+    { id: 'a', source_type: 'transaction', description: 'Renta de retroexcavadora', occurred_on: '2026-01-26', amount_cents: 24_350_00, status: 'pending' },
+    { id: 'b', source_type: 'transaction', description: null, occurred_on: '2026-01-17', amount_cents: 17_500_00, status: 'approved' },
   ];
   await page.route('**/api/projects/*/budget-report*', (route) => route.fulfill({ json: route.request().url().includes('line=') ? { project: report.project, line: foundations, latest } : report }));
   await page.goto(`/proyectos/${id}/presupuesto`);
@@ -31,6 +31,9 @@ test('the budget shows what was spent and ordered by line, and opens the latest 
   await expect(page.getByText('Excede su presupuesto por $3,500.00.')).toBeVisible();
   await expect(page.getByText(/por autorizar/)).toBeVisible();
   await expect(page.getByText('Costo de la obra')).toBeVisible();
+  // Only a pending one travels with the id of its movement.
+  await expect(page.getByRole('link', { name: 'Renta de retroexcavadora' })).toHaveAttribute('href', '/finanzas/a');
+  await expect(page.getByRole('link', { name: 'Costo de la obra' })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -49,7 +52,7 @@ test('an empty budget, a lost signal and a resident are told apart', async ({ pa
   await expect(page.getByText('Esta obra no tiene presupuesto')).toHaveCount(0);
 });
 
-test('the budget is changed with one reason, and what fails says in which line', async ({ page }) => {
+test('the budget is changed with one reason, and what fails says in which line', async ({ page, isMobile }) => {
   await enter(page);
   const walls = '40000000-0000-4000-8000-000000000002';
   const categories = [{ id: base, version: 2, name: 'Cimentación', budget_cents: 95_000_00 }, { id: walls, version: 5, name: 'Estructura', budget_cents: 140_000_00 }];
@@ -72,7 +75,9 @@ test('the budget is changed with one reason, and what fails says in which line',
   await page.goto(`/proyectos/${id}/presupuesto`);
   await page.getByRole('link', { name: 'Editar presupuesto' }).click();
   const save = page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true });
+  await expect(save).toHaveCount(1);
   await expect(save).toBeDisabled();
+  if (!isMobile) await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', `/proyectos/${id}/presupuesto`);
   await page.getByLabel('Presupuesto de Cimentación').fill('98,500.00');
   await expect(page.getByText('Ahora: $95,000.00')).toBeVisible();
   await page.getByLabel('Presupuesto de Estructura').fill('mucho');
