@@ -55,3 +55,26 @@ test('an open log goes back to its capture, also when it is of another day', asy
   await expect(page.getByLabel('Fecha')).toHaveValue('2026-01-26');
   await expect(page.getByText('Instalación eléctrica')).toBeVisible();
 });
+
+test('the PDF is prepared, and then it is shared or downloaded', async ({ page }) => {
+  await page.addInitScript(() => {
+    const shared: string[] = [];
+    Object.assign(window, { shared });
+    Object.assign(navigator, { canShare: () => true, share: async ({ files }: { files: File[] }) => { shared.push(files[0]!.name); } });
+  });
+  let tries = 0;
+  await page.route('**/api/daily-logs/*/pdf', (route) => {
+    tries += 1;
+    return tries === 1 ? route.fulfill({ status: 500, json: {} }) : tries === 2 ? route.fulfill({ status: 202, json: {} }) : route.fulfill({ json: { url: '/listo.pdf' } });
+  });
+  await page.route('**/listo.pdf', (route) => route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.7' }));
+  await open(page, closed);
+  await page.getByRole('button', { name: 'Bitácora en PDF' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Bitácora en PDF' });
+  await expect(sheet.getByText('No pudimos preparar el PDF.')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(sheet.getByRole('link', { name: 'Descargar' })).toHaveAttribute('href', '/listo.pdf');
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Compartir' }).click();
+  expect(await page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['BIT-2026-0012 2026-01-26.pdf']);
+});

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { QuoteDocument, type ShownQuote } from '@/app/cotizacion/document';
-import { openPdf } from '@/app/cotizacion/pdf';
+import { openPdf } from '@/components/files/pdf';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';

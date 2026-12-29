@@ -7,7 +7,7 @@ import { LoadingList, StatePanel } from '@/components/ui/states';
 import type { PublicQuote } from '@/core/quotes/domain/public-quote';
 import { formatMxn } from '@/core/shared/money';
 import { QuoteDocument } from '../document';
-import { openPdf } from '../pdf';
+import { openPdf } from '@/components/files/pdf';
 
 type Result = PublicQuote | { problem: 'gone' | 'busy' | 'offline' | 'error' };
 const money = (cents: number) => formatMxn(BigInt(cents));
