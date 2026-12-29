@@ -11,6 +11,7 @@ import { expenseCategories, incomeCategories, paymentMethods } from '@/core/fina
 import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money, type Movement, MovementBadge } from '../movement-status';
+import { canAskCorrection, canDecide, Impact, RequestCorrection, useDecision } from './decide';
 import { CancelMovement } from './cancel-movement';
 
 export type Receipt = { id: string; name: string; type: string; status: string };
@@ -22,24 +23,37 @@ const methods: Record<string, string> = paymentMethods;
 const isOwn = ({ source_type }: Movement) => source_type === 'direct' || source_type === 'equipment_event';
 
 export function MovementDetail({ id }: { id: string }) {
-  const { organization: { role } } = useMember();
+  const { userId, organization: { role, limits } } = useMember();
   const { status, data, reload } = useLoad<Detail>(`/api/transactions/${id}`);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isAsking, setIsAsking] = useState(false);
+  const [notice, setNotice] = useState<string>();
+  const refresh = () => { setIsAsking(false); reload(); };
+  const done = (text: string) => { setNotice(text); refresh(); };
+  const { buttons, panel } = useDecision(data, { onDone: done, onReload: refresh });
+  const decides = data && canDecide(data, { userId, role });
   const isMissing = status === 404 || status === 422;
   return (
-    <Screen title={data?.description ?? 'Movimiento'} subtitle={data && [data.names.project, formatDay(data.occurred_on)].filter(Boolean).join(' · ')} back="/finanzas" needs="expense.read">
+    <Screen title={data?.description ?? 'Movimiento'} subtitle={data && [data.names.project, formatDay(data.occurred_on)].filter(Boolean).join(' · ')} back="/finanzas" needs="expense.read" footer={decides && buttons}>
       {status === undefined && !data && <LoadingList label="Cargando el movimiento" />}
       {isMissing && <Message title="No encontramos este movimiento" detail="Puede que ya no tengas acceso a su obra." />}
       {status !== undefined && !isMissing && !data && <LoadProblem status={status} title="No pudimos cargar el movimiento" onRetry={reload} />}
       {data && (
         <>
+          {notice && <Alert tone="success">{notice}</Alert>}
+          {data.status === 'pending' && data.required_approver && <Alert tone="warning">{data.required_approver === 'admin' ? 'Solo un administrador puede autorizarlo.' : 'Lo autoriza el gerente de la obra o un administrador.'}</Alert>}
+          {panel}
+          {decides && <div className="cc-only-desktop"><div className="cc-row">{buttons}</div></div>}
           {data.decision_reason && <Alert tone={data.status === 'rejected' ? 'error' : 'info'}>Motivo: {data.decision_reason}</Alert>}
           <div className="cc-columns">
             <Receipts files={data.files} />
             <Amounts movement={data} />
+            {data.status === 'pending' && <Impact movement={data} />}
             <Facts movement={data} />
           </div>
           {data.status === 'approved' && !isOwn(data) && <p className="cc-note">Este movimiento viene de otro registro. Para corregirlo, cancela ese cobro o pago.</p>}
+          {isOwn(data) && canAskCorrection(data, role, limits.manager_approve_limit_cents) && <Button variant="secondary" onClick={() => { setNotice(undefined); setIsAsking(true); }}>Pedir corrección</Button>}
+          {isAsking && <RequestCorrection movement={data} onClose={() => setIsAsking(false)} onDone={done} onReload={refresh} />}
           {data.status === 'approved' && isOwn(data) && permissions[`${data.type}.update`][role] && (
             <>
               <p className="cc-note">Un movimiento aprobado no se borra. Si está mal, cancélalo con un motivo y queda el registro.</p>
