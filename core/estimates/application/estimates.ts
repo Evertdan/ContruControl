@@ -42,7 +42,7 @@ export async function shown(tx: Transaction, person: AuthContext, saved: SavedEs
   const signatures = (await signaturesOf(tx, saved.id)).map(({ party, signer_name, signed_at, signature_file_id }) => ({ party, signer_name, signed_at, signature_file_id }));
   if (seesMoney(person)) return { ...saved, items, photos, signatures };
   const { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes } = saved;
-  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, photos, signatures, items: items.map(({ budget_item_id, name, unit, category, quantity }) => ({ budget_item_id, name, unit, category, quantity })) };
+  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, photos, signatures, items: items.map(({ budget_item_id, name, unit, category, quantity, budget_quantity }) => ({ budget_item_id, name, unit, category, quantity, budget_quantity })) };
 }
 
 const textOf = (items: Progress[]) => JSON.stringify(items.map(({ budget_item_id, quantity }) => [budget_item_id, quantity]).sort());

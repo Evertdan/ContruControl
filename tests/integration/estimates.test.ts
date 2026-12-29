@@ -102,7 +102,7 @@ test('a resident captures quantities and never sees an amount', async () => {
   const { status, body } = await create();
   expect(status).toBe(201);
   for (const answer of [body, (await read(body.id)).body, await estimable()]) expect(JSON.stringify(answer)).not.toMatch(/cents|rate/);
-  expect(body.items).toEqual([{ budget_item_id: foundation, name: 'Cimentación', unit: 'lote', category: 'Obra negra', quantity: '1' }, { budget_item_id: walls, name: 'Muros planta baja', unit: 'lote', category: 'Obra negra', quantity: '0.8' }]);
+  expect(body.items).toEqual([{ budget_item_id: foundation, name: 'Cimentación', unit: 'lote', category: 'Obra negra', quantity: '1', budget_quantity: '1' }, { budget_item_id: walls, name: 'Muros planta baja', unit: 'lote', category: 'Obra negra', quantity: '0.8', budget_quantity: '1' }]);
   await as('resident', []);
   expect([(await create()).status, (await read(body.id)).status]).toEqual([404, 404]);
   await as('accountant');

@@ -11,7 +11,7 @@ export type EstimateFields = {
   project_id: string; issue_date: string; due_date: string; notes: string | null; rounding_cents: number; subtotal_cents: number;
   amortization_rate: string; amortization_cents: number; tax_rate: string; tax_cents: number; total_cents: number;
 };
-export type EstimateItem = { budget_item_id: string; name: string; unit: string; category: string; quantity: string; unit_price_cents: number; total_cents: number };
+export type EstimateItem = { budget_item_id: string; name: string; unit: string; category: string; quantity: string; /** All of the concept, today. */ budget_quantity: string; unit_price_cents: number; total_cents: number };
 export type SavedEstimate = EstimateFields & { id: string; version: number; created_by: string; folio: string | null; status: EstimateStatus; status_reason: string | null; signed_pdf_file_id: string | null };
 
 export const estimates: Kind<EstimateFields> = {
@@ -27,7 +27,7 @@ export const estimates: Kind<EstimateFields> = {
 /** The concepts of an estimate, in the order of the budget. */
 export async function estimateItems(tx: Transaction, estimateId: string): Promise<EstimateItem[]> {
   const { rows } = await tx.execute<EstimateItem>(sql`
-    select i.budget_item_id, b.name, b.unit, c.name as category, trim_scale(i.quantity)::text as quantity, i.unit_price_cents::float8 as unit_price_cents, i.total_cents::float8 as total_cents
+    select i.budget_item_id, b.name, b.unit, c.name as category, trim_scale(i.quantity)::text as quantity, trim_scale(b.quantity)::text as budget_quantity, i.unit_price_cents::float8 as unit_price_cents, i.total_cents::float8 as total_cents
     from estimate_items i join budget_items b on b.id = i.budget_item_id join budget_categories c on c.id = b.budget_category_id
     where i.estimate_id = ${estimateId} order by c.created_at, c.position, c.id, b.created_at, b.position, b.id`);
   return rows;
