@@ -27,9 +27,14 @@ export function Suppliers() {
   const [filter, setFilter] = useState(noFilter);
   const isFiltered = Boolean(q || filter.balance || filter.category || filter.archived);
   const { status, rows, first, totals, reload, next } = useList<Listed, Totals, { categories: string[] }>('/api/suppliers', { q, ...filter });
-  const add = permissions['supplier.create'][role] && <Link className="cc-btn cc-btn--primary" href="/proveedores/nuevo"><Icon name="add" />Agregar proveedor</Link>;
+  const actions = (
+    <>
+      <Link className="cc-btn cc-btn--secondary" href="/proveedores/comparar"><Icon name="chart" />Comparar precios</Link>
+      {permissions['supplier.create'][role] && <Link className="cc-btn cc-btn--primary" href="/proveedores/nuevo"><Icon name="add" />Agregar proveedor</Link>}
+    </>
+  );
   return (
-    <Screen title="Proveedores" subtitle={totals && (totals.count === 1 ? '1 proveedor' : `${totals.count} proveedores`)} needs="supplier.read" action={add}>
+    <Screen title="Proveedores" subtitle={totals && (totals.count === 1 ? '1 proveedor' : `${totals.count} proveedores`)} needs="supplier.read" action={actions}>
       <div className="cc-row">
         <TextField label="Buscar por nombre o lo que venden" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
         <Filters filter={filter} categories={first?.categories ?? []} seesMoney={seesMoney} onChange={setFilter} />
@@ -63,7 +68,7 @@ export function Suppliers() {
           <LoadMore {...next} />
         </>
       )}
-      <div className="cc-only-phone">{add}</div>
+      <div className="cc-only-phone">{actions}</div>
     </Screen>
   );
 }
