@@ -124,3 +124,13 @@ export async function listMovements(tx: Transaction, { after, limit }: Page, fil
     order by transactions.occurred_on desc, id desc limit ${limit + 1}`);
   return rows;
 }
+
+export type MovementNames = Record<'project' | 'supplier' | 'author' | 'decider', string | null>;
+/** The names of what a movement mentions. Whoever left the company keeps their name. */
+export async function movementNames(tx: Transaction, id: string): Promise<MovementNames> {
+  const nameOf = (user: 'created_by' | 'decided_by') => sql`(select coalesce(s.name, m.name, m.email) from team_members m left join user_settings s on s.user_id = m.user_id where m.user_id = ${sql.raw(`t.${user}`)} limit 1)`;
+  const { rows } = await tx.execute<MovementNames>(sql`
+    select p.name as project, c.name as supplier, ${nameOf('created_by')} as author, ${nameOf('decided_by')} as decider
+    from transactions t left join projects p on p.id = t.project_id left join suppliers c on c.id = t.supplier_id where t.id = ${id}`);
+  return rows[0]!;
+}

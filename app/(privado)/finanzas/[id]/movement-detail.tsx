@@ -1,0 +1,103 @@
+'use client';
+import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
+import { Screen } from '@/components/navigation/screen';
+import { Alert } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
+import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { useLoad } from '@/components/use-load';
+import { expenseCategories, incomeCategories, paymentMethods } from '@/core/finance/domain/expense';
+import { formatDay } from '@/core/shared/dates';
+import { permissions } from '@/core/shared/permissions';
+import { money, type Movement, MovementBadge } from '../movement-status';
+import { CancelMovement } from './cancel-movement';
+
+export type Receipt = { id: string; name: string; type: string; status: string };
+export type Detail = Movement & { files: Receipt[]; names: Record<'project' | 'supplier' | 'author' | 'decider', string | null>; budget_line?: { name: string; budget_cents: number; spent_cents: number } | null };
+
+const categories: Record<string, string> = { ...incomeCategories, ...expenseCategories };
+const methods: Record<string, string> = paymentMethods;
+// The rest are corrected from the collection, the payment or the payroll that they come from.
+const isOwn = ({ source_type }: Movement) => source_type === 'direct' || source_type === 'equipment_event';
+
+export function MovementDetail({ id }: { id: string }) {
+  const { organization: { role } } = useMember();
+  const { status, data, reload } = useLoad<Detail>(`/api/transactions/${id}`);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const isMissing = status === 404 || status === 422;
+  return (
+    <Screen title={data?.description ?? 'Movimiento'} subtitle={data && [data.names.project, formatDay(data.occurred_on)].filter(Boolean).join(' · ')} back="/finanzas" needs="expense.read">
+      {status === undefined && !data && <LoadingList label="Cargando el movimiento" />}
+      {isMissing && <Message title="No encontramos este movimiento" detail="Puede que ya no tengas acceso a su obra." />}
+      {status !== undefined && !isMissing && !data && <LoadProblem status={status} title="No pudimos cargar el movimiento" onRetry={reload} />}
+      {data && (
+        <>
+          {data.decision_reason && <Alert tone={data.status === 'rejected' ? 'error' : 'info'}>Motivo: {data.decision_reason}</Alert>}
+          <div className="cc-columns">
+            <Receipts files={data.files} />
+            <Amounts movement={data} />
+            <Facts movement={data} />
+          </div>
+          {data.status === 'approved' && !isOwn(data) && <p className="cc-note">Este movimiento viene de otro registro. Para corregirlo, cancela ese cobro o pago.</p>}
+          {data.status === 'approved' && isOwn(data) && permissions[`${data.type}.update`][role] && (
+            <>
+              <p className="cc-note">Un movimiento aprobado no se borra. Si está mal, cancélalo con un motivo y queda el registro.</p>
+              <Button variant="secondary" onClick={() => setIsCancelling(true)}>Cancelar {data.type === 'expense' ? 'gasto' : 'ingreso'}</Button>
+            </>
+          )}
+          {isCancelling && <CancelMovement movement={data} project={data.names.project} onClose={() => setIsCancelling(false)} onDone={() => { setIsCancelling(false); reload(); }} onReload={() => { setIsCancelling(false); reload(); }} />}
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function Amounts({ movement }: { movement: Detail }) {
+  return (
+    <section className="cc-card cc-section" aria-labelledby="amount">
+      <h2 id="amount">Importe</h2>
+      <dl className="cc-facts">
+        {movement.tax_cents > 0 && <><div><dt>Subtotal</dt><dd>{money(movement.subtotal_cents)}</dd></div><div><dt>IVA</dt><dd>{money(movement.tax_cents)}</dd></div></>}
+        <div className="cc-facts__total"><dt>Total</dt><dd>{money(movement.total_cents)}</dd></div>
+      </dl>
+      <p><MovementBadge {...movement} /></p>
+    </section>
+  );
+}
+
+function Facts({ movement }: { movement: Detail }) {
+  const { names, files } = movement;
+  const facts = [
+    ['Folio', movement.folio], ['Categoría', categories[movement.category] ?? 'Otros'], ['Obra', names.project], ['Partida', movement.budget_line?.name], ['Proveedor', names.supplier],
+    ['Pago', methods[movement.payment_method]], ['Factura', movement.has_invoice ? (files.some(({ type }) => type === 'application/xml') ? 'Sí, XML adjunto' : 'Sí') : 'No'],
+    ['Registró', names.author], [movement.status === 'cancelled' ? 'Canceló' : movement.status === 'rejected' ? 'Rechazó' : 'Autorizó', names.decider],
+  ].filter(([, value]) => value);
+  return (
+    <section className="cc-card cc-section" aria-labelledby="facts">
+      <h2 id="facts">Datos</h2>
+      <dl className="cc-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    </section>
+  );
+}
+
+function Receipts({ files }: { files: Receipt[] }) {
+  return (
+    <section className="cc-card cc-section" aria-labelledby="receipts">
+      <h2 id="receipts">Comprobante</h2>
+      {files.length === 0 && <p className="cc-note">No tiene comprobante.</p>}
+      {files.length > 0 && (
+        <ul className="cc-files">
+          {files.map((file) => (
+            <li key={file.id}>
+              {file.status !== 'ready' ? <><Icon name="cloud" /><span>{file.name}<span className="cc-note cc-block">Todavía no termina de subir desde el teléfono de quien lo tomó.</span></span></>
+                // eslint-disable-next-line @next/next/no-img-element -- a private file, whose address ends
+                : file.type.startsWith('image/') ? <a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer"><img className="cc-photo" src={`/api/files/${file.id}`} alt={`Abrir ${file.name}`} /></a>
+                : <><Icon name="file" /><a href={`/api/files/${file.id}`} target="_blank" rel="noreferrer">{file.name}</a></>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

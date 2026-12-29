@@ -61,6 +61,8 @@ test('approving charges the project once, without VAT, and tells who captured it
   expect(answers[0]!.body).toMatchObject({ status: 'approved', version: 2, decision_reason: null });
   expect(await costs()).toEqual([{ amount: 10_000_00, line, source_id: id }]);
   expect((await open(id)).budget_line.spent_cents).toBe(10_000_00);
+  await run(sql`update team_members set name = 'Luis' where user_id = ${author}`);
+  expect((await open(id)).names).toEqual({ project: expect.any(String), supplier: null, author: 'Luis', decider: expect.stringContaining('@ejemplo.test') });
   expect(await notices()).toEqual([{ user_id: author, severity: 'info', title: 'Gasto autorizado', body: 'Retroexcavadora' }]);
   expect(await run(sql`select summary, project_id from audit_log where action = 'expense.approve'`)).toEqual([{ summary: expect.stringMatching(/^Autorizó el gasto TRX-\d{4}-\d{6}: Retroexcavadora\.$/), project_id: company.project }]);
   expect((await decide(id, { version: 2, decision: 'rejected', reason: 'Precio alto' })).body.error.code).toBe('INVALID_TRANSITION');
