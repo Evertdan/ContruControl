@@ -40,14 +40,16 @@ const dates = (body: { data: { log_date: string }[] }) => body.data.map(({ log_d
 test('the logs of a project go from the latest, with what happened and their photos', async () => {
   await write('2026-01-24');
   const id = await write('2026-01-26', [['activity', 'Instalación eléctrica'], ['material', 'Cemento'], ['activity', 'Colado de losa'], ['incident', 'Falla en bomba']]);
-  for (const status of ['ready', 'pending', 'failed']) {
-    const file = randomUUID();
+  const files = [randomUUID(), randomUUID(), randomUUID()];
+  for (const [place, status] of ['ready', 'pending', 'failed'].entries()) {
+    const file = files[place]!;
     await run(sql`insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, sha256, status) values (${file}, ${company.id}, 'user', ${file}, 'obra.jpg', 'image/jpeg', 10, ${'a'.repeat(64)}, ${status})`);
     await run(sql`insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id) values (${randomUUID()}, ${company.id}, 'user', ${file}, 'daily_log', ${id})`);
   }
   const { body } = await list();
   expect(dates(body)).toEqual(['2026-01-26', '2026-01-24']);
-  expect(body.data[0]).toEqual({ id, project_id: company.project, type: 'daily', log_date: '2026-01-26', weather: 'rainy', workers_present: 6, status: 'draft', folio: null, activities: ['Instalación eléctrica', 'Colado de losa'], incidents: ['Falla en bomba'], photos: 2 });
+  expect(body.data[0]).toEqual({ id, project_id: company.project, type: 'daily', log_date: '2026-01-26', weather: 'rainy', workers_present: 6, status: 'draft', folio: null, activities: ['Instalación eléctrica', 'Colado de losa'], incidents: ['Falla en bomba'], photos: 2, photo_id: files[0] });
+  expect(body.data[1].photo_id).toBeNull();
 });
 
 test('it filters by date and type, and continues page by page', async () => {

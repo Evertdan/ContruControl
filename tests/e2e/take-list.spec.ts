@@ -34,6 +34,8 @@ test('one touch marks everybody, and the list waits in the phone until there is 
   await expect(page.getByRole('status').filter({ hasText: 'presentes' })).toHaveText('3 de 3 presentes');
   await day(page, 'Raúl Gómez', 'Falta').click();
   await day(page, 'Miguel Torres', 'Medio').click();
+  // Each answer is read whole, also on a phone.
+  for (const label of ['Completo', 'Medio', 'Falta']) expect(await day(page, 'Miguel Torres', label).evaluate((button) => button.scrollWidth <= button.clientWidth), label).toBe(true);
   await expect(page.getByText(/\$/)).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
   await save(page);

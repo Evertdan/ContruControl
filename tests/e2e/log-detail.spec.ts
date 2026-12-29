@@ -19,7 +19,7 @@ async function open(page: Page, log: object) {
   await page.goto(`/bitacoras/${id}`);
 }
 
-test('a closed log is read whole, and a note clarifies it', async ({ page }) => {
+test('a closed log is read whole, and a note clarifies it', async ({ page, isMobile }) => {
   const log = structuredClone(closed);
   const sent: { id: string; body: string }[] = [];
   await page.route('**/api/daily-logs/*/notes', (route) => {
@@ -33,7 +33,11 @@ test('a closed log is read whole, and a note clarifies it', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Bitácora del 26 ene 2026' })).toBeVisible();
   await expect(page.getByText('Casa García · BIT-2026-0012').filter({ visible: true })).toBeVisible();
   await expect(page.getByText(/^Cerrada por Luis Hernández, .*Ya no se puede cambiar, solo aclarar\.$/)).toBeVisible();
-  for (const text of ['Lluvia', '6 personas', '30 %', 'Suspendido', 'Problema técnico · Resuelto · Equipo rentado']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  for (const text of ['Lluvia', '6 personas', '30 %', 'Suspendido', 'Problema técnico · Resuelto · Equipo rentado']) await expect(page.getByText(text, { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Incidente', exact: true })).toBeVisible();
+  const [day, activities] = await Promise.all(['El día', 'Actividades'].map(async (name) => (await page.getByRole('region', { name }).boundingBox())!));
+  if (isMobile) expect(day!.y).toBeLessThan(activities!.y);
+  else expect(day!.x).toBeGreaterThan(activities!.x + activities!.width);
   await expect(page.getByRole('img', { name: /del día/ })).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Seguir escribiendo' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Agregar nota aclaratoria' }).filter({ visible: true }).click();

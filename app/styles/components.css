@@ -537,3 +537,21 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-help [open] summary::after { transform: rotate(-135deg); }
 .cc-help :is(ol, ul:not([class])) { display: grid; gap: var(--cc-space-2); margin: 0; padding-inline-start: 1.25rem; }
 .cc-plans { margin: 0; padding: 0; list-style: none; }
+/* The days of the logs, and one log: a phone reads it in one column, in the order of the day. */
+.cc-log-days span:nth-child(2) { justify-items: start; }
+.cc-log-day { display: grid; grid-template-columns: 13.75rem minmax(0, 1fr); gap: var(--cc-space-5); align-items: center; }
+.cc-log-day > .cc-thumb { width: 100%; height: 7.5rem; }
+.cc-log { display: flex; flex-direction: column; gap: var(--cc-space-4); }
+.cc-log > div { display: contents; }
+.cc-log__day { order: 1; }
+.cc-log__activities { order: 2; }
+.cc-log__incident { order: 3; }
+.cc-log__photos { order: 4; }
+.cc-log__notes { order: 5; }
+.cc-log__rest { order: 6; }
+@media (min-width: 1024px) {
+  .cc-log { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); align-items: start; }
+  .cc-log > div { display: grid; gap: var(--cc-space-4); }
+  .cc-log .cc-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-log-days__write { justify-self: start; }
+}
