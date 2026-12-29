@@ -195,7 +195,7 @@ La pantalla del simulador puede mostrar el precio sugerido sin centavos ($5,653)
 | Avance físico | Σ (cantidad estimada aprobada × precio) ÷ Σ (cantidad presupuestada × precio) |
 | Avance financiero | Cobrado sin IVA ÷ contrato sin IVA |
 | Costo ejercido | Σ `cost_entries` |
-| Comprometido | Pedidos aprobados pendientes de recibir, sin IVA |
+| Comprometido | Pedidos aprobados pendientes de recibir, sin IVA: el total de cada renglón menos lo ya registrado en sus recepciones |
 | Costo presupuestado | Σ costo de conceptos + Σ `budget_categories.adjustment_cents` |
 | Disponible | Costo presupuestado − ejercido − comprometido |
 | Flujo | Entradas aprobadas − salidas aprobadas, con IVA |

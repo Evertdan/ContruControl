@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { GET as dashboardGet } from '@/app/api/dashboard/route';
 import { GET as reportGet } from '@/app/api/projects/[id]/budget-report/route';
 import { GET as summaryGet } from '@/app/api/projects/[id]/summary/route';
 import { getAuthContext } from '@/core/access/application/get-auth-context';
@@ -8,6 +9,7 @@ import { receiveOrder } from '@/core/orders/application/receive-order';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { projectResults } from '@/db/reports';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -40,13 +42,13 @@ const report = async (query = '') => read(await reportGet(new Request(`https://a
 const line = (name: string, budget: number) => add('budget_categories', { project_id: company.project, name, adjustment_cents: budget });
 const cost = (amount_cents: number, budget_category_id: string | null, occurred_on = '2026-01-17') => add('cost_entries', { project_id: company.project, budget_category_id, category: 'labor', occurred_on, amount_cents, source_type: 'payroll_item', source_id: randomUUID() });
 /** An order of 10 sacks of 100 pesos. */
-async function order(budget_category_id: string | null, status = 'approved') {
+async function order(budget_category_id: string | null, status = 'approved', part: Record<string, unknown> = {}) {
   const supplier_id = await add('suppliers', { name: 'Ferretería' });
   const material_id = await add('materials', { name: `Cemento ${randomUUID()}`, unit: 'bulto' });
   const product_id = await add('products', { supplier_id, material_id, name: 'Cemento', unit: 'bulto', current_price_cents: 100_00 });
   const [{ id: location_id }] = await run(sql`select id from inventory_locations where project_id = ${company.project}`) as [{ id: string }];
   const id = await add('purchase_orders', { supplier_id, project_id: company.project, location_id, status, folio: `PED-${randomUUID()}`, tax_rate: 0.16, subtotal_cents: 1_000_00, tax_cents: 160_00, total_cents: 1_160_00 });
-  return { id, item: await add('purchase_order_items', { order_id: id, product_id, budget_category_id, product_name: 'Cemento gris', unit: 'bulto', quantity: 10, unit_price_cents: 100_00, total_cents: 1_000_00 }) };
+  return { id, item: await add('purchase_order_items', { order_id: id, product_id, budget_category_id, product_name: 'Cemento gris', unit: 'bulto', quantity: 10, unit_price_cents: 100_00, total_cents: 1_000_00, ...part }) };
 }
 const receive = async (id: string, order_item_id: string, ok_quantity: string) => receiveOrder(await getAuthContext(await signIn(company, 'admin')), id, { id: randomUUID(), received_at: '2026-01-20T16:00:00Z', items: [{ order_item_id, ok_quantity }] }, db);
 const amounts = (one: Record<string, unknown>) => [one.name, one.budget_cents, one.spent_cents, one.committed_cents, one.available_cents, one.status];
@@ -75,6 +77,20 @@ test('what is received stops being ordered and is spent, never both', async () =
   expect(await now()).toEqual([400_00, 600_00, 4_000_00]);
   await receive(id, item, '6');
   expect(await now()).toEqual([1_000_00, 0, 4_000_00]);
+});
+
+test('a part that arrives and the part that is missing add up to the order, to the cent', async () => {
+  const base = await line('Cimentación', 5_000_00);
+  const { id, item } = await order(base, 'approved', { quantity: 2, unit_price_cents: 33_33, total_cents: 66_66 });
+  // Half a sack costs 16.665, and the other one and a half 49.995: rounded apart they would be 66.67.
+  await receive(id, item, '0.5');
+  expect(amounts((await report()).body.lines[0]).slice(2, 4)).toEqual([16_67, 49_99]);
+  expect(await summary()).toMatchObject({ spent_cents: 16_67, committed_cents: 49_99 });
+  const [result] = await company.run((tx) => projectResults(tx, {}));
+  expect(result).toMatchObject({ spent_cents: 16_67, committed_cents: 49_99 });
+  // With a budget of 66.66 it is spent, not exceeded.
+  await run(sql`update budget_categories set adjustment_cents = 6666 where id = ${base}`);
+  expect((await (await dashboardGet(new Request('https://app.test/'))).json()).attention.items.filter(({ kind }: { kind: string }) => kind === 'budget')).toEqual([]);
 });
 
 test('what has no line is apart, and everything adds up to the project', async () => {
