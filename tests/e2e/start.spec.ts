@@ -61,6 +61,27 @@ test('without a signal it shows the last data and says of when it is', async ({ 
   await expect(page.getByText(/^Estos datos son de/)).toHaveCount(0);
 });
 
+test('the first time on a phone, the download does not leave it without the last data', async ({ page }) => {
+  // The first download erases what was kept before, and here it arrives after the start.
+  let arrive = () => {};
+  const shown = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route('**/api/sync/pull**', async (route) => {
+    await shown;
+    await route.fulfill({ json: { changes: [], next_cursor: 'c1', has_more: false, project_ids: [], is_first: true } });
+  });
+  let answer: object | null = home;
+  const asked = await open(page, () => answer);
+  await expect(page.getByText('$173,000.00')).toBeVisible();
+  const before = asked.length;
+  arrive();
+  await expect.poll(() => asked.length).toBeGreaterThan(before);
+  await page.waitForLoadState('networkidle');
+  answer = null;
+  await page.reload();
+  await expect(page.getByText(/^Estos datos son de/)).toBeVisible();
+  await expect(page.getByText('$173,000.00')).toBeVisible();
+});
+
 test('who does not see amounts gets none, not a zero', async ({ page }) => {
   await open(page, () => ({ ...home, money: null, people: { ...home.people, payroll_to_pay_cents: null }, projects: { count: 1, latest: [{ ...home.projects.latest[0], money: null }] }, attention: { count: 0, items: [] } }), 'manager');
   await expect(page.getByText('Todo está al día.')).toBeVisible();

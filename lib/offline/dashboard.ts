@@ -27,3 +27,6 @@ export async function loadDashboard<T extends Dashboard>(store: LocalStore, quer
   if (isStart) await store.write(['meta'], async (stores) => { if ((await request(stores('meta').get('restarts'))) === before) await request(stores('meta').put(data, key)); });
   return { data, isSaved: false };
 }
+
+/** Whether there is something to show without a signal. A download that starts again erases it. */
+export const isStartKept = (store: LocalStore): Promise<boolean> => store.read(['meta'], async (stores) => (await request(stores('meta').get(key))) !== undefined);
