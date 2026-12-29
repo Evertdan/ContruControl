@@ -1,8 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
-const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', client_name: 'Familia García', location: 'Pachuca', status: 'active', physical_progress: '0.38', financial_progress: '0.5', contract_cents: 531_250_00, estimated_profit_cents: 106_250_00 };
-const nave = { ...garcia, id: '30000000-0000-4000-8000-000000000002', name: 'Nave Sur', client_name: 'Logística del Norte', location: 'Tula', status: 'suspended', physical_progress: null, financial_progress: '1.2', contract_cents: 640_000_00, estimated_profit_cents: 96_000_00 };
+const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', client_name: 'Familia García', location: 'Pachuca', status: 'active', is_out_of_step: true, physical_progress: '0.38', financial_progress: '0.5', contract_cents: 531_250_00, estimated_profit_cents: 106_250_00 };
+const nave = { ...garcia, id: '30000000-0000-4000-8000-000000000002', name: 'Nave Sur', client_name: 'Logística del Norte', location: 'Tula', status: 'suspended', is_out_of_step: false, physical_progress: null, financial_progress: '1.2', contract_cents: 640_000_00, estimated_profit_cents: 96_000_00 };
 const counts = { active: 3, suspended: 1, completed: 0, cancelled: 0 };
 
 async function enter(page: Page, role = 'manager') {
@@ -25,6 +25,7 @@ test('the list shows how each project goes, and is searched, filtered and sorted
   await expect(seen(page, '3 activas · 1 suspendida')).toBeVisible();
   await expect(seen(page, '38%')).toBeVisible();
   await expect(seen(page, '120%')).toBeVisible();
+  await expect(seen(page, 'Desfasada')).toBeVisible();
   await expect(page.getByText(/Sin presupuesto/).filter({ visible: true })).toBeVisible();
   if (!isMobile) await expect(seen(page, '$106,250.00')).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -67,7 +68,7 @@ test('without projects, or without a signal, it says what to do', async ({ page 
 const detail = { ...garcia, version: 3, status_reason: null, description: null, start_date: '2026-01-05', execution_days: 90, payment_terms: null };
 const maria = { id: '40000000-0000-4000-8000-000000000001', name: 'María Pérez', role: 'manager', status: 'active' };
 const luis = { ...maria, id: '40000000-0000-4000-8000-000000000002', name: 'Luis Hernández', role: 'resident' };
-const money = { physical_progress: '0.38', financial_progress: '0.5', contract_cents: 531_250_00, budget_cents: 425_000_00, spent_cents: 185_500_00, committed_cents: 50_000_00, available_cents: 189_500_00, estimated_profit_cents: 106_250_00, cash: { in_cents: 300_000_00, out_cents: 200_000_00, flow_cents: 100_000_00 }, pending_expenses: { count: 2, total_cents: 1_500_00 } };
+const money = { is_out_of_step: true, physical_progress: '0.38', financial_progress: '0.5', contract_cents: 531_250_00, budget_cents: 425_000_00, spent_cents: 185_500_00, committed_cents: 50_000_00, available_cents: 189_500_00, estimated_profit_cents: 106_250_00, cash: { in_cents: 300_000_00, out_cents: 200_000_00, flow_cents: 100_000_00 }, pending_expenses: { count: 2, total_cents: 1_500_00 } };
 
 test('a project shows its progress and money, and its people are changed', async ({ page }) => {
   await enter(page);
@@ -83,6 +84,7 @@ test('a project shows its progress and money, and its people are changed', async
   });
   await page.goto(`/proyectos/${garcia.id}`);
   await expect(page.getByText('Cobraste 12 puntos más de lo ejecutado. Ese dinero aún no es utilidad.')).toBeVisible();
+  await expect(page.getByText('Desfasada')).toBeVisible();
   await expect(page.getByText('$106,250.00')).toBeVisible();
   await expect(page.getByText('Hay 2 gastos por autorizar: $1,500.00. Todavía no se suman.')).toBeVisible();
   await expect(page.getByText('5 ene 2026')).toBeVisible();

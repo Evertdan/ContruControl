@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { listDay } from './attendance';
-import { collectedOfContract } from './progress';
+import { collectedOfContract, outOfStep, progressText } from './progress';
 import type { Transaction } from './tenant';
 import { ownSources } from './transactions';
 
@@ -44,7 +44,7 @@ export async function countEquipment(tx: Transaction, projectId?: string): Promi
 }
 
 export type Attention = {
-  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock' | 'low' | 'failure' | 'maintenance'; severity: 'critical' | 'warning' | 'info';
+  kind: 'receivable' | 'budget' | 'attendance' | 'approval' | 'order' | 'correction' | 'stock' | 'low' | 'failure' | 'maintenance' | 'progress'; severity: 'critical' | 'warning' | 'info';
   /** Of the receivable, budget line, project, expense, purchase order, material or equipment. */
   id: string; project_id: string | null; project_name: string | null; title: string; amount_cents: number | null; date: string | null;
 };
@@ -57,7 +57,7 @@ const inPlaces = ({ projectIds, projectId }: Reach) => sql`${projectIds ? sql`an
 
 /** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
 export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched, limit: number | null = 10): Promise<{ count: number; items: Attention[] }> {
-  const { receivable, budget, attendance, approval, order, correction, stock, low, failure, maintenance } = watched;
+  const { receivable, budget, attendance, approval, order, correction, stock, low, failure, maintenance, progress } = watched;
   const parts = [
     receivable && sql`select 'receivable', case when r.due_date < today + 3 then 'critical' else 'warning' end, r.id, r.project_id, r.debtor_name, r.total_cents - r.paid_cents, r.due_date
       from receivables r, company where r.status in ('open', 'partial') and r.due_date < today + 7 ${within(sql`r.project_id`, receivable)}`,
@@ -92,6 +92,8 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
     // One that is already being serviced, or that nobody uses, does not ask for it.
     maintenance && sql`select 'maintenance', 'info', e.id, e.project_id, e.name || ' · marca ' || trim_scale(e.meter_value) || case e.meter_unit when 'km' then ' km' else ' horas' end || ' y le toca a ' || trim_scale(e.last_maintenance_meter + e.maintenance_interval), null::bigint, null::date
       from equipment e where e.archived_at is null and e.status not in ('maintenance', 'inactive') and e.maintenance_interval > 0 and e.meter_value >= e.last_maintenance_meter + e.maintenance_interval ${within(sql`e.project_id`, maintenance)}`,
+    progress && sql`select 'progress', 'warning', p.id, p.id, ${progressText(sql`p`)}, null::bigint, null::date
+      from projects p where ${outOfStep(sql`p`)} ${within(sql`p.id`, progress)}`,
   ].filter((part) => part !== undefined);
   if (parts.length === 0) return { count: 0, items: [] };
   const { rows } = await tx.execute<Attention & { count: number }>(sql`

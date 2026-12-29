@@ -16,6 +16,8 @@ export function noticeOf({ kind, severity, id, project_name, title, amount_cents
     }
     case 'budget':
       return { ...common, type: 'projects', entityType: 'budget_category', period: 'over', title: `${title} excede su presupuesto`, body: joined(project_name, `${amount} arriba`) };
+    case 'progress':
+      return { ...common, type: 'projects', entityType: 'project', period: 'progress', title: 'Avance desfasado', body: joined(project_name, title) };
     case 'attendance':
       return { ...common, type: 'attendance', entityType: 'project', period: date!, title: 'Falta pasar lista', body: title };
     case 'approval':
