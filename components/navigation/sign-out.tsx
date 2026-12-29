@@ -33,9 +33,9 @@ export function SignOut() {
     const done = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then((answer) => answer.ok, () => false);
     setLost(0);
     if (!done) return setState('failed');
+    remember(null); // before erasing: the sync tells by this that nobody lost their access
     // Another person cannot see it anyway, so a phone that does not erase it does not keep the session open.
     if (account) await eraseAccount(account).catch(() => {});
-    remember(null);
     window.location.replace('/entrar');
   }
   async function ask() {
