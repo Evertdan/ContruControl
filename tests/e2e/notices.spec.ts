@@ -26,6 +26,17 @@ test('the notices are read one by one or all at once, and the bell counts them',
   await expect(page.getByRole('link', { name: 'Avisos, 2 sin leer' })).toBeVisible();
   // On a desktop, a notice also says what there is to do, when the design names it.
   await expect(page.getByRole('region', { name: 'Hoy' }).getByRole('link')).toHaveCount(isMobile ? 2 : 3);
+  // Each one opens with its icon, coloured by severity, which a screen reader also hears.
+  for (const [name, tone, severity] of [[/Cimentación excede/, 'error', 'Crítico'], [/Falta pasar lista/, 'warning', 'Advertencia'], [/Cotización aceptada/, 'info', 'Aviso']] as const) {
+    const row = page.getByRole('link', { name });
+    await expect(row.locator(`.cc-list__icon.cc-tone--${tone} svg`)).toBeVisible();
+    await expect(row).toHaveAccessibleName(new RegExp(`^${severity} `));
+  }
+  await expect(page.getByText('Sin leer', { exact: true })).toHaveCount(2);
+  if (isMobile) {
+    const bell = (await page.getByRole('link', { name: 'Avisos, 2 sin leer' }).boundingBox())!;
+    expect(Math.round(bell.x + bell.width)).toBe(page.viewportSize()!.width - 12);
+  }
   const actions = [page.getByRole('link', { name: 'Ver obra' }), page.getByRole('link', { name: 'Ver cotización' })];
   if (isMobile) for (const one of actions) await expect(one).toBeHidden();
   else {
