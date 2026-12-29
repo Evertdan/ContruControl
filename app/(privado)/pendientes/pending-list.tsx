@@ -16,6 +16,7 @@ import { type as expense } from '@/lib/offline/expenses';
 import type { SyncState } from '@/lib/offline/sync';
 import { describe, momentName } from '@/components/offline/describe';
 import { KeptQuotes, type KeptQuote } from './kept-quotes';
+import { LateNote } from './late-note';
 import { useWaiting } from './use-waiting';
 
 /** What the person must do before anything can go up. */
@@ -24,6 +25,8 @@ const blocked: Partial<Record<SyncState, string>> = {
   other_account: 'La sesión abierta es de otra cuenta o empresa. Entra con la tuya para subir estos registros.',
   outdated: 'Hay una versión nueva de la app. Actualiza la página para subir tus registros.',
 };
+/** The day was closed before this capture arrived. */
+const isLate = ({ operation }: Pending) => operation?.type === 'daily_log.upsert' && operation.error?.code === 'DAILY_LOG_CLOSED';
 const records = (total: number) => (total === 1 ? '1 registro' : `${total} registros`);
 
 export function PendingList() {
@@ -34,6 +37,7 @@ export function PendingList() {
   const projects = useRecords<{ id: string; name: string }>('project') ?? [];
   const { waiting, read } = useWaiting();
   const [discarding, setDiscarding] = useState<Pending>();
+  const [clarifying, setClarifying] = useState<Pending>();
   const [hasFailed, setHasFailed] = useState(false);
   const [now] = useState(() => new Date());
   const items = waiting?.items ?? [];
@@ -83,7 +87,8 @@ export function PendingList() {
                         {one.operation?.type === expense && one.operation.state === 'rejected' && <Link className="cc-btn cc-btn--secondary" href={`/pendientes/gasto?id=${one.operation.payload.id}`} aria-label={`Corregir: ${title}`}>Corregir gasto</Link>}
                         {one.operation?.type === 'attendance.upsert' && one.operation.state === 'conflict' && <Link className="cc-btn cc-btn--secondary" href={`/personal/lista/comparar?id=${one.id}`} aria-label={`Comparar: ${title}`}>Comparar listas</Link>}
                         {one.operation?.type === 'daily_log.upsert' && one.operation.state === 'conflict' && <Link className="cc-btn cc-btn--secondary" href={`/bitacoras/comparar?id=${one.id}`} aria-label={`Comparar: ${title}`}>Comparar</Link>}
-                        {one.operation?.state !== 'conflict' && <Button variant="secondary" aria-label={`Intentar de nuevo: ${title}`} onClick={() => void change(async () => { await retry(store!, one); syncNow(); }, true)}>Intentar de nuevo</Button>}
+                        {isLate(one) && <Button variant="secondary" aria-label={`Enviar como nota: ${title}`} onClick={() => setClarifying(one)}>Enviar como nota</Button>}
+                        {one.operation?.state !== 'conflict' && !isLate(one) && <Button variant="secondary" aria-label={`Intentar de nuevo: ${title}`} onClick={() => void change(async () => { await retry(store!, one); syncNow(); }, true)}>Intentar de nuevo</Button>}
                         <Button variant="tertiary" aria-label={`Descartar: ${title}`} onClick={() => setDiscarding(one)}>Descartar</Button>
                       </div>
                     </div>
@@ -109,6 +114,7 @@ export function PendingList() {
       )}
       {kept.length > 0 && <KeptQuotes quotes={kept} />}
       {items.length > 0 && !notice && <Button variant="secondary" disabled={isSending} onClick={syncNow}><Icon name="sync" />Subir ahora</Button>}
+      {clarifying?.operation && <LateNote capture={clarifying.operation} onClose={() => setClarifying(undefined)} onDone={() => { setClarifying(undefined); void read(true); }} />}
       <ConfirmDialog open={Boolean(discarding)} title="Descartar registro" confirm="Descartar" cancel="Volver" onClose={() => setDiscarding(undefined)} onConfirm={() => { if (discarding) void change(() => forget(store!, discarding), true); }}>
         {discarding && <p>{row(discarding).title}. {discarding.operation?.state === 'conflict' ? 'Se queda lo que guardó la otra persona, y lo tuyo no se puede recuperar.' : 'Solo existe en este dispositivo. Si lo descartas, no se puede recuperar.'}</p>}
         {discarding && lostWith(items, discarding) > 0 && <p>También se descarta lo que depende de él: {records(lostWith(items, discarding))}.</p>}
