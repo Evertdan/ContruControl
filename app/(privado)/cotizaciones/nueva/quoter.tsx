@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
@@ -137,7 +138,7 @@ function Wizard({ from, taxRate, place, back = '/cotizaciones' }: WizardProps) {
       <ol className="cc-steps" aria-label="Pasos">
         {steps.map((name, index) => <li key={name} aria-current={index === at ? 'step' : undefined} data-done={index <= at}><span>{index + 1}. {name}</span></li>)}
       </ol>
-      {saved && <Alert tone="success">Guardamos el borrador. Total para el cliente: {formatMxn(BigInt(saved.total_cents))}.</Alert>}
+      {saved && <Alert tone="success" action={<Link className="cc-btn cc-btn--tertiary" href={`/cotizaciones/${draft.id}/enviar`}>Enviar al cliente</Link>}>Guardamos el borrador. Total para el cliente: {formatMxn(BigInt(saved.total_cents))}.</Alert>}
       {problem && <Alert tone="error" action={hasConflict ? <Button variant="tertiary" busy={busy} onClick={saveCopy}>Guardar la mía como copia</Button> : wrong !== undefined && wrong !== at && <Button variant="tertiary" className="cc-only-phone" onClick={() => go(wrong)}>Ver qué corregir</Button>}>{problem.message}{!problem.code && !cannotKeep && ' Tus cambios siguen en este teléfono.'}</Alert>}
       {cannotKeep && <Alert tone="warning">Este teléfono no pudo guardar tus cambios. Guarda el borrador antes de salir.</Alert>}
       {reading.problem && <Alert tone="error">No pudimos leer esa plantilla. {reading.problem.message}</Alert>}

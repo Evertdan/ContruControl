@@ -24,7 +24,7 @@ export function Message({ title, detail, action, error = false }: { title: strin
 }
 
 /** What fills a screen without content. The first action is the main one. */
-export function StatePanel({ icon, tone = 'primary', title, detail, children }: { icon: IconName; tone?: 'primary' | 'error' | 'denied'; title: string; detail: ReactNode; children?: ReactNode }) {
+export function StatePanel({ icon, tone = 'primary', title, detail, children }: { icon: IconName; tone?: 'primary' | 'success' | 'error' | 'denied'; title: string; detail: ReactNode; children?: ReactNode }) {
   return (
     <section className="cc-panel" role={tone === 'error' ? 'alert' : undefined}>
       <span className={`cc-panel__icon cc-panel__icon--${tone}`}><Icon name={icon} size={38} /></span>

@@ -97,6 +97,7 @@ svg { flex: none; }
 .cc-panel h2 { font-size: 1.375rem; }
 .cc-panel__icon { display: grid; place-items: center; width: 72px; height: 72px; border-radius: var(--cc-radius-control); }
 .cc-panel__icon--primary { background: var(--cc-primary); color: var(--cc-on-primary); }
+.cc-panel__icon--success { background: var(--cc-success-bg); color: var(--cc-success-text); }
 .cc-panel__icon--error { background: var(--cc-error-bg); color: var(--cc-error-text); }
 .cc-panel__icon--denied { background: var(--cc-neutral-bg); color: var(--cc-neutral-text); }
 .cc-panel__actions { display: grid; gap: 0.625rem; width: 100%; margin-top: var(--cc-space-2); }
