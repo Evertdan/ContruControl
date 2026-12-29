@@ -34,7 +34,7 @@ test('what waits in the phone is seen, goes up and the screen says so', async ({
   const phone = await open(page);
   await expect(page.getByRole('heading', { name: 'Esperan señal' })).toBeVisible();
   await expect(page.getByText('Gasto · $1,250.00')).toBeVisible();
-  await expect(page.getByText(/^Grava y arena · Casa García · hoy \d\d:\d\d$/)).toBeVisible();
+  await expect(page.getByText(/^Grava y arena · Casa García · hoy \d\d:\d\d · Folio pendiente$/)).toBeVisible();
   await expect(page.getByText(/^Última sincronización: hoy/).filter({ visible: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   phone.isOffline = false;
@@ -157,4 +157,16 @@ test('the menu says how many are missing and opens each module of the role', asy
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await modules.getByRole('link', { name: /Pendientes de subir/ }).filter({ hasText: '1 registro' }).click();
   await expect(page.getByText('Gasto · $1,250.00')).toBeVisible();
+});
+
+test('with more than 80 % of the space used, it says so before a capture is lost', async ({ page }) => {
+  const use = (usage: number) => page.addInitScript((used) => { Object.defineProperty(navigator.storage, 'estimate', { configurable: true, value: () => Promise.resolve({ usage: used, quota: 100 }) }); }, usage);
+  await use(80);
+  await open(page);
+  await expect(page.getByText('Gasto · $1,250.00')).toBeVisible();
+  await expect(page.getByText(/Queda poco espacio/)).toHaveCount(0);
+  await use(81);
+  await page.reload();
+  await expect(page.getByText(/Queda poco espacio en este dispositivo/)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
 });

@@ -41,7 +41,7 @@ const operations: Record<string, (person: AuthContext, payload: Payload, db: Dat
   'daily_log.note': async (person, payload, db) => (await noteCaptured(person, payload, db)).record,
   'purchase_order.upsert': saveCapturedOrder,
   'reception.create': receiveCaptured,
-  'inventory.move': moveCaptured,
+  'stock_movement.create': moveCaptured,
   'equipment_event.create': registerCaptured,
   'transaction.create': async (person, payload, db) => (await createExpense(person, payload, db)).record,
 };

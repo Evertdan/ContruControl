@@ -11,7 +11,9 @@ test('a moment is named from today', () => {
 });
 
 test('each capture is recognized by what the person wrote', () => {
-  expect(describe(operation('transaction.create', { total_cents: 1_250_00, description: 'Grava y arena', project_id: 'p' }), projects, now)).toEqual({ icon: 'wallet', title: 'Gasto · $1,250.00', detail: 'Grava y arena · Casa García · ayer 17:40' });
+  expect(describe(operation('transaction.create', { total_cents: 1_250_00, description: 'Grava y arena', project_id: 'p' }), projects, now)).toEqual({ icon: 'wallet', title: 'Gasto · $1,250.00', detail: 'Grava y arena · Casa García · ayer 17:40 · Folio pendiente' });
+  // The server numbers it when it closes the log.
+  expect(describe(operation('daily_log.close', { project_id: 'p' }), projects, now).detail).toBe('Se envía después de sus fotos · Casa García · ayer 17:40 · Folio pendiente');
   expect(describe(operation('attendance.upsert', { date: '2026-01-26', entries: [1], project_id: 'other' }), projects, now)).toMatchObject({ title: 'Lista del 26 ene 2026', detail: '1 persona · ayer 17:40' });
   expect(describe(operation('something.new', {}), projects, now)).toMatchObject({ title: 'Registro' });
   const file = { id: 'f', name: 'factura.xml', type: 'application/xml', size: 629_146, owner: 'o', isReceipt: true, error: undefined } as const;

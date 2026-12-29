@@ -1,7 +1,7 @@
 import type { Queued } from './queue.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
-export const type = 'inventory.move';
+export const type = 'stock_movement.create';
 type Common = { material_id: string; quantity: string; occurred_on: string; budget_category_id?: string | null };
 /** What can be registered without a signal. A count needs it: it compares with what the server says. */
 export type Move = Common & ({ type: 'transfer'; from_location_id: string; to_location_id: string; carried_by: string } | { type: 'consumption'; location_id: string; notes?: string | null });
