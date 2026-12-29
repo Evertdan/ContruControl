@@ -6,11 +6,15 @@ import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { type Entry, maxEntries, type Weather, weathers } from '@/core/daily-logs/domain/daily-log';
-import { captureLog, LogProblem, type LogOf, type ShownLog } from '@/lib/offline/daily-logs';
+import { addLogPhotos, captureLog, LogProblem, type LogOf, type ShownLog } from '@/lib/offline/daily-logs';
+import { FileProblem, type Prepared } from '@/lib/offline/photos';
 import { entryDetail, type Kind, kinds } from '../entry-names';
 import { EntrySheet } from './entry-sheet';
+import { LogPhotos } from './log-photos';
 
-type Props = { log: LogOf; shown: ShownLog; onSaved: (id: string) => void };
+/** The capture that waits in the queue, if something besides the photos changed. */
+export type Saved = { id?: string; photos: number };
+type Props = { log: LogOf; shown: ShownLog; onSaved: (saved: Saved) => void };
 /** Only what this person touched is saved: the rest follows what arrives from others. */
 export function LogForm({ log, shown, onSaved }: Props) {
   const { store, syncNow } = useOffline();
@@ -18,6 +22,7 @@ export function LogForm({ log, shown, onSaved }: Props) {
   const [people, setPeople] = useState<string>();
   const [touched, setTouched] = useState<Entry[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
+  const [files, setFiles] = useState<Prepared[]>([]);
   const [open, setOpen] = useState<{ kind: Kind; entry?: Entry }>();
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -43,14 +48,16 @@ export function LogForm({ log, shown, onSaved }: Props) {
     if (busy || !store) return;
     if (!chosen) return setFailure('Elige el clima del día.');
     if (!/^\d{1,4}$/.test(present.trim())) return setFailure('Escribe cuántas personas hay en obra.');
-    if (shown.id && !weather && people === undefined && touched.length + removed.length === 0) return setFailure('No has cambiado nada todavía.');
+    const isSame = shown.id !== null && !weather && people === undefined && touched.length + removed.length === 0;
+    if (isSame && files.length === 0) return setFailure('No has cambiado nada todavía.');
     setBusy(true);
     try {
-      const id = await captureLog(store, log, { ...(weather && { weather }), ...(people !== undefined && { workers_present: Number(people) }), entries: touched, removed });
+      const id = isSame ? undefined : await captureLog(store, log, { ...(weather && { weather }), ...(people !== undefined && { workers_present: Number(people) }), entries: touched, removed });
+      if (files.length > 0) await addLogPhotos(store, log, files);
       syncNow();
-      onSaved(id);
+      onSaved({ id, photos: files.length });
     } catch (error) {
-      setFailure(error instanceof LogProblem ? error.message : 'No pudimos guardar la bitácora en este dispositivo. Libera espacio e intenta de nuevo.');
+      setFailure(error instanceof LogProblem || error instanceof FileProblem ? error.message : 'No pudimos guardar la bitácora en este dispositivo. Libera espacio e intenta de nuevo.');
       setBusy(false);
     }
   }
@@ -84,6 +91,7 @@ export function LogForm({ log, shown, onSaved }: Props) {
             </section>
           );
         })}
+        <LogPhotos files={files} disabled={busy} onChange={(chosen) => { setFiles(chosen); setFailure(undefined); }} />
         <Button type="submit" busy={busy} className="cc-desktop-action">Guardar</Button>
       </form>
       {open && <EntrySheet {...open} onSave={keep} onRemove={open.entry && (() => remove(open.entry!))} onClose={() => setOpen(undefined)} />}

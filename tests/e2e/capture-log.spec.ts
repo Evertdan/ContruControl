@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import sharp from 'sharp';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const today = '2026-01-27';
@@ -105,4 +106,25 @@ test('a closed day is not changed, and another type of log starts empty', async 
   await save(page);
   await expect(page.getByText('Bitácora guardada')).toBeVisible();
   expect(phone.sent[0]).toMatchObject({ type: 'visit', version: null, weather: 'sunny' });
+});
+
+test('photos are chosen together and go up after the log, also when nothing else changed', async ({ page }) => {
+  const phone = await open(page, [saved]);
+  const uploaded: string[] = [];
+  await page.route('**/api/files**', (route) => { if (route.request().method() === 'POST') uploaded.push(route.request().postDataJSON().daily_log_id); return route.abort(); });
+  const picture = async (name: string) => ({ name, mimeType: 'image/png', buffer: await sharp({ create: { width: 60, height: 40, channels: 3, background: 'orange' } }).png().toBuffer() });
+  const photos = page.getByRole('region', { name: 'Fotos' });
+  await photos.getByLabel('Elegir fotos').setInputFiles([await picture('a.png'), await picture('b.png')]);
+  await expect(photos.getByRole('img', { name: 'Foto 2' })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await photos.getByRole('button', { name: 'Quitar foto 1' }).click();
+  await expect(photos.getByRole('img')).toHaveCount(1);
+  await photos.getByLabel('Elegir fotos').setInputFiles({ name: 'plano.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  await expect(photos.getByText('Aquí solo se admiten fotos.')).toBeVisible();
+  await photos.getByLabel('Elegir fotos').setInputFiles(await Promise.all(Array.from({ length: 20 }, (_, one) => picture(`${one}.png`))));
+  await expect(photos.getByText('Una bitácora admite hasta 20 fotos.')).toBeVisible();
+  await save(page);
+  await expect(page.getByText('Fotos guardadas en este dispositivo')).toBeVisible();
+  await expect.poll(() => uploaded[0]).toBe(saved.id);
+  expect(phone.sent).toEqual([]);
 });
