@@ -1,0 +1,56 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const account = (last: number, description: string, more = {}) => ({ id: `r${last}`, version: 1, client_id: 'c1', debtor_name: 'Familia García', project_id: 'p1', project_name: 'Casa García', source_type: 'estimate', description, due_date: '2026-01-29', subtotal_cents: 25_900_00, tax_cents: 4_144_00, total_cents: 30_044_00, paid_cents: 0, pending_cents: 30_044_00, status: 'open', due: 'soon', ...more });
+const all = [account(2, 'Estimación EST-2026-0002', { due: 'overdue', due_date: '2026-01-20', total_cents: 85_000_00, pending_cents: 85_000_00 }), account(3, 'Estimación EST-2026-0003'), account(4, 'Segundo anticipo', { due: 'later', due_date: '2026-02-15', project_name: null, project_id: null, debtor_name: 'Familia López' })];
+const payments = [
+  { id: 'c2', version: 1, paid_on: '2026-01-25', amount_cents: 10_000_00, payment_method: 'transfer', transaction_id: 't2', cancelled_at: null, cancel_reason: null },
+  { id: 'c1', version: 1, paid_on: '2026-01-24', amount_cents: 5_000_00, payment_method: 'cash', transaction_id: 't1', cancelled_at: '2026-01-24T18:00:00Z', cancel_reason: 'Era de otra obra' },
+];
+const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+const seen = (page: Page, text: string | RegExp) => page.getByText(text, typeof text === 'string' ? { exact: true } : {}).filter({ visible: true });
+
+async function open(page: Page, path: string, rows: object[] = all) {
+  const asked: URLSearchParams[] = [];
+  await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'accountant', project_ids: [], limits: {} } } }));
+  await page.route('**/api/receivables?*', (route) => {
+    asked.push(new URL(route.request().url()).searchParams);
+    const isPaid = asked.at(-1)!.get('view') === 'paid';
+    return route.fulfill({ json: { data: isPaid ? [] : rows, next_cursor: null, today: '2026-01-27', totals: { pending: { count: rows.length, cents: rows.length && 175_044_00 }, overdue: { count: 1, cents: rows.length && 85_000_00 }, soon: { count: 1, cents: 30_044_00 } } } });
+  });
+  const message = 'Hola, Ana. La estimación EST-2026-0003 por $20,044.00 vence el 29 ene 2026.';
+  await page.route('**/api/receivables/r3', (route) => route.fulfill({ json: { ...account(3, 'Estimación EST-2026-0003', { status: 'partial', paid_cents: 10_000_00, pending_cents: 20_044_00 }), payments, reminder: { message, url: `https://wa.me/527711234567?text=${encodeURIComponent(message)}` } } }));
+  await page.route('**/api/receivables/r9', (route) => route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'No encontramos esta cuenta por cobrar.' } } }));
+  await page.goto(path);
+  return asked;
+}
+
+test('the accounts tell apart what is late and what is due soon', async ({ page }) => {
+  const asked = await open(page, '/finanzas/cobro');
+  await expect(seen(page, '$175,044.00')).toBeVisible();
+  for (const text of ['Vencida', 'Próxima', 'Al corriente', '$85,000.00']) await expect(seen(page, text).first()).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Vencidas' }).click();
+  await expect.poll(() => asked.at(-1)!.get('view')).toBe('overdue');
+  await page.getByRole('button', { name: 'Pagadas' }).click();
+  await expect(page.getByText('Ninguna cuenta coincide')).toBeVisible();
+});
+
+test('without accounts it says where they come from', async ({ page }) => {
+  await open(page, '/finanzas/cobro', []);
+  await expect(page.getByText('Nadie te debe')).toBeVisible();
+});
+
+test('an account shows its payments and a reminder that the person can change', async ({ page }) => {
+  await open(page, '/finanzas/cobro/r3');
+  for (const text of ['$20,044.00', 'Próxima', '25 ene 2026', 'Transferencia', 'Cancelado']) await expect(seen(page, text).first()).toBeVisible();
+  await expect(page.getByText('Era de otra obra')).toBeVisible();
+  await page.getByRole('button', { name: 'Recordar por WhatsApp' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Recordar cobro' });
+  await sheet.getByLabel('Mensaje').fill('Hola, ¿me confirmas?');
+  await expect(sheet.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', `https://wa.me/527711234567?text=${encodeURIComponent('Hola, ¿me confirmas?')}`);
+  expect(await violations(page)).toEqual([]);
+  await open(page, '/finanzas/cobro/r9');
+  await expect(page.getByText('No encontramos esta cuenta')).toBeVisible();
+});
