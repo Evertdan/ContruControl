@@ -82,6 +82,17 @@ test('the receipt shows the days, the calculation and the advances', async () =>
   });
 });
 
+test('the receipt says what the worker still owes of the advances', async () => {
+  const advance = (employee: string, amount: number) => run(sql`insert into salary_advances (id, organization_id, created_by, employee_id, amount_cents, given_on) values (${randomUUID()}, ${company.id}, 'user', ${employee}, ${amount}, '2026-01-10')`);
+  // José earns $675.00: the receipt discounts all of it, and $325.00 stay for the next one.
+  await advance(jose, 100_000);
+  const [{ id }, { id: without }] = (await closed()).employees;
+  expect((await read(id)).body).toMatchObject({ deductions_cents: 67_500, net_cents: 0, pending_advances_cents: 32_500 });
+  expect((await read(without)).body.pending_advances_cents).toBe(0);
+  await as('manager', [company.project]);
+  expect((await read(id)).body.pending_advances_cents).toBe(32_500);
+});
+
 test('a receipt is signed once, and then neither it nor its days change', async () => {
   const [{ id }, { id: other }] = (await closed()).employees;
   const file = await draw();
