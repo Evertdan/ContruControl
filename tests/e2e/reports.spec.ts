@@ -21,6 +21,10 @@ async function open(page: Page, path: string, role = 'accountant') {
   });
   await page.route('**/api/reports', (route) => { printed.push(route.request().postDataJSON()); return route.fulfill({ json: { url: '/brand/app-icon-192.png' } }); });
   await page.route('**/api/reports/clients', (route) => route.fulfill({ json: { data: [{ id: 'c1', name: 'Familia García', projects: 1, contract_cents: 616_250_00, collected_cents: 300_000_00, pending_cents: 25_000_00 }] } }));
+  await page.route('**/api/projects/p1/summary', (route) => route.fulfill({ json: { id: 'p1', physical_progress: '0.3800', financial_progress: '0.5000' } }));
+  await page.route('**/api/projects/p1/photos?*', (route) => route.fulfill({ json: { data: [{ id: 'f1' }, { id: 'f2' }], next_cursor: null, categories: [] } }));
+  await page.route('**/api/settings/organization', (route) => route.fulfill({ json: { logo_file_id: 'logo' } }));
+  await page.route('**/api/files/*', (route) => route.fulfill({ path: 'public/brand/app-icon-192.png' }));
   await page.goto(path);
   return { asked, printed };
 }
@@ -72,10 +76,10 @@ test('the account of a client is prepared with a note, without costs', async ({ 
 
 test('the report of a project leaves without amounts unless they are added', async ({ page }) => {
   const { printed } = await open(page, '/reportes/obra');
-  await page.getByRole('button', { name: 'Preparar PDF' }).click();
+  await page.getByRole('button', { name: 'Compartir', exact: true }).click();
   await expect(page.getByText('Elige una obra.')).toBeVisible();
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
-  await page.getByRole('button', { name: 'Preparar PDF' }).click();
+  await page.getByRole('button', { name: 'Descargar', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Descargar' })).toBeVisible();
   expect(printed).toEqual([{ kind: 'project', project_id: 'p1', note: '', with_collected: false, with_costs: false }]);
   await page.keyboard.press('Escape');
@@ -83,7 +87,7 @@ test('the report of a project leaves without amounts unless they are added', asy
   await page.getByLabel('Incluir costos y utilidad').check();
   await expect(page.getByText('Solo para uso interno: no lo mandes al cliente.')).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
-  await page.getByRole('button', { name: 'Preparar PDF' }).click();
+  await page.getByRole('button', { name: 'Compartir', exact: true }).click();
   await expect.poll(() => printed.at(-1)).toMatchObject({ with_collected: true, with_costs: true });
 });
 
@@ -91,4 +95,86 @@ test('a resident prepares the report of their project, and is not offered amount
   await open(page, '/reportes/obra?obra=p1', 'resident');
   await expect(page.getByLabel('Obra', { exact: true })).toHaveValue('p1');
   await expect(page.getByLabel('Incluir costos y utilidad')).toHaveCount(0);
+});
+
+test('a phone previews the report of the chosen project as the client will get it', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The preview is for phones.');
+  await open(page, '/reportes/obra', 'admin');
+  const preview = page.getByRole('region', { name: 'Vista previa del reporte' });
+  await expect(preview).toHaveCount(0);
+  await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
+  await expect(preview.getByRole('heading', { name: 'Avance de Casa García' })).toBeVisible();
+  await expect(preview.getByText('27 ene 2026')).toBeVisible();
+  await expect(preview.getByRole('img', { name: 'Logo de la empresa' })).toBeVisible();
+  await expect(preview.getByRole('img', { name: /Foto de avance/ })).toHaveCount(2);
+  await expect(preview.getByRole('progressbar', { name: 'Ejecutado' })).toHaveAttribute('aria-valuetext', '38%');
+  await expect(preview.getByRole('progressbar', { name: 'Cobrado' })).toHaveCount(0);
+  await page.getByLabel('Incluir importes cobrados').check();
+  await expect(preview.getByRole('progressbar', { name: 'Cobrado' })).toHaveAttribute('aria-valuetext', '50%');
+  await page.getByLabel('Nota de avance (opcional)').fill('Avanza el armado de la losa.');
+  await expect(preview.getByText('Avanza el armado de la losa.')).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+});
+
+for (const [name, status, shown] of [['with its progress', 200, '38%'], ['when its progress does not load', 500, 'No pudimos cargar el avance']] as const) test(`the preview ${name} fits a narrow phone with letters twice as large`, async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page, '/reportes/obra');
+  if (status === 500) await page.route('**/api/projects/p1/summary', (route) => route.fulfill({ status, json: {} }));
+  await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
+  await expect(page.getByText(shown)).toBeVisible();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  expect(await page.evaluate(() => [...document.querySelectorAll('main *, main')].filter((item) => item.getBoundingClientRect().right > 321).length)).toBe(0);
+});
+
+test('the preview of a resident has no amounts collected', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The preview is for phones.');
+  await open(page, '/reportes/obra?obra=p1', 'resident');
+  const preview = page.getByRole('region', { name: 'Vista previa del reporte' });
+  await expect(preview.getByRole('img', { name: /Foto de avance/ })).toHaveCount(2);
+  await expect(preview.getByRole('progressbar')).toHaveCount(0);
+  await expect(page.getByText('Cobrado')).toHaveCount(0);
+  await expect(page.getByLabel('Incluir importes cobrados')).toHaveCount(0);
+});
+
+test('each spending bar goes under its name and amount, at full width', async ({ page }) => {
+  await open(page, '/reportes/flujo');
+  const bar = page.getByRole('progressbar', { name: 'Materiales' });
+  const row = page.locator('.cc-progress', { has: bar });
+  const [wide, inner, text] = await Promise.all([row.boundingBox(), bar.boundingBox(), row.getByText('Materiales').boundingBox()]);
+  expect(inner!.width).toBeGreaterThan(wide!.width - 2);
+  expect(inner!.y).toBeGreaterThanOrEqual(text!.y + text!.height);
+});
+
+test('what was collected is a list with its total and the note about advances', async ({ page }) => {
+  await open(page, '/reportes/flujo');
+  const collected = page.getByRole('region', { name: 'Qué se cobró' });
+  await expect(collected.getByRole('progressbar')).toHaveCount(0);
+  await expect(collected.getByRole('term').filter({ hasText: 'Total' })).toBeVisible();
+  await expect(collected.getByRole('definition').last()).toHaveText('$485,000.00');
+  await expect(collected.getByText(/Incluye \$200,000.00 de anticipos/)).toBeVisible();
+});
+
+test('the results by project sit in one card with a single heading', async ({ page }) => {
+  await open(page, '/reportes/flujo');
+  await expect(page.locator('section.cc-card').filter({ has: page.getByRole('heading', { name: 'Resultado por obra' }) })).toHaveCount(1);
+  const caption = await page.locator('caption', { hasText: 'Resultado por obra' }).boundingBox();
+  expect(caption!.height).toBeLessThanOrEqual(1);
+});
+
+test('the index leads to the result of each project, with dark icons', async ({ page }) => {
+  await open(page, '/reportes');
+  await expect(page.locator('.cc-links .cc-list__icon.cc-tone--dark')).toHaveCount(4);
+  await page.getByRole('link', { name: /Resultado por obra/ }).click();
+  await expect(page).toHaveURL(/\/reportes\/flujo#results$/);
+  await expect(page.getByRole('heading', { name: 'Resultado por obra' })).toBeInViewport();
+});
+
+test('the balances of the clients are rows on a phone and a table on a desktop', async ({ page, isMobile }) => {
+  await open(page, '/reportes/clientes');
+  await expect(page.getByRole('button', { name: 'Enviar estado de cuenta de Familia García' })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(isMobile ? 0 : 1);
+  if (!isMobile) return;
+  const row = page.getByRole('listitem').filter({ hasText: 'Familia García' });
+  for (const text of ['Contratado $616,250.00', 'Cobrado $300,000.00', 'Por cobrar $25,000.00']) await expect(row).toContainText(text);
 });
