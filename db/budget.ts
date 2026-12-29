@@ -92,18 +92,19 @@ export async function linesMoney(tx: Transaction, projectId: string): Promise<Li
   return rows;
 }
 
-export type LineCost = { id: string; source_type: string; category: string; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
+/** `transaction_id` is the movement that a person can open; the cost of material has none. */
+export type LineCost = { id: string; source_type: string; transaction_id: string | null; category: string; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
 /** The latest 20 costs of a line, and all the expenses that wait for an answer: those are not spent yet. */
 export async function lineCosts(tx: Transaction, projectId: string, line: string | null): Promise<LineCost[]> {
   const ofLine = (table: 'e' | 't') => sql`${sql.identifier(table)}.project_id = ${projectId} and ${sql.identifier(table)}.budget_category_id is not distinct from ${line}::uuid`;
   const { rows } = await tx.execute<LineCost>(sql`
-    select id, source_type, category, description, occurred_on::text as occurred_on, amount_cents::float8 as amount_cents, status from (
-      (select e.id, e.source_type, e.category, coalesce(t.description, i.product_name, m.name) as description, e.occurred_on, e.amount_cents, 'approved' as status, e.created_at
+    select id, source_type, transaction_id, category, description, occurred_on::text as occurred_on, amount_cents::float8 as amount_cents, status from (
+      (select e.id, e.source_type, t.id as transaction_id, e.category, coalesce(t.description, i.product_name, m.name) as description, e.occurred_on, e.amount_cents, 'approved' as status, e.created_at
       from cost_entries e left join transactions t on t.id = e.source_id and e.source_type in ('transaction', 'reversal')
         left join reception_items r on r.id = e.source_id and e.source_type = 'reception_item' left join purchase_order_items i on i.id = r.order_item_id
         left join stock_movements s on s.id = e.source_id and e.source_type = 'stock_movement' left join materials m on m.id = s.material_id
       where ${ofLine('e')} order by e.occurred_on desc, e.created_at desc, e.id limit 20)
-      union all select t.id, 'transaction', t.category, t.description, t.occurred_on, t.subtotal_cents, 'pending', t.created_at from transactions t where t.type = 'expense' and t.status = 'pending' and ${ofLine('t')}
+      union all select t.id, 'transaction', t.id, t.category, t.description, t.occurred_on, t.subtotal_cents, 'pending', t.created_at from transactions t where t.type = 'expense' and t.status = 'pending' and ${ofLine('t')}
     ) one order by one.occurred_on desc, one.created_at desc, id`);
   return rows;
 }

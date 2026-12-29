@@ -3,6 +3,9 @@ import { Accounts } from './accounts';
 
 export const metadata: Metadata = { title: 'Por cobrar · ContruControl' };
 
-export default function AccountsPage() {
-  return <Accounts />;
+/** A project opens it with its own accounts. */
+export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ obra?: string | string[] }> }) {
+  const { obra } = await searchParams;
+  const project = typeof obra === 'string' ? obra : '';
+  return <Accounts key={project} project={project} />;
 }

@@ -101,6 +101,12 @@ test('a line shows its latest costs, with what waits for an answer', async () =>
   expect(amounts(found)).toEqual(['Cimentación', 95_000_00, 17_600_00, 900_00, 76_500_00, 'on_track']);
   expect(latest.map((one: Record<string, unknown>) => [one.description, one.category, one.occurred_on, one.amount_cents, one.status])).toEqual([
     ['Renta de retroexcavadora', 'equipment', '2026-01-26', 24_350_00, 'pending'], ['Cemento gris', 'materials', '2026-01-20', 100_00, 'approved'], [null, 'labor', '2026-01-17', 17_500_00, 'approved']]);
+  // An expense opens its movement; neither the material nor a cost of payroll has one.
+  expect(latest.map((one: Record<string, unknown>) => one.transaction_id === null)).toEqual([false, true, true]);
+  expect(latest[0].transaction_id).toBe(latest[0].id);
+  const paid = await add('transactions', { ...expense, occurred_on: '2026-01-28', status: 'approved' });
+  await add('cost_entries', { project_id: company.project, budget_category_id: base, category: 'equipment', occurred_on: '2026-01-28', amount_cents: 24_350_00, source_type: 'transaction', source_id: paid });
+  expect((await report(`?line=${base}`)).body.latest[0]).toMatchObject({ transaction_id: paid, status: 'approved' });
   expect((await report('?line=none')).body.latest).toHaveLength(1);
   for (let day = 1; day <= 20; day++) await cost(1_00, base, `2026-02-${String(day).padStart(2, '0')}`);
   const more = (await report(`?line=${base}`)).body.latest;

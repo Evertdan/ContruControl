@@ -13,7 +13,7 @@ export function WorkFields({ project, fields, children }: Props) {
     <>
       <TextField label="Nombre" maxLength={200} {...text('name')} />
       <TextField label="Ubicación" maxLength={300} {...text('location')} />
-      <div className="cc-row">
+      <div className="cc-pair cc-pair--short">
         <TextField label="Inicio" type="date" hint="Puede ser una fecha pasada." {...text('start_date')} />
         <TextField label="Días" inputMode="numeric" {...text('execution_days')} />
       </div>

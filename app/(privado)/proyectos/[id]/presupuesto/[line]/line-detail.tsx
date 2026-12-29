@@ -13,13 +13,13 @@ import { type Line, LineAmounts, LineBadge, money, Used } from '../line';
 import { Adjust } from './adjust';
 import { Items } from './items';
 
-type Cost = { id: string; source_type: string; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
+type Cost = { id: string; transaction_id: string | null; description: string | null; occurred_on: string; amount_cents: number; status: 'approved' | 'pending' };
 type Detail = { project: { name: string }; line: Line; latest: Cost[] };
 
-/** A pending expense comes with its own id; a spent one comes with the id of its cost, which opens nothing. */
-function nameOf({ id, source_type, status, description }: Cost) {
+/** An expense opens its movement; the cost of material has none. */
+function nameOf({ transaction_id, description }: Cost) {
   const name = description ?? 'Costo de la obra';
-  return source_type === 'transaction' && status === 'pending' ? <Link href={`/finanzas/${id}`}>{name}</Link> : name;
+  return transaction_id ? <Link href={`/finanzas/${transaction_id}`}>{name}</Link> : name;
 }
 
 export function LineDetail({ id, line }: { id: string; line: string }) {

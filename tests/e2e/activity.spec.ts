@@ -25,6 +25,7 @@ test('the activity says who did what, by day, and is filtered by person and proj
   await expect(page.getByRole('heading', { name: 'Hoy' })).toBeVisible();
   await expect(page.getByRole('link', { name: /Envió la cotización COT-2026-0001 María Pérez/ })).toHaveAttribute('href', '/cotizaciones/record-1');
   await expect(page.getByText(/Alguien del equipo · Casa García/)).toBeVisible();
+  await expect(page.getByText(/^María Pérez · \d{2}:\d{2}$/).first()).toBeVisible(); // the same in every browser
   await expect(page.getByText('Creó un cliente')).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await expect(page.getByLabel('Persona').getByRole('option')).toHaveText(['Todas', 'Solo yo', 'María Pérez']);

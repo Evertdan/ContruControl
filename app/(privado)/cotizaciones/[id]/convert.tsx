@@ -30,7 +30,7 @@ export function Convert({ id, name, location, onClose, onDone }: Props) {
       {problem && <Alert tone="error">{problem.message}</Alert>}
       <TextField label="Nombre de la obra" maxLength={200} {...text('name')} />
       <TextField label="Ubicación" autoComplete="street-address" maxLength={300} {...text('location')} />
-      <div className="cc-row">
+      <div className="cc-pair cc-pair--short">
         <TextField label="Inicio" type="date" {...text('start_date')} />
         <TextField label="Días" inputMode="numeric" {...text('execution_days')} />
       </div>

@@ -92,7 +92,7 @@ function Pending({ id }: { id: string }) {
   const done = summary.data?.physical_progress ? Math.floor(Number(summary.data.physical_progress) * 100) : null;
   if (done !== null && done < 100) left.push({ icon: 'warning', title: `Ejecutado al ${done}%`, detail: `Falta el ${100 - done}% por ejecutar` });
   const owed = accounts.data?.totals.pending;
-  if (owed && owed.count > 0) left.push({ icon: 'wallet', title: `Por cobrar ${formatMxn(BigInt(owed.cents))}`, detail: owed.count === 1 ? '1 cuenta' : `${owed.count} cuentas` });
+  if (owed && owed.count > 0) left.push({ icon: 'wallet', title: `Por cobrar ${formatMxn(BigInt(owed.cents))}`, detail: owed.count === 1 ? '1 cuenta' : `${owed.count} cuentas`, href: `/finanzas/cobro?obra=${id}` });
   const waiting = orders.data?.data ?? [];
   if (waiting.length > 0) left.push({ icon: 'cart', title: waiting.length === 1 ? '1 pedido por recibir' : `${waiting.length}${orders.data!.next_cursor ? ' o más' : ''} pedidos por recibir`, detail: waiting.map(({ folio }) => folio).join(', '), href: `/proyectos/${id}/pedidos` });
   return (

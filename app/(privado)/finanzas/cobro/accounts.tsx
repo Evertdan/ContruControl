@@ -27,12 +27,12 @@ const dueText = (one: ListedAccount) => (isOwed(one) ? `${one.due === 'overdue' 
 const amount = (one: ListedAccount) => money(isOwed(one) ? one.pending_cents : one.total_cents);
 
 /** What the clients owe, the first to be due on top. */
-export function Accounts() {
+export function Accounts({ project }: { project: string }) {
   const canCollect = Boolean(permissions['income.create'][useMember().organization.role]);
   const [search, setSearch] = useState('');
   const q = useSettled(search.trim());
   const [view, setView] = useState<string>('pending');
-  const { status, rows, totals, reload, next } = useList<ListedAccount, Totals>('/api/receivables', { q, view });
+  const { status, rows, totals, reload, next } = useList<ListedAccount, Totals>('/api/receivables', { q, view, project_id: project });
   const [reminding, setReminding] = useState<string>();
   const firstOwed = rows?.find(isOwed);
   // Of the whole list: the sum once all of it is here, or what the server adds up, which knows no search.
@@ -44,7 +44,7 @@ export function Accounts() {
     <Screen title="Por cobrar" subtitle={totals && accounts(totals.pending.count)} back="/finanzas" needs="income.read">
       <div className="cc-row">
         {canCollect && <Link className="cc-btn cc-btn--secondary" href="/finanzas/cobro/nueva">Nueva cuenta</Link>}
-        {rows && rows.length > 0 && <ExportList type="receivables" title="Cuentas por cobrar" filters={{ q, view }} all={{ view: 'all' }} />}
+        {rows && rows.length > 0 && <ExportList type="receivables" title="Cuentas por cobrar" filters={{ q, view, project_id: project }} all={{ view: 'all' }} />}
       </div>
       {figures && (
         <dl className="cc-figures">
@@ -56,13 +56,14 @@ export function Accounts() {
           ))}
         </dl>
       )}
+      {project && <p>{rows?.[0]?.project_name ? `Solo de ${rows[0].project_name}.` : 'Solo de una obra.'} <Link href="/finanzas/cobro">Ver todas las obras</Link></p>}
       <TextField label="Buscar por cuenta, cliente u obra" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
       <div className="cc-pills" role="group" aria-label="Cuentas">
         {views.map(([value, label]) => <button key={value} type="button" className="cc-pill" aria-pressed={value === view} onClick={() => setView(value)}>{label}</button>)}
       </div>
       {status === undefined && <LoadingList label="Cargando las cuentas" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar las cuentas" onRetry={reload} />}
-      {rows?.length === 0 && (q || view !== 'pending' ? <Message title="Ninguna cuenta coincide" detail="Prueba con otra búsqueda o elige otras cuentas." /> : <Message title="Nadie te debe" detail="Una estimación aprobada o un anticipo aparecen aquí." />)}
+      {rows?.length === 0 && (q || project || view !== 'pending' ? <Message title="Ninguna cuenta coincide" detail="Prueba con otra búsqueda o elige otras cuentas." /> : <Message title="Nadie te debe" detail="Una estimación aprobada o un anticipo aparecen aquí." />)}
       {rows && rows.length > 0 && (
         <>
           <ul className="cc-links cc-only-phone" aria-label="Cuentas por cobrar">

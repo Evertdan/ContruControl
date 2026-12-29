@@ -83,8 +83,13 @@ export function SendQuote({ id }: { id: string }) {
       {status === 404 && <Message title="No encontramos esta cotización" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !quote && <LoadProblem status={status} title="No pudimos cargar la cotización" onRetry={reload} />}
       {sent && (
-        <StatePanel icon="check" tone="success" title="Cotización enviada" detail={[`${sent.folio}${person ? ` · ${person.name}` : ''}`, sent.expires_on && `Vence el ${formatDay(sent.expires_on)}`].filter(Boolean).join('. ')}>
-          <strong className="cc-amount">{money(sent.total_cents)}</strong>
+        <StatePanel icon="check" tone="success" title="Cotización enviada" detail={(
+          <>
+            {sent.folio}{person && ` · ${person.name}`}
+            {sent.expires_on && <span className="cc-block">Vence el {formatDay(sent.expires_on)}</span>}
+            <strong className="cc-amount cc-block">{money(sent.total_cents)}</strong>
+          </>
+        )}>
           <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/cliente`}>Ver lo que recibe el cliente</Link>
           <Link className="cc-btn cc-btn--primary" href="/inicio">Volver al inicio</Link>
         </StatePanel>
