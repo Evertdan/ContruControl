@@ -8,6 +8,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import type { Entry } from '@/core/people/domain/attendance';
+import { numberText } from '@/core/shared/number';
 import { dayName, fractions } from './days';
 
 type Saved = Omit<Entry, 'employee_id' | 'version'> & { version: number; is_paid: boolean };
@@ -39,7 +40,7 @@ function DayForm({ projectId, employee_id, date, isPast, worker: { pays_overtime
     event.preventDefault();
     if (busy) return;
     const { overtime = '0', reason = '' } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const entry = { employee_id, version: saved?.version ?? null, day_fraction: fraction, overtime_hours: fraction === '0' ? '0' : overtime || '0', entry_time: saved?.entry_time ?? null, exit_time: saved?.exit_time ?? null, budget_category_id: saved?.budget_category_id ?? null };
+    const entry = { employee_id, version: saved?.version ?? null, day_fraction: fraction, overtime_hours: fraction === '0' ? '0' : numberText(overtime) || '0', entry_time: saved?.entry_time ?? null, exit_time: saved?.exit_time ?? null, budget_category_id: saved?.budget_category_id ?? null };
     if (await send('PUT', '/api/attendance', { project_id: projectId, date, reason, entries: [entry] })) onDone();
   }
   const other = problem && (Object.entries(problem.fields).find(([field]) => field !== 'reason')?.[1] ?? (problem.fields.reason ? undefined : problem.message));

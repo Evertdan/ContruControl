@@ -28,14 +28,22 @@ test('a repair with a cost leaves one expense, and says that it waits to be appr
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Escribe qué se reparó, en al menos 3 letras.')).toBeVisible();
   await page.getByLabel('Qué se reparó').fill('Cambio de manguera');
-  await page.getByLabel('Contador').fill('85,010');
+  await page.getByLabel('Contador').fill('85010,5');
   await expect(page.getByLabel('Forma de pago')).toHaveCount(0);
   await page.getByLabel('Costo con IVA').fill('1,200');
   await page.getByLabel('Forma de pago').selectOption('Transferencia');
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Su costo quedó como el gasto GAS-2026-0009, que espera aprobación.')).toBeVisible();
-  expect(server.sent[1]).toEqual({ resolution: 'Cambio de manguera', total_cents: 1_200_00, meter_value: '85010', payment_method: 'transfer', has_invoice: false, occurred_on: '2026-01-27' });
+  expect(server.sent[1]).toEqual({ resolution: 'Cambio de manguera', total_cents: 1_200_00, meter_value: '85010.5', payment_method: 'transfer', has_invoice: false, occurred_on: '2026-01-27' });
+});
+
+test('a meter with grouped thousands is the same number', async ({ page }) => {
+  const server = await open(page, '/equipos/q2/falla/f1');
+  await page.getByLabel('Qué se reparó').fill('Cambio de manguera');
+  await page.getByLabel('Contador').fill('85,010');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => server.sent[0]).toMatchObject({ meter_value: '85010' });
 });
 
 test('one without a cost registers no expense', async ({ page }) => {

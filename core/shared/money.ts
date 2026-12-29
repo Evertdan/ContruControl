@@ -33,7 +33,7 @@ export function formatMxn(cents: bigint): string {
 /** `$1,150.50` or `1150.5`, in cents. */
 export function centsOf(text: string): number | undefined {
   const amount = text.trim().replace(/^\$|MXN$/gi, '').trim();
-  if (!/^(\d{1,3}(,\d{3})+|\d{1,12})(\.\d+)?$/.test(amount)) return undefined;
+  if (!/^([1-9]\d{0,2}(,\d{3})+|\d{1,12})(\.\d+)?$/.test(amount)) return undefined;
   const [whole, decimals = ''] = amount.replaceAll(',', '').split('.');
   return Number(mul(100n, `${whole}.${decimals.slice(0, 6) || '0'}`));
 }

@@ -11,6 +11,7 @@ import { LoadingList } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { toRate } from '@/core/shared/percent';
 import { ClientStep } from '../../cotizaciones/nueva/client-step';
 import { daysOf, WorkFields } from '../work-fields';
@@ -37,7 +38,7 @@ function ProjectForm({ from }: { from: Client | undefined }) {
     if (busy) return;
     const { contract, advance, manager, resident, execution_days, ...written } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const saved = await send('POST', '/api/projects', {
-      ...written, id, client_id: client?.id ?? '', execution_days: daysOf(execution_days!), contract_cents: centsOf(contract!) ?? contract, advance_rate: toRate(advance!.trim() || '0'), members: [manager, resident].filter(Boolean),
+      ...written, id, client_id: client?.id ?? '', execution_days: daysOf(execution_days!), contract_cents: centsOf(contract!) ?? contract, advance_rate: toRate(numberText(advance!.trim()) || '0'), members: [manager, resident].filter(Boolean),
     });
     if (saved) router.replace(`/proyectos/${id}`);
   }

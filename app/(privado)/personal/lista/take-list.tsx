@@ -12,6 +12,7 @@ import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { dayProblem } from '@/core/people/domain/attendance';
 import { useAskedId } from '@/components/use-asked-id';
 import { formatDay, todayIn } from '@/core/shared/dates';
+import { numberText } from '@/core/shared/number';
 import { captureList, everybodyFull, type Line } from '@/lib/offline/attendance';
 import { useDay } from './use-day';
 import { type Choice, WorkerLine } from './worker-line';
@@ -58,8 +59,9 @@ export function TakeList() {
   );
 }
 
-const hours = /^\d{1,2}([.,]\d{1,2})?$/;
-const isSame = (one: Choice, other: Line['entry']) => other !== null && one.day_fraction === other.day_fraction && Number(one.overtime_hours.replace(',', '.')) === Number(other.overtime_hours) && one.budget_category_id === other.budget_category_id;
+const hours = /^\d{1,2}(\.\d{1,2})?$/;
+const extraOf = ({ overtime_hours }: Choice) => numberText(overtime_hours.trim());
+const isSame = (one: Choice, other: Line['entry']) => other !== null && one.day_fraction === other.day_fraction && Number(extraOf(one)) === Number(other.overtime_hours) && one.budget_category_id === other.budget_category_id;
 
 type ListProps = { projectId: string; date: string; isPast: boolean; lines: Line[]; onSaved: (id: string) => void };
 function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
@@ -89,8 +91,9 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
     if (busy || !store) return;
     const wrong: Record<string, string> = {};
     for (const { employee_id: id, name, pays_overtime } of changed) {
-      const { day_fraction, overtime_hours } = touched[id]!;
-      const problem = !hours.test(overtime_hours.trim()) || Number(overtime_hours.replace(',', '.')) > 16 ? 'Escribe las horas extra, hasta 16.' : dayProblem(name, { day_fraction, overtime_hours: overtime_hours.replace(',', '.') }, '0', pays_overtime);
+      const { day_fraction } = touched[id]!;
+      const overtime_hours = extraOf(touched[id]!);
+      const problem = !hours.test(overtime_hours) || Number(overtime_hours) > 16 ? 'Escribe las horas extra, hasta 16.' : dayProblem(name, { day_fraction, overtime_hours }, '0', pays_overtime);
       if (problem) wrong[id] = problem;
     }
     if (asksReason && reason.trim().length < 3) wrong.reason = 'Escribe por qué corriges ese día.';
@@ -99,7 +102,7 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
     if (Object.keys(wrong).length > 0 || changed.length === 0) return;
     setBusy(true);
     try {
-      const id = await captureList(store, { projectId, date }, changed.map(({ employee_id }) => ({ ...touched[employee_id]!, employee_id, overtime_hours: touched[employee_id]!.overtime_hours.trim().replace(',', '.') })), reason.trim() || undefined);
+      const id = await captureList(store, { projectId, date }, changed.map(({ employee_id }) => ({ ...touched[employee_id]!, employee_id, overtime_hours: extraOf(touched[employee_id]!) })), reason.trim() || undefined);
       syncNow();
       onSaved(id);
     } catch {

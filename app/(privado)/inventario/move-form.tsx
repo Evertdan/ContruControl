@@ -8,6 +8,7 @@ import { SelectField, TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { useLoad } from '@/components/use-load';
 import { todayIn } from '@/core/shared/dates';
+import { numberText } from '@/core/shared/number';
 import { captureMove, isLess, type readMaterials, stockAfter } from '@/lib/offline/inventory';
 import type { Tool } from './herramienta/tool';
 import type { Place } from './stock';
@@ -31,7 +32,7 @@ export function MoveForm({ kind, materials, places, materialId, onSaved }: Props
   const [hasFailed, setHasFailed] = useState(false);
   const isTransfer = kind === 'transfer';
   const material = materials.find(({ id }) => id === chosen);
-  const quantity = text.trim().replaceAll(',', '');
+  const quantity = numberText(text.trim());
   const isAmount = amount.test(quantity) && Number(quantity) > 0;
   const nameOf = (id: string) => places.find((one) => one.id === id)?.name;
   const levelOf = (id: string) => material?.places.find(({ location_id }) => location_id === id);
@@ -39,6 +40,8 @@ export function MoveForm({ kind, materials, places, materialId, onSaved }: Props
   const categories = budgets?.find(({ id }) => id === places.find((one) => one.id === (isTransfer ? to : from))?.project_id)?.categories ?? [];
   const left = material && from && isAmount ? stockAfter(thereIs(from), quantity, -1) : undefined;
   const minimum = levelOf(from)?.minimum_quantity;
+  // The same limit as the list: reaching the minimum is already low.
+  const isLow = left !== undefined && Boolean(minimum) && !isLess(minimum!, left);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -84,9 +87,9 @@ export function MoveForm({ kind, materials, places, materialId, onSaved }: Props
         {isTransfer ? <TextField label="Quién lo lleva" name="carried_by" maxLength={200} autoComplete="off" error={errors.carried_by} /> : <TextField label="Nota (opcional)" name="notes" maxLength={500} />}
         <TextField label="Fecha" type="date" name="occurred_on" max={today} defaultValue={today} error={errors.occurred_on} />
         {left !== undefined && (
-          <Alert tone={isLess(left, minimum ?? '0') ? 'warning' : 'info'}>
-            {left.startsWith('-') ? `${nameOf(from)} quedaría con ${left} ${material!.unit}. Puedes guardarlo: avisamos para revisar qué falta registrar.`
-              : minimum && isLess(left, minimum) ? `${nameOf(from)} queda con ${left} ${material!.unit}, menos que el mínimo de ${minimum}.` : `${nameOf(from)} queda con ${left} ${material!.unit}.`}
+          <Alert tone={left.startsWith('-') || isLow ? 'warning' : 'info'}>
+            {left.startsWith('-') ? `${nameOf(from)} quedaría con ${left} ${material!.unit}. Puedes guardarlo; después revisa qué falta registrar.`
+              : isLow ? `${nameOf(from)} queda con ${left} ${material!.unit}, ${isLess(left, minimum!) ? `menos que el mínimo de ${minimum}` : 'justo el mínimo'}.` : `${nameOf(from)} queda con ${left} ${material!.unit}.`}
             {isTransfer && to && to !== from && ` ${nameOf(to)} queda con ${stockAfter(thereIs(to), quantity, 1)} ${material!.unit}.`}
           </Alert>
         )}

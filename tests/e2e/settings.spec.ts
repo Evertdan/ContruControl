@@ -40,18 +40,19 @@ test('an Admin saves the data, and what is wrong is told in its field', async ({
     return route.fulfill(answer);
   });
   await page.getByLabel('RFC').fill('XAXX');
-  await page.getByLabel('IVA %').fill('8');
+  await page.getByLabel('IVA %').fill('8,5');
+  await page.getByLabel('Brecha de avance %').fill('12,5');
   await page.getByLabel('Validez de cotización, días').fill('15');
   const save = page.getByRole('button', { name: 'Guardar cambios' });
   await save.click();
   await expect(page.getByLabel('RFC')).toHaveAccessibleDescription(/Revisa el RFC/);
-  await expect(page.getByLabel('IVA %')).toHaveValue('8'); // nothing written is lost
+  await expect(page.getByLabel('IVA %')).toHaveValue('8,5'); // nothing written is lost
   answer = { status: 200, json: company };
   await page.getByLabel('RFC').fill('XAXX010101000');
   await save.click();
   await expect(page.getByText('Guardamos los datos de la empresa.')).toBeVisible();
   const { logo_file_id: _, ...fields } = company;
-  expect(sent.at(-1)).toEqual({ ...fields, rfc: 'XAXX010101000', tax_rate: '0.08', quote_validity_days: 15, document_header_text: '', document_primary_color: '#e87722' });
+  expect(sent.at(-1)).toEqual({ ...fields, rfc: 'XAXX010101000', tax_rate: '0.085', progress_gap_alert: '0.125', quote_validity_days: 15, document_header_text: '', document_primary_color: '#e87722' });
   const [logo, form] = [(await page.getByRole('region', { name: 'Logo' }).boundingBox())!, (await page.locator('#company').boundingBox())!];
   if (project.name === 'phone') {
     expect(logo.y + logo.height).toBeLessThanOrEqual(form.y);

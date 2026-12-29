@@ -10,6 +10,7 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import type { Prepared } from '@/lib/offline/photos';
 import { type Equipment, meterOf } from '../../equipment';
 import { PaymentFields } from '../../payment-fields';
@@ -44,7 +45,7 @@ function Form({ one, onDone }: { one: Equipment; onDone: (expense: Expense, file
   const [files, setFiles] = useState<Prepared[]>([]);
   const [wrong, setWrong] = useState<string>();
   const cents = centsOf(cost.trim() || '0');
-  const usual = Number(meter.replaceAll(',', '')) + Number(one.maintenance_interval);
+  const usual = Number(numberText(meter)) + Number(one.maintenance_interval);
   const { fields = {} } = problem ?? {};
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -53,7 +54,7 @@ function Form({ one, onDone }: { one: Equipment; onDone: (expense: Expense, file
     if (cents === undefined) return;
     const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const paid = cents > 0 && { payment_method: said.payment_method, has_invoice: Boolean(said.has_invoice) };
-    const saved = await send<{ expense: Expense }>('POST', `/api/equipment/${one.id}/events`, { id, type: 'maintenance', service_type: said.service_type, description: said.description, meter_value: meter.replaceAll(',', ''), next_meter: said.next_meter?.replaceAll(',', ''), occurred_on: said.occurred_on, total_cents: cents, ...paid });
+    const saved = await send<{ expense: Expense }>('POST', `/api/equipment/${one.id}/events`, { id, type: 'maintenance', service_type: said.service_type, description: said.description, meter_value: numberText(meter), next_meter: numberText(said.next_meter ?? ''), occurred_on: said.occurred_on, total_cents: cents, ...paid });
     if (saved) onDone(saved.expense, cents > 0 ? files : []);
   }
   return (
@@ -69,7 +70,7 @@ function Form({ one, onDone }: { one: Equipment; onDone: (expense: Expense, file
       <TextAreaField label="Qué se hizo" name="description" rows={3} maxLength={500} error={fields.description} />
       <div className="cc-pair">
         <TextField label="Contador" inputMode="decimal" autoComplete="off" value={meter} error={fields.meter_value} onChange={(event) => setMeter(event.target.value)} />
-        <TextField label="Siguiente servicio a las" name="next_meter" inputMode="decimal" autoComplete="off" hint={Number.isNaN(usual) ? undefined : `Vacío: ${meterOf(usual, one)}.`} error={fields.next_meter} />
+        <TextField label={`Siguiente servicio a ${one.meter_unit === 'km' ? 'los' : 'las'}`} name="next_meter" inputMode="decimal" autoComplete="off" hint={Number.isNaN(usual) ? undefined : `Vacío: ${meterOf(usual, one)}.`} error={fields.next_meter} />
       </div>
       <TextField label="Fecha" type="date" name="occurred_on" max={today} defaultValue={today} error={fields.occurred_on} />
       <TextField label="Costo con IVA" inputMode="decimal" autoComplete="off" value={cost} hint="Déjalo vacío si no costó nada." error={wrong ?? fields.total_cents} onChange={(event) => setCost(event.target.value)} />

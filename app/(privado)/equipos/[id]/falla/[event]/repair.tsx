@@ -10,6 +10,7 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import type { Prepared } from '@/lib/offline/photos';
 import { type Equipment, type Failure, meterOf } from '../../../equipment';
 import { PaymentFields } from '../../../payment-fields';
@@ -51,7 +52,7 @@ function Form({ one, failure, onReload, onDone }: Props) {
     if (cents === undefined) return;
     const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const paid = cents > 0 && { payment_method: said.payment_method, has_invoice: Boolean(said.has_invoice), occurred_on: said.occurred_on };
-    const saved = await send<{ expense: Expense }>('POST', `/api/equipment/${one.id}/failures/${failure.id}/resolve`, { resolution: said.resolution, total_cents: cents, meter_value: said.meter_value?.replaceAll(',', ''), ...paid });
+    const saved = await send<{ expense: Expense }>('POST', `/api/equipment/${one.id}/failures/${failure.id}/resolve`, { resolution: said.resolution, total_cents: cents, meter_value: numberText(said.meter_value ?? ''), ...paid });
     if (saved) onDone(saved.expense, cents > 0 ? files : []);
   }
   return (

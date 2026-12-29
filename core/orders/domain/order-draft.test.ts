@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { amountsOf, checkOrder, type FormDraft, orderOf } from './order-draft';
+import { amountOf, amountsOf, checkOrder, type FormDraft, orderOf } from './order-draft';
 
 const line = (id: string, quantity: string, price: string, budget_category_id = 'c1') => ({ id, product_id: `de-${id}`, name: id, unit: 'pza', quantity, price, budget_category_id });
 const order = (lines: FormDraft['lines']): FormDraft => ({ supplier_id: 's1', location_id: 'l1', required_date: '', notes: ' ', lines });
@@ -8,6 +8,11 @@ test('the amounts are the ones of the mockup, and an unfinished line counts noth
   expect(amountsOf([line('a', '50', '185.00'), line('b', '5', '$450'), line('c', '', '10')], '0.16')).toEqual({ each: [9_250_00n, 2_250_00n, 0n], subtotal: 11_500_00n, tax: 1_840_00n, total: 13_340_00n });
   expect(amountsOf([line('a', '12,5', '10')], '0.16').subtotal).toBe(125_00n);
   expect(amountsOf([line('a', '1,250', '10')], '0.16').subtotal).toBe(12_500_00n);
+});
+
+test('a comma is only read when it can be one thing', () => {
+  expect(['2,5', '0,125', '1,250', '12,500.75', '2.50', '0'].map(amountOf)).toEqual(['2.5', '0.125', '1250', '12500.75', '2.5', '0']);
+  for (const wrong of ['1,2,3', '12,5000', '1.250,50', ',5', '1250,500', '']) expect(amountOf(wrong), wrong).toBeUndefined();
 });
 
 test('it says what is missing of each material', () => {

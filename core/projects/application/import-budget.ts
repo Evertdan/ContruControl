@@ -1,6 +1,7 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { authorizeProject } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { budgetNames, listCategories } from '@/db/budget';
@@ -19,8 +20,7 @@ function readRow(cells: Cells): BudgetItem | string {
   if (unit_cost_cents === undefined) return 'Costo no válido';
   if (unit_price_cents === undefined) return 'Precio no válido';
   const category = categoryName.safeParse(cells.partida);
-  const quantity = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(cells.cantidad) ? cells.cantidad.replaceAll(',', '') : cells.cantidad;
-  const item = typedItem.safeParse({ name: cells.concepto, unit: cells.unidad, quantity, unit_cost_cents, unit_price_cents });
+  const item = typedItem.safeParse({ name: cells.concepto, unit: cells.unidad, quantity: numberText(cells.cantidad), unit_cost_cents, unit_price_cents });
   const error = category.error ?? item.error;
   if (error) return error.issues[0]!.message;
   try {

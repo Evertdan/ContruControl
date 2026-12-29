@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { todayIn } from '@/core/shared/dates';
 import { dec, decimalText, usageCharge } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { captureUse } from '@/lib/offline/equipment';
 import type { Prepared } from '@/lib/offline/photos';
 import { money } from '../../finanzas/movement-status';
@@ -15,7 +16,8 @@ import { meterOf } from '../equipment';
 import { ProjectLine } from './project-line';
 
 const amount = /^\d{1,9}(\.\d{1,2})?$/;
-const clean = (text: string) => text.trim().replaceAll(',', '');
+const charge = (base: number, hours: string) => money(Number(usageCharge({ ownership: 'owned', base: BigInt(base) }, hours)));
+const clean = (text: string) => numberText(text.trim());
 
 /** Hours of work, also without a signal. The project pays only the base of the machine. */
 export function Hours({ machine, onSaved }: { machine: Machine; onSaved: (operation: string) => void }) {
@@ -68,7 +70,8 @@ export function Hours({ machine, onSaved }: { machine: Machine; onSaved: (operat
         <Alert tone="info">
           {base === null ? 'Este equipo no tiene costo por hora: el uso no carga nada.'
             : machine.ownership === 'rented' ? 'Es rentado: el uso no carga nada a la obra. Su renta se registra como gasto.'
-            : <>{hours} h × {money(base)}. Cargo a la obra: <strong>{money(Number(usageCharge({ ownership: 'owned', base: BigInt(base) }, hours)))}</strong>. Solo el equipo: el operador se carga en la prenómina y el diésel, al registrarlo.</>}
+            : !projectId ? <>{hours} h × {money(base)} = <strong>{charge(base, hours)}</strong>. Sin obra, no se carga a ninguna.</>
+            : <>{hours} h × {money(base)}. Cargo a la obra: <strong>{charge(base, hours)}</strong>. Solo el equipo: el operador se carga en la prenómina y el diésel, al registrarlo.</>}
         </Alert>
       )}
       <PickPhotos most={3} files={files} disabled={isBusy} onChange={setFiles} />

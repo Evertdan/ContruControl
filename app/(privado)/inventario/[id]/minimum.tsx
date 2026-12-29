@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
+import { numberText } from '@/core/shared/number';
 import type { StepProps } from './count';
 
 /** From how much on it is time to order more, in one place. Empty, that place stops warning. */
@@ -13,7 +14,7 @@ export function Minimum({ material: { id, name, unit, places: levels }, places, 
   const [place, setPlace] = useState(() => (places.find((one) => levels.some(({ location_id }) => location_id === one.id)) ?? places[0])?.id ?? '');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const minimum = String(new FormData(event.currentTarget).get('minimum') ?? '').trim();
+    const minimum = numberText(String(new FormData(event.currentTarget).get('minimum') ?? '').trim());
     if (await send('PUT', `/api/materials/${id}/minimums`, { location_id: place, minimum_quantity: minimum || null })) onDone();
   }
   const { fields = {} } = problem ?? {};

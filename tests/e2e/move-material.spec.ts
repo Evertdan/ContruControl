@@ -1,13 +1,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
-const material = '50000000-0000-4000-8000-000000000001';
+const [material, rod] = ['50000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002'];
 const [garcia, central, project, structure] = ['c0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001'];
 const change = (type: string, record: { id: string }) => ({ type, id: record.id, operation: 'upsert', record });
 const changes = [
   change('place', { id: central, name: 'Bodega central', kind: 'warehouse', project_id: null, archived_at: null } as { id: string }),
   change('place', { id: garcia, name: 'Casa García', kind: 'project', project_id: project, archived_at: null } as { id: string }),
   change('material', { id: material, name: 'Cemento gris 50 kg', unit: 'bultos', category: null, archived_at: null, places: [{ location_id: central, quantity: '40', minimum_quantity: null }, { location_id: garcia, quantity: '12', minimum_quantity: '30' }] } as { id: string }),
+  change('material', { id: rod, name: 'Varilla', unit: 'pza', category: null, archived_at: null, places: [{ location_id: garcia, quantity: '35', minimum_quantity: '30' }] } as { id: string }),
   change('budget', { id: project, categories: [{ id: structure, name: 'Estructura' }] } as { id: string }),
 ];
 
@@ -65,8 +66,28 @@ test('more than what there is can be saved, and a refusal says what to do', asyn
   const phone = await open(page, `/inventario/usar?material=${material}`);
   phone.refuse = true;
   await page.getByLabel('Cantidad').fill('15');
-  await expect(page.getByText('Casa García quedaría con -3 bultos.')).toBeVisible();
+  await expect(page.getByText('Casa García quedaría con -3 bultos. Puedes guardarlo; después revisa qué falta registrar.')).toBeVisible();
   await page.getByRole('button', { name: 'Registrar uso' }).click();
   await expect(page.getByText('Esta obra está detenida. Sigue guardado en este dispositivo.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver qué hacer' })).toHaveAttribute('href', '/pendientes');
+});
+
+test('«2,5» is two and a half, and what cannot be read is not saved', async ({ page }) => {
+  const phone = await open(page, `/inventario/usar?material=${material}`);
+  await page.getByLabel('Cantidad').fill('1,2,3');
+  await page.getByRole('button', { name: 'Registrar uso' }).click();
+  await expect(page.getByText('Escribe una cantidad mayor a cero.')).toBeVisible();
+  await page.getByLabel('Cantidad').fill('2,5');
+  await expect(page.getByText('Casa García queda con 9.5 bultos')).toBeVisible();
+  await page.getByRole('button', { name: 'Registrar uso' }).click();
+  await expect(page.getByText('El inventario ya se actualizó.')).toBeVisible();
+  expect(phone.sent).toMatchObject([{ type: 'consumption', quantity: '2.5' }]);
+});
+
+test('reaching the minimum warns, as in the list', async ({ page }) => {
+  await open(page, `/inventario/usar?material=${rod}`);
+  await page.getByLabel('Cantidad').fill('4');
+  await expect(page.getByText('Casa García queda con 31 pza.')).toBeVisible();
+  await page.getByLabel('Cantidad').fill('5');
+  await expect(page.getByText('Casa García queda con 30 pza, justo el mínimo.')).toBeVisible();
 });

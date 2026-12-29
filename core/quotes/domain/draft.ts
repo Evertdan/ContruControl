@@ -1,4 +1,5 @@
 import { mul, quote, type TemplateRule, templateQuantity } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { toPercent, toRate } from '@/core/shared/percent';
 
 export type Line = {
@@ -55,8 +56,8 @@ export const asCopy = ({ version: _, ...draft }: Draft, newId: () => string): Dr
 
 export const newDraft = (id: string): Draft => ({ id, project_name: '', location: '', surface_m2: '', levels: '1', lines: [], markup: '', advance: '', payment_terms: '', validity_days: '', notes: '' });
 
-/** `1,200.50` as the server reads it, or nothing when it is empty. */
-const amount = (text: string) => text.replace(/[,\s]/g, '') || null;
+/** `1,200.50` as the server reads it, or nothing when it is empty. With commas that cannot be read it goes as it was written. */
+const amount = (text: string) => (text.includes(',') ? numberText(text) : text.replace(/\s/g, '')) || null;
 /** What is not a number goes as it was written, so the server says it instead of saving nothing. */
 const whole = (text: string) => { const value = amount(text); return value === null || Number.isNaN(Number(value)) ? value : Number(value); };
 

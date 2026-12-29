@@ -1,4 +1,5 @@
 import { centsOf, dec, decimalText, mul } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 
 /** As the person writes it. The price starts with the one of the catalog. */
 export type LineDraft = { id: string; product_id: string; name: string; unit: string; quantity: string; price: string; budget_category_id: string };
@@ -6,7 +7,7 @@ export type FormDraft = { supplier_id: string; location_id: string; required_dat
 
 /** `12,5` is what some keyboards write for `12.5`. Zero is an amount too. */
 export const amountOf = (text: string): string | undefined => {
-  const amount = text.trim().replace(/^(\d+),(\d{1,2})$/, '$1.$2').replace(/,(?=\d{3}\b)/g, '');
+  const amount = numberText(text.trim());
   return /^\d{1,8}(\.\d{1,4})?$/.test(amount) ? decimalText(dec(amount)) : undefined;
 };
 const quantityOf = (text: string): string | undefined => { const amount = amountOf(text); return amount === '0' ? undefined : amount; };

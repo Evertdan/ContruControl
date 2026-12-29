@@ -176,6 +176,8 @@ test('the profit, the margin and the price of the guide, and its conditions are 
     expect(price.x).toBeGreaterThanOrEqual(concepts.x + concepts.width);
     expect(price.y).toBeLessThan(concepts.y);
   }
+  await page.getByLabel('Utilidad sobre costo %').fill('25,0');
+  await expect(page.getByLabel('Ajustar la utilidad')).toHaveValue('25');
   await page.getByLabel('Forma de pago').fill('Quincenal');
   await page.getByLabel('Anticipo %').fill('50');
   await expect(page.getByLabel('Vigencia en días')).toHaveValue('30');

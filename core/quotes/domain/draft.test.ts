@@ -7,6 +7,15 @@ test('what is written travels as the server reads it', () => {
   expect(bodyOf({ ...draft, client: undefined, surface_m2: '', levels: '' })).toMatchObject({ client_id: null, surface_m2: null, levels: null });
 });
 
+test('a decimal comma is a point, and what cannot be read goes as it was written', () => {
+  const written = { ...newDraft('q'), surface_m2: '120,5', levels: '1,2,3', markup: '12,5', advance: '1.250,50', validity_days: '1,5' };
+  expect(bodyOf(written)).toMatchObject({ surface_m2: '120.5', levels: '1,2,3', markup_rate: '0.125', advance_rate: '1.250,50', validity_days: 1.5 });
+  expect([step('2,5', 1, 0), step('1,250', 1, 0)]).toEqual(['3.5', '1251']);
+  const line = { id: 'l', concept_id: null, name: 'Muro', category: '', unit: 'm²', unit_cost_cents: 100_00, isManual: true };
+  expect([costOf({ ...line, quantity: '2,5' }), costOf({ ...line, quantity: '1,2,3' })]).toEqual([250_00n, undefined]);
+  expect(bodyOf({ ...written, lines: [{ ...line, quantity: '2,5' }, { ...line, quantity: ',5' }] }).items.map(({ quantity }) => quantity)).toEqual(['2.5', ',5']);
+});
+
 test('the buttons add and take away, but not below the minimum', () => {
   expect([step('120.5', 10, 0), step('0.3', -0.1, 0), step('3', -10, 0), step('', 1, 1), step('dos', 1, 1)]).toEqual(['130.5', '0.2', '0', '1', '1']);
 });

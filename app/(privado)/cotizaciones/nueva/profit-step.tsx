@@ -2,6 +2,7 @@
 import { TextAreaField, TextField } from '@/components/ui/field';
 import { type Draft, priceOf } from '@/core/quotes/domain/draft';
 import { formatMxn, marginBp } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { toPercent } from '@/core/shared/percent';
 
 const terms = ['50 % de anticipo y 50 % al finalizar', 'Quincenal', 'Por avance'];
@@ -10,7 +11,7 @@ type Props = { draft: Draft; taxRate: string; errors: Record<string, string>; on
 /** The price for the client. It is a preview: the server calculates it again when it is saved. */
 export function ProfitStep({ draft, taxRate, errors, onChange }: Props) {
   const price = priceOf(draft, taxRate);
-  const markup = Number(draft.markup);
+  const markup = Number(numberText(draft.markup));
   return (
     <>
       <section className="cc-form" aria-label="Solo tú ves esto">

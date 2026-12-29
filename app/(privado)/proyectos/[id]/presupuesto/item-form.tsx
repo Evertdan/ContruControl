@@ -6,6 +6,7 @@ import { SelectField, TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { plainMoney } from './line';
 
 export type Item = { id: string; version: number; budget_category_id: string; name: string; unit: string; quantity: string; unit_cost_cents: number; unit_price_cents: number; total_cost_cents: number };
@@ -23,7 +24,7 @@ export function ItemForm({ project, lines, item, onClose, onDone }: Props) {
     event.preventDefault();
     if (busy) return;
     const { cost, price, ...written } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const body = { ...written, quantity: written.quantity!.replaceAll(',', '').trim(), unit_cost_cents: centsOf(cost!) ?? cost, unit_price_cents: centsOf(price!) ?? price };
+    const body = { ...written, quantity: numberText(written.quantity!.trim()), unit_cost_cents: centsOf(cost!) ?? cost, unit_price_cents: centsOf(price!) ?? price };
     const saved = item ? await send('PATCH', `${url}/${item.id}`, { ...body, version: item.version }) : await send('POST', url, { ...body, id: newId });
     if (saved) onDone(item ? `Guardamos los cambios de ${written.name}.` : `Agregamos ${written.name} al presupuesto.`);
   }

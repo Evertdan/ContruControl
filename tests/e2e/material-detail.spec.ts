@@ -49,13 +49,13 @@ test('a count keeps its reason, and shows what the server refuses', async ({ pag
   await expect(sheet.getByText('Es lo mismo que dice el sistema.')).toBeVisible();
   expect(await violations(page)).toEqual([]);
   server.problem = undefined;
-  await sheet.getByLabel('Contados').fill('11');
-  await expect(sheet.getByText('La diferencia de 1 bultos, $185.00, queda registrada.')).toBeVisible();
+  await sheet.getByLabel('Contados').fill('10,5');
+  await expect(sheet.getByText('La diferencia de 1.5 bultos, $277.50, queda registrada.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Ajustar', exact: true }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText('Casa García tiene 11 bultos; el mínimo es 30.')).toBeVisible();
   const [first, second] = server.sent;
-  expect(second!.body).toEqual({ type: 'adjustment', id: first!.body.id, material_id: material, location_id: garcia, counted_quantity: '11', reason: 'Dañado' });
+  expect(second!.body).toEqual({ type: 'adjustment', id: first!.body.id, material_id: material, location_id: garcia, counted_quantity: '10.5', reason: 'Dañado' });
 });
 
 test('the minimum of a place is changed or removed', async ({ page }) => {
@@ -68,6 +68,10 @@ test('the minimum of a place is changed or removed', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Guardar' }).click();
   await expect(sheet).toHaveCount(0);
   expect(server.sent).toEqual([{ method: 'PUT', path: `/api/materials/${material}/minimums`, body: { location_id: garcia, minimum_quantity: null } }]);
+  await page.getByRole('button', { name: 'Cambiar mínimo' }).click();
+  await sheet.getByLabel('Avisar cuando queden').fill('2,5');
+  await sheet.getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => server.sent[1]?.body).toMatchObject({ minimum_quantity: '2.5' });
 });
 
 test('a resident sees it but does not adjust it', async ({ page }) => {

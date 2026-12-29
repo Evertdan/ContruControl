@@ -8,6 +8,7 @@ import { useSend } from '@/components/use-send';
 import { initialCategories, type WorkerKind } from '@/core/people/domain/worker';
 import { formatPhone } from '@/core/shared/contact';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import type { Worker, WorkerList } from './worker';
 
 type Props = { id: string; worker?: Worker; onDone: (worker: Worker) => void; onReload?: () => void; actions?: (busy: boolean) => ReactNode };
@@ -27,7 +28,7 @@ export function WorkerForm({ id, worker, onDone, onReload, actions }: Props) {
     event.preventDefault();
     if (busy) return;
     const { daily_wage, overtime_rate, project_id, ...written } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const fields = { ...written, kind, pays_overtime: paysOvertime, daily_wage_cents: centsOf(daily_wage ?? '') ?? null, overtime_rate_cents: paysOvertime ? centsOf(overtime_rate ?? '') ?? null : null };
+    const fields = { ...written, work_hours: numberText(written.work_hours ?? ''), lunch_hours: numberText(written.lunch_hours ?? ''), kind, pays_overtime: paysOvertime, daily_wage_cents: centsOf(daily_wage ?? '') ?? null, overtime_rate_cents: paysOvertime ? centsOf(overtime_rate ?? '') ?? null : null };
     const saved = worker
       ? await send<Worker>('PATCH', `/api/employees/${worker.id}`, { ...fields, version: worker.version })
       : await send<Worker>('POST', '/api/employees', { ...fields, id: newId, project_ids: project_id ? [project_id] : [] });

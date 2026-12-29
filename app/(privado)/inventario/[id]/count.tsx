@@ -7,6 +7,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { dec, decimalText, formatMxn, mul } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import type { Place, Stock } from '../stock';
 
 export type StepProps = { material: Stock; places: Place[]; onClose: () => void; onDone: () => void };
@@ -26,12 +27,12 @@ export function Count({ material: { id: material_id, name, unit, places: levels 
   const [counted, setCounted] = useState('');
   // It only comes for who sees costs.
   const cost = useLoad<{ last_cost_cents?: number }>(`/api/materials/${material_id}`).data?.last_cost_cents;
-  const gap = /^\d{1,10}(\.\d{1,4})?$/.test(counted.trim()) ? signed(counted.trim()) - signed(there) : 0n;
+  const written = numberText(counted.trim());
+  const gap = /^\d{1,10}(\.\d{1,4})?$/.test(written) ? signed(written) - signed(there) : 0n;
   const apart = decimalText(gap < 0n ? -gap : gap);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const counted_quantity = String(new FormData(event.currentTarget).get('counted') ?? '').trim();
-    if (await send('POST', '/api/inventory/movements', { type: 'adjustment', id, material_id, location_id: place, counted_quantity, reason: reason === 'Otro' ? other.trim() : (reason ?? '') })) onDone();
+    if (await send('POST', '/api/inventory/movements', { type: 'adjustment', id, material_id, location_id: place, counted_quantity: written, reason: reason === 'Otro' ? other.trim() : (reason ?? '') })) onDone();
   }
   const { fields = {} } = problem ?? {};
   return (

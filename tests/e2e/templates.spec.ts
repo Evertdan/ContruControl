@@ -40,7 +40,7 @@ test('a template is created with concepts of the catalog and its rules', async (
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Losa de concreto' })).toBeVisible();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Muro de block' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Cerrar' }).click();
-  await page.getByLabel('Por m² de obra').fill('2.4');
+  await page.getByLabel('Por m² de obra').fill('2,4');
   await seen(page, 'button', 'Guardar plantilla').click();
   await expect(page).toHaveURL(`/cotizaciones/plantillas/${house.id}`);
   expect(sent[1]).toEqual({ id: sent[0]!.id, name: 'Casa residencial', description: '', items: [{ concept_id, fixed_quantity: '0', per_m2: '2.4', per_level: '3' }] });

@@ -4,11 +4,12 @@ import { Button } from '@/components/ui/button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { type Entry, incidentTypes, results } from '@/core/daily-logs/domain/daily-log';
+import { numberText } from '@/core/shared/number';
 import { type Kind, kinds, percentOf } from '../entry-names';
 
 type Fields = Record<string, string>;
-const number = /^\d{1,9}([.,]\d{1,4})?$/;
-const amount = (text: string) => text.trim().replace(',', '.');
+const number = /^\d{1,9}(\.\d{1,4})?$/;
+const amount = (text: string) => numberText(text.trim());
 
 /** The payload as the server keeps it, so that the same capture is not taken as a change. */
 function payloadOf(kind: Kind, before: Entry['payload'], { place = '', progress = '', result, quantity = '', unit = '', type, resolved, resolution = '' }: Fields): Entry['payload'] {
@@ -21,8 +22,8 @@ function payloadOf(kind: Kind, before: Entry['payload'], { place = '', progress 
 function problemsOf(kind: Kind, { description = '', progress = '', quantity = '', unit = '' }: Fields): Fields {
   return {
     ...(description.trim().length < 3 && { description: 'Escribe al menos 3 letras.' }),
-    ...(kind === 'activity' && progress.trim() && !(number.test(progress.trim()) && Number(amount(progress)) <= 100) && { progress: 'Escribe un avance de 0 a 100.' }),
-    ...(kind === 'material' && !(number.test(quantity.trim()) && Number(amount(quantity)) > 0) && { quantity: 'Escribe una cantidad mayor a cero.' }),
+    ...(kind === 'activity' && progress.trim() && !(number.test(amount(progress)) && Number(amount(progress)) <= 100) && { progress: 'Escribe un avance de 0 a 100.' }),
+    ...(kind === 'material' && !(number.test(amount(quantity)) && Number(amount(quantity)) > 0) && { quantity: 'Escribe una cantidad mayor a cero.' }),
     ...(kind === 'material' && !unit.trim() && { unit: 'Escribe la unidad.' }),
   };
 }
