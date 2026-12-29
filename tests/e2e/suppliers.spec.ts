@@ -61,13 +61,13 @@ test('a new one is saved with what it sells and its credit', async ({ page }) =>
   expect(server.sent.at(-1)!.body).toMatchObject({ id: server.sent[0]!.body!.id, categories: ['Cemento', 'varilla'], credit_days: 15 });
   await expect(page.getByText('PED-2026-0045')).toBeVisible();
   await expect(page.getByText('Le debes', { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Editar proveedor' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Editar', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Archivar' })).toHaveCount(0);
 });
 
 test('its detail asks for prices in one touch, and only an Admin archives it', async ({ page }) => {
   await open(page, '/proveedores/s1');
-  await expect(page.getByText('Vence el 2 feb 2026')).toBeVisible();
+  await expect(page.getByText('Vence el 2 feb 2026').filter({ visible: true })).toBeVisible();
   await expect(page.getByText('Recibido en parte')).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'WhatsApp' }).click();
@@ -77,16 +77,64 @@ test('its detail asks for prices in one touch, and only an Admin archives it', a
   await page.getByRole('dialog').getByRole('button', { name: 'Archivar' }).click();
   await expect(page.getByText('Este proveedor está archivado.')).toBeVisible();
   await page.getByRole('button', { name: 'Restaurar' }).click();
-  await expect(page.getByRole('link', { name: 'Editar proveedor' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Editar', exact: true })).toBeVisible();
 });
 
 test('a manager edits it but does not archive it', async ({ page }) => {
   const server = await open(page, '/proveedores/s1', 'manager');
   await expect(page.getByRole('button', { name: 'Archivar' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Editar proveedor' }).click();
+  await page.getByRole('link', { name: 'Editar', exact: true }).click();
   await expect(page.getByLabel('Qué vende')).toHaveValue('Cemento, Varilla');
   await page.getByLabel('Días de crédito').fill('30');
   await page.getByRole('button', { name: 'Guardar cambios' }).click();
   await expect(page).toHaveURL('/proveedores/s1');
   expect(server.sent).toMatchObject([{ method: 'PATCH', body: { version: 1, credit_days: 30, categories: ['Cemento', 'Varilla'] } }]);
+});
+
+const figures = (page: Page) => page.getByRole('region', { name: 'Importes' });
+
+test('its figures are one card, as rows on a phone and as columns on a desktop', async ({ page, isMobile }) => {
+  await open(page, '/proveedores/s1');
+  const rows = figures(page).locator('dl > div').filter({ visible: true });
+  const order = page.getByRole('link', { name: 'Hacer pedido' });
+  if (isMobile) {
+    await expect(rows).toHaveText([/^Contacto.*Juan Martínez/, /^Compras.*\$156,000\.00/, /^Pedidos.*23/, /^Crédito.*15 días/, /^Le debes.*\$10,730\.00/]);
+    await expect(figures(page).getByText('Con IVA. Vence el 2 feb 2026.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('link', { name: 'Hacer pedido' })).toBeVisible();
+    return;
+  }
+  await expect(page.getByText('Juan Martínez · 771 555 0133 · Pachuca, Hidalgo').filter({ visible: true })).toBeVisible();
+  await expect(rows).toHaveText([/^Compras.*23 pedidos, con IVA/, /^Crédito.*Desde que entrega/, /^Le debes.*Vence el 2 feb 2026/]);
+  const box = async (at: number) => (await rows.nth(at).boundingBox())!;
+  const [bought, credit, owed] = [await box(0), await box(1), await box(2)];
+  expect([owed.y, credit.y]).toEqual([bought.y, bought.y]);
+  expect(owed.x).toBeGreaterThan(bought.x);
+  expect(credit.x).toBeGreaterThan(owed.x);
+  await expect(order).toBeVisible();
+});
+
+test('without money permission it still says the orders and the credit', async ({ page, isMobile }) => {
+  await open(page, '/proveedores/s1', 'resident');
+  await expect(figures(page).locator('dl > div').filter({ visible: true })).toHaveText(isMobile ? [/^Contacto/, /^Pedidos.*23/, /^Crédito/] : [/^Pedidos.*23/, /^Crédito/]);
+});
+
+test('long names neither overflow the width nor overlap', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 800 } : { width: 1280, height: 900 });
+  const long = 'Supercalifragilistico'.repeat(3);
+  const server = await open(page, '/proveedores');
+  server.supplier = { ...detail, name: `Materiales ${long}`, contact_name: long, city: long };
+  await page.route('**/api/products?*', (route) => route.fulfill({ json: { data: [{ id: 'p1', supplier_id: 's1', material_id: 'm1', name: long, unit: 'bulto', current_price_cents: 185_000_000_00, priced_on: '2026-01-20', change_cents: 10_00 }], next_cursor: null } }));
+  await page.goto('/proveedores/s1');
+  await expect(page.getByText('$185,000,000.00').filter({ visible: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(isMobile ? 390 : 1280);
+  if (isMobile) return;
+  const box = async (name: string) => (await page.getByRole('region', { name, exact: true }).boundingBox())!;
+  const [amounts, prices] = [await box('Importes'), await box('Precios')];
+  expect(amounts.y + amounts.height).toBeLessThanOrEqual(prices.y);
+  const table = (await page.getByRole('table', { name: 'Precios del proveedor' }).boundingBox())!;
+  expect(table.x + table.width).toBeLessThanOrEqual(prices.x + prices.width);
+  const title = (await page.getByRole('main').getByRole('heading', { level: 1 }).boundingBox())!;
+  const call = (await page.getByRole('button', { name: 'Llamar' }).boundingBox())!;
+  // Beside the title, or under it when the name takes the whole width.
+  expect(call.x >= title.x + title.width || call.y >= title.y + title.height).toBe(true);
 });
