@@ -11,7 +11,7 @@ import { LinkList } from './link-list';
 import { SignOut } from './sign-out';
 import { currentPlace, currentTab, quickActions, roleNames, sideBar, tabs, type Destination } from './modules';
 
-export type Member = { name: string; company: string; companies?: number; role: Role };
+export type Member = { name: string; company: string; companies?: number; role: Role; /** Notices without reading. */ unread?: number };
 /** `back` is for a screen inside another: on a phone the way back and its main action (`footer`) take the place of the bars. */
 type Props = { member: Member; title?: string; subtitle?: string; back?: string; footer?: ReactNode; /** Beside the title of a desktop. */ action?: ReactNode; children: ReactNode };
 
@@ -31,7 +31,7 @@ function Tool({ href, label, icon }: { href: string; label: string; icon: IconNa
  * The frame of every private screen: a bar at the bottom of a phone, on the left of a desktop.
  * A phone shows the title in its header; a desktop, over the content.
  */
-export function AppShell({ member: { name, company, companies, role }, title, subtitle, back, footer, action, children }: Props) {
+export function AppShell({ member: { name, company, companies, role, unread = 0 }, title, subtitle, back, footer, action, children }: Props) {
   const pathname = usePathname();
   useCompanyChange();
   const [open, setOpen] = useState<'actions' | 'account'>();
@@ -60,7 +60,7 @@ export function AppShell({ member: { name, company, companies, role }, title, su
           <p className="cc-appbar__desktop"><strong>{company}</strong></p>
           <span className="cc-appbar__desktop"><Tool href="/buscar" label="Buscar en todo" icon="search" /></span>
           <span className="cc-appbar__desktop"><SyncStatus /></span>
-          <Tool href="/avisos" label="Avisos" icon="bell" />
+          <span className="cc-bell"><Tool href="/avisos" label={unread ? `Avisos, ${unread} sin leer` : 'Avisos'} icon="bell" />{unread > 0 && <span className="cc-bell__count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</span>
           <button type="button" className="cc-account" aria-haspopup="dialog" onClick={() => setOpen('account')}>
             <span className="cc-hidden">Mi cuenta: {name}, {roleNames[role]}</span>
             <span className="cc-avatar cc-appbar__phone" aria-hidden="true">{initials(name)}</span>
