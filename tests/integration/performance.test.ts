@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { applyMigrations } from '@/db/apply-migrations';
-import { listStock } from '@/db/stock';
+import { listMovements, listStock } from '@/db/stock';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -122,6 +122,16 @@ test('the stock is added up once, even when the database joins row by row', asyn
     for (const option of ['jit', 'enable_hashjoin', 'enable_mergejoin', 'enable_material', 'enable_memoize']) await tx.execute(sql`select set_config(${option}, 'off', true)`);
     const start = performance.now();
     await listStock(tx, { limit: 50 }, { q: '', low: false });
+    return performance.now() - start;
+  });
+  expect(time).toBeLessThan(goal);
+});
+
+test('the history of the inventory is quick also when the database chooses a bad plan', async () => {
+  const time = await company.run(async (tx) => {
+    for (const name of ['jit', 'enable_hashjoin', 'enable_mergejoin', 'enable_material', 'enable_memoize', 'enable_indexscan', 'enable_bitmapscan', 'enable_indexonlyscan']) await tx.execute(sql.raw(`set local ${name} = off`));
+    const start = performance.now();
+    expect(await listMovements(tx, { limit: 50 }, { view: 'all' })).toHaveLength(51);
     return performance.now() - start;
   });
   expect(time).toBeLessThan(goal);
