@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bodyOf, costOf, draftOf, newDraft, priceOf, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
+import { asCopy, bodyOf, costOf, draftOf, newDraft, priceOf, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
 
 test('what is written travels as the server reads it', () => {
   const draft = { ...newDraft('q'), client: { id: 'c', name: 'García' }, project_name: 'Casa', surface_m2: ' 1,200.50 ', levels: '2' };
@@ -66,4 +66,11 @@ test('a saved quote opens as it was, and saving it again changes nothing', () =>
   const item = { id: 'one', concept_id: null, name: 'Muro', category: 'Albañilería', unit: 'm²', quantity: '2.5', quantity_is_manual: false, unit_cost_cents: 420_00 };
   const draft = draftOf({ ...body, id: 'q', version: 3, items: [{ ...item, total_cents: 1 }] }, { id: 'c', name: 'García' });
   expect([bodyOf(draft), draft.version]).toEqual([{ ...body, items: [item] }, 3]);
+});
+
+test('a copy is another quote with other lines', () => {
+  const draft = { ...withTemplate(newDraft('q'), house, () => 'line'), version: 3, project_name: 'Casa' };
+  const copy = asCopy(draft, ids());
+  expect(copy).toMatchObject({ id: '1', project_name: 'Casa (copia)', lines: [{ id: '2', name: 'Muro' }, { id: '3' }] });
+  expect(copy.version).toBeUndefined();
 });

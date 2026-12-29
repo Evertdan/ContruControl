@@ -1,15 +1,18 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import { bodyOf, type Draft, draftOf, newDraft, type SavedQuote, type Template, withLine, withoutLine, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
+import { asCopy, bodyOf, type Draft, draftOf, newDraft, type SavedQuote, type Template, withLine, withoutLine, withQuantity, withTemplate, withWork } from '@/core/quotes/domain/draft';
 import { formatMxn } from '@/core/shared/money';
+import { dropDraft, keepDraft } from '@/lib/offline/drafts';
 import { ClientStep } from './client-step';
 import { ConceptsStep } from './concepts-step';
+import { Kept, type KeptQuote } from './kept';
 import { ProfitStep } from './profit-step';
 import { WorkStep } from './work-step';
 
@@ -20,8 +23,18 @@ type Saved = { version: number; total_cents: number };
 /** The step where each thing is corrected. */
 const stepOf = (field: string) => (field === 'client_id' ? 0 : field.startsWith('items') ? 2 : ['project_name', 'surface_m2', 'levels'].includes(field) ? 1 : 3);
 
+type Start = { clientId?: string; templateId?: string };
+/** The one that was being written on this phone goes first, also without a signal. */
+export function Quoter(start: Start) {
+  return <Kept place="quote:new" back="/cotizaciones" resume={({ draft, taxRate }) => <Wizard from={draft} taxRate={taxRate} place="quote:new" />}><NewQuote {...start} /></Kept>;
+}
+export function EditQuote({ id }: { id: string }) {
+  const place = `quote:${id}`;
+  return <Kept place={place} back={`/cotizaciones/${id}`} resume={({ draft, taxRate }) => <Wizard from={draft} taxRate={taxRate} place={place} back={`/cotizaciones/${id}`} />}><SavedDraft id={id} place={place} /></Kept>;
+}
+
 /** Arriving from a client or a template, it is already chosen. One that cannot be read is chosen by hand. */
-export function Quoter({ clientId, templateId }: { clientId?: string; templateId?: string }) {
+function NewQuote({ clientId, templateId }: Start) {
   const client = useLoad<Named>(clientId ? `/api/clients/${encodeURIComponent(clientId)}` : '/api/me');
   const template = useLoad<Template>(templateId ? `/api/quote-templates/${encodeURIComponent(templateId)}` : '/api/me');
   const company = useLoad<Company>('/api/settings/organization');
@@ -29,7 +42,7 @@ export function Quoter({ clientId, templateId }: { clientId?: string; templateId
   const named = (id: string | undefined, data: Named | undefined) => (id && data ? { id: data.id, name: data.name } : undefined);
   if (isReady && company.data) {
     const empty = { ...newDraft(crypto.randomUUID()), client: named(clientId, client.data), validity_days: String(company.data.quote_validity_days) };
-    return <Wizard from={withTemplate(empty, templateId ? template.data : undefined, () => crypto.randomUUID())} taxRate={company.data.tax_rate} />;
+    return <Wizard from={withTemplate(empty, templateId ? template.data : undefined, () => crypto.randomUUID())} taxRate={company.data.tax_rate} place="quote:new" />;
   }
   return (
     <Screen title="Nueva cotización" back="/cotizaciones" needs="quote.create">{company.status === undefined || company.data ? <LoadingList label="Preparando la cotización" /> : <LoadProblem status={company.status} title="No pudimos preparar la cotización" onRetry={company.reload} />}</Screen>
@@ -37,11 +50,11 @@ export function Quoter({ clientId, templateId }: { clientId?: string; templateId
 }
 
 /** Goes on with a draft. What was already sent is not edited: it is copied. */
-export function EditQuote({ id }: { id: string }) {
+function SavedDraft({ id, place }: { id: string; place: string }) {
   const { status, data: quote, reload } = useLoad<SavedQuote & { status: string; tax_rate: string }>(`/api/quotes/${id}`);
   const client = useLoad<Named>(quote?.client_id ? `/api/clients/${quote.client_id}` : '/api/me');
   const back = `/cotizaciones/${id}`;
-  if (quote?.status === 'draft' && client.data) return <Wizard from={draftOf(quote, quote.client_id ? { id: client.data.id, name: client.data.name } : undefined)} taxRate={quote.tax_rate} back={back} />;
+  if (quote?.status === 'draft' && client.data) return <Wizard from={draftOf(quote, quote.client_id ? { id: client.data.id, name: client.data.name } : undefined)} taxRate={quote.tax_rate} place={place} back={back} />;
   return (
     <Screen title="Editar cotización" back={back} needs="quote.update">
       {quote && quote.status !== 'draft' ? <Message title="Esta cotización ya no se puede editar" detail="Ábrela y duplícala para cambiarla." />
@@ -52,11 +65,24 @@ export function EditQuote({ id }: { id: string }) {
   );
 }
 
-function Wizard({ from, taxRate, back = '/cotizaciones' }: { from: Draft; taxRate: string; back?: string }) {
-  const [draft, setDraft] = useState(from);
+type WizardProps = { from: Draft; taxRate: string; /** Where this phone keeps it. */ place: string; back?: string };
+function Wizard({ from, taxRate, place, back = '/cotizaciones' }: WizardProps) {
+  const { userId, organization: { id: organizationId } } = useMember();
+  // As it was when it was opened: `from` is made again each time that the screen above is drawn.
+  const [start] = useState(from);
+  const [draft, setDraft] = useState(start);
   const [at, setAt] = useState(from.client ? 1 : 0);
   const [needsClient, setNeedsClient] = useState(false);
   const [saved, setSaved] = useState<Saved>();
+  const [cannotKeep, setCannotKeep] = useState(false);
+  const latest = useRef(draft);
+  // Each change stays on the phone until the server has it: closing the app or losing the signal loses nothing.
+  useEffect(() => {
+    latest.current = draft;
+    const account = { userId, organizationId };
+    if (saved) void dropDraft(account, place).catch(() => {});
+    else if (draft !== start) keepDraft<KeptQuote>(account, place, { draft, taxRate }).then(() => setCannotKeep(false), () => setCannotKeep(true));
+  }, [draft, saved, start, taxRate, place, userId, organizationId]);
   const { busy, problem, send } = useSend();
   const reading = useSend();
   const errors = problem?.fields ?? {};
@@ -75,28 +101,39 @@ function Wizard({ from, taxRate, back = '/cotizaciones' }: { from: Draft; taxRat
     setAt(to);
     window.scrollTo(0, 0);
   }
-  async function save() {
+  async function save(draft: Draft) {
     const answer = draft.version
       ? await send<Saved>('PATCH', `/api/quotes/${draft.id}`, { ...bodyOf(draft), version: draft.version })
       : await send<Saved>('POST', '/api/quotes', { ...bodyOf(draft), id: draft.id });
     if (!answer) return;
+    // What was written while it travelled is not in the server yet.
+    const isWhole = latest.current === draft;
     setDraft((one) => ({ ...one, version: answer.version }));
-    setSaved(answer);
+    if (isWhole) setSaved(answer);
   }
+  /** Somebody else saved it first: theirs stays, and this one becomes another quote. */
+  function saveCopy() {
+    const copy = asCopy(draft, () => crypto.randomUUID());
+    latest.current = copy;
+    setDraft(copy);
+    void save(copy);
+  }
+  const hasConflict = problem?.code === 'VERSION_CONFLICT' || problem?.code === 'IDEMPOTENCY_CONFLICT';
   const isLast = at === steps.length - 1;
   const footer = (
     <div className="cc-row">
       {at > 0 && <Button variant="secondary" disabled={busy} onClick={() => go(at - 1)}>Anterior</Button>}
-      {isLast ? <Button busy={busy} onClick={save}>Guardar borrador</Button> : <Button onClick={() => go(at + 1)}>Continuar</Button>}
+      {isLast ? <Button busy={busy} onClick={() => void save(draft)}>Guardar borrador</Button> : <Button onClick={() => go(at + 1)}>Continuar</Button>}
     </div>
   );
   return (
-    <Screen title={from.version ? 'Editar cotización' : 'Nueva cotización'} subtitle={draft.client?.name ?? 'Borrador'} back={back} needs="quote.create" footer={footer}>
+    <Screen title={draft.version ? 'Editar cotización' : 'Nueva cotización'} subtitle={draft.client?.name ?? 'Borrador'} back={back} needs="quote.create" footer={footer} action={<Button busy={busy} onClick={() => void save(draft)}>Guardar borrador</Button>}>
       <ol className="cc-steps" aria-label="Pasos">
         {steps.map((name, index) => <li key={name} aria-current={index === at ? 'step' : undefined} data-done={index <= at}><span>{index + 1}. {name}</span></li>)}
       </ol>
       {saved && <Alert tone="success">Guardamos el borrador. Total para el cliente: {formatMxn(BigInt(saved.total_cents))}.</Alert>}
-      {problem && <Alert tone="error" action={wrong !== undefined && wrong !== at && <Button variant="tertiary" className="cc-only-phone" onClick={() => go(wrong)}>Ver qué corregir</Button>}>{problem.message}</Alert>}
+      {problem && <Alert tone="error" action={hasConflict ? <Button variant="tertiary" busy={busy} onClick={saveCopy}>Guardar la mía como copia</Button> : wrong !== undefined && wrong !== at && <Button variant="tertiary" className="cc-only-phone" onClick={() => go(wrong)}>Ver qué corregir</Button>}>{problem.message}{!problem.code && !cannotKeep && ' Tus cambios siguen en este teléfono.'}</Alert>}
+      {cannotKeep && <Alert tone="warning">Este teléfono no pudo guardar tus cambios. Guarda el borrador antes de salir.</Alert>}
       {reading.problem && <Alert tone="error">No pudimos leer esa plantilla. {reading.problem.message}</Alert>}
       <div className="cc-quoter">
         <section className="cc-card cc-step" data-current={at === 0} aria-label="Cliente">
@@ -112,7 +149,6 @@ function Wizard({ from, taxRate, back = '/cotizaciones' }: { from: Draft; taxRat
           <ProfitStep draft={draft} taxRate={taxRate} errors={errors} onChange={(some) => change((one) => ({ ...one, ...some }))} />
         </section>
       </div>
-      <Button className="cc-desktop-action" busy={busy} onClick={save}>Guardar borrador</Button>
     </Screen>
   );
 }
