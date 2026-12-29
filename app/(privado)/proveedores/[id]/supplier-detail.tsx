@@ -17,6 +17,7 @@ import { Contact } from '../../clientes/[id]/contact';
 import { money } from '../../finanzas/movement-status';
 import { OrderBadge, type OrderStatus } from '../../pedidos/order-status';
 import { creditOf, type Supplier } from '../supplier-form';
+import { Prices } from './prices';
 
 type Order = { id: string; folio: string | null; status: OrderStatus; created_on: string; total_cents: number };
 type Detail = Supplier & { money?: { purchases_cents: number; owed_cents: number; next_due_date: string | null }; orders?: { count: number; latest: Order[] }; price_request: { message: string } };
@@ -48,6 +49,7 @@ export function SupplierDetail({ id }: { id: string }) {
             <h2 id="data">Datos</h2>
             <dl className="cc-facts">{facts!.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           </section>
+          <Prices supplierId={id} isArchived={Boolean(supplier.archived_at)} />
           {supplier.orders && <Orders {...supplier.orders} />}
           {!supplier.archived_at && (canEdit || canArchive) && (
             <div className="cc-row">

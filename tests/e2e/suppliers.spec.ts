@@ -13,6 +13,7 @@ async function open(page: Page, path: string, role = 'admin') {
   const { money, ...rest } = detail;
   const server = { asked: [] as string[], sent: [] as { method: string; path: string; body: Record<string, unknown> | null }[], refuse: false, supplier: seesMoney ? detail : rest as typeof detail };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
+  await page.route('**/api/products?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
   await page.route(/\/api\/suppliers/, (route) => {
     const [url, method] = [new URL(route.request().url()), route.request().method()];
     if (method === 'GET' && url.pathname === '/api/suppliers') {
