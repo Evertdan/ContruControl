@@ -487,3 +487,10 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--cc-space-2); width: 100%; margin: 0; padding: 0; list-style: none; }
 .cc-photos img { display: block; width: 100%; aspect-ratio: 5 / 4; object-fit: cover; border-radius: var(--cc-radius-control); }
+.cc-month { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; }
+.cc-month th { padding: var(--cc-space-2) 0; color: var(--cc-text-secondary); font-size: 0.875rem; }
+.cc-month td { padding: 0; }
+.cc-month button { position: relative; width: 100%; min-height: 48px; border: 2px solid transparent; border-radius: var(--cc-radius-control); background: none; color: inherit; font: inherit; cursor: pointer; }
+.cc-month button:disabled { color: var(--cc-text-secondary); cursor: not-allowed; }
+.cc-month button[aria-pressed=true] { border-color: var(--cc-primary); font-weight: 700; }
+.cc-month button[data-marked=true]::after { content: ''; position: absolute; bottom: 5px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--cc-primary); }
