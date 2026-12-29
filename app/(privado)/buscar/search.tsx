@@ -59,8 +59,14 @@ function Results({ q }: { q: string }) {
   if (found.length === 0) return <div role="status"><Message title="Sin resultados" detail="Revisa cómo está escrito o busca por folio." /></div>;
   // What was chosen may not be among what another search finds.
   const chosen = found.some(({ title }) => title === only) ? only : '';
+  // With more left in a group, what came is not how many there are.
+  const total = found.some(({ isMore }) => isMore) ? undefined : found.reduce((sum, { lines }) => sum + lines.length, 0);
   return (
     <>
+      <div className="cc-only-desktop">
+        <h2>Resultados de “{q}”</h2>
+        {total !== undefined && <p className="cc-note">{total === 1 ? '1 resultado' : `${total} resultados`}</p>}
+      </div>
       <div className="cc-pills" role="group" aria-label="Tipo">
         {['', ...found.map(({ title }) => title)].map((title) => <button key={title} type="button" className="cc-pill" aria-pressed={title === chosen} onClick={() => setOnly(title)}>{title || 'Todo'}</button>)}
       </div>

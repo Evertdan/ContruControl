@@ -5,6 +5,7 @@ import { Screen } from '@/components/navigation/screen';
 import { momentName } from '@/components/offline/describe';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
@@ -12,7 +13,7 @@ import { percentOf } from '@/core/estimates/domain/progress';
 import { formatDay } from '@/core/shared/dates';
 import { toPercent } from '@/core/shared/percent';
 import { type Estimate, money, statuses } from '../estimate';
-import { Decide } from './decide';
+import { CollectLink, Decide } from './decide';
 import { Photos } from './photos';
 import { SignatureSheet } from './signature-sheet';
 
@@ -23,8 +24,15 @@ export function EstimateDetail({ id }: { id: string }) {
   const [isPrinting, setIsPrinting] = useState(false);
   const seesMoney = estimate?.total_cents !== undefined;
   const title = estimate ? (estimate.folio ?? 'Borrador') : 'Estimación';
+  const print = () => setIsPrinting(true);
+  const action = estimate && (
+    <>
+      {seesMoney && <Button variant="secondary" onClick={print}><Icon name="download" />Descargar PDF</Button>}
+      <CollectLink estimate={estimate} />
+    </>
+  );
   return (
-    <Screen title={title} subtitle={estimate && project?.name} back="/estimaciones" needs="estimate.read">
+    <Screen title={title} subtitle={estimate && project?.name} back="/estimaciones" needs="estimate.read" action={action}>
       {status === undefined && <LoadingList label="Cargando la estimación" />}
       {status === 404 && <Message title="No encontramos esta estimación" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !estimate && <LoadProblem status={status} title="No pudimos cargar la estimación" onRetry={reload} />}
@@ -58,7 +66,7 @@ export function EstimateDetail({ id }: { id: string }) {
             </div>
           </div>
           <Decide key={estimate.version + estimate.status} estimate={estimate} onChange={reload} />
-          {seesMoney && <div className="cc-row"><Button variant="secondary" onClick={() => setIsPrinting(true)}>Compartir PDF</Button></div>}
+          {seesMoney && <div className="cc-only-phone"><div className="cc-row"><Button variant="secondary" onClick={print}>Compartir PDF</Button></div></div>}
           {isPrinting && <PdfSheet title="Estimación en PDF" address={`/api/estimates/${id}/pdf`} gone="No encontramos esta estimación." name={[title, project?.name].filter(Boolean).join(' ')} onClose={() => setIsPrinting(false)} />}
         </>
       )}

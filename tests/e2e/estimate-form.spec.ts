@@ -35,6 +35,9 @@ test('$37,000 with 30 % of the advance and the tax is $30,044', async ({ page })
   await walls.fill('80');
   const amounts = page.getByRole('region', { name: 'A cobrar' });
   for (const text of ['$37,000.00', '−$11,100.00', '$4,144.00', '$30,044.00']) await expect(amounts.getByText(text)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Muros planta baja' }).getByText('$12,000.00')).toBeVisible();
+  const advance = page.getByRole('region', { name: 'Anticipo', exact: true });
+  for (const text of ['$30,000.00', '$13,500.00', '$5,400.00']) await expect(advance.getByText(text)).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByLabel(/Descontar anticipo, 30%/).uncheck();
   await expect(amounts.getByText('$42,920.00')).toBeVisible();
@@ -49,7 +52,7 @@ test('a resident says how much was built and sees no amount', async ({ page }) =
   const sent = await open(page, undefined, { role: 'resident', open: { items } });
   await add(page, 'Losa · quedan 50%');
   await expect(page.getByText('Son 0.5 de 1 lote. Quedan 50% por estimar.')).toBeVisible();
-  await expect(page.getByText(/\$|anticipo/i)).toHaveCount(0);
+  await expect(page.getByText(/\$|anticipo|importe/i)).toHaveCount(0);
   await page.getByRole('button', { name: 'Guardar borrador' }).click();
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]!.body).not.toHaveProperty('amortization_rate');
