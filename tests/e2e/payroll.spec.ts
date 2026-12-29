@@ -29,7 +29,7 @@ async function open(page: Page, employees: ReturnType<typeof slip>[], path = `/$
       server.conflict = '';
       return route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT', message } } });
     }
-    if (pathname.endsWith('/close')) Object.assign(server.payroll, { status: 'closed', version: 2 });
+    if (pathname.endsWith('/close')) Object.assign(server.payroll, { status: 'closed', version: 2, employees: server.payroll.employees.map((one) => ({ ...one, id: `r-${one.name.split(' ')[0]}` })) });
     if (pathname.endsWith('/cancel')) Object.assign(server.payroll, { status: 'cancelled' });
     return route.fulfill({ status: method === 'POST' ? 201 : 200, json: server.payroll });
   });
@@ -65,6 +65,14 @@ test('a draft shows what each person is paid and which lists are missing', async
   // One button to complete the lists: beside the title of a desktop, and in the notice of a phone.
   await expect(page.getByRole('link', { name: /^Completar/ })).toHaveText(isMobile ? 'Completar listas' : 'Completar asistencia');
   await expect(page.getByRole('button', { name: 'Exportar' })).toHaveCount(1);
+  // A phone reads one line per person, with what they are paid.
+  if (isMobile) {
+    await expect(page.getByRole('table')).toHaveCount(0);
+    const people = page.getByRole('list', { name: 'Personas' }).getByRole('listitem');
+    await expect(people.first()).toContainText('12 días, 1 medio, 6 h extra');
+    await expect(people.first()).toContainText('$5,300.00');
+    await expect(people.nth(1)).toContainText('10 días, 3 medios');
+  }
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Cambiar periodo' }).click();
   await page.getByRole('dialog').getByLabel('Hasta').fill('2026-01-25');
@@ -75,7 +83,7 @@ test('a draft shows what each person is paid and which lists are missing', async
 
 test('the manager reads it without changing it', async ({ page }) => {
   await open(page, [jose], undefined, 'manager');
-  await expect(page.getByRole('cell', { name: /José Martínez/ })).toBeVisible();
+  await expect(page.getByText('José Martínez').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cambiar periodo' })).toHaveCount(0);
 });
 
@@ -88,6 +96,18 @@ test('without all the lists it does not close, and says whose are missing', asyn
   await expect(sheet.getByRole('link', { name: 'Completar listas' })).toHaveAttribute('href', '/personal/asistencia');
   expect(await violations(page)).toEqual([]);
   expect(server.sent).toEqual([]);
+});
+
+test('a deduction that was taken away can be put back', async ({ page }) => {
+  await open(page, [jose, miguel]);
+  await page.getByRole('button', { name: 'Descontar $500.00 a Miguel Torres. Cambiar' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Descontar a Miguel Torres' });
+  await sheet.getByLabel('Descontar de sus adelantos').fill('0');
+  await sheet.getByRole('button', { name: 'Aplicar' }).click();
+  await page.getByRole('button', { name: 'Descontar $0.00 a Miguel Torres. Cambiar' }).click();
+  await sheet.getByLabel('Descontar de sus adelantos').fill('500');
+  await sheet.getByRole('button', { name: 'Aplicar' }).click();
+  await expect(page.getByRole('button', { name: 'Descontar $500.00 a Miguel Torres. Cambiar' })).toBeVisible();
 });
 
 test('less is taken when it was agreed, and it closes with the total that was seen', async ({ page }) => {
@@ -111,8 +131,16 @@ test('less is taken when it was agreed, and it closes with the total that was se
   await page.getByRole('dialog').getByRole('button', { name: 'Revisar' }).click();
   await expect(page.getByText('El total cambió. Revísalo antes de cerrar.')).toBeVisible();
   await close();
-  await expect(page.getByText('Periodo cerrado. Ya puedes pagar y recoger firmas.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Periodo cerrado' })).toBeVisible();
+  await expect(page.getByText('Ya puedes pagar y recoger firmas.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Firmar recibos' })).toHaveAttribute('href', '/personal/nomina/recibo/r-José');
+  await expect(page.getByRole('link', { name: 'Volver a Personal' })).toHaveAttribute('href', '/personal');
+  expect(await violations(page)).toEqual([]);
   expect(server.sent[1]!.body).toEqual({ version: 1, net_cents: 8_825_00, deductions: [] });
+  // Coming back later, the period says the same and still leads to the signatures.
+  await page.reload();
+  await expect(page.getByText('Periodo cerrado. Ya puedes pagar y recoger firmas.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Firmar recibos' })).toHaveAttribute('href', '/personal/nomina/recibo/r-José');
   await page.getByRole('button', { name: 'Cancelar periodo' }).click();
   await expect(page.getByText(/Sus días quedan libres/)).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar periodo' }).click();
@@ -126,4 +154,14 @@ test('with a signature it is no longer cancelled', async ({ page }) => {
   await page.reload();
   await expect(page.getByText(/haz el ajuste en el siguiente periodo/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancelar periodo' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Firmar recibos' })).toHaveCount(0);
+});
+
+test('who cannot pay is not sent to sign, and each line of a phone opens its receipt', async ({ page, isMobile }) => {
+  const server = await open(page, [slip(1, 'José Martínez', { id: 'r1' })], undefined, 'manager');
+  server.payroll.status = 'closed';
+  await page.reload();
+  await expect(page.getByText(/Ya puedes pagar/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Firmar recibos' })).toHaveCount(0);
+  if (isMobile) await expect(page.getByRole('link', { name: /José Martínez/ })).toHaveAttribute('href', '/personal/nomina/recibo/r1');
 });

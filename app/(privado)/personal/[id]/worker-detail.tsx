@@ -19,6 +19,7 @@ import { statusLook, type Worker, workOf } from '../worker';
 import { Advances } from './advances';
 import { Owed } from './owed';
 import { Payslips } from './payslips';
+import { PeriodSummary } from './period-summary';
 import { ChangeStatus, Terminate } from './status-sheets';
 
 const money = (cents: number) => formatMxn(BigInt(cents));
@@ -64,6 +65,7 @@ export function WorkerDetail({ id }: { id: string }) {
             <h2 id="facts">Datos</h2>
             <dl className="cc-facts">{factsOf(worker).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           </section>
+          {permissions['attendance.read'][role] && <PeriodSummary id={id} />}
           {seesPay && <Owed key={turn} id={id} />}
         </div>
       )}

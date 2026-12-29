@@ -14,3 +14,5 @@ export const statusLook: Record<WorkerStatus, { tone: Tone; icon: IconName }> = 
 };
 /** `Oficial albañil · Casa García`. */
 export const workOf = ({ category, projects }: Worker): string => [category, ...projects.map(({ name }) => name)].join(' · ');
+/** `José Martínez` is `JM`, for the circle beside a name. */
+export const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
