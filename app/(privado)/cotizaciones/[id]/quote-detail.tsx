@@ -50,8 +50,10 @@ export function QuoteDetail({ id }: { id: string }) {
     if (canCreate && status === 'draft') return <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/${id}/enviar`}><Icon name="upload" />Enviar al cliente</Link>;
   }
   const next = quote && nextStep(quote);
+  const preview = <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/cliente`}>Ver como cliente</Link>;
+  const copy = canCreate && <Button variant="secondary" onClick={() => setOpen('copy')}>Duplicar</Button>;
   return (
-    <Screen title={quote ? (quote.folio ?? 'Borrador') : 'Cotización'} subtitle={quote && [clientName, quote.project_name].filter(Boolean).join(' · ')} back="/cotizaciones" needs="quote.read" footer={next} action={next}>
+    <Screen title={quote ? (quote.folio ?? 'Borrador') : 'Cotización'} subtitle={quote && [clientName, quote.project_name].filter(Boolean).join(' · ')} back="/cotizaciones" needs="quote.read" footer={next} action={quote && <>{copy}{preview}{next}</>}>
       {status === undefined && <LoadingList label="Cargando la cotización" />}
       {status === 404 && <Message title="No encontramos esta cotización" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !quote && <LoadProblem status={status} title="No pudimos cargar la cotización" onRetry={reload} />}
@@ -68,7 +70,7 @@ export function QuoteDetail({ id }: { id: string }) {
           </section>
           <div className="cc-company">
             <section className="cc-card" aria-labelledby="only-you">
-              <h2 id="only-you">Tu cliente no ve esto</h2>
+              <h2 id="only-you">Solo tú ves esto</h2>
               <dl className="cc-totals">
                 <dt>Costo</dt><dd>{money(quote.cost_cents)}</dd>
                 <dt>Utilidad, {toPercent(quote.markup_rate)} % sobre costo</dt><dd>{money(quote.profit_cents)}</dd>
@@ -94,9 +96,9 @@ export function QuoteDetail({ id }: { id: string }) {
           <div className="cc-row">
             {canCreate && quote.status === 'sent' && client.data && <Button variant="secondary" onClick={() => setOpen('remind')}>Recordar</Button>}
             {canCreate && quote.status === 'sent' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/enviar`}>Volver a enviar</Link>}
-            <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/cliente`}>Ver como cliente</Link>
+            <div className="cc-only-phone">{preview}</div>
             {canCreate && quote.status === 'draft' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/editar`}>Editar borrador</Link>}
-            {canCreate && <Button variant="secondary" onClick={() => setOpen('copy')}>Duplicar</Button>}
+            {copy && <div className="cc-only-phone">{copy}</div>}
             <Button variant="tertiary" onClick={() => setOpen('options')}>Más opciones</Button>
           </div>
           {open === 'copy' && <Duplicate id={id} client={quote.client_id && client.data ? client.data : undefined} onClose={close} />}

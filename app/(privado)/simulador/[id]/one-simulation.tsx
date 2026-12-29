@@ -1,26 +1,50 @@
 'use client';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import { Editor } from '../editor';
+import { Editor, type EditorHandle } from '../editor';
 import type { WholeSimulation } from '../simulation';
-import { Quote } from './quote';
+import { Quote, useConvert } from './quote';
 
 export function OneSimulation({ id }: { id: string }) {
   const { status, data: one, reload } = useLoad<WholeSimulation>(`/api/simulations/${id}`);
+  const editor = useRef<EditorHandle>(null);
+  const { busy, problem, convert } = useConvert();
+  const [unsaved, setUnsaved] = useState<number>();
+  // A quote takes the saved price, and what is on the screen can be another one.
+  function quote(simulation: WholeSimulation) {
+    if (!editor.current?.hasChanges()) return void convert(simulation);
+    setUnsaved(simulation.version);
+    window.scrollTo({ top: 0 });
+  }
+  const save = <Button variant="secondary" onClick={() => editor.current?.save()}>Guardar</Button>;
   return (
-    <Screen title={one?.name ?? 'Simulación'} subtitle="Simulación" back="/simulador" needs="simulator.use">
+    <Screen
+      title={one?.name ?? 'Simulación'} subtitle="Simulación" back="/simulador" needs="simulator.use"
+      action={one && (
+        <>
+          <Link className="cc-btn cc-btn--secondary" href="/simulador/comparar">Comparar</Link>
+          {save}
+          <Button busy={busy} onClick={() => quote(one)}><Icon name="file" />Convertir en cotización</Button>
+        </>
+      )}
+      footer={one && <div className="cc-row">{save}<Button busy={busy} onClick={() => quote(one)}>Cotizar</Button></div>}
+    >
       {status === undefined && !one && <LoadingList label="Cargando la simulación" />}
       {status === 404 && <Message title="No encontramos esta simulación" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !one && <LoadProblem status={status} title="No pudimos cargar la simulación" onRetry={reload} />}
-      {one && <Editor key={one.version} simulation={one} onSaved={reload} onReload={reload} />}
-      {one && <Quote key={`quote-${one.version}`} simulation={one} />}
+      {problem && <Alert tone="error">{problem.message}</Alert>}
+      {one && unsaved === one.version && <Alert tone="warning">Guarda los cambios antes de cotizar.</Alert>}
+      {one && <Editor ref={editor} key={one.version} simulation={one} onSaved={reload} onReload={reload} />}
+      {one && <Quote simulation={one} />}
       {one && <Delete simulation={one} />}
     </Screen>
   );

@@ -13,13 +13,14 @@ async function open(page: Page, subscription: object, role = 'admin') {
   await page.goto('/ajustes/plan');
 }
 
-test('a trial says what is left, what is used and the three plans', async ({ page }) => {
+test('a trial says what is left, what is used and the three plans', async ({ page, isMobile }) => {
   await open(page, trial);
   await expect(page.getByText('Te quedan 18 días de prueba. No se cobra nada hasta que elijas un plan.')).toBeVisible();
   await expect(page.getByText('3 de 10')).toBeVisible();
   await expect(page.getByText('4 de 15')).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Constructora' }).filter({ hasText: '$1,199 al mes + IVA' })).toContainText('Tu prueba');
   await expect(page.getByText('$2,999 al mes + IVA')).toBeVisible();
+  await expect(page.getByText('Aún no hay pagos. Aquí verás tus facturas.')).toBeVisible({ visible: !isMobile });
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
 });
 

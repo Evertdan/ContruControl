@@ -69,3 +69,9 @@ test('fuel is one expense of the project', async ({ page }) => {
   await expect(page.getByText('Combustible registrado')).toBeVisible();
   expect(phone.events).toEqual([{ id: expect.any(String), type: 'fuel', liters: '200', total_cents: 5_600_00, payment_method: 'cash', has_invoice: true, meter_value: '', occurred_on: '2026-01-27', project_id: project, budget_category_id: null }]);
 });
+
+test('the shortcut of the fuel opens its form', async ({ page }) => {
+  await open(page, `${digger}&registro=combustible`);
+  await expect(page.getByLabel('Combustible')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Guardar combustible' })).toBeVisible();
+});

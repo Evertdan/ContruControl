@@ -44,18 +44,37 @@ test('two or more are compared, and exported as they are chosen', async ({ page 
   expect(server.sent[0]!.body).toEqual({ type: 'simulations', format: 'csv', filters: { ids: 's1,s2' } });
 });
 
+test('the one with more margin is quoted from the comparison', async ({ page }) => {
+  const server = await open(page, '/simulador/comparar');
+  await page.getByLabel(/Losa de concreto/).check();
+  await page.getByLabel(/Muro de tabique/).check();
+  await page.getByRole('button', { name: 'Comparar', exact: true }).click();
+  await page.getByRole('button', { name: 'Cotizar Losa de concreto' }).click();
+  await expect(page).toHaveURL(/\/cotizaciones\/[0-9a-f-]{36}\/editar$/);
+  expect(server.sent).toEqual([{ path: '/api/simulations/s1/convert', body: { id: expect.any(String), version: 2 } }]);
+});
+
 test('with only one there is nothing to compare', async ({ page }) => {
   await open(page, '/simulador/comparar', [slab]);
   await expect(page.getByText('Hacen falta dos simulaciones')).toBeVisible();
 });
 
-test('it becomes a draft quote, and a price under its cost is refused', async ({ page }) => {
+test('it becomes a draft quote, and a price under its cost is refused', async ({ page, isMobile }) => {
   const server = await open(page, '/simulador/s1');
   server.problem = { code: 'PRICE_BELOW_COST', message: 'El precio es menor que el costo. Súbelo antes de cotizar.' };
-  await page.getByRole('button', { name: 'Convertir en cotización' }).click();
+  const toQuote = page.getByRole('button', { name: isMobile ? 'Cotizar' : 'Convertir en cotización', exact: true });
+  await toQuote.click();
   await expect(page.getByText('El precio es menor que el costo. Súbelo antes de cotizar.')).toBeVisible();
   server.problem = undefined;
-  await page.getByRole('button', { name: 'Convertir en cotización' }).click();
+  await toQuote.click();
   await expect(page).toHaveURL(/\/cotizaciones\/[0-9a-f-]{36}\/editar$/);
   expect(server.sent[1]).toEqual({ path: '/api/simulations/s1/convert', body: { id: server.sent[0]!.body.id, version: 2 } });
+});
+
+test('a price that is not saved does not become a quote', async ({ page, isMobile }) => {
+  const server = await open(page, '/simulador/s1');
+  await page.getByLabel('Precio de venta').fill('99000');
+  await page.getByRole('button', { name: isMobile ? 'Cotizar' : 'Convertir en cotización', exact: true }).click();
+  await expect(page.getByText('Guarda los cambios antes de cotizar.')).toBeInViewport();
+  expect(server.sent).toEqual([]);
 });

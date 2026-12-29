@@ -26,6 +26,8 @@ async function open(page: Page) {
   await page.getByRole('button', { name: 'Guardar gasto' }).filter({ visible: true }).click();
   await expect(page.getByText('Guardado en este dispositivo')).toBeVisible();
   await page.goto('/pendientes');
+  // A phone that is not on screen does not try again by itself: only the button sends.
+  await page.evaluate(() => Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }));
   return phone;
 }
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);

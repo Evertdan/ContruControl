@@ -158,7 +158,7 @@ test('an unsaved quote is found without a signal, counts before leaving, and is 
   expect(names).toEqual(['PATCH Casa sin guardar', 'POST Casa sin guardar (copia)']);
 });
 
-test('it is seen as the client will, without costs, and downloaded', async ({ page }) => {
+test('it is seen as the client will, without costs, and downloaded', async ({ page, isMobile }) => {
   await openQuote(page, 'draft', 'accountant');
   const [item] = quote.items;
   await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, client_id: garcia.id, items: [{ ...item, unit_price_cents: 525_00 }] } }));
@@ -171,9 +171,28 @@ test('it is seen as the client will, without costs, and downloaded', async ({ pa
   await expect(page.getByText('$616,250.00')).toBeVisible();
   for (const secret of ['$425,000.00', '$106,250.00', '$420.00', '25 %']) await expect(page.getByText(secret)).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
+  await expect(page.getByRole('link', { name: 'Compartir' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Descargar PDF' }).filter({ visible: true }).click();
   await expect(page.getByText('No pudimos preparar el PDF')).toBeVisible();
   expect(asked).toBe(2);
+  await page.unrouteAll();
+  await openQuote(page, 'draft');
+  await page.route('**/api/settings/organization', (route) => route.fulfill({ json: { name: 'Constructora López', phone: null, logo_file_id: null } }));
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, items: [] } }));
+  await page.goto(`/cotizaciones/${quote.id}/cliente`);
+  await expect(page.getByRole('button', { name: 'Descargar PDF' }).filter({ visible: true })).toBeVisible();
+  const share = page.getByRole('link', { name: 'Compartir' });
+  await expect(share).toHaveCount(isMobile ? 1 : 0);
+  if (isMobile) await expect(share).toHaveAttribute('href', `/cotizaciones/${quote.id}/enviar`);
+});
+
+test('a desktop has its copy and its preview beside the title, and only you see the costs', async ({ page, isMobile }) => {
+  await openQuote(page, 'sent');
+  await expect(page.getByRole('heading', { name: 'Solo tú ves esto' })).toBeVisible();
+  for (const one of [page.getByRole('button', { name: 'Duplicar' }), page.getByRole('link', { name: 'Ver como cliente' })]) {
+    await expect(one).toHaveCount(1);
+    await expect(page.locator('.cc-shell__title').getByText((await one.textContent())!)).toBeVisible({ visible: !isMobile });
+  }
 });
 
 async function openSend(page: Page, { hasFile }: { hasFile: boolean }) {
@@ -311,6 +330,7 @@ test('a sent quote says what happened, is reminded, renewed and cancelled', asyn
   await expect(page.getByText('Cancelamos la cotización.')).toBeVisible();
   await page.getByRole('button', { name: 'Más opciones' }).click();
   await page.getByRole('button', { name: /Crear nueva versión/ }).click();
+  await page.waitForURL(/\/editar$/); // its id is known once it was sent
   await expect(page).toHaveURL(new RegExp(`/cotizaciones/${String(bodies.at(-1)!.id)}/editar$`));
   expect(bodies.at(-1)!.client_id).toBe(garcia.id);
 });

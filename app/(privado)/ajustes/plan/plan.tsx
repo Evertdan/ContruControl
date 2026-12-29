@@ -61,6 +61,13 @@ export function Plan() {
             ))}
           </ul>
           <p className="cc-note">Los precios son provisionales. Todavía no se puede contratar desde la app.</p>
+          {/* Nothing charges yet, so no company has a payment. */}
+          <div className="cc-only-desktop">
+            <section className="cc-card cc-section" aria-labelledby="payments">
+              <h2 id="payments">Pagos</h2>
+              <p className="cc-note">Aún no hay pagos. Aquí verás tus facturas.</p>
+            </section>
+          </div>
         </>
       )}
     </Screen>

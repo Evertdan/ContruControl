@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { SelectField } from '@/components/ui/field';
+import { useAskedId } from '@/components/use-asked-id';
 import { Capture, type Machine } from '../capture';
 import { Fuel } from './fuel';
 import { Hours } from './hours';
@@ -12,7 +13,8 @@ export function Work() {
 
 function Choose({ machines, chosen, onSaved }: { machines: Machine[]; chosen: string; onSaved: (operation: string) => void }) {
   const [id, setId] = useState(chosen || (machines.length === 1 ? machines[0]!.id : ''));
-  const [kind, setKind] = useState<'usage' | 'fuel'>('usage');
+  const asked = useAskedId('registro');
+  const [kind, setKind] = useState<'usage' | 'fuel'>(asked === 'combustible' ? 'fuel' : 'usage');
   const machine = machines.find((one) => one.id === id);
   return (
     <>
