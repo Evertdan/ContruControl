@@ -71,7 +71,7 @@ test('without a signal it stays as a draft, also with nothing in it yet', async 
   expect(phone.submitted).toEqual([]);
 });
 
-test('a draft opens with the price it had, and what somebody else changed is not lost', async ({ page }) => {
+test('a draft opens with the price it had, and one that somebody else changed is kept as another', async ({ page }) => {
   const phone = await open(page, `/pedidos/nuevo?id=${saved.id}`, { orders: [saved] });
   await expect(page.getByLabel('Precio sin IVA')).toHaveValue('180.00');
   await expect(page.getByLabel('Proveedor', { exact: true })).toBeDisabled();
@@ -81,7 +81,10 @@ test('a draft opens with the price it had, and what somebody else changed is not
   await expect(page.getByText('Alguien más cambió este pedido')).toBeVisible();
   expect(phone.sent.at(-1)).toMatchObject({ id: saved.id, version: 2 });
   await page.getByRole('link', { name: 'Ver qué hacer' }).click();
-  await expect(page.getByText('Lo tuyo sigue en «Por subir».')).toBeVisible();
+  phone.isConflict = false;
+  await page.getByRole('button', { name: 'Guardar lo mío como otro pedido' }).click();
+  await expect.poll(() => phone.sent.at(-1)!.id).not.toBe(saved.id);
+  expect(phone.sent.at(-1)).toMatchObject({ items: [{ quantity: '25' }] });
 });
 
 test('one that was already sent is not edited here', async ({ page }) => {
