@@ -40,7 +40,7 @@ export function OwnExpenses() {
                   <li key={one.id}>
                     <span className="cc-list__icon cc-tone--neutral"><Icon name="wallet" size={24} /></span>
                     <div className="cc-grow">
-                      {one.status === 'waiting' || one.status === 'refused' ? <strong>{one.description}</strong> : <Link href={`/finanzas/${one.id}`}><strong>{one.description}</strong></Link>}
+                      {one.status === 'waiting' ? <strong>{one.description}</strong> : <Link href={one.status === 'refused' ? `/pendientes/gasto?id=${one.id}` : `/finanzas/${one.id}`}><strong>{one.description}</strong></Link>}
                       <span className="cc-note cc-block">{detail(one)}</span>
                       <Badge tone={tone} icon={icon}>{label}</Badge>
                       {one.problem && <span className="cc-note cc-block">{one.problem}</span>}

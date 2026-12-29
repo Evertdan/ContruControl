@@ -7,13 +7,14 @@ const refused = { status: 'rejected', error: { code: 'INVALID_TRANSITION', messa
 
 /** A phone with one expense captured without a signal. */
 async function open(page: Page) {
-  const phone = { isOffline: false, sent: 0, answer: { status: 'applied' } as object };
+  const phone = { isOffline: false, sent: 0, last: {} as object, answer: { status: 'applied' } as object };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: company } } }));
   await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: [['company', company], ['project', garcia]].map(([type, record]) => ({ type, id: (record as { id: string }).id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } })));
   await page.route('**/api/sync/push', (route) => {
     if (phone.isOffline) return route.abort();
     const { operations } = route.request().postDataJSON() as { operations: { id: string; payload: { id: string } }[] };
     phone.sent += operations.length;
+    phone.last = operations.at(-1)!.payload;
     return route.fulfill({ json: { results: operations.map(({ id, payload }) => ({ id, record: { id: payload.id, version: 1 }, ...phone.answer })) } });
   });
   await page.goto('/finanzas/gasto');
@@ -64,5 +65,32 @@ test('what the server refused says why, is sent again or is discarded after aski
   await page.getByRole('button', { name: 'Descartar: Gasto · $1,250.00' }).click();
   await dialog.getByRole('button', { name: 'Descartar', exact: true }).click();
   // It did not arrive anywhere, so it does not count as uploaded.
+  await expect(page.getByText('No tienes registros por subir.')).toBeVisible();
+});
+
+test('a refused expense is corrected without a signal, or discarded', async ({ page }) => {
+  const phone = await open(page);
+  Object.assign(phone, { isOffline: false, answer: refused });
+  await page.getByRole('button', { name: 'Subir ahora' }).click();
+  await page.getByRole('link', { name: 'Corregir: Gasto · $1,250.00' }).click();
+  await expect(page.getByText('La obra está suspendida. Elige otra obra.')).toBeVisible();
+  await expect(page.getByLabel('¿Cuánto pagaste?')).toHaveValue('1,250.00');
+  expect(await violations(page)).toEqual([]);
+  const press = (name: string) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).click();
+  phone.isOffline = true;
+  await page.getByLabel('Descripción').fill('x');
+  await press('Volver a enviar');
+  await expect(page.getByText('Escribe al menos 3 letras.')).toBeVisible();
+  await page.getByLabel('Descripción').fill('Grava, 7 m³');
+  await press('Volver a enviar');
+  await expect(page.getByRole('heading', { name: 'Esperan señal' })).toBeVisible();
+  await expect(page.getByText(/^Grava, 7 m³ · Casa García/)).toBeVisible();
+  phone.isOffline = false;
+  await press('Subir ahora');
+  await expect.poll(() => phone.last).toMatchObject({ description: 'Grava, 7 m³', total_cents: 1_250_00 });
+  await page.getByRole('link', { name: 'Corregir: Gasto · $1,250.00' }).click();
+  await press('Descartar');
+  await expect(page.getByRole('dialog')).toContainText('Este gasto solo existe en este dispositivo.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Descartar', exact: true }).click();
   await expect(page.getByText('No tienes registros por subir.')).toBeVisible();
 });

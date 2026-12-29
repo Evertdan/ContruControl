@@ -95,7 +95,8 @@ function Done({ id, onAnother }: { id: string; onAnother: () => void }) {
   return (
     <StatePanel icon={isRefused ? 'warning' : hasArrived ? 'check' : 'cloud'} title={isRefused ? 'El servidor no aceptó este gasto' : hasArrived ? 'Gasto registrado' : 'Guardado en este dispositivo'}
       detail={isRefused ? `${one.problem} Sigue guardado en este dispositivo.` : one?.status === 'pending' ? `Espera la autorización de ${one.required_approver === 'admin' ? 'un administrador' : 'tu gerente'}.` : hasArrived ? 'Ya cuenta en los gastos.' : 'Se enviará en cuanto haya señal. Puedes seguir trabajando.'}>
-      <Button onClick={onAnother}>Registrar otro gasto</Button>
+      {isRefused && <Link className="cc-btn cc-btn--primary" href={`/pendientes/gasto?id=${id}`}>Corregir gasto</Link>}
+      <Button variant={isRefused ? 'secondary' : 'primary'} onClick={onAnother}>Registrar otro gasto</Button>
       <Link className="cc-btn cc-btn--secondary" href="/finanzas">Ver mis gastos</Link>
     </StatePanel>
   );
