@@ -124,3 +124,21 @@ test('what was not saved survives closing the app without a signal, and a confli
   await page.reload();
   await expect(page.getByLabel('Nombre de la obra')).toHaveValue('Casa residencial');
 });
+
+test('it is seen as the client will, without costs, and downloaded', async ({ page }) => {
+  await openQuote(page, 'draft', 'accountant');
+  const [item] = quote.items;
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, client_id: garcia.id, items: [{ ...item, unit_price_cents: 525_00 }] } }));
+  await page.route('**/api/settings/organization', (route) => route.fulfill({ json: { name: 'Constructora López', phone: '7715550100', logo_file_id: null } }));
+  let asked = 0;
+  await page.route(`**/api/quotes/${quote.id}/pdf`, (route) => { asked += 1; return asked === 1 ? route.fulfill({ status: 202, json: { status: 'pending' } }) : route.fulfill({ status: 500, json: {} }); });
+  await page.getByRole('link', { name: 'Ver como cliente' }).click();
+  await expect(page.getByText('Preparada para Familia García')).toBeVisible();
+  await expect(page.getByText('$525.00')).toBeVisible();
+  await expect(page.getByText('$616,250.00')).toBeVisible();
+  for (const secret of ['$425,000.00', '$106,250.00', '$420.00', '25 %']) await expect(page.getByText(secret)).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Descargar PDF' }).filter({ visible: true }).click();
+  await expect(page.getByText('No pudimos preparar el PDF')).toBeVisible();
+  expect(asked).toBe(2);
+});

@@ -63,12 +63,11 @@ export function QuoteDetail({ id }: { id: string }) {
               />
             </section>
           </div>
-          {canCreate && (
-            <div className="cc-row">
-              {quote.status === 'draft' && <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/${id}/editar`}>Editar borrador</Link>}
-              <Button variant="secondary" onClick={() => setIsCopying(true)}>Duplicar</Button>
-            </div>
-          )}
+          <div className="cc-row">
+            <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/cliente`}>Ver como cliente</Link>
+            {canCreate && quote.status === 'draft' && <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/${id}/editar`}>Editar borrador</Link>}
+            {canCreate && <Button variant="secondary" onClick={() => setIsCopying(true)}>Duplicar</Button>}
+          </div>
           {isCopying && <Duplicate id={id} client={quote.client_id && client.data ? client.data : undefined} onClose={() => setIsCopying(false)} />}
         </>
       )}
