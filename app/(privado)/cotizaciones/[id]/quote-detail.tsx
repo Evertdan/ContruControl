@@ -50,10 +50,11 @@ export function QuoteDetail({ id }: { id: string }) {
     if (canCreate && status === 'draft') return <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/${id}/enviar`}><Icon name="upload" />Enviar al cliente</Link>;
   }
   const next = quote && nextStep(quote);
+  const remind = canCreate && quote?.status === 'sent' && client.data ? () => setOpen('remind') : undefined;
   const preview = <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/cliente`}>Ver como cliente</Link>;
   const copy = canCreate && <Button variant="secondary" onClick={() => setOpen('copy')}>Duplicar</Button>;
   return (
-    <Screen title={quote ? (quote.folio ?? 'Borrador') : 'Cotización'} subtitle={quote && [clientName, quote.project_name].filter(Boolean).join(' · ')} back="/cotizaciones" needs="quote.read" footer={next} action={quote && <>{copy}{preview}{next}</>}>
+    <Screen title={quote ? (quote.folio ?? 'Borrador') : 'Cotización'} subtitle={quote && [clientName, quote.project_name].filter(Boolean).join(' · ')} back="/cotizaciones" needs="quote.read" footer={remind ? <div className="cc-row cc-row--fill"><Button variant="secondary" onClick={remind}><Icon name="upload" />Recordar</Button>{next}</div> : next} action={quote && <>{copy}{preview}{next}</>}>
       {status === undefined && <LoadingList label="Cargando la cotización" />}
       {status === 404 && <Message title="No encontramos esta cotización" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !quote && <LoadProblem status={status} title="No pudimos cargar la cotización" onRetry={reload} />}
@@ -84,17 +85,16 @@ export function QuoteDetail({ id }: { id: string }) {
               <DataTable
                 caption="Conceptos" rows={quote.items} rowKey={(one) => one.id} empty={<Message title="Aún no tiene conceptos" />}
                 columns={[
-                  { key: 'name', header: 'Concepto', cell: (one) => <strong>{one.name}</strong> },
+                  { key: 'name', header: 'Concepto', total: <strong>Total sin IVA</strong>, cell: (one) => <strong>{one.name}</strong> },
                   { key: 'quantity', header: 'Cantidad', numeric: true, cell: (one) => `${one.quantity} ${one.unit}` },
-                  { key: 'cost', header: 'Costo', numeric: true, cell: (one) => formatMxn(mul(BigInt(one.unit_cost_cents), one.quantity)) },
-                  { key: 'price', header: 'Precio al cliente', numeric: true, cell: (one) => money(one.total_cents) },
+                  { key: 'cost', header: 'Costo', numeric: true, total: <strong>{money(quote.cost_cents)}</strong>, cell: (one) => formatMxn(mul(BigInt(one.unit_cost_cents), one.quantity)) },
+                  { key: 'price', header: 'Precio al cliente', numeric: true, total: <strong>{money(quote.subtotal_cents)}</strong>, cell: (one) => money(one.total_cents) },
                 ]}
               />
             </section>
-            {quote.tracking && <TrackingCard status={quote.status} tracking={quote.tracking} />}
+            {quote.tracking && <TrackingCard status={quote.status} tracking={quote.tracking} onRemind={remind} />}
           </div>
           <div className="cc-row">
-            {canCreate && quote.status === 'sent' && client.data && <Button variant="secondary" onClick={() => setOpen('remind')}>Recordar</Button>}
             {canCreate && quote.status === 'sent' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/enviar`}>Volver a enviar</Link>}
             <div className="cc-only-phone">{preview}</div>
             {canCreate && quote.status === 'draft' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/editar`}>Editar borrador</Link>}
@@ -102,7 +102,7 @@ export function QuoteDetail({ id }: { id: string }) {
             <Button variant="tertiary" onClick={() => setOpen('options')}>Más opciones</Button>
           </div>
           {open === 'copy' && <Duplicate id={id} client={quote.client_id && client.data ? client.data : undefined} onClose={close} />}
-          {open === 'options' && <Options quote={quote} canCreate={canCreate} onClose={close} onReject={() => setOpen('reject')} onCancelled={() => done('Cancelamos la cotización.')} />}
+          {open === 'options' && <Options quote={quote} canCreate={canCreate} onClose={close} onDuplicate={() => setOpen('copy')} onReject={() => setOpen('reject')} onCancelled={() => done('Cancelamos la cotización.')} />}
           {open === 'remind' && client.data && <Remind quote={quote} client={client.data} onClose={close} />}
           {open === 'reject' && <Reject id={id} onClose={close} onDone={() => done('Marcamos la cotización como rechazada.')} />}
           {open === 'convert' && <Convert id={id} name={quote.project_name} location={quote.location ?? ''} onClose={close} onDone={(name) => done(`Creamos la obra ${name} con su presupuesto.`)} />}
