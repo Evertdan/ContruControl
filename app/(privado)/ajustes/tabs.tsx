@@ -7,6 +7,7 @@ import { permissions } from '@/core/shared/permissions';
 const sections: { label: string; href: string; isForAll?: boolean }[] = [
   { label: 'Empresa', href: '/ajustes/empresa' },
   { label: 'Equipo y permisos', href: '/ajustes/equipo' },
+  { label: 'Límites', href: '/ajustes/limites' },
   { label: 'Mi perfil', href: '/ajustes/perfil', isForAll: true },
 ];
 
