@@ -222,7 +222,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
-| `POST /api/sync/push` | Enviar operaciones |
+| `POST /api/sync/push` | Enviar operaciones. En `daily_log.upsert`, `record.is_seen: true` dice que el teléfono conocía la versión que cambió. Sin ese dato conserva su versión anterior, y su siguiente cambio se compara |
 | `GET /api/sync/pull` | Descargar cambios |
 
 Detalle en [06](06-sincronizacion-offline.md).

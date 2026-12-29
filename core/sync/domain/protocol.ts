@@ -4,7 +4,8 @@ export const schemaVersion = 1;
 export const batchSize = 50;
 
 export type Refusal = { code: string; message: string; fields?: Record<string, string> };
-export type SavedResult = { status: 'applied'; record: { id: string; version?: number; folio?: string } } | { status: 'rejected'; error: Refusal };
+/** `is_seen`: the phone had seen the version that it changed, so it has everything of this one. Without it, somebody else may have changed something. */
+export type SavedResult = { status: 'applied'; record: { id: string; version?: number; folio?: string; is_seen?: boolean } } | { status: 'rejected'; error: Refusal };
 export type Result = { id: string } & (SavedResult | { status: 'conflict'; current?: object; message: string } | { status: 'blocked' } | { status: 'retry' });
 
 export type RecordChange = { type: string; id: string; operation: 'upsert'; record: object } | { type: string; id: string; operation: 'delete' };

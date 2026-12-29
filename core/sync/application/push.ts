@@ -24,7 +24,7 @@ import { batchSize, schemaVersion, type Result, type SavedResult } from '../doma
 const oldest = Math.max(1, schemaVersion - 1);
 
 type Payload = Record<string, unknown> & { id: string };
-type Saved = { id: string; version?: number; folio?: string | null };
+type Saved = { id: string; version?: number; folio?: string | null; is_seen?: boolean };
 
 /** Each type runs the same use case as its route. A module adds here what can be captured without a signal. */
 const operations: Record<string, (person: AuthContext, payload: Payload, db: Database, deviceId: string) => Promise<Saved>> = {
@@ -36,7 +36,7 @@ const operations: Record<string, (person: AuthContext, payload: Payload, db: Dat
   // The list has no record of its own, so its id only names the capture.
   'attendance.upsert': async (person, { id, ...list }, db, deviceId) => { await saveDay(person, list, db, deviceId); return { id }; },
   // The answer has the id of the log that was already there, when this one joined it.
-  'daily_log.upsert': async (person, payload, db, deviceId) => (await saveLog(person, payload, db, deviceId)).record,
+  'daily_log.upsert': (person, payload, db, deviceId) => saveLog(person, payload, db, deviceId).then(({ record, isSeen }) => ({ ...record, is_seen: isSeen || undefined })),
   'daily_log.close': closeCaptured,
   'daily_log.note': async (person, payload, db) => (await noteCaptured(person, payload, db)).record,
   'purchase_order.upsert': saveCapturedOrder,
@@ -81,7 +81,7 @@ async function run(person: AuthContext, deviceId: string, { id: operationId, typ
     if (before) return { id: operationId, ...(before.user_id === userId && before.payload_hash === hash ? before.result : reused) };
     // A refusal undoes only the use case, so its result can still be saved.
     const result = await tx.transaction((inner) => operations[type]!(person, payload, inner as unknown as Database, deviceId)).then(
-      ({ id: recordId, version, folio }): SavedResult => ({ status: 'applied', record: { id: recordId, version, folio: folio ?? undefined } }),
+      ({ id: recordId, version, folio, is_seen }): SavedResult => ({ status: 'applied', record: { id: recordId, version, folio: folio ?? undefined, is_seen } }),
       (error) => {
         if (!(error instanceof AppError) || error.code === 'RATE_LIMITED') throw error;
         if (error.code === 'VERSION_CONFLICT') throw new Unsaved({ id: operationId, status: 'conflict', current: error.current, message: error.message });

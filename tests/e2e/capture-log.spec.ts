@@ -14,11 +14,23 @@ async function open(page: Page, logs: object[] = []) {
   await page.clock.setFixedTime(new Date(`${today}T18:00:00Z`));
   const phone = { isOffline: false, sent: [] as Sent[], conflict: undefined as object | undefined, isClosed: false };
   const records = [['project', garcia], ['attendance', attendance(1, '1')], ['attendance', attendance(2, '0.5')], ['attendance', attendance(3, '0')], ...logs.map((one) => ['daily_log', one])] as [string, { id: string }][];
+  const accept = ({ type, payload }: { type: string; payload: Sent & { id: string; removed: { id: string }[] } }) => {
+    const found = records.find(([kind, { id }]) => kind === 'daily_log' && id === payload.id);
+    const log = found?.[1] as typeof saved | undefined;
+    if (type === 'daily_log.close' && log) found![1] = { ...log, status: 'closed' } as typeof saved;
+    if (type !== 'daily_log.upsert') return;
+    const { weather, workers_present, entries, removed, version: _, ...rest } = payload;
+    const gone = new Set([...removed, ...(entries as unknown as { id: string }[])].map(({ id }) => id));
+    const next = { status: 'draft', ...log, ...rest, version: 1, weather: weather ?? log?.weather, workers_present: workers_present ?? log?.workers_present ?? 0, entries: [...(log?.entries ?? []).filter(({ id }) => !gone.has(id)), ...entries.map((one) => ({ ...one, version: 1 }))] };
+    if (found) found[1] = next; else records.push(['daily_log', next]);
+  };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
   await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } })));
   await page.route('**/api/sync/push', (route) => {
     if (phone.isOffline) return route.abort();
     const { operations } = route.request().postDataJSON();
+    // Like the server, what it accepts comes down with the next download.
+    if (!phone.isClosed && !phone.conflict) operations.forEach(accept);
     phone.sent.push(...operations.map(({ payload }: { payload: Sent }) => payload));
     return route.fulfill({ json: { results: operations.map(({ id, payload }: { id: string; payload: { id: string } }) => (phone.isClosed ? { id, status: 'rejected', error: { code: 'DAILY_LOG_CLOSED', message: 'Esta bitácora ya se cerró. Agrega lo que falta como nota aclaratoria.' } } : phone.conflict ? { id, status: 'conflict', error: { code: 'VERSION_CONFLICT', message: 'Alguien más cambió esta bitácora.' }, current: phone.conflict } : { id, status: 'applied', record: { id: payload.id, version: 1 } })) } });
   });
