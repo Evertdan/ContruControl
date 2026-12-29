@@ -1,0 +1,136 @@
+'use client';
+import Link from 'next/link';
+import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
+import { Screen } from '@/components/navigation/screen';
+import { useOffline, useRecords } from '@/components/offline/sync';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Icon } from '@/components/ui/icon';
+import { LoadingList, Message, StatePanel } from '@/components/ui/states';
+import { forget, lostWith, type Pending, retry } from '@/lib/offline/pending';
+import type { SyncState } from '@/lib/offline/sync';
+import { describe, momentName } from '@/components/offline/describe';
+import { useWaiting } from './use-waiting';
+
+/** What the person must do before anything can go up. */
+const blocked: Partial<Record<SyncState, string>> = {
+  signed_out: 'Tu sesión terminó. Vuelve a entrar con esta misma cuenta para subir tus registros.',
+  other_account: 'La sesión abierta es de otra cuenta o empresa. Entra con la tuya para subir estos registros.',
+  outdated: 'Hay una versión nueva de la app. Actualiza la página para subir tus registros.',
+};
+const records = (total: number) => (total === 1 ? '1 registro' : `${total} registros`);
+
+export function PendingList() {
+  const { isOffline } = useMember();
+  const { store, state, isUnavailable, syncNow } = useOffline();
+  const projects = useRecords<{ id: string; name: string }>('project') ?? [];
+  const { waiting, read } = useWaiting();
+  const [discarding, setDiscarding] = useState<Pending>();
+  const [hasFailed, setHasFailed] = useState(false);
+  const [now] = useState(() => new Date());
+  const items = waiting?.items ?? [];
+  const sent = waiting?.sent ?? [];
+  const refused = items.filter(({ problem }) => problem);
+  const queued = items.filter(({ problem }) => !problem);
+  const isSending = state === 'syncing' && !isOffline;
+  const notice = state && blocked[state];
+
+  async function change(action: () => Promise<unknown>, isDiscarded: boolean) {
+    setHasFailed(false);
+    try {
+      await action();
+      await read(isDiscarded);
+    } catch { setHasFailed(true); }
+    setDiscarding(undefined);
+  }
+  const row = (one: Pending) => describe(one, projects, now);
+
+  return (
+    <Screen title="Por subir" subtitle={waiting?.synced_at && `Última sincronización: ${momentName(waiting.synced_at, now)}`} back="/inicio">
+      {isUnavailable && <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />}
+      {!isUnavailable && !waiting && <LoadingList label="Buscando lo que falta por subir" />}
+      {hasFailed && <Alert tone="error">No pudimos guardar el cambio en este dispositivo. Intenta de nuevo.</Alert>}
+      {notice && <Alert tone="warning">{notice}</Alert>}
+      {waiting && items.length === 0 && (
+        <StatePanel icon="check" tone="success" title="Todo está al día" detail={sent.length > 0 ? `Subimos ${records(sent.length)}.` : 'No tienes registros por subir.'}>
+          <Link className="cc-btn cc-btn--primary" href="/inicio">Volver al inicio</Link>
+        </StatePanel>
+      )}
+      {refused.length > 0 && (
+        <section className="cc-section" aria-labelledby="refused">
+          <h2 id="refused">Necesitan tu revisión</h2>
+          <ul className="cc-stack">
+            {refused.map((one) => {
+              const { title, detail, icon } = row(one);
+              return (
+                <li key={one.id} className="cc-card">
+                  <div className="cc-waiting">
+                    <Icon name={icon} size={24} />
+                    <div>
+                      <strong>{title}</strong>
+                      <span className="cc-note">{detail}</span>
+                      <Badge tone="error" icon="warning">{one.operation?.state === 'conflict' ? 'Conflicto' : 'Rechazado'}</Badge>
+                      <p>{one.problem}</p>
+                      <div className="cc-row">
+                        {one.operation?.state !== 'conflict' && <Button variant="secondary" aria-label={`Intentar de nuevo: ${title}`} onClick={() => void change(async () => { await retry(store!, one); syncNow(); }, true)}>Intentar de nuevo</Button>}
+                        <Button variant="tertiary" aria-label={`Descartar: ${title}`} onClick={() => setDiscarding(one)}>Descartar</Button>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {queued.length > 0 && isSending && <Sending sent={sent} queued={queued} titleOf={(one) => row(one).title} />}
+      {queued.length > 0 && !isSending && (
+        <section className="cc-section" aria-labelledby="queued">
+          <h2 id="queued">{isOffline || state === 'offline' ? 'Esperan señal' : 'Esperan su turno'}</h2>
+          <ul className="cc-stack">
+            {queued.map((one) => {
+              const { title, detail, icon } = row(one);
+              return <li key={one.id} className="cc-card"><div className="cc-waiting"><Icon name={icon} size={24} /><div><strong>{title}</strong><span className="cc-note">{detail}</span><Badge tone="neutral" icon="cloud">Por subir</Badge></div></div></li>;
+            })}
+          </ul>
+          <p className="cc-note">Abre la app cuando tengas señal para enviar todo.</p>
+        </section>
+      )}
+      {items.length > 0 && !notice && <Button variant="secondary" disabled={isSending} onClick={syncNow}><Icon name="sync" />Subir ahora</Button>}
+      <ConfirmDialog open={Boolean(discarding)} title="Descartar registro" confirm="Descartar" cancel="Volver" onClose={() => setDiscarding(undefined)} onConfirm={() => { if (discarding) void change(() => forget(store!, discarding), true); }}>
+        {discarding && <p>{row(discarding).title}. {discarding.operation?.state === 'conflict' ? 'Se queda lo que guardó la otra persona, y lo tuyo no se puede recuperar.' : 'Solo existe en este dispositivo. Si lo descartas, no se puede recuperar.'}</p>}
+        {discarding && lostWith(items, discarding) > 0 && <p>También se descarta lo que depende de él: {records(lostWith(items, discarding))}.</p>}
+      </ConfirmDialog>
+    </Screen>
+  );
+}
+
+/** Each record as it goes up. */
+function Sending({ sent, queued, titleOf }: { sent: Pending[]; queued: Pending[]; titleOf: (one: Pending) => string }) {
+  const total = sent.length + queued.length;
+  const label = `Subidos ${sent.length} de ${total}`;
+  return (
+    <>
+      <section className="cc-card cc-section" aria-labelledby="sending">
+        <h2 id="sending" role="status">{label}</h2>
+        <div className="cc-progress cc-progress--collected"><progress aria-labelledby="sending" max={total} value={sent.length} /></div>
+      </section>
+      <section className="cc-card cc-list" aria-label="Registros">
+        <ul>
+          {[...sent, ...queued].map((one, place) => {
+            const isSent = place < sent.length;
+            return (
+              <li key={one.id}>
+                <span className={`cc-list__icon cc-tone--${isSent ? 'success' : 'neutral'}`}><Icon name={isSent ? 'check' : 'clock'} size={24} /></span>
+                <div className="cc-grow"><strong>{titleOf(one)}</strong><span className="cc-note cc-block">{isSent ? 'Subido' : 'En espera'}</span></div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </>
+  );
+}
