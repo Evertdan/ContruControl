@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 const centro = { id: 's1', version: 1, name: 'Materiales del Centro', contact_name: 'Juan Martínez', phone: '7715550133', email: null, address: null, city: 'Pachuca, Hidalgo', notes: null, archived_at: null as string | null, categories: ['Cemento', 'Varilla'], credit_days: 15 };
 const detail = {
-  ...centro, price_request: 'Hola, Juan. ¿Me pasas tus precios de cemento y varilla de esta semana?', money: { purchases_cents: 156_000_00, owed_cents: 10_730_00, next_due_date: '2026-02-02' },
+  ...centro, price_request: { message: 'Hola, Juan. ¿Me pasas tus precios de cemento y varilla de esta semana?' }, money: { purchases_cents: 156_000_00, owed_cents: 10_730_00, next_due_date: '2026-02-02' },
   orders: { count: 23, latest: [{ id: 'o1', folio: 'PED-2026-0045', status: 'partial', created_on: '2026-01-18', total_cents: 21_460_00 }] },
 };
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
@@ -58,4 +58,34 @@ test('a new one is saved with what it sells and its credit', async ({ page }) =>
   await page.getByRole('button', { name: 'Guardar proveedor' }).click();
   await expect(page).toHaveURL('/proveedores/s1');
   expect(server.sent.at(-1)!.body).toMatchObject({ id: server.sent[0]!.body!.id, categories: ['Cemento', 'varilla'], credit_days: 15 });
+  await expect(page.getByText('PED-2026-0045')).toBeVisible();
+  await expect(page.getByText('Le debes', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Editar proveedor' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Archivar' })).toHaveCount(0);
+});
+
+test('its detail asks for prices in one touch, and only an Admin archives it', async ({ page }) => {
+  await open(page, '/proveedores/s1');
+  await expect(page.getByText('Vence el 2 feb 2026')).toBeVisible();
+  await expect(page.getByText('Recibido en parte')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'WhatsApp' }).click();
+  await expect(page.getByLabel('Mensaje', { exact: true })).toHaveValue(detail.price_request.message);
+  await page.getByRole('button', { name: 'Cerrar' }).click();
+  await page.getByRole('button', { name: 'Archivar' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archivar' }).click();
+  await expect(page.getByText('Este proveedor está archivado.')).toBeVisible();
+  await page.getByRole('button', { name: 'Restaurar' }).click();
+  await expect(page.getByRole('link', { name: 'Editar proveedor' })).toBeVisible();
+});
+
+test('a manager edits it but does not archive it', async ({ page }) => {
+  const server = await open(page, '/proveedores/s1', 'manager');
+  await expect(page.getByRole('button', { name: 'Archivar' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Editar proveedor' }).click();
+  await expect(page.getByLabel('Qué vende')).toHaveValue('Cemento, Varilla');
+  await page.getByLabel('Días de crédito').fill('30');
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(page).toHaveURL('/proveedores/s1');
+  expect(server.sent).toMatchObject([{ method: 'PATCH', body: { version: 1, credit_days: 30, categories: ['Cemento', 'Varilla'] } }]);
 });
