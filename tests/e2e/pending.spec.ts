@@ -119,6 +119,27 @@ test('closing the session with something to upload asks first, and then erases i
   expect([closed, await bases(), phone.sent]).toEqual([1, [], 0]);
 });
 
+test('closing the session always ends at the sign-in, also in the middle of a download', async ({ page }) => {
+  const phone = await open(page);
+  phone.isOffline = false;
+  await page.goto('/ajustes');
+  await expect.poll(() => phone.sent).toBe(1);
+  // From here each download waits until the app is on its way to the sign-in, which also takes its time.
+  let release = () => {};
+  const leaving = new Promise<void>((resolve) => { release = resolve; });
+  let asked = 0;
+  await page.route('**/api/sync/pull**', async (route) => { asked += 1; await leaving; await route.fulfill({ json: { changes: [], next_cursor: '2', has_more: false } }).catch(() => {}); });
+  await page.route('**/api/auth/sign-out', (route) => route.fulfill({ json: { next: 'sign-in' } }));
+  await page.route('**/entrar', async (route) => { release(); await new Promise((resolve) => setTimeout(resolve, 1000)); await route.continue().catch(() => {}); });
+  await page.reload();
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  const visited: string[] = [];
+  page.on('request', (request) => { if (request.isNavigationRequest()) visited.push(new URL(request.url()).pathname); });
+  await page.getByRole('button', { name: 'Cerrar sesión' }).filter({ visible: true }).first().click();
+  await page.waitForURL('**/entrar');
+  expect([...new Set(visited)]).toEqual(['/entrar']); // the button and the sync may both ask for it
+});
+
 test('the menu says how many are missing and opens each module of the role', async ({ page, isMobile }) => {
   await open(page);
   await page.goto('/menu');

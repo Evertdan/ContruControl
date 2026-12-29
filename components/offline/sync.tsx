@@ -4,6 +4,7 @@ import { listOwnExpenses, type OwnExpense } from '@/lib/offline/expenses';
 import { listRecords } from '@/lib/offline/records';
 import { LocalStore } from '@/lib/offline/store';
 import { startSync, type SyncState } from '@/lib/offline/sync';
+import { recall } from '../navigation/remembered';
 import { useMember } from '../navigation/member';
 
 type Offline = { store?: LocalStore; state?: SyncState; /** This browser cannot keep anything. */ isUnavailable?: boolean; /** Sends what was just captured. */ syncNow: () => void };
@@ -24,8 +25,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       setOffline({ store, syncNow });
       const sync = startSync(store, (state) => {
         setOffline({ store, state, syncNow });
-        // It already erased what this person had here.
-        if (state === 'revoked') window.location.replace('/empresas');
+        // It already erased what this person had here. If nobody is remembered, the person closed the session, maybe in another tab.
+        if (state === 'revoked') window.location.replace(recall() ? '/empresas' : '/entrar');
       });
       syncNow = sync.now;
       end = () => { sync.stop(); store.close(); };
