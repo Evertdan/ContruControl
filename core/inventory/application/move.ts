@@ -27,7 +27,7 @@ const common = { id: uuid, material_id: z.uuid('Elige un material.').toLowerCase
 const when = { occurred_on: z.iso.date('Elige la fecha.').refine((day) => day >= '2000-01-01', 'Revisa la fecha.').optional() };
 const line = uuid.nullable().default(null);
 const movement = z.discriminatedUnion('type', [
-  z.strictObject({ ...common, ...when, type: z.literal('transfer'), from_location_id: place, to_location_id: place, quantity, carried_by: text(200).min(1, 'Escribe quién lo lleva.'), budget_category_id: line }),
+  z.strictObject({ ...common, ...when, type: z.literal('transfer'), from_location_id: place, to_location_id: place, quantity, carried_by: text(200).min(1, 'Escribe quién lo lleva.'), budget_category_id: line, from_budget_category_id: line }),
   z.strictObject({ ...common, ...when, type: z.literal('consumption'), location_id: place, quantity, notes: optional(text(500)).default(null), budget_category_id: line }),
   // It is counted now: an old count would undo what moved since.
   z.strictObject({ ...common, type: z.literal('adjustment'), location_id: place, counted_quantity: decimal(4, 'Escribe cuánto contaste.'), reason: text(500).min(3, 'Escribe el motivo, de al menos 3 letras.') }),
@@ -39,14 +39,14 @@ function isSame(before: NonNullable<Awaited<ReturnType<typeof findMovement>>>, a
   if (before.created_by !== userId || before.type !== asked.type || before.material_id !== asked.material_id) return false;
   if (asked.type === 'adjustment') return before.counted_quantity === asked.counted_quantity && before.reason === asked.reason && (before.from_location_id ?? before.to_location_id) === asked.location_id;
   if ((asked.occurred_on && before.occurred_on !== asked.occurred_on) || before.quantity !== asked.quantity || before.budget_category_id !== asked.budget_category_id) return false;
-  return asked.type === 'transfer' ? before.from_location_id === asked.from_location_id && before.to_location_id === asked.to_location_id && before.reason === asked.carried_by : before.from_location_id === asked.location_id && before.reason === asked.notes;
+  return asked.type === 'transfer' ? before.from_location_id === asked.from_location_id && before.to_location_id === asked.to_location_id && before.reason === asked.carried_by && before.from_budget_category_id === asked.from_budget_category_id : before.from_location_id === asked.location_id && before.reason === asked.notes;
 }
 
 /** What is saved of each kind. An adjustment is the difference with what the movements say. */
 async function detail(tx: Transaction, asked: Asked, day: string): Promise<NewMovement> {
   const { id, type, material_id } = asked;
-  const one = { id, material_id, occurred_on: day, counted_quantity: null };
-  if (type === 'transfer') return { ...one, type, from_location_id: asked.from_location_id, to_location_id: asked.to_location_id, quantity: asked.quantity, reason: asked.carried_by, budget_category_id: asked.budget_category_id };
+  const one = { id, material_id, occurred_on: day, counted_quantity: null, from_budget_category_id: null };
+  if (type === 'transfer') return { ...one, type, from_location_id: asked.from_location_id, to_location_id: asked.to_location_id, quantity: asked.quantity, reason: asked.carried_by, budget_category_id: asked.budget_category_id, from_budget_category_id: asked.from_budget_category_id };
   if (type === 'consumption') return { ...one, type, from_location_id: asked.location_id, to_location_id: null, quantity: asked.quantity, reason: asked.notes, budget_category_id: asked.budget_category_id };
   const difference = await differenceOf(tx, material_id, asked.location_id, asked.counted_quantity);
   if (!difference) throw wrong('counted_quantity', 'Es lo mismo que dice el sistema.');
@@ -94,11 +94,14 @@ export async function moveMaterial(person: AuthContext, input: unknown, db: Data
     const category = 'budget_category_id' in asked ? asked.budget_category_id : null;
     const charged = to?.project_id ?? from.project_id;
     if (category && (await findRecords(tx, categories, [category]))[0]?.project_id !== (charged ?? null)) throw wrong('budget_category_id', 'Elige una partida de esta obra.');
+    // Older phones do not say it: it is taken from none.
+    const origin = asked.type === 'transfer' ? asked.from_budget_category_id : null;
+    if (origin && (!from.project_id || (await findRecords(tx, categories, [origin]))[0]?.project_id !== from.project_id)) throw wrong('from_budget_category_id', 'Elige una partida de la obra de donde sale.');
     const saved = await detail(tx, asked, day);
     if (!(await insertMovement(tx, person, saved, material.last_cost_cents))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese movimiento ya se guardó con otros datos.');
     if (to) {
       const cents = mul(BigInt(material.last_cost_cents), saved.quantity);
-      if (from.project_id) await chargeMovement(tx, person, asked.id, { project_id: from.project_id, budget_category_id: to.project_id ? null : category, cents: -cents, day });
+      if (from.project_id) await chargeMovement(tx, person, asked.id, { project_id: from.project_id, budget_category_id: origin ?? (to.project_id ? null : category), cents: -cents, day });
       if (to.project_id) await chargeMovement(tx, person, asked.id, { project_id: to.project_id, budget_category_id: category, cents, day });
     }
     const log = (projectId: string | null, summary: string) => recordChange(tx, { organizationId, userId, projectId: projectId ?? undefined, action, entityType: 'stock_movement', entityId: asked.id, summary });

@@ -7,7 +7,7 @@ const change = (type: string, record: { id: string }) => ({ type, id: record.id,
 const changes = [
   change('place', { id: central, name: 'Bodega central', kind: 'warehouse', project_id: null, archived_at: null } as { id: string }),
   change('place', { id: garcia, name: 'Casa García', kind: 'project', project_id: project, archived_at: null } as { id: string }),
-  change('material', { id: material, name: 'Cemento gris 50 kg', unit: 'bultos', category: null, archived_at: null, places: [{ location_id: central, quantity: '40', minimum_quantity: null }, { location_id: garcia, quantity: '12', minimum_quantity: '30' }] } as { id: string }),
+  change('material', { id: material, name: 'Cemento gris 50 kg', unit: 'bultos', category: null, archived_at: null, places: [{ location_id: central, quantity: '40', minimum_quantity: null }, { location_id: garcia, quantity: '12', minimum_quantity: '30', budget_category_id: structure }] } as { id: string }),
   change('material', { id: rod, name: 'Varilla', unit: 'pza', category: null, archived_at: null, places: [{ location_id: garcia, quantity: '35', minimum_quantity: '30' }] } as { id: string }),
   change('budget', { id: project, categories: [{ id: structure, name: 'Estructura' }] } as { id: string }),
 ];
@@ -64,6 +64,28 @@ test('a transfer says who carries it and how each place ends', async ({ page, is
   await send.click();
   await expect(page.getByText('El inventario ya se actualizó.')).toBeVisible();
   expect(phone.sent).toEqual([{ id: expect.any(String), type: 'transfer', material_id: material, quantity: '20', from_location_id: central, to_location_id: garcia, carried_by: 'Beto', occurred_on: '2026-01-27', budget_category_id: null }]);
+});
+
+test('what leaves a project suggests the line where it was charged, and another one can be chosen', async ({ page, isMobile }) => {
+  const phone = await open(page, `/inventario/trasladar?material=${material}`);
+  const from = page.getByLabel(isMobile ? 'De' : 'Sale de', { exact: true });
+  const line = page.getByLabel('Partida de donde sale (opcional)');
+  await from.selectOption(central);
+  await expect(line).toHaveCount(0);
+  await from.selectOption(garcia);
+  await expect(line.locator('option:checked')).toHaveText('Estructura');
+  await page.getByLabel(isMobile ? 'Qué se mueve' : 'Material', { exact: true }).selectOption(rod);
+  await expect(line.locator('option:checked')).toHaveText('Sin partida');
+  await page.getByLabel(isMobile ? 'Qué se mueve' : 'Material', { exact: true }).selectOption(material);
+  await line.selectOption('Sin partida');
+  await line.selectOption('Estructura');
+  await page.getByLabel(isMobile ? 'A' : 'Llega a', { exact: true }).selectOption(central);
+  await page.getByLabel('Cantidad').fill('2');
+  await page.getByLabel('Quién lo lleva').fill('Beto');
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await page.getByRole('button', { name: isMobile ? 'Registrar traslado' : 'Trasladar', exact: true }).click();
+  await expect(page.getByText('El inventario ya se actualizó.')).toBeVisible();
+  expect(phone.sent).toMatchObject([{ type: 'transfer', from_location_id: garcia, from_budget_category_id: structure, budget_category_id: null }]);
 });
 
 test('more than what there is can be saved, and a refusal says what to do', async ({ page }) => {

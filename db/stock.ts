@@ -89,18 +89,18 @@ export async function listMovements(tx: Transaction, { after, limit }: Page, { v
 
 export type NewMovement = {
   id: string; type: 'consumption' | 'transfer' | 'adjustment'; material_id: string; from_location_id: string | null; to_location_id: string | null; quantity: string;
-  occurred_on: string; reason: string | null; budget_category_id: string | null; counted_quantity: string | null;
+  occurred_on: string; reason: string | null; budget_category_id: string | null; from_budget_category_id: string | null; counted_quantity: string | null;
 };
 export async function findMovement(tx: Transaction, id: string): Promise<(NewMovement & { created_by: string }) | undefined> {
   const { rows } = await tx.execute<NewMovement & { created_by: string }>(sql`
-    select id, type, material_id, from_location_id, to_location_id, trim_scale(quantity)::text as quantity, occurred_on::text as occurred_on, reason, budget_category_id, trim_scale(counted_quantity)::text as counted_quantity, created_by from stock_movements where id = ${id}`);
+    select id, type, material_id, from_location_id, to_location_id, trim_scale(quantity)::text as quantity, occurred_on::text as occurred_on, reason, budget_category_id, from_budget_category_id, trim_scale(counted_quantity)::text as counted_quantity, created_by from stock_movements where id = ${id}`);
   return rows[0];
 }
 /** Answers whether it could: the same id may be of another company, which nobody can see. */
 export async function insertMovement(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: NewMovement, unitCost: number): Promise<boolean> {
   const { rowCount } = await tx.execute(sql`
-    insert into stock_movements (id, organization_id, created_by, material_id, type, from_location_id, to_location_id, quantity, unit_cost_cents, occurred_on, reason, budget_category_id, counted_quantity)
-    values (${one.id}, ${organizationId}, ${userId}, ${one.material_id}, ${one.type}, ${one.from_location_id}, ${one.to_location_id}, ${one.quantity}::numeric, ${unitCost}, ${one.occurred_on}, ${one.reason}, ${one.budget_category_id}, ${one.counted_quantity}::numeric) on conflict (id) do nothing`);
+    insert into stock_movements (id, organization_id, created_by, material_id, type, from_location_id, to_location_id, quantity, unit_cost_cents, occurred_on, reason, budget_category_id, from_budget_category_id, counted_quantity)
+    values (${one.id}, ${organizationId}, ${userId}, ${one.material_id}, ${one.type}, ${one.from_location_id}, ${one.to_location_id}, ${one.quantity}::numeric, ${unitCost}, ${one.occurred_on}, ${one.reason}, ${one.budget_category_id}, ${one.from_budget_category_id}, ${one.counted_quantity}::numeric) on conflict (id) do nothing`);
   return rowCount === 1;
 }
 /** How far what was counted is from what the movements say. */
@@ -117,13 +117,16 @@ export async function chargeMovement(tx: Transaction, { organizationId, userId }
     values (gen_random_uuid(), ${organizationId}, ${userId}, ${project_id}, ${budget_category_id}, 'materials', ${day}, ${cents}, 'stock_movement', ${movementId})`);
 }
 
-export type KnownMaterial = { id: string; name: string; unit: string; category: string | null; archived_at: string | null; places: { location_id: string; quantity: string; minimum_quantity: string | null }[] };
-/** What a phone keeps of each material: no costs. */
+export type KnownMaterial = { id: string; name: string; unit: string; category: string | null; archived_at: string | null; places: { location_id: string; quantity: string; minimum_quantity: string | null; budget_category_id: string | null }[] };
+/** What a phone keeps of each material: no costs, only the last line where it was charged in each project. */
 export async function readKnownMaterials(tx: Transaction, ids: string[], projectIds?: string[]): Promise<KnownMaterial[]> {
   const { rows } = await tx.execute<KnownMaterial>(sql`
     with v as (${levels({ projectIds })})
-    select m.id, m.name, m.unit, m.category, m.archived_at, coalesce(json_agg(json_build_object('location_id', v.location_id, 'quantity', trim_scale(v.quantity)::text, 'minimum_quantity', trim_scale(v.minimum_quantity)::text) order by v.location_id) filter (where v.location_id is not null), '[]') as places
-    from materials m left join v on v.material_id = m.id where m.id = any(${sql.param(ids)}::uuid[]) group by m.id`);
+    select m.id, m.name, m.unit, m.category, m.archived_at, coalesce(json_agg(json_build_object('location_id', v.location_id, 'quantity', trim_scale(v.quantity)::text, 'minimum_quantity', trim_scale(v.minimum_quantity)::text, 'budget_category_id', c.line) order by v.location_id) filter (where v.location_id is not null), '[]') as places
+    from materials m left join v on v.material_id = m.id left join lateral (
+      select e.budget_category_id as line from stock_movements s join cost_entries e on e.source_type = case when s.reception_item_id is null then 'stock_movement' else 'reception_item' end and e.source_id = coalesce(s.reception_item_id, s.id)
+      where s.material_id = m.id and s.to_location_id = v.location_id and e.amount_cents > 0 and e.budget_category_id is not null order by e.occurred_on desc, e.created_at desc limit 1) c on v.kind = 'project'
+    where m.id = any(${sql.param(ids)}::uuid[]) group by m.id`);
   return rows;
 }
 /** The materials that were ever in these projects. */

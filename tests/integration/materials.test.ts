@@ -54,6 +54,41 @@ test('a material starts with what there is, and the stock is an adjustment', asy
   expect(await run(sql`select minimum_quantity::float8 as minimum from material_minimums where material_id = ${id}`)).toEqual([{ minimum: 30 }]);
 });
 
+test('what a project already had is charged to it once, unless it is already in its costs', async () => {
+  const site = (await run(sql`select id from inventory_locations where project_id = ${company.project}`))[0]!.id;
+  const start = { location_id: site, quantity: '2.5', unit_cost_cents: 185_01 };
+  const costs = () => run(sql`select project_id, budget_category_id as line, amount_cents::int as cents, source_type from cost_entries order by created_at`);
+  expect((await create({ start })).body.error.fields).toEqual({ 'start.is_in_costs': 'Di si este material ya está en los gastos de la obra.' });
+  const paid = { id: randomUUID(), start: { ...start, is_in_costs: true } };
+  expect([(await create(paid)).status, await costs()]).toEqual([201, []]);
+  const unpaid = { id: randomUUID(), name: 'Arena', start: { ...start, is_in_costs: false } };
+  expect((await Promise.all([create(unpaid), create(unpaid)])).map(({ status }) => status).sort()).toEqual([200, 201]);
+  expect((await create({ ...unpaid, start: paid.start })).status).toBe(409);
+  const charged = [{ project_id: company.project, line: null, cents: 462_53, source_type: 'stock_movement' }];
+  expect(await costs()).toEqual(charged);
+  // A warehouse is of no project, and a minimum is no material.
+  expect((await create({ name: 'Cal', start: { ...start, location_id: warehouse, is_in_costs: false } })).status).toBe(201);
+  expect((await create({ name: 'Yeso', start: { ...start, quantity: '0', minimum_quantity: '5' } })).status).toBe(201);
+  await run(sql`update projects set status = 'suspended', status_changed_at = '2026-01-15T18:00:00Z' where id = ${company.project}`);
+  expect((await create({ name: 'Grava', start: unpaid.start })).body.error.code).toBe('INVALID_TRANSITION');
+  expect(await costs()).toEqual(charged);
+});
+
+test('without a cost there is nothing to charge to a project, and what is charged stays in its activity without amounts', async () => {
+  const site = (await run(sql`select id from inventory_locations where project_id = ${company.project}`))[0]!.id;
+  const start = { location_id: site, quantity: '2.5' };
+  for (const cost of [{}, { unit_cost_cents: 0 }]) {
+    const { status, body } = await create({ start: { ...start, ...cost, is_in_costs: false } });
+    expect([status, body.error?.fields]).toEqual([422, { 'start.unit_cost_cents': 'Escribe el costo para cargarlo a la obra.' }]);
+  }
+  expect((await create({ start: { ...start, is_in_costs: true } })).status).toBe(201);
+  const activity = () => run(sql`select summary, action, entity_type from audit_log where project_id = ${company.project} and entity_type = 'stock_movement'`);
+  expect(await activity()).toEqual([]);
+  const unpaid = { id: randomUUID(), name: 'Arena', start: { ...start, unit_cost_cents: 185_01, is_in_costs: false } };
+  expect([(await create(unpaid)).status, (await create(unpaid)).status]).toEqual([201, 200]);
+  expect(await activity()).toEqual([{ summary: 'Cargó a la obra 2.5 bultos de Arena que ya había en Casa de prueba.', action: 'inventory.adjust', entity_type: 'stock_movement' }]);
+});
+
 test('without stock it keeps the cost and the minimum, and a wrong place saves nothing', async () => {
   const [id, start] = [randomUUID(), { location_id: warehouse, unit_cost_cents: 185_00, minimum_quantity: '5' }];
   expect(await create({ id, start })).toMatchObject({ status: 201, body: { last_cost_cents: 185_00 } });
@@ -98,7 +133,7 @@ test('each role sees and changes what it should', async () => {
   const [mine, foreign] = [await placeOf(company.project), await placeOf(other)];
   await as('manager');
   expect((await create({ start: { location_id: foreign, quantity: '1' } })).status).toBe(404);
-  const { status, body } = await create({ start: { location_id: mine, quantity: '1', unit_cost_cents: 10_00 } });
+  const { status, body } = await create({ start: { location_id: mine, quantity: '1', unit_cost_cents: 10_00, is_in_costs: true } });
   expect(status).toBe(201);
   await as('resident');
   expect(await answerOf(getOne(request('GET'), on(body.id)))).toMatchObject({ status: 200, body: { name: cement.name, photos: [] } });

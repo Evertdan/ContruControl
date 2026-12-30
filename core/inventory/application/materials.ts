@@ -1,14 +1,20 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
+import { measure } from '@/core/shared/measure';
+import { mul } from '@/core/shared/money';
 import { authorize, permissions } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { filesOf, linkPhoto } from '@/db/files';
 import { addStart, findStart, isMeasured, listMaterials, materials, type Material } from '@/db/materials';
+import { holdPlace } from '@/db/places';
 import { offersOf } from '@/db/products';
+import { findProject, type SavedProject } from '@/db/projects';
 import { archiveRecord, createRecord, editRecord, findRecord } from '@/db/records';
+import { chargeMovement } from '@/db/stock';
 import { withOrganization, type Transaction } from '@/db/tenant';
+import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, requiredText, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { reachPlace } from './places';
@@ -17,7 +23,7 @@ const invalid = 'Revisa los datos del material.';
 const quantity = decimal(4, 'Escribe una cantidad de cero o más.');
 const uuid = z.uuid().toLowerCase();
 const fields = { name: requiredText(200), unit: text(20).min(1, 'Escribe la unidad.'), category: optional(text(100)).default(null) };
-const start = z.strictObject({ location_id: uuid, quantity: quantity.default('0'), unit_cost_cents: z.int('Escribe el costo.').min(0, 'Escribe un costo de cero o más.').max(100_000_000_00, 'Revisa el costo: es demasiado grande.').default(0), minimum_quantity: quantity.nullable().default(null) });
+const start = z.strictObject({ location_id: uuid, quantity: quantity.default('0'), unit_cost_cents: z.int('Escribe el costo.').min(0, 'Escribe un costo de cero o más.').max(100_000_000_00, 'Revisa el costo: es demasiado grande.').default(0), minimum_quantity: quantity.nullable().default(null), is_in_costs: z.boolean().nullable().default(null) });
 const newMaterial = z.strictObject({ id: uuid, ...fields, start: start.nullable().default(null) });
 const changes = z.strictObject({ version: z.int().positive(), name: fields.name, unit: fields.unit, category: optional(text(100)) });
 const filters = z.object({ archived: z.stringbool().default(false), q: text(100).default(''), offers: z.stringbool().default(false) });
@@ -25,21 +31,36 @@ const filters = z.object({ archived: z.stringbool().default(false), q: text(100)
 /** What it cost is only for who sees costs. */
 const shown = (person: AuthContext, { last_cost_cents, ...material }: Material) => ({ ...material, ...(permissions['project.read_costs'][person.role] && { last_cost_cents }) });
 
+/** What a project already had and never paid is charged to it: when it leaves, that is what is given back. */
+async function chargeStart(tx: Transaction, person: AuthContext, project: SavedProject, movement: { id: string; day: string }, cents: bigint, summary: string) {
+  const { stopped } = await companyDays(tx, person.organizationId, project.status_changed_at);
+  if (project.status !== 'active' && (!stopped || movement.day > stopped)) throw new AppError('INVALID_TRANSITION', 'Esa obra está detenida. Solo acepta costos hasta el día en que se detuvo.');
+  await chargeMovement(tx, person, movement.id, { project_id: project.id, budget_category_id: null, cents, day: movement.day });
+  await recordChange(tx, { organizationId: person.organizationId, userId: person.userId, projectId: project.id, action: 'inventory.adjust', entityType: 'stock_movement', entityId: movement.id, summary });
+}
+
 /** Registers a material, with what there is of it in one place and from how much on to order more. */
 export async function createMaterial(person: AuthContext, input: unknown, db: Database = database()) {
   authorize(person, 'material.write');
   const { id, start: first, ...asked } = readFields(newMaterial, input, invalid);
-  const { quantity: count = '0', unit_cost_cents = 0, minimum_quantity = null } = first ?? {};
+  const { quantity: count = '0', unit_cost_cents = 0, minimum_quantity = null, is_in_costs = null } = first ?? {};
   // The place only matters with something in it.
-  const said = { location_id: first && (Number(count) > 0 || minimum_quantity !== null) ? first.location_id : null, quantity: count, unit_cost_cents, minimum_quantity };
+  const start = { location_id: first && (Number(count) > 0 || minimum_quantity !== null) ? first.location_id : null, quantity: count, unit_cost_cents, minimum_quantity };
   return withOrganization(db, person.organizationId, async (tx) => {
+    // The project is held before the material, like when it moves.
+    const place = first && Number(count) > 0 ? await holdPlace(tx, first.location_id) : undefined;
+    const project = place?.project_id ? await findProject(tx, place.project_id, true) : undefined;
+    const said = { ...start, is_in_costs: project ? is_in_costs : null };
     const { created } = await createRecord(tx, materials, person, id, asked, `Agregó el material ${asked.name}.`, {
       value: JSON.stringify(said),
       read: async () => JSON.stringify(await findStart(tx, id)),
       attach: async (record) => record,
       save: async () => {
         if (first) await reachPlace(tx, person, 'inventory.adjust', first.location_id);
-        await addStart(tx, person, id, said);
+        if (project && is_in_costs === null) throw new AppError('VALIDATION_FAILED', invalid, { 'start.is_in_costs': 'Di si este material ya está en los gastos de la obra.' });
+        if (project && !is_in_costs && !unit_cost_cents) throw new AppError('VALIDATION_FAILED', invalid, { 'start.unit_cost_cents': 'Escribe el costo para cargarlo a la obra.' });
+        const movement = await addStart(tx, person, id, said);
+        if (project && place && movement && !is_in_costs) await chargeStart(tx, person, project, movement, mul(BigInt(unit_cost_cents), count), `Cargó a la obra ${measure(count, asked.unit)} de ${asked.name} que ya había en ${place.name}.`);
       },
     });
     return { record: shown(person, (await findRecord(tx, materials, id)) as Material), created };

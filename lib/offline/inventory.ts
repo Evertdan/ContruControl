@@ -4,8 +4,9 @@ import { request, type LocalStore, type Stores } from './store.ts';
 export const type = 'stock_movement.create';
 type Common = { material_id: string; quantity: string; occurred_on: string; budget_category_id?: string | null };
 /** What can be registered without a signal. A count needs it: it compares with what the server says. */
-export type Move = Common & ({ type: 'transfer'; from_location_id: string; to_location_id: string; carried_by: string } | { type: 'consumption'; location_id: string; notes?: string | null });
-type Level = { location_id: string; quantity: string; minimum_quantity: string | null };
+export type Move = Common & ({ type: 'transfer'; from_location_id: string; to_location_id: string; carried_by: string; from_budget_category_id?: string | null } | { type: 'consumption'; location_id: string; notes?: string | null });
+/** The line is the last one where it was charged. One saved by an older version does not have it. */
+type Level = { location_id: string; quantity: string; minimum_quantity: string | null; budget_category_id?: string | null };
 type Material = { id: string; name: string; unit: string; category: string | null; archived_at?: string | null; places: Level[] };
 type Captured = Queued & { payload: Move & { id: string } };
 

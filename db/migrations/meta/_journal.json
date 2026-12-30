@@ -260,6 +260,13 @@
       "when": 1798391501103,
       "tag": "0036_two_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798391502103,
+      "tag": "0037_stock_origin",
+      "breakpoints": true
     }
   ]
 }
