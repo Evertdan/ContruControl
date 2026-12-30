@@ -114,10 +114,47 @@ test('a rental needs who, how much and dates that make sense, and only who runs 
 
 test('the account of a rental can be cancelled while nobody paid it', async () => {
   const piece = (await create()).body;
-  await rent(piece);
+  await rent(piece, { has_invoice: false });
+  expect((await get(piece.id)).body.rental).toMatchObject({ is_cancelled: false });
   const [account] = await accounts() as { id: string; version: number }[];
   await cancelReceivable(await getAuthContext(await signIn(company, 'admin')), account!.id, { version: account!.version, reason: 'Regresó el mismo día' }, db);
-  expect((await get(piece.id)).body.rental).toMatchObject({ pending_cents: 0 });
+  expect((await get(piece.id)).body.rental).toMatchObject({ pending_cents: 0, is_cancelled: true });
+  // It can still charge a late return, without VAT like its rental.
+  expect((await comeback(piece, { extra_cents: 580_00 })).status).toBe(201);
+  expect((await accounts()).map(({ total_cents, tax_cents, status }) => [total_cents, tax_cents, status])).toEqual(expect.arrayContaining([[580_00, 0, 'open'], [1_160_00, 0, 'cancelled']]));
+});
+
+test('a late return can charge its extra time once, in another account like the one of its rental', async () => {
+  const piece = (await create()).body;
+  await rent(piece);
+  const id = randomUUID();
+  const { version } = (await get(piece.id)).body;
+  const late = { id, version, extra_cents: 580_00 };
+  expect((await Promise.all([comeback(piece, late), comeback(piece, late)])).map(({ status }) => status).sort()).toEqual([200, 201]);
+  const saved = (await accounts()).find(({ total_cents }) => total_cents === 580_00);
+  expect(saved).toMatchObject({ debtor_name: 'Obras del Norte', project_id: null, source_type: 'asset_rental', description: 'Cobro extra por regreso tardío de Revolvedora 1 saco (HER-0001)', due_date: '2026-01-26', subtotal_cents: 500_00, tax_cents: 80_00, status: 'open' });
+  expect(await accounts()).toHaveLength(2);
+  expect(await run(sql`select source_id from receivables where total_cents = 58000`)).toEqual([{ source_id: id }]);
+  expect(await run(sql`select summary from audit_log where action = 'income.create' and entity_id = ${saved!.id as string}`)).toEqual([{ summary: 'Creó la cuenta por cobrar: Cobro extra por regreso tardío de Revolvedora 1 saco (HER-0001).' }]);
+  for (const other of [{ ...late, extra_cents: 1_00 }, { id, version }]) expect((await comeback(piece, other)).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  // The next rental shows its own account, and the extra one is cancelled apart.
+  expect((await rent(piece, { starts_on: '2026-01-26', expected_return_on: '2026-01-30' })).body.rental).toMatchObject({ total_cents: 1_160_00, pending_cents: 1_160_00 });
+  await cancelReceivable(await getAuthContext(await signIn(company, 'admin')), saved!.id as string, { version: saved!.version, reason: 'Se lo perdonamos' }, db);
+  expect((await accounts()).map(({ total_cents, status }) => [total_cents, status]).sort()).toEqual([[1_160_00, 'open'], [1_160_00, 'open'], [580_00, 'cancelled']]);
+  expect((await comeback(piece, late)).status).toBe(200);
+});
+
+test('only a late return has an extra charge, and without it nothing is created', async () => {
+  const piece = (await create()).body;
+  await rent(piece, { has_invoice: false });
+  expect((await comeback(piece, { returned_on: '2026-01-24', extra_cents: 500_00 })).body.error.fields).toEqual({ extra_cents: 'Regresó a tiempo: no lleva cobro extra.' });
+  expect((await comeback(piece, { extra_cents: 0 })).body.error.fields).toEqual({ extra_cents: 'Escribe un monto mayor a cero.' });
+  expect([(await get(piece.id)).body.status, await accounts()]).toEqual(['rented', [expect.anything()]]);
+  await as('resident');
+  expect((await comeback(piece, { extra_cents: 500_00 })).status).toBe(403);
+  await as('manager');
+  expect((await comeback(piece)).status).toBe(201);
+  expect(await accounts()).toHaveLength(1);
 });
 
 test('two people never rent the same piece for the same days', async () => {

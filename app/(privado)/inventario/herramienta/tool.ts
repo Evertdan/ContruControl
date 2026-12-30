@@ -4,7 +4,7 @@ import type { Photo } from '../photos';
 
 export type ToolStatus = 'available' | 'in_use' | 'in_transit' | 'rented' | 'in_repair' | 'retired';
 /** What was agreed only comes for who sees costs. */
-export type Rental = { id: string; renter_name: string; starts_on: string; expected_return_on: string; is_late: boolean; receivable_id?: string; total_cents?: number; pending_cents?: number };
+export type Rental = { id: string; renter_name: string; starts_on: string; expected_return_on: string; is_late: boolean; rate_period?: 'day' | 'week' | 'month'; rate_cents?: number; receivable_id?: string; is_cancelled?: boolean; total_cents?: number; pending_cents?: number };
 export type Tool = {
   id: string; version: number; code: string; name: string; serial_number: string | null; value_cents?: number; status: ToolStatus; location_id: string | null; location: string | null; location_kind: 'warehouse' | 'project' | null;
   responsible_employee_id: string | null; responsible: string | null; since: string; rental: Rental | null; photo_id?: string | null;
