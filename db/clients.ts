@@ -18,6 +18,10 @@ export const clients: Kind<ClientFields> = {
   messages: { missing: 'No encontramos este cliente.', duplicate: 'Ese cliente ya existe con otros datos.', changed: 'Alguien cambió este cliente. Revisa los datos actuales.' },
 };
 
+export async function clientName(tx: Transaction, id: string): Promise<string | undefined> {
+  return (await tx.execute<{ name: string }>(sql`select name from clients where id = ${id}`)).rows[0]?.name;
+}
+
 export async function countActiveProjects(tx: Transaction, clientId: string): Promise<number> {
   const { rows } = await tx.execute<{ count: number }>(sql`select count(*)::int as count from projects where client_id = ${clientId} and status = 'active'`);
   return rows[0]!.count;

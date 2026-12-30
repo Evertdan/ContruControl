@@ -31,7 +31,7 @@ export function ClientSummary({ summary: { status, data, reload }, children }: {
   if (!data) return beside(<LoadProblem status={status ?? 0} title="No pudimos cargar sus obras y pagos" onRetry={reload} />);
   const { contract_cents, collected_cents, pending_cents, overdue_cents, next_due_date, projects, quotes, payments } = data;
   const share = contract_cents > 0 ? `${Math.floor((collected_cents / contract_cents) * 100)}% del contrato, sin IVA` : 'Sin IVA';
-  const due = next_due_date ? `Con IVA, vence el ${formatDay(next_due_date)}` : 'Con IVA';
+  const due = next_due_date ? `Con IVA, ${overdue_cents > 0 ? 'venció' : 'vence'} el ${formatDay(next_due_date)}` : 'Con IVA';
   const overdue = overdue_cents > 0 && <Badge tone="error" icon="warning">{money(overdue_cents)} vencidos</Badge>;
   return (
     <>

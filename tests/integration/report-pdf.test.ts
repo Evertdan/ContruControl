@@ -117,6 +117,33 @@ describe('of a project and of a client', () => {
     expect((await ask({ ...(await client()), with_costs: true })).status).toBe(422);
   });
 
+  test('what was paid in a cancelled project is said apart, and does not count as paid of the rest', async () => {
+    const old = randomUUID();
+    await run(sql`insert into projects select (jsonb_populate_record(p, jsonb_build_object('id', ${old}::text, 'name', 'Barda', 'quote_id', null))).* from projects p where id = ${company.project}`);
+    await movement('income', 'advance', 30_000_00, old);
+    await run(sql`update projects set status = 'cancelled' where id = ${old}`);
+    const text = await read(await client());
+    for (const part of ['Movimiento · obra cancelada 18 ene 2026 $30,000.00', 'Contratado $1,160,000.00', 'Cobrado $500,000.00']) expect(text).toContain(part);
+    expect(text).not.toContain('Barda');
+  });
+
+  test('a client without projects has a statement too', async () => {
+    const id = randomUUID();
+    await run(sql`insert into clients (id, organization_id, created_by, name, contact_name, phone) values (${id}, ${company.id}, 'user', 'Cliente nuevo', 'Contacto', '7715550199')`);
+    const text = await read({ kind: 'client', client_id: id });
+    for (const part of ['Cliente nuevo', 'Contratado $0.00', 'Por pagar $0.00']) expect(text).toContain(part);
+  });
+
+  test('a manager who does not run all the projects of the client sends a statement that says so', async () => {
+    await as('manager');
+    const partial = 'No incluye todas las obras ni cuentas de este cliente.';
+    expect(await read(await client())).not.toContain(partial);
+    await run(sql`insert into projects select (jsonb_populate_record(p, jsonb_build_object('id', ${randomUUID()}::text, 'name', 'Barda', 'quote_id', null))).* from projects p where id = ${company.project}`);
+    const text = await read({ ...(await client()), note: 'Gracias.' });
+    expect(text).toContain(partial);
+    expect(text).not.toContain('Barda');
+  });
+
   test('each role asks only for what it can see', async () => {
     await as('resident');
     expect([(await ask(project())).status, (await ask(project({ with_collected: true }))).status, (await ask(project({ with_costs: true }))).status, (await ask(await client())).status]).toEqual([202, 403, 403, 403]);
