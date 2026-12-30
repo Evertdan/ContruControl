@@ -10,7 +10,7 @@ const quote: PrintedQuote = {
     { name: 'Cimentación', unit: 'm³', quantity: '25', unit_price_cents: 351_000, total_cents: 8_775_000 },
     { name: 'Muro de block', unit: 'm²', quantity: '240', unit_price_cents: 52_500, total_cents: 12_600_000 },
   ],
-  rounding_cents: 0, subtotal_cents: 21_375_000, tax_rate: '0.16', tax_cents: 3_420_000, total_cents: 24_795_000, payment_terms: '50 % de anticipo y 50 % al finalizar.', notes: 'No incluye permisos.',
+  rounding_cents: 0, subtotal_cents: 21_375_000, tax_rate: '0.16', tax_cents: 3_420_000, total_cents: 24_795_000, advance_rate: '0.5', payment_terms: '50 % de anticipo y 50 % al finalizar.', notes: 'No incluye permisos.',
 };
 const read = async (change: Partial<PrintedQuote> = {}) => {
   const { totalPages, text } = await extractText(await drawQuote({ ...quote, ...change }), { mergePages: false });
@@ -21,13 +21,14 @@ test('has the company, the client, the concepts, the tax and the terms', async (
   const { totalPages, text } = await read();
   expect(totalPages).toBe(1);
   for (const part of ['Constructora López', 'RFC: CLO010101AB1', '771 555 0100', 'Pachuca, Hidalgo', 'COT-2026-0025', 'Emitida el 27 ene 2026', 'Válida hasta el 26 feb 2026', 'Casa residencial García', 'Preparada para Familia García',
-    'Cimentación m³ 25 $3,510.00 $87,750.00', 'Muro de block m² 240 $525.00 $126,000.00', 'Subtotal $213,750.00', 'IVA 16 % $34,200.00', 'Total $247,950.00', '50 % de anticipo y 50 % al finalizar. Importes en MXN.', 'No incluye permisos.', 'Gracias por su confianza', 'Página 1 de 1']) expect(text).toContain(part);
+    'Cimentación m³ 25 $3,510.00 $87,750.00', 'Muro de block m² 240 $525.00 $126,000.00', 'Subtotal $213,750.00', 'IVA 16 % $34,200.00', 'Total $247,950.00', '50 % de anticipo y 50 % al finalizar. Importes en MXN.', 'Anticipo 50 % del total, al iniciar la obra.', 'No incluye permisos.', 'Gracias por su confianza', 'Página 1 de 1']) expect(text).toContain(part);
   expect(text).not.toContain('redondeo');
 });
 
 test('a draft without a folio says so, and shows the adjustment that makes the lines add up', async () => {
-  const { text } = await read({ folio: null, expires_on: null, rounding_cents: -5_000, subtotal_cents: 21_370_000 });
+  const { text } = await read({ advance_rate: '0', folio: null, expires_on: null, rounding_cents: -5_000, subtotal_cents: 21_370_000 });
   for (const part of ['Borrador', 'Válida por 30 días', 'Ajuste por redondeo -$50.00', 'Subtotal $213,700.00']) expect(text).toContain(part);
+  expect(text).not.toContain('Anticipo');
 });
 
 test('a long quote repeats the headings in each page and loses no line', async () => {

@@ -112,7 +112,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/quotes/:id/pdf` | PDF. No asigna folio. Responde 202 con `Retry-After` mientras se genera; cuando está listo, `{ "status": "ready", "url" }` con una dirección que dura 5 minutos |
 | `GET /api/public/quotes/:token` | Vista del cliente, sin sesión |
 | `GET /api/public/quotes/:token/pdf` | El mismo PDF para el cliente, mientras el enlace funcione. Responde igual que el anterior |
-| `POST /api/public/quotes/:token/decide` | Decisión del cliente. Cuerpo: `decision`. Responde la cotización pública actualizada |
+| `POST /api/public/quotes/:token/decide` | Decisión del cliente. Cuerpo: `decision`. Responde la cotización pública actualizada; una vencida responde 404 |
 | `CRUD /api/simulations` | Simulador: `name`, `price_cents`, `target_margin` (0.25 = 25 % sobre la venta) e `items`. La ficha trae `result`, con el margen, el precio sugerido y el costo máximo. `DELETE` la elimina y lleva `version`. La lista acepta `q` |
 | `POST /api/simulations/:id/convert` | Pasar a cotización con su precio fijo: `{ "id", "version" }`, con el `id` de la cotización nueva. Responde el borrador, sin cliente; rechaza un precio menor al costo con `PRICE_BELOW_COST` |
 
@@ -268,6 +268,7 @@ Lista completa de campos permitidos. Ninguna otra propiedad puede salir por esta
   "tax_rate": "0.16",
   "tax_cents": 1400000,
   "total_cents": 10150000,
+  "advance_rate": "0.50",
   "payment_terms": "50% anticipo, 50% al finalizar",
   "notes": null
 }
