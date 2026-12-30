@@ -66,6 +66,12 @@ test('only an admin uploads the paper', async ({ page }) => {
   expect(server.signatures).toEqual([{ version: 3, signed_document_file_id: expect.any(String) }]);
 });
 
+test('a paper that was already uploaded is not replaced', async ({ page }) => {
+  await open(page, '/estimaciones/e1/firmar', { role: 'admin', more: { signed_pdf_file_id: 'papel-1' } });
+  await expect(page.getByRole('region', { name: 'Documento en papel' })).toContainText('Ya se subió el documento firmado. Para cambiarlo, regresa la estimación a borrador.');
+  await expect(page.getByLabel('Subir documento firmado')).toHaveCount(0);
+});
+
 test('the contractor uses the signature of the profile', async ({ page }) => {
   const server = await open(page, '/estimaciones/e1/firmar', { role: 'admin' });
   await page.getByRole('button', { name: 'Usar mi firma guardada' }).click();

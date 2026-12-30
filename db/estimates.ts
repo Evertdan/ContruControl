@@ -26,10 +26,12 @@ export const estimates: Kind<EstimateFields> = {
 };
 
 /** The concepts of an estimate, in the order of the budget. */
+/** Once it was sent they say what they said then: that is what people see and sign, even if the budget changes. */
 export async function estimateItems(tx: Transaction, estimateId: string): Promise<EstimateItem[]> {
   const { rows } = await tx.execute<EstimateItem>(sql`
-    select i.budget_item_id, b.name, b.unit, c.name as category, trim_scale(i.quantity)::text as quantity, trim_scale(b.quantity)::text as budget_quantity, i.unit_price_cents::float8 as unit_price_cents, i.total_cents::float8 as total_cents
-    from estimate_items i join budget_items b on b.id = i.budget_item_id join budget_categories c on c.id = b.budget_category_id
+    select i.budget_item_id, coalesce(sent.name, b.name) as name, coalesce(sent.unit, b.unit) as unit, coalesce(sent.category, c.name) as category, trim_scale(i.quantity)::text as quantity, coalesce(sent.budget_quantity, trim_scale(b.quantity)::text) as budget_quantity, i.unit_price_cents::float8 as unit_price_cents, i.total_cents::float8 as total_cents
+    from estimate_items i join estimates e on e.id = i.estimate_id join budget_items b on b.id = i.budget_item_id join budget_categories c on c.id = b.budget_category_id
+      left join lateral jsonb_to_recordset(e.signed_content->'items') as sent(budget_item_id uuid, name text, unit text, category text, budget_quantity text) on sent.budget_item_id = i.budget_item_id
     where i.estimate_id = ${estimateId} order by c.created_at, c.position, c.id, b.created_at, b.position, b.id`);
   return rows;
 }
@@ -73,7 +75,7 @@ export async function isBelowEstimated(tx: Transaction, itemId: string, { quanti
 export type PrintedEstimate = Pick<EstimateFields, 'issue_date' | 'due_date' | 'notes' | 'rounding_cents' | 'subtotal_cents' | 'amortization_rate' | 'amortization_cents' | 'tax_rate' | 'tax_cents' | 'total_cents'> & {
   folio: string | null; project_name: string; client_name: string; company: Letterhead; timezone: string;
   /** `progress` is the part of the whole concept, from 0 to 1. */
-  items: (Pick<EstimateItem, 'name' | 'unit' | 'quantity' | 'unit_price_cents' | 'total_cents'> & { progress: string })[];
+  items: (Pick<EstimateItem, 'name' | 'unit' | 'quantity' | 'unit_price_cents' | 'total_cents'> & Partial<Pick<EstimateItem, 'budget_item_id' | 'category' | 'budget_quantity'>> & { progress: string })[];
 };
 export type Party = 'client' | 'contractor';
 export type EstimateSignature = { party: Party; signer_name: string; signed_at: string; /** At the company. */ signed_on: string; signed_time: string; signature_file_id: string; signature_key: string };
@@ -99,12 +101,12 @@ export async function signedContent(tx: Transaction, id: string): Promise<Printe
   return (await tx.execute<{ content: PrintedEstimate | null }>(sql`select signed_content as content from estimates where id = ${id}`)).rows[0]?.content ?? undefined;
 }
 
-/** Keeps what the paper says now. The next signature is of the same content. */
+/** Keeps what the paper says when it is sent, for whoever signs it. What was kept stays, and each call is a new version: nobody undoes a signature that they did not see. */
 export async function fixContent(tx: Transaction, id: string): Promise<void> {
   const content = JSON.stringify(await findPrintedEstimate(tx, id));
   await tx.execute(sql`
-    update estimates set signed_content = c.content, content_hash = encode(sha256(convert_to(c.content::text, 'UTF8')), 'hex')
-    from (select ${content}::jsonb as content) c where id = ${id} and signed_content is null`);
+    update estimates set signed_content = coalesce(signed_content, c.content), content_hash = coalesce(content_hash, encode(sha256(convert_to(c.content::text, 'UTF8')), 'hex'))
+    from (select ${content}::jsonb as content) c where id = ${id}`);
 }
 
 export async function addSignature(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, estimateId: string, { party, signer_name, signature_file_id }: Pick<EstimateSignature, 'party' | 'signer_name' | 'signature_file_id'>): Promise<void> {
@@ -122,7 +124,7 @@ export async function findPrintedEstimate(tx: Transaction, id: string): Promise<
   const { rows } = await tx.execute<PrintedEstimate>(sql`
     select e.folio, p.name as project_name, c.name as client_name, ${letterhead} as company, o.timezone, e.issue_date::text as issue_date, e.due_date::text as due_date, e.notes, e.rounding_cents::float8 as rounding_cents, e.subtotal_cents::float8 as subtotal_cents,
       trim_scale(e.amortization_rate)::text as amortization_rate, e.amortization_cents::float8 as amortization_cents, trim_scale(e.tax_rate)::text as tax_rate, e.tax_cents::float8 as tax_cents, e.total_cents::float8 as total_cents,
-      (select json_agg(json_build_object('name', b.name, 'unit', b.unit, 'quantity', trim_scale(i.quantity)::text, 'progress', round(i.quantity / b.quantity, 4)::text, 'unit_price_cents', i.unit_price_cents, 'total_cents', i.total_cents) order by g.created_at, g.position, g.id, b.created_at, b.position, b.id)
+      (select json_agg(json_build_object('budget_item_id', b.id, 'category', g.name, 'budget_quantity', trim_scale(b.quantity)::text, 'name', b.name, 'unit', b.unit, 'quantity', trim_scale(i.quantity)::text, 'progress', round(i.quantity / b.quantity, 4)::text, 'unit_price_cents', i.unit_price_cents, 'total_cents', i.total_cents) order by g.created_at, g.position, g.id, b.created_at, b.position, b.id)
         from estimate_items i join budget_items b on b.id = i.budget_item_id join budget_categories g on g.id = b.budget_category_id where i.estimate_id = e.id) as items
     from estimates e join projects p on p.id = e.project_id join clients c on c.id = p.client_id join organizations o on o.id = e.organization_id where e.id = ${id}`);
   return rows[0];

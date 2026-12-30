@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as CANCEL } from '@/app/api/estimates/[id]/cancel/route';
 import { POST as DECIDE } from '@/app/api/estimates/[id]/decide/route';
 import { POST as REOPEN } from '@/app/api/estimates/[id]/reopen/route';
-import { PATCH } from '@/app/api/estimates/[id]/route';
+import { GET as READ, PATCH } from '@/app/api/estimates/[id]/route';
 import { POST as SEND } from '@/app/api/estimates/[id]/send/route';
 import { POST as SIGN } from '@/app/api/estimates/[id]/signatures/route';
 import { GET as LIST, POST } from '@/app/api/estimates/route';
@@ -210,4 +210,25 @@ test('a draft does not return an advance that is no longer collected', async () 
   const saved = await ask(PATCH, id, { version, issue_date: '2026-01-22', due_date: '2026-01-29', items: [{ budget_item_id: item, quantity: '40' }] }, 'PATCH');
   expect(saved.body.amortization_cents).toBe(0);
   expect((await ask(SEND, id, { version: saved.body.version })).status).toBe(200);
+});
+
+test('nobody sends back an estimate without seeing the last signature', async () => {
+  const { id } = await sent();
+  const { version } = await sign(id, 'client');
+  await sign(id, 'contractor');
+  expect((await ask(REOPEN, id, { version })).body.error.code).toBe('VERSION_CONFLICT');
+});
+
+test('what was sent is what is seen and signed, also when the budget changes later', async () => {
+  const { id } = await sent();
+  const seen = async () => ((await (await READ(new Request('https://app.test/'), { params: Promise.resolve({ id }) })).json()).items as object[])[0];
+  const before = await seen();
+  await run(sql`update budget_items set name = 'Otro concepto', unit = 'pza', quantity = quantity * 2, total_price_cents = total_price_cents * 2, total_cost_cents = total_cost_cents * 2 where id = ${item}`);
+  expect(await seen()).toEqual(before);
+  await sign(id, 'client');
+  const [{ content }] = (await run(sql`select signed_content->'items'->0 as content from estimates where id = ${id}`)) as [{ content: object }];
+  expect(content).toMatchObject({ name: 'Muros', progress: '0.4000' });
+  // Going back to draft is what brings the budget of now.
+  await ask(REOPEN, id, { version: (await sign(id, 'contractor')).version });
+  expect(await seen()).toMatchObject({ name: 'Otro concepto', unit: 'pza' });
 });
