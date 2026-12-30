@@ -30,21 +30,22 @@ async function open(page: Page, path: string) {
   return server;
 }
 
-test('a part is paid first, then the rest', async ({ page }) => {
+test('a part is paid first, then the rest', async ({ page, isMobile }) => {
   const server = await open(page, '/finanzas/pagar/a1/registrar');
   const amount = page.getByLabel('¿Cuánto pagaste?');
-  await expect(amount).toHaveValue('29000.00');
+  await expect(amount).toHaveValue('29,000.00');
   await amount.fill('30000');
   await pay(page);
   await expect(page.getByText('El monto es mayor a lo que debes.')).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await amount.fill('9,000');
-  await page.getByLabel('Cheque').check();
+  if (isMobile) await page.getByLabel('Cheque').check();
+  else await page.getByLabel('Forma de pago').selectOption({ label: 'Cheque' });
   await pay(page);
   await expect(page.getByText('Pagaste $9,000.00 a Concretos Hidalgo. Quedan $20,000.00 por pagar.')).toBeVisible();
   expect(server.sent).toEqual([{ path: '/payments', body: { id: expect.any(String), amount_cents: 9_000_00, paid_on: '2026-01-27', payment_method: 'check' } }]);
   await page.goto('/finanzas/pagar/a1/registrar');
-  await expect(amount).toHaveValue('20000.00');
+  await expect(amount).toHaveValue('20,000.00');
   await pay(page);
   await expect(page.getByText('La cuenta de Concretos Hidalgo quedó pagada por $29,000.00.')).toBeVisible();
 });
@@ -73,4 +74,38 @@ test('if somebody else already paid it, it says so', async ({ page }) => {
   Object.assign(server.account, { paid_cents: 29_000_00, pending_cents: 0, status: 'paid' });
   await page.getByRole('button', { name: 'Ver los datos actuales' }).click();
   await expect(page.getByText('No hay nada por pagar.')).toBeVisible();
+});
+
+const methods = ['Transferencia', 'Efectivo', 'Cheque', 'Tarjeta de débito', 'Tarjeta de crédito'];
+
+test('the form starts with the order and what is owed, and offers transfer first', async ({ page, isMobile }) => {
+  await open(page, '/finanzas/pagar/a1/registrar');
+  await expect(page.locator('dl.cc-facts > div')).toHaveText(['PedidoPED-2026-0043', 'Saldo$29,000.00']);
+  if (isMobile) {
+    await expect(page.locator('.cc-choice')).toHaveText(methods);
+    await expect(page.getByLabel('Transferencia')).toBeChecked();
+    await expect(page.getByLabel('Transferencia')).toHaveCSS('opacity', '0');
+    await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveCount(0);
+  } else {
+    await expect(page.getByLabel('Forma de pago').locator('option')).toHaveText(methods);
+    await expect(page.getByLabel('Forma de pago')).toHaveValue('transfer');
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/finanzas/pagar/a1');
+    const [date, method] = await Promise.all([page.getByLabel('Fecha').boundingBox(), page.getByLabel('Forma de pago').boundingBox()]);
+    expect(method!.y).toBe(date!.y);
+  }
+  expect(await violations(page)).toEqual([]);
+});
+
+test('each payment of a phone uses the width of its card, with the method on one line', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a narrow screen');
+  await page.setViewportSize({ width: 360, height: 780 });
+  const server = await open(page, '/finanzas/pagar/a1');
+  Object.assign(server.account, { total_cents: 2_000_000_00, paid_cents: 1_250_000_00, pending_cents: 750_000_00, status: 'partial', payments: [{ id: 'p1', version: 1, paid_on: '2026-01-25', amount_cents: 1_250_000_00, payment_method: 'transfer', transaction_id: '70000000-0000-4000-8000-000000000001', cancelled_at: null, cancel_reason: null }] });
+  await page.reload();
+  const method = page.getByRole('listitem').getByText('Transferencia', { exact: true });
+  const [line, row, heading] = await Promise.all([method.boundingBox(), page.locator('ul.cc-divided > li').boundingBox(), page.getByRole('heading', { name: 'Pagos' }).boundingBox()]);
+  expect(line!.height).toBeLessThan(30);
+  expect(row!.x).toBe(heading!.x);
+  expect(row!.width).toBe(heading!.width);
 });

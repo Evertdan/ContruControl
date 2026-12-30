@@ -43,19 +43,30 @@ function List({ supplier }: { supplier: string }) {
   const total = view === 'paid' || view === 'cancelled' || !rows ? undefined
     : !next.isLeft ? rows.reduce((sum, one) => sum + one.pending_cents, 0)
     : q ? undefined : view === 'pending' ? totals?.pending.cents : view === 'overdue' ? totals?.overdue.cents : undefined;
-  const figures = totals && ([['Debes', totals.pending, ''], ['Vencido', totals.overdue, 'cc-only-desktop'], ['Vence en 7 días', totals.soon, 'cc-only-desktop']] as const);
+  const exporter = rows && rows.length > 0 && <ExportList type="payables" title="Cuentas por pagar" filters={{ q, view, supplier_id: supplier }} all={{ view: 'all' }} />;
   return (
-    <Screen title="Por pagar" subtitle={totals && [name, accounts(totals.pending.count)].filter(Boolean).join(' · ')} back={supplier ? `/proveedores/${supplier}` : '/finanzas'} needs="payable.read">
-      {rows && rows.length > 0 && <div className="cc-row"><ExportList type="payables" title="Cuentas por pagar" filters={{ q, view, supplier_id: supplier }} all={{ view: 'all' }} /></div>}
-      {figures && (
-        <dl className="cc-figures">
-          {figures.map(([label, { count, cents }, only]) => (
-            <div key={label} className={`cc-card ${only}`}>
-              <dt>{label}</dt>
-              <dd><strong>{money(cents)}</strong><span className="cc-note cc-block">{accounts(count)}</span>{!only && <span className="cc-block cc-only-phone">{totals.overdue.cents > 0 ? <Badge tone="error" icon="warning">{money(totals.overdue.cents)} ya vencidos</Badge> : cents > 0 && 'Nada vencido'}</span>}</dd>
+    <Screen title="Por pagar" subtitle={totals && [name, accounts(totals.pending.count)].filter(Boolean).join(' · ')} back={supplier ? `/proveedores/${supplier}` : '/finanzas'} needs="payable.read" action={exporter || undefined}>
+      {exporter && <div className="cc-only-phone"><div className="cc-row">{exporter}</div></div>}
+      {totals && (
+        <>
+          <section className="cc-card cc-hero cc-only-phone" aria-label="Debes">
+            <div>
+              <span className="cc-note cc-block">Debes</span>
+              <strong className="cc-flow__total cc-block">{money(totals.pending.cents)}</strong>
+              <span className="cc-note cc-block">{totals.overdue.cents > 0 ? `${money(totals.overdue.cents)} ya vencidos` : totals.pending.cents > 0 && 'Nada vencido'}</span>
             </div>
-          ))}
-        </dl>
+          </section>
+          <div className="cc-only-desktop">
+            <dl className="cc-figures">
+              {([['Debes', totals.pending], ['Vencido', totals.overdue], ['Vence en 7 días', totals.soon]] as const).map(([label, { count, cents }]) => (
+                <div key={label} className="cc-card">
+                  <dt>{label}</dt>
+                  <dd><strong>{money(cents)}</strong><span className="cc-note cc-block">{accounts(count)}</span></dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </>
       )}
       <TextField label="Buscar por proveedor, obra o pedido" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
       <div className="cc-pills" role="group" aria-label="Cuentas">
@@ -66,17 +77,20 @@ function List({ supplier }: { supplier: string }) {
       {rows?.length === 0 && (q || view !== 'pending' ? <Message title="Ninguna cuenta coincide" detail="Prueba con otra búsqueda o elige otras cuentas." /> : <Message title={supplier ? 'No le debes nada a este proveedor' : 'No debes nada'} detail="Al recibir un pedido, su cuenta aparece aquí." />)}
       {rows && rows.length > 0 && (
         <>
-          <ul className="cc-links cc-only-phone" aria-label="Cuentas por pagar">
-            {rows.map((one) => (
-              <li key={one.id}>
-                <Link href={`/finanzas/pagar/${one.id}`}>
-                  <span><strong>{one.supplier}</strong><span className="cc-note cc-block">{[one.order_folio, dueText(one)].filter(Boolean).join(' · ')}</span><Badge {...stateOf(one)}>{stateOf(one).label}</Badge></span>
-                  <strong>{amount(one)}</strong>
-                  <Icon name="chevron" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="cc-only-phone">
+            <ul className="cc-links" aria-label="Cuentas por pagar">
+              {rows.map((one) => (
+                <li key={one.id}>
+                  <Link href={`/finanzas/pagar/${one.id}`}>
+                    <span className={`cc-list__icon cc-tone--${stateOf(one).tone}`}><Icon name="truck" size={24} /><span className="cc-hidden">{stateOf(one).label}</span></span>
+                    <span><strong>{one.supplier}</strong><span className="cc-note cc-block">{[one.order_folio, dueText(one)].filter(Boolean).join(' · ')}</span></span>
+                    <strong>{amount(one)}</strong>
+                    <Icon name="chevron" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
           <section className="cc-card cc-only-desktop">
             <DataTable
               caption="Cuentas" rows={rows} rowKey={(one) => one.id} empty={null}
@@ -86,7 +100,7 @@ function List({ supplier }: { supplier: string }) {
                 { key: 'due', header: 'Vence', cell: (one) => formatDay(one.due_date) },
                 { key: 'pending', header: 'Saldo', numeric: true, total: total === undefined ? undefined : money(total), cell: amount },
                 { key: 'status', header: 'Estado', cell: (one) => <Badge {...stateOf(one)}>{stateOf(one).label}</Badge> },
-                { key: 'action', header: 'Acción', cell: (one) => canPay && isOwed(one) && <Link href={`/finanzas/pagar/${one.id}/registrar`} aria-label={`Registrar pago a ${one.supplier}`}>Registrar pago</Link> },
+                { key: 'action', header: 'Acción', cell: (one) => canPay && isOwed(one) && <Link className="cc-btn cc-btn--secondary" href={`/finanzas/pagar/${one.id}/registrar`} aria-label={`Registrar pago a ${one.supplier}`}>Registrar pago</Link> },
               ]}
             />
           </section>

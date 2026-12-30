@@ -42,7 +42,7 @@ async function pay(page: Page, amount: string) {
   await expectFacts(page, 'Saldo', { Total: amount, Pagado: '$0.00', Saldo: amount });
   await seen(page, 'link', 'Registrar pago').click();
   await page.waitForURL('**/registrar');
-  await expect(page.getByLabel('¿Cuánto pagaste?')).toHaveValue(amount.replace(/[$,]/g, ''));
+  await expect(page.getByLabel('¿Cuánto pagaste?')).toHaveValue(amount.replace('$', ''));
   await page.getByRole('button', { name: 'Registrar pago' }).click();
   await expect(page.getByText(`La cuenta de ${supplier} quedó pagada por ${amount}.`)).toBeVisible();
 }

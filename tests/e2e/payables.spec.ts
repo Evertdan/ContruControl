@@ -7,7 +7,7 @@ const totals = { pending: { count: 1, cents: 29_000_00 }, overdue: { count: 0, c
 async function open(page: Page, path = '/finanzas/pagar', role = 'accountant', rows: object[] = [hidalgo]) {
   const asked: string[] = [];
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
-  await page.route('**/api/payables?*', (route) => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: { data: rows, next_cursor: null, totals: rows.length > 0 ? totals : { ...totals, pending: { count: 0, cents: 0 } } } }); });
+  await page.route('**/api/payables?*', (route) => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: { data: rows, next_cursor: null, today: '2026-01-27', totals: rows.length > 0 ? totals : { ...totals, pending: { count: 0, cents: 0 } } } }); });
   await page.goto(path);
   return asked;
 }
@@ -47,9 +47,36 @@ test('the total of a desktop is of the whole list, not of the loaded page', asyn
   test.skip(isMobile, 'a table of a desktop');
   await open(page);
   await expect(page.locator('tfoot')).toHaveText('Total$29,000.00');
-  await page.route('**/api/payables?*', (route) => route.fulfill({ json: { data: [hidalgo], next_cursor: 'more', totals: { ...totals, pending: { count: 3, cents: 48_430_00 } } } }));
+  await page.route('**/api/payables?*', (route) => route.fulfill({ json: { data: [hidalgo], next_cursor: 'more', today: '2026-01-27', totals: { ...totals, pending: { count: 3, cents: 48_430_00 } } } }));
   await page.reload();
   await expect(page.locator('tfoot')).toHaveText('Total$48,430.00');
   await page.getByLabel('Buscar por proveedor, obra o pedido').fill('Hidalgo');
   await expect(page.locator('tfoot')).toHaveCount(0);
+});
+
+test('a phone says what is owed on the dark card and opens each row with a truck', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the list of a phone');
+  await open(page);
+  await expect(page.locator('.cc-hero')).toContainText('Debes$29,000.00Nada vencido');
+  const row = page.getByRole('list', { name: 'Cuentas por pagar' }).getByRole('link');
+  await expect(row.locator('.cc-list__icon.cc-tone--warning svg')).toBeVisible();
+  await expect(row).toContainText('PED-2026-0043 · Vence el 31 ene 2026');
+  await expect(page.getByRole('button', { name: 'Exportar' })).toBeVisible();
+});
+
+test('the hero of a phone says what is already late', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'the list of a phone');
+  await open(page);
+  await page.route('**/api/payables?*', (route) => route.fulfill({ json: { data: [hidalgo], next_cursor: null, today: '2026-01-27', totals: { ...totals, overdue: { count: 1, cents: 8_700_00 } } } }));
+  await page.reload();
+  await expect(page.locator('.cc-hero')).toContainText('Debes$29,000.00$8,700.00 ya vencidos');
+});
+
+test('a desktop exports beside the title and pays with a button per row', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a table of a desktop');
+  await open(page);
+  await expect(page.locator('.cc-shell__title').getByRole('button', { name: 'Exportar' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exportar' })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Registrar pago a Concretos Hidalgo' })).toHaveClass(/cc-btn--secondary/);
+  await expect(page.locator('.cc-hero')).toBeHidden();
 });
