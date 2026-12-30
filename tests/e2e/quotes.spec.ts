@@ -385,3 +385,22 @@ test('who did not create a quote is not offered to change it, only to copy it', 
   for (const name of ['Aceptada', 'Recordar']) await expect(page.getByRole('button', { name })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Volver a enviar' })).toHaveCount(0);
 });
+
+test('the link that reached somebody else is stopped, and is no longer offered', async ({ page }) => {
+  await openQuote(page, 'sent');
+  const tracking = { created_at: '2026-01-27T18:48:00.000Z', author: 'Roberto López', sent_at: '2026-01-27T18:55:00.000Z', first_viewed_at: null, decided_at: null, decision_source: null, decision_reason: null, has_project: false, has_link: true };
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, status: 'sent', client_id: garcia.id, folio: 'COT-2026-0025', expires_on: '2026-02-26', tracking } }));
+  let stopped = 0;
+  await page.route(`**/api/quotes/${quote.id}/revoke-link`, (route) => { stopped += 1; tracking.has_link = false; return route.fulfill({ json: quote }); });
+  await page.reload();
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('button', { name: /Desactivar enlace/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Desactivar enlace' })).toContainText('Quien tenga el enlace ya no podrá abrir la cotización ni responderla.');
+  expect(await violations(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Desactivar enlace' }).click();
+  await expect(page.getByText('Desactivamos el enlace.')).toBeVisible();
+  expect(stopped).toBe(1);
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await expect(page.getByRole('button', { name: /Cancelar cotización/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Desactivar enlace/ })).toHaveCount(0);
+});

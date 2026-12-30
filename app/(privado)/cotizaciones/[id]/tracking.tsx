@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { lastAccess } from '@/core/access/domain/last-access';
 
-export type Tracking = { created_at: string; author: string | null; sent_at: string | null; first_viewed_at: string | null; decided_at: string | null; decision_source: 'client_link' | 'manual' | null; decision_reason: string | null; has_project: boolean };
+export type Tracking = { created_at: string; author: string | null; sent_at: string | null; first_viewed_at: string | null; decided_at: string | null; decision_source: 'client_link' | 'manual' | null; decision_reason: string | null; has_project: boolean; has_link?: boolean };
 
 type Event<At = string | null> = readonly [at: At, what: string, detail: string | null, icon: IconName, tone: 'success' | 'error' | 'neutral'];
 
