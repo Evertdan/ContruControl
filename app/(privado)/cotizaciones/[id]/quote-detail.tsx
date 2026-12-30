@@ -24,7 +24,7 @@ import { Reject } from './reject';
 import { Remind } from './remind';
 import { type Tracking, TrackingCard } from './tracking';
 
-type Quote = SavedQuote & { tracking?: Tracking; status: QuoteStatus; folio: string | null; expires_on: string | null; tax_rate: string; margin_bp: number | null } & Record<'cost_cents' | 'profit_cents' | 'rounding_cents' | 'subtotal_cents' | 'tax_cents' | 'total_cents', number>;
+type Quote = SavedQuote & { /** A manager only changes the quotes they created. */ can_update: boolean; tracking?: Tracking; status: QuoteStatus; folio: string | null; expires_on: string | null; tax_rate: string; margin_bp: number | null } & Record<'cost_cents' | 'profit_cents' | 'rounding_cents' | 'subtotal_cents' | 'tax_cents' | 'total_cents', number>;
 const money = (cents: number) => formatMxn(BigInt(cents));
 
 export function QuoteDetail({ id }: { id: string }) {
@@ -43,14 +43,15 @@ export function QuoteDetail({ id }: { id: string }) {
   }
   const canConvert = Boolean(permissions['project.create'][organization.role]);
   const canCreate = Boolean(permissions['quote.create'][organization.role]);
+  const canChange = canCreate && Boolean(quote?.can_update);
   /** What this quote waits for. */
   function nextStep({ status, tracking }: Quote) {
     if (canConvert && status === 'accepted' && !tracking?.has_project) return <Button onClick={() => setOpen('convert')}>Crear la obra</Button>;
-    if (canCreate && (status === 'sent' || status === 'expired')) return <Button onClick={() => setOpen('accept')}><Icon name="check" />Aceptada</Button>;
-    if (canCreate && status === 'draft') return <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/${id}/enviar`}><Icon name="upload" />Enviar al cliente</Link>;
+    if (canChange && (status === 'sent' || status === 'expired')) return <Button onClick={() => setOpen('accept')}><Icon name="check" />Aceptada</Button>;
+    if (canChange && status === 'draft') return <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/${id}/enviar`}><Icon name="upload" />Enviar al cliente</Link>;
   }
   const next = quote && nextStep(quote);
-  const remind = canCreate && quote?.status === 'sent' && client.data ? () => setOpen('remind') : undefined;
+  const remind = canChange && quote?.status === 'sent' && client.data ? () => setOpen('remind') : undefined;
   const preview = <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/cliente`}>Ver como cliente</Link>;
   const copy = canCreate && <Button variant="secondary" onClick={() => setOpen('copy')}>Duplicar</Button>;
   return (
@@ -95,14 +96,14 @@ export function QuoteDetail({ id }: { id: string }) {
             {quote.tracking && <TrackingCard status={quote.status} tracking={quote.tracking} onRemind={remind} />}
           </div>
           <div className="cc-row">
-            {canCreate && quote.status === 'sent' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/enviar`}>Volver a enviar</Link>}
+            {canChange && quote.status === 'sent' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/enviar`}>Volver a enviar</Link>}
             <div className="cc-only-phone">{preview}</div>
-            {canCreate && quote.status === 'draft' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/editar`}>Editar borrador</Link>}
+            {canChange && quote.status === 'draft' && <Link className="cc-btn cc-btn--secondary" href={`/cotizaciones/${id}/editar`}>Editar borrador</Link>}
             {copy && <div className="cc-only-phone">{copy}</div>}
             <Button variant="tertiary" onClick={() => setOpen('options')}>Más opciones</Button>
           </div>
           {open === 'copy' && <Duplicate id={id} client={quote.client_id && client.data ? client.data : undefined} onClose={close} />}
-          {open === 'options' && <Options quote={quote} canCreate={canCreate} onClose={close} onDuplicate={() => setOpen('copy')} onReject={() => setOpen('reject')} onCancelled={() => done('Cancelamos la cotización.')} />}
+          {open === 'options' && <Options quote={quote} canCreate={canCreate} canChange={canChange} onClose={close} onDuplicate={() => setOpen('copy')} onReject={() => setOpen('reject')} onCancelled={() => done('Cancelamos la cotización.')} />}
           {open === 'remind' && client.data && <Remind quote={quote} client={client.data} onClose={close} />}
           {open === 'reject' && <Reject id={id} onClose={close} onDone={() => done('Marcamos la cotización como rechazada.')} />}
           {open === 'convert' && <Convert id={id} name={quote.project_name} location={quote.location ?? ''} onClose={close} onDone={(name) => done(`Creamos la obra ${name} con su presupuesto.`)} />}

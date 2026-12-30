@@ -118,15 +118,20 @@ export async function createQuote(person: AuthContext, input: unknown, db: Datab
   });
 }
 
+const mayChange = (person: AuthContext, { created_by }: Quote) => reaches(person, 'quote.update', { projectId: null, createdBy: created_by });
+
 export async function getQuote(person: AuthContext, quoteId: string, db: Database = database()) {
   authorize(person, 'quote.read');
-  return withOrganization(db, person.organizationId, async (tx) => ({ ...(await complete(tx, (await findRecord(tx, quotes, quoteId)) as Quote)), tracking: await findTracking(tx, quoteId) }));
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const quote = (await findRecord(tx, quotes, quoteId)) as Quote;
+    return { ...(await complete(tx, quote)), can_update: mayChange(person, quote), tracking: await findTracking(tx, quoteId) };
+  });
 }
 
 /** The quote, if this person may change it. Nobody else can until the transaction ends. */
 export async function ownQuote(tx: Transaction, person: AuthContext, quoteId: string): Promise<Quote> {
   const quote = (await findRecord(tx, quotes, quoteId, true)) as Quote;
-  if (!reaches(person, 'quote.update', { projectId: null, createdBy: quote.created_by })) throw new AppError('FORBIDDEN', 'Solo puedes editar las cotizaciones que creaste.');
+  if (!mayChange(person, quote)) throw new AppError('FORBIDDEN', 'Solo puedes editar las cotizaciones que creaste.');
   return quote;
 }
 

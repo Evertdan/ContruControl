@@ -110,6 +110,19 @@ test('only an accepted quote with an amount converts', async () => {
   expect((await turn(await accepted({ items: [line('Regalo', null, '1', 0)] }))).body.error.message).toBe('Una cotización sin importe no se puede convertir en obra.');
 });
 
+test('an archived client gets no new project until somebody restores them', async () => {
+  const id = await accepted();
+  await run(sql`update clients set archived_at = now() where id = ${client}`);
+  const { status, body } = await turn(id);
+  expect([status, body.error]).toEqual([409, expect.objectContaining({ code: 'INVALID_TRANSITION', message: 'Este cliente está archivado. Restáuralo para crear la obra.' })]);
+  expect((await run(sql`select 1 from projects where quote_id = ${id} union all select 1 from receivables where source_type = 'advance'`)).rows).toEqual([]);
+  await run(sql`update clients set archived_at = null where id = ${client}`);
+  expect((await turn(id)).status).toBe(201);
+  // Asking again answers the project that already exists, whatever happened to the client later.
+  await run(sql`update clients set archived_at = now() where id = ${client}`);
+  expect((await turn(id)).status).toBe(200);
+});
+
 test('explains what is missing and saves nothing', async () => {
   const id = await accepted({ project_name: 'Ab' });
   expect((await turn(id, { execution_days: 0, start_date: '2026-02-30', location: '' })).body.error).toMatchObject({

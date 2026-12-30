@@ -33,7 +33,7 @@ test('without quotes it invites to make one, and who cannot quote only reads', a
 });
 
 const quote = {
-  id: draft.id, version: 3, status: 'draft', folio: null, expires_on: null, client_id: null as string | null, project_name: 'Casa residencial', surface_m2: '120', levels: 2, validity_days: 30, payment_terms: null, advance_rate: '0', markup_rate: '0.25', notes: null,
+  id: draft.id, version: 3, can_update: true, status: 'draft', folio: null, expires_on: null, client_id: null as string | null, project_name: 'Casa residencial', surface_m2: '120', levels: 2, validity_days: 30, payment_terms: null, advance_rate: '0', markup_rate: '0.25', notes: null,
   tax_rate: '0.16', margin_bp: 2000, cost_cents: 425_000_00, profit_cents: 106_250_00, rounding_cents: 0, subtotal_cents: 531_250_00, tax_cents: 85_000_00, total_cents: 616_250_00,
   items: [{ id: 'one', concept_id: null, name: 'Muro de block', category: null, unit: 'm²', quantity: '240', quantity_is_manual: false, unit_cost_cents: 420_00, total_cents: 126_000_00 }],
 };
@@ -374,4 +374,14 @@ test('who only reads is offered neither the reminder nor the copy', async ({ pag
   await expect(page.getByRole('button', { name: /Recordar|Enviar recordatorio/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Más opciones' }).click();
   await expect(page.getByRole('button', { name: /Duplicar/ })).toHaveCount(0);
+});
+
+test('who did not create a quote is not offered to change it, only to copy it', async ({ page }) => {
+  await openQuote(page, 'sent');
+  await expect(page.getByRole('button', { name: 'Aceptada' })).toBeVisible();
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, can_update: false, status: 'sent', client_id: garcia.id, folio: 'COT-2026-0025' } }));
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Duplicar' })).toBeVisible();
+  for (const name of ['Aceptada', 'Recordar']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Volver a enviar' })).toHaveCount(0);
 });
