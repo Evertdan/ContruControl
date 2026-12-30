@@ -103,7 +103,7 @@ export function QuoteDetail({ id }: { id: string }) {
             <Button variant="tertiary" onClick={() => setOpen('options')}>Más opciones</Button>
           </div>
           {open === 'copy' && <Duplicate id={id} client={quote.client_id && client.data ? client.data : undefined} onClose={close} />}
-          {open === 'options' && <Options quote={quote} canCreate={canCreate} canChange={canChange} onClose={close} onDuplicate={() => setOpen('copy')} onReject={() => setOpen('reject')} onCancelled={() => done('Cancelamos la cotización.')} />}
+          {open === 'options' && <Options quote={quote} canCreate={canCreate} canChange={canChange} onClose={close} onDuplicate={() => setOpen('copy')} onReject={() => setOpen('reject')} onCancelled={() => done('Cancelamos la cotización.')} onStopped={() => done('Desactivamos el enlace.')} />}
           {open === 'remind' && client.data && <Remind quote={quote} client={client.data} onClose={close} />}
           {open === 'reject' && <Reject id={id} onClose={close} onDone={() => done('Marcamos la cotización como rechazada.')} />}
           {open === 'convert' && <Convert id={id} name={quote.project_name} location={quote.location ?? ''} onClose={close} onDone={(name) => done(`Creamos la obra ${name} con su presupuesto.`)} />}

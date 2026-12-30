@@ -10,13 +10,14 @@ import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import type { QuoteStatus } from '../quote-status';
 
-type Props = { quote: { id: string; folio: string | null; status: QuoteStatus; client_id: string | null }; canCreate: boolean; canChange: boolean; onClose: () => void; onDuplicate: () => void; onReject: () => void; onCancelled: () => void };
+type Props = { quote: { id: string; folio: string | null; status: QuoteStatus; client_id: string | null; tracking?: { has_link?: boolean } }; canCreate: boolean; canChange: boolean; onClose: () => void; onDuplicate: () => void; onReject: () => void; onCancelled: () => void; onStopped: () => void };
 
 /** What is done less often with a quote. Each option appears only when the server will accept it. */
-export function Options({ quote: { id, folio, status, client_id }, canCreate, canChange, onClose, onDuplicate, onReject, onCancelled }: Props) {
+export function Options({ quote: { id, folio, status, client_id, tracking }, canCreate, canChange, onClose, onDuplicate, onReject, onCancelled, onStopped }: Props) {
   const router = useRouter();
   const { busy, problem, send } = useSend();
   const [newId] = useState(() => crypto.randomUUID());
+  const [isStopping, setIsStopping] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [reason, setReason] = useState('');
   const close = () => { if (!busy) onClose(); };
@@ -26,9 +27,24 @@ export function Options({ quote: { id, folio, status, client_id }, canCreate, ca
   async function cancel() {
     if (await send('POST', `/api/quotes/${id}/cancel`, { reason })) onCancelled();
   }
+  async function stop() {
+    if (await send('POST', `/api/quotes/${id}/revoke-link`)) onStopped();
+  }
   const row = (icon: IconName, label: string, detail: string, isRed = false) => (
     <><span className={`cc-list__icon cc-tone--${isRed ? 'error' : 'neutral'}`}><Icon name={icon} size={24} /></span><span><strong>{label}</strong><span className="cc-note">{detail}</span></span><Icon name="chevron" /></>
   );
+  if (isStopping) {
+    return (
+      <Sheet open title="Desactivar enlace" onClose={close}>
+        <p>Quien tenga el enlace ya no podrá abrir la cotización ni responderla.{status === 'sent' && ' La cotización sigue enviada; para mandarla otra vez, crea una nueva versión.'}</p>
+        {problem && <Alert tone="error">{problem.message}</Alert>}
+        <div className="cc-row">
+          <Button variant="secondary" disabled={busy} onClick={onClose}>Volver</Button>
+          <Button variant="danger" busy={busy} onClick={() => void stop()}>Desactivar enlace</Button>
+        </div>
+      </Sheet>
+    );
+  }
   if (isCancelling) {
     return (
       <Sheet open title="Cancelar cotización" onClose={close}>
@@ -49,6 +65,7 @@ export function Options({ quote: { id, folio, status, client_id }, canCreate, ca
         <li><Link href={`/cotizaciones/${id}/cliente`}>{row('file', 'Ver PDF', 'Como lo recibe el cliente')}</Link></li>
         {canCreate && <li><button type="button" disabled={busy} onClick={onDuplicate}>{row('add', 'Duplicar', 'Crea un borrador igual')}</button></li>}
         {canCreate && status !== 'draft' && <li><button type="button" disabled={busy} onClick={() => void renew()}>{row('add', 'Crear nueva versión', 'La enviada no se edita')}</button></li>}
+        {canChange && tracking?.has_link && <li><button type="button" disabled={busy} onClick={() => setIsStopping(true)}>{row('close', 'Desactivar enlace', 'Si llegó a otra persona', true)}</button></li>}
         {canChange && status === 'sent' && <li><button type="button" disabled={busy} onClick={onReject}>{row('close', 'Marcar como rechazada', 'Guarda el motivo', true)}</button></li>}
         {canChange && (status === 'draft' || status === 'sent') && <li><button type="button" disabled={busy} onClick={() => setIsCancelling(true)}>{row('close', 'Cancelar cotización', 'El enlace deja de funcionar', true)}</button></li>}
       </ul>

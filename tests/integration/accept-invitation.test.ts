@@ -108,3 +108,11 @@ test('who left comes back with the new role and the same history', async () => {
   expect((await open(ana, again.token)).status).toBe(200);
   expect(await member()).toMatchObject({ status: 'active', role: 'accountant', user_id: ana.userId });
 });
+
+test('somebody who tries many links has to wait, and it does not stop anybody else', async () => {
+  const [ana, luis] = [await account(email), await account(`luis-${randomUUID()}@despacho.test`)];
+  const answers = [];
+  for (let attempt = 0; attempt < 31; attempt += 1) answers.push((await open(ana, 'inventado')).status);
+  expect(answers).toEqual([...Array(30).fill(404), 429]);
+  expect((await open(luis, 'inventado')).status).toBe(404);
+});
