@@ -8,9 +8,9 @@ import { TextField } from '@/components/ui/field';
 import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useList } from '@/components/use-list';
-import { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
 import { ProjectTabs } from '../project-tabs';
+import { useProjectHeader } from '../use-project-header';
 import { type Photo, PhotoDetail } from './photo-detail';
 import { UploadPhotos } from './upload-photos';
 
@@ -19,7 +19,7 @@ const noFilter = { budget_category_id: '', from: '', to: '' };
 
 /** Every photo of a project: those of its logs and those added straight here. */
 export function Gallery({ id }: { id: string }) {
-  const project = useLoad<{ name: string }>(`/api/projects/${id}`).data;
+  const { name, place, changeStatus, change } = useProjectHeader(id);
   const [filter, setFilter] = useState(noFilter);
   const [open, setOpen] = useState<Photo>();
   const [isUploading, setIsUploading] = useState(false);
@@ -34,8 +34,9 @@ export function Gallery({ id }: { id: string }) {
   const count = !isFiltered && !next.isLeft && rows && rows.length > 0 && (rows.length === 1 ? '1 foto' : `${rows.length} fotos`);
   const pill = (value: string, label: string) => <button key={value} type="button" className="cc-pill" aria-pressed={value === filter.budget_category_id} onClick={() => setFilter({ ...filter, budget_category_id: value })}>{label}</button>;
   return (
-    <Screen title="Fotos" subtitle={[project?.name, count].filter(Boolean).join(' · ')} back={`/proyectos/${id}`} needs="daily_log.read" footer={<Button onClick={() => setIsUploading(true)}>Subir fotos</Button>} action={<Button onClick={() => setIsUploading(true)}><Icon name="upload" />Subir fotos</Button>}>
+    <Screen title="Fotos" subtitle={[name, place, count].filter(Boolean).join(' · ')} back={`/proyectos/${id}`} needs="daily_log.read" footer={<Button onClick={() => setIsUploading(true)}>Subir fotos</Button>} action={<>{changeStatus}<Button onClick={() => setIsUploading(true)}><Icon name="upload" />Subir fotos</Button></>}>
       <ProjectTabs id={id} />
+      {change}
       {saved > 0 && <Alert tone="info" action={<Button variant="tertiary" onClick={() => { setSaved(0); reload(); }}>Actualizar</Button>}>{saved === 1 ? '1 foto guardada en este dispositivo. Aparecerá aquí cuando se suba.' : `${saved} fotos guardadas en este dispositivo. Aparecerán aquí cuando se suban.`}</Alert>}
       {categories.length > 0 && <div className="cc-pills" role="group" aria-label="Partida">{pill('', 'Todas')}{categories.map((one) => pill(one.id, one.name))}</div>}
       <div className="cc-pair">
