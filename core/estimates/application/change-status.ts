@@ -4,7 +4,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, type Action } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { estimatedMoney, estimates, reopenEstimate, setEstimateStatus, signaturesOf, type EstimateStatus, type SavedEstimate } from '@/db/estimates';
+import { estimatedMoney, estimates, fixContent, reopenEstimate, setEstimateStatus, signaturesOf, type EstimateStatus, type SavedEstimate } from '@/db/estimates';
 import { nextFolio } from '@/db/folios';
 import { addEstimateAccount, cancelEstimateAccount, collectedAdvance } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -49,6 +49,7 @@ export async function sendEstimate(person: AuthContext, id: string, input: unkno
       if (BigInt(estimate.amortization_cents) > 0n && amortized + BigInt(estimate.amortization_cents) > (await collectedAdvance(tx, project.id))) throw new AppError('INVALID_TRANSITION', 'El anticipo cobrado cambió y ya no alcanza para lo que amortiza esta estimación. Edítala y guárdala de nuevo.');
       const folio = estimate.folio ?? (await nextFolio(tx, person.organizationId, 'estimate', (await companyDays(tx, person.organizationId, null)).today));
       await setEstimateStatus(tx, estimate.id, { status: 'sent', reason: null, folio });
+      await fixContent(tx, estimate.id);
       return { status: 'sent', summary: `Envió la estimación ${folio}.` };
     },
   }, db);

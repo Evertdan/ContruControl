@@ -27,7 +27,7 @@ async function checkFile(tx: Transaction, person: AuthContext, fileId: string, i
 
 /**
  * Signs an estimate that was sent, on the screen or, for an admin, with the document signed on paper.
- * The first signature keeps the content as it is, so both parties sign the same.
+ * What they sign was kept when it was sent, so both parties sign what they saw.
  */
 export async function signEstimate(person: AuthContext, asked: string, input: unknown, db: Database = database()): Promise<Estimate> {
   const isPaper = typeof input === 'object' && input !== null && 'signed_document_file_id' in input;
@@ -45,6 +45,7 @@ export async function signEstimate(person: AuthContext, asked: string, input: un
     if (saved && saved.signature_file_id === wanted.signature!.signature_file_id && saved.signer_name === wanted.signature!.signer_name) return now();
     if (wanted.document && estimate.signed_pdf_file_id === wanted.document.signed_document_file_id) return now();
     if (estimate.status !== 'sent') throw new AppError('INVALID_TRANSITION', 'Solo se firma una estimación enviada.', undefined, await now());
+    if (wanted.document && estimate.signed_pdf_file_id) throw new AppError('INVALID_TRANSITION', 'Ya se subió el documento firmado. Para cambiarlo, regresa la estimación a borrador.', undefined, await now());
     if (saved) throw new AppError('INVALID_TRANSITION', `Ya firmó ${parties[saved.party]}. Para cambiar la firma, regresa la estimación a borrador.`, undefined, await now());
     if ((wanted.signature ?? wanted.document)!.version !== estimate.version) throw new AppError('VERSION_CONFLICT', estimates.messages.changed, undefined, await now());
 

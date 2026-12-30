@@ -239,6 +239,13 @@
       "when": 1798391498103,
       "tag": "0033_committed_exact",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798391499103,
+      "tag": "0034_signed_paper_stays",
+      "breakpoints": true
     }
   ]
 }

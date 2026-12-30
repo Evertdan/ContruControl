@@ -120,8 +120,12 @@ function Signatures({ estimate, names: proposed, onReload }: { estimate: Estimat
       {canUpload && (
         <section className="cc-card cc-form" aria-label="Documento en papel">
           <h2>¿La firmaron en papel?</h2>
-          <FilePicker label="Subir documento firmado" hint="Una foto o un PDF de hasta 10 MB." accept="image/*,application/pdf" {...(paper && { file: paper.image })} disabled={isBusy} onPick={(file) => void pickPaper(file)} />
-          {paper && <Button variant="secondary" busy={isBusy} onClick={() => void savePaper()}>Guardar documento</Button>}
+          {estimate.signed_pdf_file_id ? <Alert tone="info">Ya se subió el documento firmado. Para cambiarlo, regresa la estimación a borrador.</Alert> : (
+            <>
+              <FilePicker label="Subir documento firmado" hint="Una foto o un PDF de hasta 10 MB." accept="image/*,application/pdf" {...(paper && { file: paper.image })} disabled={isBusy} onPick={(file) => void pickPaper(file)} />
+              {paper && <Button variant="secondary" busy={isBusy} onClick={() => void savePaper()}>Guardar documento</Button>}
+            </>
+          )}
         </section>
       )}
     </>

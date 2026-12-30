@@ -125,6 +125,9 @@ test('only an admin uploads the document signed on paper', async () => {
   const paper = await upload();
   const answers = [await send(paper), await send(paper)];
   expect(answers.map(({ status, body }) => [status, body.signed_pdf_file_id])).toEqual([[200, paper.signed_document_file_id], [200, paper.signed_document_file_id]]);
+  // Another one does not take its place, neither here nor in the database.
+  expect((await send(await upload())).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Ya se subió el documento firmado. Para cambiarlo, regresa la estimación a borrador.' });
+  await expect(run(sql`update estimates set signed_pdf_file_id = ${await draw({ type: 'application/pdf' })} where id = ${id}`)).rejects.toThrow();
   for (const role of ['resident', 'accountant'] as const) {
     await as(role);
     expect((await sign('client', 'Juan García')).status).toBe(403);
