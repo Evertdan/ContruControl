@@ -28,6 +28,8 @@ test('the fleet says how many work, what each hour costs and what is wrong', asy
   const asked = await open(page, '/equipos');
   await expect(page.getByText('1 operando · 1 con falla').filter({ visible: true })).toBeVisible();
   await expect(page.getByText(/\$487\.50/).filter({ visible: true })).toBeVisible();
+  // The truck has no hours in a month: that is not a cost of zero.
+  await expect(page.getByText('Sin datos', { exact: true }).filter({ visible: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Con falla' }).click();
   await expect.poll(() => asked.at(-1)).toBe('?status=failure');

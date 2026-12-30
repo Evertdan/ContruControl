@@ -31,13 +31,13 @@ export function Assign({ equipment, onClose, onDone }: Props) {
         {problem && <Alert tone="error" action={isOld(problem.code) && <Button variant="tertiary" onClick={onDone}>Ver los datos actuales</Button>}>{problem.message}</Alert>}
         <p>Hoy está en {equipment.project ? placeOf(equipment) : 'la empresa, sin obra'}.</p>
         <ProjectField label="Nueva obra" name="project_id" defaultValue="" error={fields.project_id} />
-        <div className="cc-pair">
+        <div className="cc-pair cc-pair--short cc-pair--top cc-dates">
           <TextField label="Desde" type="date" name="occurred_on" max={today} defaultValue={today} error={fields.occurred_on} />
           <TextField label="Hasta (opcional)" type="date" name="until_on" min={today} error={fields.until_on} />
         </div>
         <p className="cc-note">Sale de donde está hoy. «Hasta» es un plan: sigue en la obra hasta que lo asignes a otro lugar.</p>
         <div className="cc-row">
-          <Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button>
+          <Button variant="secondary" className="cc-only-desktop" disabled={busy} onClick={onClose}>Cancelar</Button>
           <Button type="submit" busy={busy}>Asignar equipo</Button>
         </div>
       </form>

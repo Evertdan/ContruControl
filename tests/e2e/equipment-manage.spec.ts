@@ -1,11 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const digger = {
   id: 'q1', version: 4, archived_at: null, name: 'Retroexcavadora', kind: 'machinery', ownership: 'owned', status: 'active', meter_unit: 'hours', meter_value: '2990', next_maintenance_meter: '3000', monthly_hours: '160', maintenance_interval: '500', fuel_liters_per_hour: '7',
   operator_employee_id: null, operator: null, project_id: 'p1', project: 'Casa García', failures: [],
 };
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+const top = async (one: Locator) => (await one.boundingBox())!.y;
 
 async function open(page: Page, path: string, status = 'active', more = {}) {
   const server = { sent: [] as { path: string; body: Record<string, unknown> }[], problem: undefined as object | undefined };
@@ -24,12 +26,15 @@ async function open(page: Page, path: string, status = 'active', more = {}) {
   return server;
 }
 
-test('it goes to one project at a time, and says if somebody moved it first', async ({ page }) => {
+test('it goes to one project at a time, and says if somebody moved it first', async ({ page, isMobile }) => {
   const server = await open(page, '/equipos/q1');
   server.problem = { code: 'VERSION_CONFLICT', message: 'Alguien cambió este equipo.' };
   await page.getByRole('button', { name: 'Asignar', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Asignar a una obra' });
   await expect(sheet.getByText('Hoy está en Casa García.')).toBeVisible();
+  // A phone closes it with its cross, as it was designed.
+  await expect(sheet.getByRole('button', { name: 'Cancelar' })).toHaveCount(isMobile ? 0 : 1);
+  await expect.poll(async () => (await top(sheet.getByLabel('Hasta'))) - (await top(sheet.getByLabel('Desde')))).toBe(0);
   await sheet.getByLabel('Nueva obra').selectOption('Remodelación López');
   await sheet.getByLabel('Hasta').fill('2026-02-28');
   expect(await violations(page)).toEqual([]);
@@ -53,8 +58,13 @@ test('it only passes to the states that follow, with a reason', async ({ page })
   expect(server.sent).toEqual([{ path: 'status', body: { version: 4, status: 'active', reason: 'Regresó del taller' } }]);
 });
 
-test('a service says when the next one is due, and leaves its expense', async ({ page }) => {
+test('a service says when the next one is due, and leaves its expense', async ({ page, isMobile }) => {
   const server = await open(page, '/equipos/q1/servicio');
+  await expect(page.getByLabel('Contador')).toHaveValue('2,990');
+  expect(await top(page.getByLabel('Costo con IVA'))).toBe(await top(page.getByLabel('Contador')));
+  expect(await top(page.getByText('Reparación', { exact: true }))).toBe(await top(page.getByText('Preventivo', { exact: true })));
+  if (isMobile) await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button', { name: 'Guardar servicio' })).toBeVisible();
+  else await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/equipos/q1');
   await page.getByLabel('Contador').fill('3,000');
   await expect(page.getByText('Vacío: 3,500 h.')).toBeVisible();
   await page.getByLabel('Qué se hizo').fill('Cambio de aceite y filtros');
