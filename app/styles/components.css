@@ -25,7 +25,7 @@ svg { flex: none; }
 
 .cc-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--cc-space-2);
-  min-height: 48px; padding: 0.625rem 1.125rem; border: 1px solid transparent; border-radius: var(--cc-radius-control);
+  min-height: 48px; padding: 0.625rem 18px; border: 1px solid transparent; border-radius: var(--cc-radius-control);
   font: 600 1rem/1.4 var(--cc-font); color: var(--cc-text); text-decoration: none; cursor: pointer; transition: background-color var(--cc-transition-fast);
 }
 .cc-btn--primary { background: var(--cc-primary); color: var(--cc-on-primary); }
@@ -473,11 +473,13 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 
 .cc-split { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--cc-space-3); }
 .cc-split .cc-badge { flex: none; }
+.cc-split:has(.cc-quote__logo) { flex-wrap: wrap; }
 .cc-stack { margin: 0; padding: 0; list-style: none; }
 .cc-stack > .cc-card { position: relative; display: grid; gap: var(--cc-space-2); }
 .cc-card__link { color: inherit; text-decoration: none; }
 .cc-card__link::after { position: absolute; inset: 0; border-radius: inherit; content: ''; }
-.cc-progress { display: flex; align-items: center; gap: var(--cc-space-3); min-width: 8rem; }
+.cc-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-3); min-width: 8rem; }
+.cc-section > .cc-progress { min-width: 0; }
 .cc-progress > .cc-note { flex: 0 0 5.25rem; }
 .cc-progress > .cc-note:only-child { flex: auto; }
 .cc-progress strong { min-width: 3.25rem; text-align: end; font-weight: 600; }
@@ -487,6 +489,10 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 .cc-progress progress::-moz-progress-bar { background: var(--cc-brand-graphite); }
 .cc-progress--collected progress::-webkit-progress-value { background: var(--cc-brand-orange); }
 .cc-progress--collected progress::-moz-progress-bar { background: var(--cc-brand-orange); }
+.cc-progress--stacked { flex-direction: column; align-items: stretch; gap: var(--cc-space-2); }
+.cc-progress.cc-progress--stacked progress { flex: none; width: 100%; }
+.cc-list--plain > label:first-child, .cc-list--plain > ul:first-child > li:first-child { border-top: 0; }
+.cc-results caption { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
 .cc-facts__total { padding-top: var(--cc-space-3); border-top: 1px solid var(--cc-border); font-size: 1.125rem; }
 .cc-facts .cc-facts__total dt { color: inherit; font-weight: 600; }
 .cc-progress--over progress::-webkit-progress-value { background: var(--cc-error-text); }
@@ -514,7 +520,7 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-month button:disabled { color: var(--cc-text-secondary); cursor: not-allowed; }
 .cc-month button[aria-pressed=true] { border-color: var(--cc-primary); font-weight: 700; }
 .cc-month button[data-marked=true]::after { content: ''; position: absolute; bottom: 5px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--cc-primary); }
-.cc-photos--large { grid-template-columns: repeat(auto-fill, minmax(min(10rem, 45%), 1fr)); }
+.cc-photos--large { width: 0; min-width: 100%; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 45%), 1fr)); } /* never widens what holds it */
 .cc-photos button:not(.cc-btn) { display: grid; gap: var(--cc-space-1); width: 100%; padding: 0; border: 0; border-radius: var(--cc-radius-control); background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 @media (min-width: 1024px) { .cc-photos--large { grid-template-columns: repeat(3, 1fr); gap: var(--cc-space-4); } }
 .cc-list__empty, .cc-list__action { padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }

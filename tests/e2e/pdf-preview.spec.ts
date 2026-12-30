@@ -28,7 +28,8 @@ async function preview(page: Page, body: Buffer) {
   await page.route('**/listo.pdf', (route) => { downloads.count += 1; return route.fulfill({ contentType: 'application/pdf', body }); });
   await page.goto('/reportes/obra');
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
-  const opener = page.getByRole('button', { name: 'Preparar PDF' });
+  // The preview has its own «Compartir»: this is the one of the form.
+  const opener = page.locator('button[form="project-report"]').filter({ hasText: 'Compartir', visible: true });
   await opener.click();
   return { opener, downloads, view: page.getByRole('dialog', { name: 'Reporte de Casa García' }) };
 }
