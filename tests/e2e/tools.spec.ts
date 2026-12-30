@@ -93,3 +93,72 @@ test('a resident sees it, without buttons to change it', async ({ page }) => {
   await expect(page.getByText('HER-0012').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Editar datos' })).toHaveCount(0);
 });
+
+const box = async (page: Page, selector: string) => (await page.locator(selector).filter({ visible: true }).first().boundingBox())!;
+const where = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
+
+test('the list of a phone has its search, two filters side by side and a secondary button after it', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await open(page, '/inventario/herramienta');
+  await expect(page.getByPlaceholder('Buscar herramienta')).toBeVisible();
+  const add = page.getByRole('link', { name: 'Agregar herramienta' });
+  await expect(add).toHaveClass(/cc-btn--secondary/);
+  const badge = page.locator('.cc-links .cc-badge').first();
+  expect((await where(badge)).width).toBeLessThan((await box(page, '.cc-links')).width / 2);
+  expect((await where(add)).y).toBeGreaterThan((await box(page, '.cc-links')).y);
+  expect((await where(page.getByLabel('Estado'))).y).toBe((await where(page.getByLabel('Ubicación'))).y);
+});
+
+test('a piece opens with its photo, or a tile without one, then its data and its actions', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await open(page, '/inventario/herramienta/t1');
+  const main = page.getByRole('button', { name: 'Trasladar', exact: true });
+  await expect(main).toBeVisible();
+  const tile = await where(page.locator('.cc-tool__photo'));
+  const data = await where(page.getByRole('region', { name: 'Datos' }));
+  expect(data.y).toBeGreaterThan(tile.y + tile.height);
+  expect((await where(main)).width).toBeCloseTo(data.width, 0);
+  const buttons = page.locator('.cc-tool button').filter({ visible: true });
+  await expect(buttons).toHaveText(['Trasladar', 'Dar de baja', 'Mandar a reparar']);
+  await expect(page.getByRole('button', { name: 'Dar de baja' })).toHaveClass(/cc-btn--tertiary/);
+  await page.route('**/api/assets/t1', (route) => route.fulfill({ json: { ...mixer, status: 'available', photos: [{ id: 'f1', status: 'ready' }], history } }));
+  await page.reload();
+  await expect(page.locator('img.cc-tool__photo')).toHaveAttribute('src', '/api/files/f1');
+  await expect(buttons).toHaveText(['Trasladar', 'Rentar a un tercero', 'Dar de baja', 'Mandar a reparar']);
+});
+
+test('a desktop shows the photo beside the data, with its main actions beside the title', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await open(page, '/inventario/herramienta/t1');
+  const title = page.locator('.cc-shell__title');
+  await expect(title.getByRole('button')).toHaveText(['Dar de baja', 'Trasladar']);
+  const data = page.getByRole('region', { name: 'Datos' });
+  await expect(data.getByRole('heading', { name: 'Datos' })).toBeVisible();
+  await expect(data.locator('.cc-badge')).toHaveText('En uso');
+  const [photo, card] = [await where(page.locator('.cc-tool__photo')), await where(data)];
+  expect(card.x).toBeGreaterThan(photo.x + photo.width);
+  await expect(page.getByRole('button', { name: 'Trasladar', exact: true })).toHaveCount(1);
+});
+
+test('a new piece has serial and value side by side, and a phone saves from the bottom', async ({ page, isMobile }) => {
+  await open(page, '/inventario/herramienta/nueva');
+  expect((await where(page.getByLabel('Número de serie'))).y).toBe((await where(page.getByLabel('Valor'))).y);
+  const save = page.getByRole('button', { name: 'Guardar herramienta' });
+  await expect(save).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button')).toHaveCount(isMobile ? 1 : 0);
+});
+
+test('the button that saves a piece says that it is saving, on a phone too', async ({ page }) => {
+  await open(page, '/inventario/herramienta/nueva');
+  let answer = () => {};
+  const waiting = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/api/assets', async (route) => { await waiting; await route.fulfill({ status: 201, json: {} }); });
+  await page.getByLabel('Nombre').fill('Vibrador');
+  await page.getByLabel('Valor').fill('10,000');
+  await page.getByLabel('Está en').selectOption('Casa García');
+  const save = page.getByRole('button', { name: 'Guardar herramienta' });
+  await save.click();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  answer();
+  await expect(page).toHaveURL(/\/inventario\/herramienta\/[0-9a-f-]{36}$/);
+});

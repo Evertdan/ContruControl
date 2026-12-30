@@ -31,15 +31,15 @@ export function Rent({ tool, onClose, onDone }: StepProps) {
   const isOld = problem?.code === 'VERSION_CONFLICT' || problem?.code === 'INVALID_TRANSITION';
   return (
     <Sheet open title={`Rentar ${tool.name}`} onClose={() => { if (!busy) onClose(); }}>
-      <form className="cc-form" onSubmit={submit} noValidate>
+      <form className="cc-form cc-rent" onSubmit={submit} noValidate>
         {problem && <Alert tone="error" action={isOld && <Button variant="tertiary" onClick={onDone}>Ver los datos actuales</Button>}>{problem.message}</Alert>}
         <TextField label="Rentada a" name="renter_name" maxLength={200} autoComplete="off" error={errors.renter_name} />
         <fieldset className="cc-choices">
           <legend>Cobro por</legend>
-          <div className="cc-options">{periods.map(([value, label]) => <label key={value} className="cc-choice"><input type="radio" name="rate_period" checked={period === value} onChange={() => setPeriod(value)} />{label}</label>)}</div>
+          <div className="cc-options cc-options--three">{periods.map(([value, label]) => <label key={value} className="cc-choice"><input type="radio" name="rate_period" checked={period === value} onChange={() => setPeriod(value)} />{label}</label>)}</div>
         </fieldset>
         <TextField label={`Precio por ${periods.find(([value]) => value === period)![2]}`} name="rate" inputMode="decimal" autoComplete="off" error={errors.rate_cents} />
-        <div className="cc-pair">
+        <div className="cc-pair cc-pair--short cc-pair--top">
           <TextField label="Sale" type="date" name="starts_on" max={today} defaultValue={today} error={errors.starts_on} />
           <TextField label="Regresa" type="date" name="expected_return_on" min={today} error={errors.expected_return_on} />
         </div>

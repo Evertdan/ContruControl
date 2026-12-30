@@ -84,3 +84,26 @@ test('it is retired with its reason, only by who manages the inventory', async (
   await expect(page.getByRole('button', { name: 'Mandar a reparar' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dar de baja' })).toHaveCount(0);
 });
+
+const top = async (page: Page, label: string) => (await page.getByRole('dialog').getByLabel(label, { exact: true }).boundingBox())!.y;
+
+test('renting shows the periods in a row and both days side by side', async ({ page }) => {
+  await open(page);
+  await act(page, 'Rentar a un tercero');
+  expect(await top(page, 'Sale')).toBe(await top(page, 'Regresa'));
+  const dialog = (await page.getByRole('dialog').boundingBox())!;
+  const back = (await page.getByRole('dialog').getByLabel('Regresa').boundingBox())!;
+  expect(back.x + back.width).toBeLessThan(dialog.x + dialog.width);
+  const periods = page.getByRole('dialog').locator('.cc-choice');
+  const rows = await periods.evaluateAll((all) => all.map((one) => one.getBoundingClientRect().y));
+  expect(new Set(rows).size).toBe(1);
+});
+
+test('the reasons to retire are boxes, two in a row', async ({ page }) => {
+  await open(page);
+  await act(page, 'Dar de baja');
+  const sheet = page.getByRole('dialog', { name: 'Dar de baja' });
+  expect((await sheet.getByRole('radio').first().boundingBox())!.width).toBeLessThanOrEqual(1);
+  await sheet.getByText('Venta', { exact: true }).click();
+  await expect(sheet.getByLabel('Venta')).toBeChecked();
+});
