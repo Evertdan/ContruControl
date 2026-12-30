@@ -67,7 +67,7 @@ function Form({ machines, chosen, onSaved }: { machines: Machine[]; chosen: stri
         {errors.severity && <p className="cc-field__error" role="alert">{errors.severity}</p>}
       </fieldset>
       <TextField label="Fecha" type="date" name="occurred_on" max={today} defaultValue={today} error={errors.occurred_on} />
-      <PickPhotos most={5} files={files} disabled={isBusy} onChange={setFiles} />
+      <PickPhotos opener="Foto del problema" most={5} files={files} disabled={isBusy} onChange={setFiles} />
       {severity === 'critical' && <Alert tone="warning">El equipo quedará fuera de servicio y avisaremos al Admin y al gerente.</Alert>}
       <Button type="submit" busy={isBusy}>Reportar falla</Button>
     </form>

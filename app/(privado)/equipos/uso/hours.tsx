@@ -74,7 +74,7 @@ export function Hours({ machine, onSaved }: { machine: Machine; onSaved: (operat
             : <>{hours} h × {money(base)}. Cargo a la obra: <strong>{charge(base, hours)}</strong>. Solo el equipo: el operador se carga en la prenómina y el diésel, al registrarlo.</>}
         </Alert>
       )}
-      <PickPhotos most={3} files={files} disabled={isBusy} onChange={setFiles} />
+      <PickPhotos opener="Agregar fotos" most={3} files={files} disabled={isBusy} onChange={setFiles} />
       <Button type="submit" busy={isBusy}>Guardar uso</Button>
     </form>
   );
