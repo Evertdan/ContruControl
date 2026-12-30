@@ -13,9 +13,8 @@ import { useList, useSettled } from '@/components/use-list';
 import { workerStatuses } from '@/core/people/domain/worker';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
-import { statusLook, type Worker, type WorkerList, workOf } from './worker';
+import { initials, statusLook, type Worker, type WorkerList, workOf } from './worker';
 
-const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
 const states = [['active', 'Activos'], ['inactive', 'Inactivos']] as const;
 const kinds = [['', 'Todos'], ['site', 'De obra'], ['office', 'De oficina']] as const;
 const StatusBadge = ({ status }: Pick<Worker, 'status'>) => <Badge {...statusLook[status]}>{workerStatuses[status]}</Badge>;

@@ -78,11 +78,16 @@ test('a worker has their days with the totals', async ({ page }) => {
   const asked: string[] = [];
   await page.route('**/api/attendance?*', (route) => {
     asked.push(new URL(route.request().url()).search);
-    return route.fulfill({ json: { name: jose.name, totals: { full_days: 1, half_days: 1, absences: 0, overtime_hours: '2' }, days: [{ date: '2026-01-19', project_id: garcia.id, project_name: garcia.name, day_fraction: '0.5', overtime_hours: '0' }, { date: '2026-01-20', project_id: garcia.id, project_name: garcia.name, day_fraction: '1', overtime_hours: '2' }] } });
+    return route.fulfill({ json: { name: jose.name, work_hours: '8', totals: { full_days: 1, half_days: 1, absences: 0, overtime_hours: '2' }, days: [{ date: '2026-01-19', project_id: garcia.id, project_name: garcia.name, day_fraction: '0.5', overtime_hours: '0' }, { date: '2026-01-20', project_id: garcia.id, project_name: garcia.name, day_fraction: '1', overtime_hours: '2' }] } });
   });
   await page.goto(`/personal/${jose.employee_id}/asistencia`);
-  await expect(page.getByText('Completo · 2 h extra')).toBeVisible();
-  await expect(page.getByRole('listitem').first()).toContainText('Mar 20');
+  await expect(page.getByRole('heading', { name: 'Del 19 ene al 1 feb' })).toBeVisible();
+  const [full, half] = [page.getByRole('listitem').first(), page.getByRole('listitem').nth(1)];
+  await expect(full).toContainText('Mar 20 ene');
+  await expect(full).toContainText('8 horas · 2 extra');
+  await expect(full.getByRole('img', { name: 'Completo' })).toBeVisible();
+  await expect(half).toContainText('Medio día');
+  await expect(half.getByRole('img', { name: 'Medio' })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Anteriores' }).click();
   await expect.poll(() => asked.at(-1)).toContain('from=2026-01-05&to=2026-01-18');

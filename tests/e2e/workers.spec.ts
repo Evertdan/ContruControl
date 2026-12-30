@@ -10,6 +10,7 @@ async function enter(page: Page, role = 'manager') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [garcia], next_cursor: null } }));
 }
+const worked = { name: 'José Martínez', work_hours: '8', totals: { full_days: 12, half_days: 1, absences: 0, overtime_hours: '6' }, days: [] };
 const seen = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
@@ -87,6 +88,7 @@ async function openOne(page: Page) {
   const phone = { worker: { ...jose } as object, sent: [] as unknown[] };
   await page.route(`**/api/employees/${jose.id}`, (route) => route.fulfill({ json: phone.worker }));
   await page.route('**/api/employees?*', (route) => route.fulfill({ json: { ...list, data: [jose] } }));
+  await page.route('**/api/attendance?*', (route) => route.fulfill({ json: worked }));
   await page.route('**/payslips?*', (route) => route.fulfill({ json: { next_cursor: null, data: [{ id: 'r2', starts_on: '2026-01-13', ends_on: '2026-01-27', net_cents: 5_100_00, paid_on: null, is_signed: false }, { id: 'r1', starts_on: '2026-01-05', ends_on: '2026-01-12', net_cents: 2_800_00, paid_on: '2026-01-12', is_signed: true }] } }));
   await page.route('**/api/salary-advances?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, pending_cents: 200_00, earned_cents: 5_500_00 } }));
   await page.route(`**/api/employees/${jose.id}/status`, (route) => {
@@ -104,6 +106,8 @@ test('the record says what is owed, and leaving asks for the last day', async ({
   const phone = await openOne(page);
   await expect(page.getByText('$5,300.00')).toBeVisible();
   await expect(page.getByText('771 555 0121')).toBeVisible();
+  const period = page.getByRole('region', { name: /^Del \d+/ });
+  for (const text of ['Días completos12', 'Medios días1', 'Horas extra6']) await expect(period).toContainText(text);
   const receipts = page.getByRole('table', { name: 'Recibos' });
   await expect(receipts.getByRole('link', { name: '5 ene 2026 al 12 ene 2026' })).toHaveAttribute('href', '/personal/nomina/recibo/r1');
   for (const text of ['$2,800.00', '12 ene 2026', 'Firmado', 'Pendiente', 'Por firmar']) await expect(receipts.getByText(text, { exact: true })).toBeVisible();
@@ -134,6 +138,7 @@ test('a resident reads the record without money nor changes', async ({ page }) =
   const { daily_wage_cents: _, overtime_rate_cents: __, ...shown } = jose;
   await page.route(`**/api/employees/${jose.id}`, (route) => route.fulfill({ json: shown }));
   await page.route('**/api/salary-advances?*', (route) => { asked += 1; return route.abort(); });
+  await page.route('**/api/attendance?*', (route) => route.fulfill({ json: worked }));
   await page.goto(`/personal/${jose.id}`);
   await expect(page.getByText('771 555 0121')).toBeVisible();
   await expect(page.getByText(/Sueldo por día|Por pagar|\$/)).toHaveCount(0);
