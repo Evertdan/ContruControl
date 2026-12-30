@@ -10,10 +10,10 @@ import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import type { QuoteStatus } from '../quote-status';
 
-type Props = { quote: { id: string; folio: string | null; status: QuoteStatus; client_id: string | null }; canCreate: boolean; onClose: () => void; onDuplicate: () => void; onReject: () => void; onCancelled: () => void };
+type Props = { quote: { id: string; folio: string | null; status: QuoteStatus; client_id: string | null }; canCreate: boolean; canChange: boolean; onClose: () => void; onDuplicate: () => void; onReject: () => void; onCancelled: () => void };
 
 /** What is done less often with a quote. Each option appears only when the server will accept it. */
-export function Options({ quote: { id, folio, status, client_id }, canCreate, onClose, onDuplicate, onReject, onCancelled }: Props) {
+export function Options({ quote: { id, folio, status, client_id }, canCreate, canChange, onClose, onDuplicate, onReject, onCancelled }: Props) {
   const router = useRouter();
   const { busy, problem, send } = useSend();
   const [newId] = useState(() => crypto.randomUUID());
@@ -49,8 +49,8 @@ export function Options({ quote: { id, folio, status, client_id }, canCreate, on
         <li><Link href={`/cotizaciones/${id}/cliente`}>{row('file', 'Ver PDF', 'Como lo recibe el cliente')}</Link></li>
         {canCreate && <li><button type="button" disabled={busy} onClick={onDuplicate}>{row('add', 'Duplicar', 'Crea un borrador igual')}</button></li>}
         {canCreate && status !== 'draft' && <li><button type="button" disabled={busy} onClick={() => void renew()}>{row('add', 'Crear nueva versión', 'La enviada no se edita')}</button></li>}
-        {canCreate && status === 'sent' && <li><button type="button" disabled={busy} onClick={onReject}>{row('close', 'Marcar como rechazada', 'Guarda el motivo', true)}</button></li>}
-        {canCreate && (status === 'draft' || status === 'sent') && <li><button type="button" disabled={busy} onClick={() => setIsCancelling(true)}>{row('close', 'Cancelar cotización', 'El enlace deja de funcionar', true)}</button></li>}
+        {canChange && status === 'sent' && <li><button type="button" disabled={busy} onClick={onReject}>{row('close', 'Marcar como rechazada', 'Guarda el motivo', true)}</button></li>}
+        {canChange && (status === 'draft' || status === 'sent') && <li><button type="button" disabled={busy} onClick={() => setIsCancelling(true)}>{row('close', 'Cancelar cotización', 'El enlace deja de funcionar', true)}</button></li>}
       </ul>
     </Sheet>
   );

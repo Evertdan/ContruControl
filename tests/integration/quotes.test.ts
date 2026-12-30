@@ -52,7 +52,7 @@ test('the server calculates profit, margin, VAT and total', async () => {
     cost_cents: 42_500_000, profit_cents: 10_625_000, margin_bp: 2000, subtotal_cents: 53_125_000, tax_cents: 8_500_000, total_cents: 61_625_000, rounding_cents: 0,
     items: [{ unit_price_cents: 53_125_000, total_cents: 53_125_000 }],
   } });
-  expect(await (await GET(request('GET'), on(id))).json()).toEqual({ ...first.body, tracking: { created_at: expect.any(String), author: null, sent_at: null, first_viewed_at: null, decided_at: null, decision_source: null, decision_reason: null, has_project: false } });
+  expect(await (await GET(request('GET'), on(id))).json()).toEqual({ ...first.body, can_update: true, tracking: { created_at: expect.any(String), author: null, sent_at: null, first_viewed_at: null, decided_at: null, decision_source: null, decision_reason: null, has_project: false } });
   // The company changes its VAT: a retry of the same request is still the same quote.
   await db.execute(sql`update organizations set tax_rate = 0.08, quote_validity_days = 15 where id = ${company.id}`);
   expect(await create(body)).toEqual({ status: 200, body: first.body });

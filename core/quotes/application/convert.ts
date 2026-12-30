@@ -38,6 +38,9 @@ export async function convertQuote(person: AuthContext, quoteId: string, input: 
       return { record: saved, created: false };
     }
     if (quote.status !== 'accepted') throw new AppError('INVALID_TRANSITION', 'Solo una cotización aceptada se puede convertir en obra.');
+    // Locked as when a project is created by hand, so nobody archives the client in between.
+    const client = (await findRecord(tx, clients, quote.client_id!, true)) as Client;
+    if (client.archived_at) throw new AppError('INVALID_TRANSITION', 'Este cliente está archivado. Restáuralo para crear la obra.');
     const wrong: Record<string, string> = {};
     const projectName = fields.name ?? quote.project_name;
     if (!name.safeParse(projectName).success) wrong.name = 'Escribe al menos 3 letras.';
@@ -62,7 +65,6 @@ export async function convertQuote(person: AuthContext, quoteId: string, input: 
     await addBudget(tx, owner, items);
     await recordChange(tx, { ...owner, action: 'project.create', entityType: 'project', entityId: projectId, summary: `Creó la obra ${projectName} desde la cotización ${quote.folio}.` });
 
-    const client = (await findRecord(tx, clients, quote.client_id!)) as Client;
     await openAdvance(tx, owner, client, { name: projectName, start_date: fields.start_date, contract_cents: quote.subtotal_cents, advance_rate: quote.advance_rate, tax_rate: quote.tax_rate });
     return { record: (await findProjectOfQuote(tx, quote.id))!, created: true };
   });
