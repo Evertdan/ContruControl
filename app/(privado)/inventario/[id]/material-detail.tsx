@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +10,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
+import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { MoveLinks } from '../move-links';
 import { MovementRows } from '../movement-rows';
@@ -19,6 +21,7 @@ import { Minimum } from './minimum';
 
 /** Where there is of a material, and how it got there. */
 export function MaterialDetail({ id }: { id: string }) {
+  const canEdit = Boolean(permissions['material.write'][useMember().organization.role]);
   const { status, data, reload } = useLoad<{ data: Stock[] }>(`/api/inventory/stock?material_id=${id}`);
   const { rows, next, reload: reloadMovements } = useList<Movement>('/api/inventory/movements', { material_id: id });
   const [step, setStep] = useState<'count' | 'minimum'>();
@@ -59,6 +62,7 @@ export function MaterialDetail({ id }: { id: string }) {
               <Button variant="secondary" onClick={() => setStep('minimum')}>Cambiar mínimo</Button>
             </div>
           )}
+          {canEdit && <Link href={`/inventario/${id}/editar`}>Editar material y fotos</Link>}
           <section className="cc-card cc-section" aria-labelledby="movements">
             <h2 id="movements">Movimientos</h2>
             {rows?.length === 0 && <p className="cc-note">Aún no hay movimientos.</p>}
