@@ -7,6 +7,7 @@ import { recordChange } from '@/db/activity';
 import { addDay, changeDay, lastAuthors, listDay, lockEmployees, type DayFields, type ListedWorker, type SavedDay } from '@/db/attendance';
 import { categories } from '@/db/budget';
 import { database, type Database } from '@/db/client';
+import { countPresent, followList } from '@/db/daily-logs';
 import { findProject } from '@/db/projects';
 import { findRecords } from '@/db/records';
 import { withOrganization } from '@/db/tenant';
@@ -91,6 +92,7 @@ export async function saveDay(person: AuthContext, input: unknown, db: Database 
     if (lines.some((id) => !known.has(id))) throw new AppError('VALIDATION_FAILED', invalid, { budget_category_id: 'Elige una partida de esta obra.' });
 
     const values = (day: SavedDay | DayFields) => ({ ...fieldsOf(day) });
+    const counted = await countPresent(tx, projectId, date);
     for (const { asked, worker, saved } of changed) {
       const day = fieldsOf(asked);
       const id = saved ? saved.id : await addDay(tx, { organizationId, userId, projectId, date }, worker.employee_id, day);
@@ -101,6 +103,7 @@ export async function saveDay(person: AuthContext, input: unknown, db: Database 
         before: saved ? values(saved) : undefined, after: values(day),
       });
     }
+    await followList(tx, { projectId, date }, counted);
     return changed.length > 0 ? read() : before;
   });
 }

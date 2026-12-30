@@ -156,3 +156,21 @@ test.each(['good', 'weak'] as const)('a whole day in airplane mode arrives once 
   expect((await listRecords<{ status: string }>(store, 'expense')).map(({ status }) => status)).toEqual(['approved', 'approved', 'approved', 'approved']);
   store.close();
 });
+
+test('a log captured before the list of the day closes with the people that the phone showed', async () => {
+  for (const name of ['Ana', 'Beto']) await worker(name);
+  store = await LocalStore.open({ userId: await as('resident'), organizationId: company.id });
+  await synchronize();
+  const [{ day }] = await run<{ day: string }>(sql`select (now() at time zone timezone)::date::text as day from organizations where id = ${company.id}`) as [{ day: string }];
+  const [list, log] = [{ projectId: company.project, date: day }, { projectId: company.project, date: day, type: 'daily' as const }];
+  signal = 'airplane';
+  await captureLog(store, log, { weather: 'sunny', entries: [{ id: randomUUID(), kind: 'activity', description: 'Colado de losa', payload: { progress: '0.5', location: 'Zona A', result: 'advanced' } }] });
+  await captureList(store, list, everybodyFull(await readList(store, list)));
+  expect((await readLog(store, log)).present).toBe(2);
+  await captureClosing(store, log);
+  signal = 'good';
+  await synchronize();
+  expect(await run(sql`select status, workers_present from daily_logs`)).toEqual([{ status: 'closed', workers_present: 2 }]);
+  await synchronize();
+  expect((await listRecords<SavedLog>(store, 'daily_log')).map(({ status, workers_present }) => [status, workers_present])).toEqual([['closed', 2]]);
+});
