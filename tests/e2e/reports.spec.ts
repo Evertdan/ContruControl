@@ -41,7 +41,7 @@ test('the flow says where the money came from and went, and never calls it profi
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
   await expect.poll(() => asked.at(-1)).toEqual({ from: '2026-01-01', to: '2026-01-31', project_id: 'p1' });
   await page.getByRole('button', { name: 'Compartir PDF' }).filter({ visible: true }).click();
-  await expect(page.getByText('El PDF está listo.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Descargar' })).toBeVisible();
   expect(printed).toEqual([{ kind: 'flow', from: '2026-01-01', to: '2026-01-31', project_id: 'p1' }]);
 });
 
@@ -66,7 +66,7 @@ test('the account of a client is prepared with a note, without costs', async ({ 
   await page.getByRole('button', { name: 'Enviar estado de cuenta de Familia García' }).click();
   await page.getByLabel('Nota (opcional)').fill('Gracias por su confianza');
   await page.getByRole('button', { name: 'Preparar PDF' }).click();
-  await expect(page.getByText('El PDF está listo.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Descargar' })).toBeVisible();
   expect(printed).toEqual([{ kind: 'client', client_id: 'c1', note: 'Gracias por su confianza' }]);
 });
 
@@ -76,7 +76,7 @@ test('the report of a project leaves without amounts unless they are added', asy
   await expect(page.getByText('Elige una obra.')).toBeVisible();
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
   await page.getByRole('button', { name: 'Preparar PDF' }).click();
-  await expect(page.getByText('El PDF está listo.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Descargar' })).toBeVisible();
   expect(printed).toEqual([{ kind: 'project', project_id: 'p1', note: '', with_collected: false, with_costs: false }]);
   await page.keyboard.press('Escape');
   await page.getByLabel('Incluir importes cobrados').check();

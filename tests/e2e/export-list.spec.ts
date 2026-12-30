@@ -36,6 +36,6 @@ test('a list goes out as it is on the screen, or complete, and says what went wr
   await sheet.getByLabel(/^PDF/).check();
   await sheet.getByLabel('Todo').check();
   await sheet.getByRole('button', { name: 'Exportar' }).click();
-  await expect(sheet.getByText('El PDF está listo.')).toBeVisible();
+  await expect(sheet.getByRole('link', { name: 'Descargar' })).toBeVisible();
   expect(asked).toEqual([{ type: 'clients', format: 'xlsx', filters: {} }, { type: 'clients', format: 'csv', filters: { q: 'garcía' } }, { type: 'clients', format: 'pdf', filters: {} }]);
 });

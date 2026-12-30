@@ -82,6 +82,7 @@ test('the PDF is prepared, and then it is shared or downloaded', async ({ page, 
   await sheet.getByRole('button', { name: 'Reintentar' }).click();
   await expect(sheet.getByRole('link', { name: 'Descargar' })).toHaveAttribute('href', '/listo.pdf');
   expect(await violations(page)).toEqual([]);
+  if (!isMobile) return;
   await sheet.getByRole('button', { name: 'Compartir' }).click();
   expect(await page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['BIT-2026-0012 2026-01-26.pdf']);
 });
