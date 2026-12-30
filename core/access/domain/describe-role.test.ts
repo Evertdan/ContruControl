@@ -9,9 +9,8 @@ test('the resident reads what the design shows', () => {
   expect(labels('resident', 'cannot').slice(0, 3)).toEqual(['Ver contrato, costos y utilidad', 'Ver sueldos', 'Usar el simulador']);
 });
 
-test('a line splits when the role can only do one part', () => {
-  expect(labels('manager', 'can')).toContain('Crear pedidos: En sus obras');
-  expect(labels('manager', 'cannot')).toContain('Recibir pedidos');
+test('the manager also receives orders, in their projects', () => {
+  expect(labels('manager', 'can')).toContain('Crear y recibir pedidos: En sus obras');
 });
 
 test('the manager approves up to a limit and the accountant closes the payroll', () => {

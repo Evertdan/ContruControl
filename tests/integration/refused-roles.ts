@@ -62,6 +62,9 @@ export const refused: Record<string, string[]> = {
     'GET projects/[id]/photos',
     'POST assets/[id]/events',
     'POST daily-logs',
+    'POST equipment/[id]/events',
+    'POST purchase-orders/[id]/close',
+    'POST purchase-orders/[id]/receptions',
     'POST daily-logs/[id]/close',
     'POST daily-logs/[id]/notes',
     'POST estimates',
@@ -188,11 +191,6 @@ export const refused: Record<string, string[]> = {
     'DELETE projects/[id]/budget-categories/[lineId]',
     'DELETE projects/[id]/budget-items/[lineId]',
     'DELETE simulations/[id]',
-  ],
-  'manager accountant': [
-    'POST equipment/[id]/events',
-    'POST purchase-orders/[id]/close',
-    'POST purchase-orders/[id]/receptions',
   ],
   'manager resident': [
     'GET payables',

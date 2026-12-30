@@ -49,9 +49,9 @@ export async function detailOf(tx: Transaction, person: AuthContext, id: string)
   return { ...shown(person, one), failures };
 }
 
-/** The ones that this person can see among these, for the phone. */
-export const readFleet = async (tx: Transaction, person: AuthContext, ids: string[]) =>
-  ids.length === 0 ? [] : (await listEquipment(tx, { limit: ids.length }, { ids, archived: false, q: '', projectIds: reachOf(person) })).map((one) => shown(person, one));
+/** The ones of these projects among these, for the phone: a manager sees every machine, but captures only in their projects. */
+export const readFleet = async (tx: Transaction, person: AuthContext, ids: string[], projectIds: string[] | undefined) =>
+  ids.length === 0 ? [] : (await listEquipment(tx, { limit: ids.length }, { ids, archived: false, q: '', projectIds })).map((one) => shown(person, one));
 
 /** Whoever drove it before may no longer work here; a new one does. */
 async function checkOperator(tx: Transaction, id: string | null, before: string | null = null) {

@@ -22,9 +22,12 @@ import { Manage } from './manage';
 
 /** What a machine costs, when its service is due and what is wrong with it. */
 export function EquipmentDetail({ id }: { id: string }) {
-  const { organization: { role } } = useMember();
-  const [canManage, canUse] = [Boolean(permissions['equipment.write'][role]), Boolean(permissions['equipment.use'][role])];
+  const { organization: { role, project_ids } } = useMember();
+  const canManage = Boolean(permissions['equipment.write'][role]);
   const { status, data: one, reload } = useLoad<Equipment>(`/api/equipment/${id}`);
+  // A manager sees every machine, and uses those of their projects.
+  const reach = permissions['equipment.use'][role];
+  const canUse = Boolean(one && (reach === 'organization' || (reach && one.project_id && project_ids.includes(one.project_id))));
   const canReport = canUse && one && !one.archived_at;
   const report = `/equipos/falla?equipo=${id}`;
   const [repairing, setRepairing] = useState<Failure>();

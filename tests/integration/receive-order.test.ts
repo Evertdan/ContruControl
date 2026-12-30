@@ -123,6 +123,13 @@ test('an order is received only when it was approved, by who may', async () => {
   expect(await stock()).toEqual([]);
 });
 
+test('a manager receives what arrives at their projects, and nothing of the others', async () => {
+  await as('manager');
+  expect((await receive([some(cementLine, '1')])).status).toBe(201);
+  await as('manager', []);
+  expect((await receive([some(cementLine, '1')])).status).toBe(404);
+});
+
 test('a partial order is closed with what is missing, and what arrives later has to be reviewed', async () => {
   const { version } = (await ask(READ, order)).body;
   expect((await ask(CLOSE, order, { version })).body.error.code).toBe('INVALID_TRANSITION');

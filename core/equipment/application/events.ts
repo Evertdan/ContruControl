@@ -55,7 +55,7 @@ export async function registerCaptured(person: AuthContext, { equipment_id, ...a
 
 /** Where it worked: the project that was said, or the one where it was that day. It is locked before the machine, as in everything that costs money. */
 async function lockPlace(tx: Transaction, person: AuthContext, equipmentId: string, day: string, said: string | null | undefined) {
-  const projectId = said === undefined ? await placeOn(tx, person, equipmentId, day) : said;
+  const projectId = await placeOn(tx, person, equipmentId, day, said);
   if (!projectId) return undefined;
   authorizeProject(person, 'equipment.use', projectId);
   return findProject(tx, projectId, true);
@@ -113,7 +113,7 @@ async function registerFuel(person: AuthContext, equipmentId: string, input: unk
   const { type: _, total_cents, payment_method, has_invoice, ...asked } = readFields(load, input, 'Revisa los datos de la carga.');
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
-    const projectId = asked.project_id === undefined ? await placeOn(tx, person, equipmentId, asked.occurred_on) : asked.project_id;
+    const projectId = await placeOn(tx, person, equipmentId, asked.occurred_on, asked.project_id);
     authorizeExpense(person, 'expense.create', projectId);
     const project = await lockExpenses(tx, organizationId, userId, projectId);
     const one = await reachEquipment(tx, person, 'equipment.use', equipmentId, true, asked.occurred_on);

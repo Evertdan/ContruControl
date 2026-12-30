@@ -14,13 +14,13 @@ const lines = [
   { ...line, id: 'l5', type: 'assignment', project: null, is_elsewhere: true },
 ];
 
-async function open(page: Page, role = 'manager') {
+async function open(page: Page, role = 'manager', machine = digger) {
   const asked: string[] = [];
   const seesCosts = role !== 'resident';
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
   await page.route(/\/api\/equipment/, (route) => {
     const { pathname, search } = new URL(route.request().url());
-    if (!pathname.endsWith('/events')) return route.fulfill({ json: digger });
+    if (!pathname.endsWith('/events')) return route.fulfill({ json: machine });
     asked.push(search);
     const data = search.includes('type=') ? [] : seesCosts ? lines : lines.map(({ cost_cents: _, expense: _expense, ...one }) => one);
     return route.fulfill({ json: { data, next_cursor: null, ...(seesCosts && { spent_this_month_cents: 9_100_00 }) } });
@@ -55,4 +55,13 @@ test('a phone reads the history as a list, with each cost at the right', async (
   await expect(history.getByRole('list').getByRole('listitem')).toHaveCount(isMobile ? 5 : 0);
   // The link of its expense is long, and does not squeeze what happened.
   if (isMobile) expect((await history.getByText('200 L · Casa García').filter({ visible: true }).boundingBox())!.width).toBeGreaterThan(120);
+});
+
+test('a manager uses the machines of their projects, and only looks at the others', async ({ page }) => {
+  await open(page);
+  const use = page.getByRole('link', { name: /^(Uso|Registrar uso|Diésel|Reportar falla)$/ }).filter({ visible: true });
+  await expect(use.first()).toBeVisible();
+  await open(page, 'manager', { ...digger, project_id: 'p2', project: 'Nave Sur' });
+  await expect(page.getByText('Nave Sur').filter({ visible: true }).first()).toBeVisible();
+  await expect(use).toHaveCount(0);
 });

@@ -22,9 +22,9 @@ Esta matriz reemplaza a las de los documentos. “Asignados” limita a los proy
 | Bitácoras | Crear y cerrar | Crear y cerrar asignadas | Crear y cerrar asignadas | Sin acceso |
 | Estimaciones | Completo | Completo en asignados | Crear; editar borradores | Ver y cobrar |
 | Proveedores | Completo | Crear y editar | Crear y ver | Ver |
-| Pedidos | Completo | Crear y aprobar hasta su límite | Crear y recibir | Ver y pagar |
+| Pedidos | Completo | Crear, recibir y aprobar hasta su límite | Crear y recibir | Ver y pagar |
 | Inventario | Completo | Completo en asignados | Mover y consumir | Ver |
-| Equipos | Completo | Crear y editar | Usar y reportar fallas | Ver costos |
+| Equipos | Completo | Crear y editar; usar y reportar fallas en asignados | Usar y reportar fallas | Ver costos |
 | Simulador | Completo | Completo | Sin acceso | Sin acceso |
 | Usuarios, empresa y plan | Completo | Ver | Solo perfil propio | Solo perfil propio |
 

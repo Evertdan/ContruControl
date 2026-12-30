@@ -132,7 +132,7 @@ test('each role does its part, only in what it reaches', async () => {
   await report(id, { id: event });
   expect([(await report(other.id)).status, (await resolve(id, event)).status]).toEqual([404, 403]);
   await as('manager');
-  expect([(await report(id)).status, (await resolve(other.id, event)).status, (await resolve(id, event)).status]).toEqual([403, 404, 200]);
+  expect([(await report(id)).status, (await report(other.id)).status, (await resolve(other.id, event)).status, (await resolve(id, event)).status]).toEqual([201, 404, 404, 200]);
   await as('accountant');
   expect((await report(id)).status).toBe(403);
 });

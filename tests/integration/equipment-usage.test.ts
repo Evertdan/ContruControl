@@ -98,12 +98,15 @@ test('it is charged where it worked, on a day and in a line that exist', async (
   expect((await work(id, { occurred_on: '2026-01-20' })).status).toBe(201);
 });
 
-test('only the admin and the resident register it, each one where they are', async () => {
+test('the admin, the manager and the resident register it, each one where they are', async () => {
   const { body: mine } = await create();
   const { body: other } = await create({ project_id: null });
-  await as('resident');
-  expect([(await work(other.id)).status, (await work(mine.id, { project_id: randomUUID() })).status]).toEqual([404, 404]);
-  for (const role of ['manager', 'accountant'] as const) { await as(role); expect((await work(mine.id)).status).toBe(403); }
+  for (const [role, meter_start, meter_value] of [['manager', '2500', '2504'], ['resident', '2504', '2508']] as const) {
+    await as(role);
+    expect([(await work(mine.id, { meter_start, meter_value })).status, (await work(other.id)).status, (await work(mine.id, { project_id: randomUUID() })).status], role).toEqual([201, 404, 404]);
+  }
+  await as('accountant');
+  expect((await work(mine.id)).status).toBe(403);
 });
 
 const fill = async (id: string, more = {}) => read(await EVENT(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: randomUUID(), type: 'fuel', liters: '200', total_cents: 5_600_00, payment_method: 'cash', occurred_on: '2026-01-26', ...more }) }), context(id)));
@@ -135,6 +138,10 @@ test('fuel over the limit waits for approval, and its data are checked', async (
   expect((await fill(id)).status).toBe(201);
   expect(await spending()).toMatchObject([{ status: 'pending' }]);
   expect(await charged()).toEqual([]);
-  await as('manager');
+  await as('accountant');
   expect((await fill(id)).status).toBe(403);
+  // It is over the limit of a manager too.
+  await as('manager');
+  expect((await fill(id)).status).toBe(201);
+  expect(await spending()).toMatchObject([{ status: 'pending' }, { status: 'pending' }]);
 });

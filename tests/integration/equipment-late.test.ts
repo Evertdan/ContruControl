@@ -70,6 +70,19 @@ test('who has the machine now does not charge to their project a day when it was
   await moveOn('2026-01-27');
   expect(await send(await who('resident', [other]), use(), failure(), use({ occurred_on: '2026-01-27' }))).toEqual(['VALIDATION_FAILED', 'VALIDATION_FAILED', 'applied']);
   expect(await places()).toEqual([other]);
+  // Neither when the phone says the project, as its form does. The same for a manager.
+  for (const role of ['resident', 'manager'] as const) expect(await send(await who(role, [other]), use({ meter_start: '8', meter_value: '9', project_id: other }), use({ meter_start: '8', meter_value: '9', project_id: null }))).toEqual(['VALIDATION_FAILED', 'VALIDATION_FAILED']);
+  expect(await places()).toEqual([other]);
+});
+
+test('a manager registers from the phone in their projects, and in no other', async () => {
+  const manager = await who('manager');
+  expect(await send(manager, use(), failure({ severity: 'critical' }))).toEqual(['applied', 'applied']);
+  expect(await send(await who('manager', [other]), use({ meter_start: '8', meter_value: '9' }), failure(), use({ meter_start: '8', meter_value: '9', project_id: other }))).toEqual(['NOT_FOUND', 'NOT_FOUND', 'NOT_FOUND']);
+  const fuel = (more = {}) => ({ id: randomUUID(), type: 'fuel', liters: '40', total_cents: 1_000_00, payment_method: 'cash', has_invoice: false, occurred_on: '2026-01-26', ...more });
+  await expect(registerEvent(manager, machine, fuel({ project_id: other }), db)).rejects.toMatchObject({ status: expect.toBeOneOf([403, 404]) });
+  await expect(registerEvent(await who('manager', [other]), machine, fuel({ project_id: other }), db)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  expect(await places()).toEqual([company.project, company.project]);
 });
 
 test('a use, a failure and a free service at the same time do not wait for each other', async () => {
