@@ -32,18 +32,18 @@ export async function projectResults(tx: Transaction, reach: Reach, anyStatus = 
 
 /** What came in from each client: paid in an account of theirs, or recorded directly in one of their projects. */
 const clientIncome = sql`
-  select t.id, t.occurred_on, t.description, t.total_cents, t.project_id, case when r.id is null then p.client_id else r.client_id end as client_id
+  select t.id, t.occurred_on, t.description, t.total_cents, t.project_id, case when r.id is null then p.client_id else r.client_id end as client_id, coalesce(p.status = 'cancelled', false) as is_cancelled
   from transactions t left join projects p on p.id = t.project_id
     left join receivable_payments m on t.source_type = 'receivable_payment' and m.id = t.source_id left join receivables r on r.id = m.receivable_id
   where t.type = 'income' and t.status = 'approved'`;
 
 export type ClientBalance = { id: string; name: string; projects: number; contract_cents: number; collected_cents: number; pending_cents: number };
-/** What each client agreed, paid and still has to pay, with VAT. The accounts without a project count too, but only for who sees the whole company. */
+/** What each client agreed, paid and still has to pay, with VAT. A cancelled project counts neither as agreed nor as paid. The accounts without a project count too, but only for who sees the whole company. */
 export async function clientBalances(tx: Transaction, reach: Reach): Promise<ClientBalance[]> {
   const mine = within(reach);
   const { rows } = await tx.execute<ClientBalance>(sql`
     with agreed as (select client_id, count(*)::int as projects, sum(contract_cents + round(contract_cents * tax_rate)) as contract from projects where status <> 'cancelled' ${within(reach, sql`id`)} group by client_id),
-      income as (select client_id, sum(total_cents) as collected from (${clientIncome}) one where client_id is not null ${mine} group by client_id),
+      income as (select client_id, sum(total_cents) as collected from (${clientIncome}) one where client_id is not null and not is_cancelled ${mine} group by client_id),
       owed as (select client_id, sum(total_cents - paid_cents) as pending from receivables where status in ('open', 'partial') and client_id is not null ${mine} group by client_id)
     select c.id, c.name, coalesce(a.projects, 0) as projects, coalesce(a.contract, 0)::float8 as contract_cents, coalesce(i.collected, 0)::float8 as collected_cents, coalesce(o.pending, 0)::float8 as pending_cents
     from clients c left join agreed a on a.client_id = c.id left join income i on i.client_id = c.id left join owed o on o.client_id = c.id
@@ -68,9 +68,17 @@ export async function printedProjects(tx: Transaction, clientId: string, reach: 
 }
 
 export type PrintedIncome = { occurred_on: string; description: string; total_cents: number };
+/** Whether a client has projects or accounts that this person does not see. */
+export async function hasMore(tx: Transaction, clientId: string, reach: Reach): Promise<boolean> {
+  if (!reach.projectIds) return false;
+  const mine = sql`any(${sql.param(reach.projectIds)}::uuid[])`;
+  return (await tx.execute(sql`select 1 from projects where client_id = ${clientId} and status <> 'cancelled' and id <> all(${sql.param(reach.projectIds)}::uuid[])
+    union all select 1 from receivables where client_id = ${clientId} and status in ('open', 'partial') and (project_id is null or not project_id = ${mine}) limit 1`)).rows.length > 0;
+}
+
 /** What a client paid, the oldest first. */
 export async function incomeOfClient(tx: Transaction, clientId: string, reach: Reach): Promise<PrintedIncome[]> {
-  const { rows } = await tx.execute<PrintedIncome>(sql`select occurred_on::text as occurred_on, description, total_cents::float8 as total_cents from (${clientIncome}) one where client_id = ${clientId} ${within(reach)} order by one.occurred_on, id`);
+  const { rows } = await tx.execute<PrintedIncome>(sql`select occurred_on::text as occurred_on, description || case when is_cancelled then ' · obra cancelada' else '' end as description, total_cents::float8 as total_cents from (${clientIncome}) one where client_id = ${clientId} ${within(reach)} order by one.occurred_on, id`);
   return rows;
 }
 

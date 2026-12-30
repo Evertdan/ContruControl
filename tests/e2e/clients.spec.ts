@@ -15,7 +15,7 @@ const summary = {
   payments: [{ occurred_on: '2025-12-20', description: 'Anticipo', total_cents: 308_125_00 }],
 };
 const totals = { count: 2, contract_cents: 2_021_250_00, balance_cents: 115_044_00 };
-const seen = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
+const seen = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true });
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('the list shows the clients with what they owe, by pages, and finds one', async ({ page, isMobile }) => {
@@ -225,6 +225,14 @@ test('on a desktop each section is one card, and contact actions go beside the t
   expect(whatsApp.x).toBeGreaterThan(title.x + title.width);
   for (const name of ['Estado de cuenta', 'Archivar']) await expect(page.getByRole('button', { name })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Nueva obra' })).toBeVisible();
+});
+
+test('a date that already passed is not announced as one to come', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/clients/*/summary', (route) => route.fulfill({ json: { ...summary, overdue_cents: 30_044_00 } }));
+  await page.reload();
+  await expect(seen(page, /venció el 29 ene 2026/).or(seen(page, '$30,044.00 vencidos')).first()).toBeVisible();
+  await expect(page.getByText(/vence el 29 ene 2026/)).toHaveCount(0);
 });
 
 test('on a phone the amounts are one card, each list is rows and the contact goes last', async ({ page, isMobile }) => {

@@ -1,3 +1,4 @@
+import { clientName } from '@/db/clients';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
@@ -7,7 +8,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorizeProject } from '@/core/shared/permissions';
 import { progressOf } from '@/db/progress';
 import { findProject } from '@/db/projects';
-import { categoryStates, clientBalances, incomeOfClient, printedProjects, projectResults, reportCompany, type Reach } from '@/db/reports';
+import { categoryStates, clientBalances, hasMore, incomeOfClient, printedProjects, projectResults, reportCompany, type Reach } from '@/db/reports';
 import { addTaskOnce, type Tasks } from '@/db/tasks';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
@@ -74,14 +75,19 @@ async function projectReport(tx: Transaction, { project_id, note, with_collected
 
 /** What a client agreed, paid and owes. It has no costs and no profit, and there is no way to ask for them. */
 async function clientReport(tx: Transaction, { client_id, note, reach }: Extract<ReportAsk, { kind: 'client' }>): Promise<Content> {
-  const balance = (await clientBalances(tx, reach)).find(({ id }) => id === client_id);
+  const empty = async () => {
+    // Who sees the whole company also gets the statement of a client who has nothing yet.
+    const name = reach.projectIds ? undefined : await clientName(tx, client_id);
+    return name === undefined ? undefined : { name, contract_cents: 0, collected_cents: 0, pending_cents: 0 };
+  };
+  const balance = (await clientBalances(tx, reach)).find(({ id }) => id === client_id) ?? (await empty());
   if (!balance) throw new AppError('NOT_FOUND', 'No encontramos este cliente.');
   const [all, income] = [await printedProjects(tx, client_id, reach), await incomeOfClient(tx, client_id, reach)];
   const sections: Section[] = [];
   if (all.length) sections.push({ title: 'Obras', columns: ['Obra', 'Contratado', 'Cobrado'], rows: all.map((one) => [one.name, money(one.contract_cents), money(one.collected_cents)]) });
   if (income.length) sections.push({ title: 'Pagos recibidos', columns: ['Concepto', 'Fecha', 'Importe'], rows: income.map((one) => [one.description, formatDay(one.occurred_on), money(one.total_cents)]) });
   sections.push({ title: 'Resumen', columns: ['Concepto', 'Importe con IVA'], rows: [['Contratado', money(balance.contract_cents)], ['Cobrado', money(balance.collected_cents)]] });
-  return { title: 'Estado de cuenta', about: balance.name, sections, notes: note ? [note] : [], total: { label: 'Por pagar', cents: balance.pending_cents } };
+  return { title: 'Estado de cuenta', about: balance.name, sections, notes: [(await hasMore(tx, client_id, reach)) ? 'No incluye todas las obras ni cuentas de este cliente.' : '', note].filter((one) => Boolean(one)) as string[], total: { label: 'Por pagar', cents: balance.pending_cents } };
 }
 
 async function build(tx: Transaction, organizationId: string, ask: ReportAsk): Promise<Report> {
