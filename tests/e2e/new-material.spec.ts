@@ -39,12 +39,17 @@ test('a material is added with what there is, its cost, its minimum and a photo'
   await expect(page.getByText('Material guardado')).toBeVisible();
   const { body } = server.sent.at(-1)!;
   expect(body).toEqual({ id: expect.any(String), name: 'Cemento gris 50 kg', unit: 'bultos', category: '', start: { location_id: garcia, quantity: '12.5', unit_cost_cents: 185_00, minimum_quantity: '2.5' } });
+  // It keeps its own height, after the block of the photos.
+  const [button, photos] = [await page.getByRole('link', { name: 'Ver material' }).boundingBox(), await page.getByRole('region', { name: 'Fotos' }).boundingBox()];
+  expect(button!.height).toBeLessThan(60);
+  expect(button!.y).toBeGreaterThanOrEqual(photos!.y + photos!.height);
   const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   await page.locator('input[type=file]').last().setInputFiles({ name: 'cemento.png', mimeType: 'image/png', buffer: pixel });
   await page.getByRole('button', { name: 'Subir fotos' }).click();
   await expect(page.getByText('Cemento gris 50 kg ya tiene sus fotos.')).toBeVisible();
   expect(server.sent.at(-1)).toMatchObject({ path: '/api/files', body: { material_id: body.id, type: 'image/jpeg' } });
-  await expect(page.getByRole('link', { name: 'Ver material' })).toHaveAttribute('href', `/inventario/${String(body.id)}`);
+  const view = page.getByRole('link', { name: 'Ver material' });
+  await expect(view).toHaveAttribute('href', `/inventario/${String(body.id)}`);
 });
 
 test('without stock it is added alone', async ({ page }) => {
@@ -64,4 +69,16 @@ test('a material is archived and can be restored', async ({ page }) => {
   await page.getByRole('dialog', { name: 'Archivar material' }).getByRole('button', { name: 'Archivar' }).click();
   await expect(page.getByText('Este material está archivado.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Restaurar' })).toBeVisible();
+});
+
+test('the form pairs its short fields', async ({ page, isMobile }) => {
+  await open(page, '/inventario/nuevo');
+  await expect(page.getByLabel('Mínimo en obra')).toHaveCount(0);
+  await page.getByLabel('Está en').selectOption('Casa García');
+  const top = async (label: string) => (await page.getByLabel(label).boundingBox())!.y;
+  expect(await top('Unidad')).toBe(await top('Mínimo en obra'));
+  expect(await top('Cantidad')).toBe(await top('Costo unitario'));
+  const save = page.getByRole('button', { name: 'Guardar material' });
+  if (isMobile) await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button')).toHaveText('Guardar material');
+  else expect((await save.boundingBox())!.y).toBe((await page.getByRole('link', { name: 'Cancelar' }).boundingBox())!.y);
 });

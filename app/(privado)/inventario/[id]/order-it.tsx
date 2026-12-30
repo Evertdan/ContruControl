@@ -1,28 +1,17 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
-import { useMember } from '@/components/navigation/member';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
-import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import type { Stock } from '../stock';
 
 type Offer = { product_id: string; supplier_id: string; supplier: string; price_cents: number; over_cheapest_cents: number };
 
 /** From what is running out to the order that fills it: who sells it, the cheapest first. */
-export function OrderIt({ material }: { material: Stock }) {
-  const [isOpen, setIsOpen] = useState(false);
-  if (!permissions['order.create'][useMember().organization.role]) return null;
-  return (
-    <>
-      <div className="cc-row"><Button variant="secondary" onClick={() => setIsOpen(true)}>Pedir</Button></div>
-      {isOpen && <Sheet open title={`Pedir ${material.name}`} onClose={() => setIsOpen(false)}><Offers material={material} /></Sheet>}
-    </>
-  );
+export function OrderSheet({ material, onClose }: { material: Stock; onClose: () => void }) {
+  return <Sheet open title={`Pedir ${material.name}`} onClose={onClose}><Offers material={material} /></Sheet>;
 }
 
 function Offers({ material: { id, unit, places } }: { material: Stock }) {

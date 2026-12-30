@@ -16,7 +16,7 @@ const reasons = ['Dañado', 'Extraviado', 'Error de captura', 'Otro'] as const;
 const signed = (text: string) => (text.startsWith('-') ? -dec(text.slice(1)) : dec(text));
 
 /** What was counted by hand. The server keeps the difference with what the movements say. */
-export function Count({ material: { id: material_id, name, unit, places: levels }, places, onClose, onDone }: StepProps) {
+export function Count({ material: { id: material_id, unit, places: levels }, places, onClose, onDone }: StepProps) {
   const { busy, problem, send } = useSend();
   // The same while it is open: a lost answer does not count twice.
   const [id] = useState(() => crypto.randomUUID());
@@ -36,7 +36,7 @@ export function Count({ material: { id: material_id, name, unit, places: levels 
   }
   const { fields = {} } = problem ?? {};
   return (
-    <Sheet open title={`Ajustar ${name}`} onClose={() => { if (!busy) onClose(); }}>
+    <Sheet open title="Ajustar existencia" onClose={() => { if (!busy) onClose(); }}>
       <form className="cc-form" onSubmit={submit} noValidate>
         {problem && <Alert tone="error">{problem.message}</Alert>}
         <SelectField label="Ubicación" value={place} error={fields.location_id} onChange={(event) => setPlace(event.target.value)}>{places.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}</SelectField>
@@ -44,7 +44,7 @@ export function Count({ material: { id: material_id, name, unit, places: levels 
         <TextField label="Contados" name="counted" inputMode="decimal" autoComplete="off" value={counted} onChange={(event) => setCounted(event.target.value)} error={fields.counted_quantity} />
         <fieldset className="cc-choices">
           <legend>Motivo</legend>
-          <div className="cc-options">{reasons.map((one) => <label key={one} className="cc-choice"><input type="radio" name="reason" checked={reason === one} onChange={() => setReason(one)} />{one}</label>)}</div>
+          <div className="cc-options cc-options--two">{reasons.map((one) => <label key={one} className="cc-choice"><input type="radio" name="reason" checked={reason === one} onChange={() => setReason(one)} />{one}</label>)}</div>
           {reason !== 'Otro' && fields.reason && <p className="cc-field__error">Elige un motivo.</p>}
         </fieldset>
         {reason === 'Otro' && <TextField label="¿Qué pasó?" value={other} maxLength={500} error={fields.reason} onChange={(event) => setOther(event.target.value)} />}

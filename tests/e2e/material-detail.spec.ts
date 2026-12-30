@@ -31,14 +31,14 @@ test('a material says where it is and what moved', async ({ page }) => {
   await open(page);
   await expect(page.getByText('Casa García tiene 12 bultos; el mínimo es 30.')).toBeVisible();
   await expect(page.getByText('−38 bultos')).toBeVisible();
-  await expect(page.getByText('Sin mínimo')).toBeVisible();
+  await expect(page.getByText('Uso en Casa García')).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
 
 test('a count keeps its reason, and shows what the server refuses', async ({ page }) => {
   const server = await open(page);
   await page.getByRole('button', { name: 'Ajustar existencia' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Ajustar Cemento gris 50 kg' });
+  const sheet = page.getByRole('dialog', { name: 'Ajustar existencia' });
   await expect(sheet.getByRole('option', { name: 'Obra ajena' })).toHaveCount(0);
   await sheet.getByLabel('Ubicación').selectOption('Casa García');
   await expect(sheet.getByText('El sistema dice 12 bultos.')).toBeVisible();
@@ -87,4 +87,31 @@ test('what is running out is ordered from who sells it', async ({ page }) => {
   await expect(sheet.getByRole('link', { name: /Ferretería Sur.*\$5\.00 más caro/ })).toBeVisible();
   await expect(sheet.getByRole('link', { name: /Materiales López.*El más barato/ })).toHaveAttribute('href', `/pedidos/nuevo?proveedor=s1&producto=x1&lugar=${garcia}`);
   expect(await violations(page)).toEqual([]);
+});
+
+test('a phone shows what is on site, the places and the main actions at the bottom', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await open(page);
+  const hero = page.getByRole('group', { name: 'Hay en la obra' });
+  await expect(hero).toContainText('12 bultos');
+  await expect(hero).toContainText('Mínimo 30');
+  await expect(page.locator('img.cc-drawing')).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Dónde hay' }).getByRole('listitem')).toHaveText([/Bodega central.*Bodega.*40 bultos/, /Casa García.*Obra · mínimo 30.*Bajo.*12 bultos/]);
+  const main = page.getByRole('region', { name: 'Acción principal' });
+  const [move, order] = [await main.getByRole('link', { name: 'Trasladar' }).boundingBox(), await main.getByRole('button', { name: 'Pedir' }).boundingBox()];
+  expect(Math.abs(move!.width - order!.width)).toBeLessThan(2);
+  const [use, minimum] = [await page.getByRole('link', { name: 'Usar' }).boundingBox(), await page.getByRole('button', { name: 'Cambiar mínimo' }).boundingBox()];
+  expect([use!.y, Math.round(use!.width)]).toEqual([minimum!.y, Math.round(minimum!.width)]);
+});
+
+test('a desktop puts the places in a table with their total, beside the picture', async ({ page, isMobile }) => {
+  test.skip(isMobile);
+  await open(page);
+  const table = page.getByRole('table', { name: 'Existencias' });
+  await expect(table.getByRole('row').last()).toContainText('52 bultos');
+  await expect(table.getByText('Sin mínimo')).toBeVisible();
+  const title = await page.getByRole('heading', { level: 1 }).boundingBox();
+  for (const name of ['Ajustar existencia', 'Pedir']) expect((await page.getByRole('button', { name }).boundingBox())!.y).toBeLessThan(title!.y + title!.height);
+  const [left, picture] = [await table.boundingBox(), await page.locator('img.cc-drawing').boundingBox()];
+  expect(picture!.x).toBeGreaterThan(left!.x + left!.width);
 });
