@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
@@ -7,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { StatePanel } from '@/components/ui/states';
 import { useSend } from '@/components/use-send';
-import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
 import { numberText } from '@/core/shared/number';
 import { useIsWide } from '../../inventario/place-picker';
@@ -23,7 +23,7 @@ export function Fuel({ machine, footer, back }: { machine: Machine; footer: HTML
   const { busy, problem, send } = useSend();
   // The same while it is open: a lost answer does not register two expenses.
   const [id] = useState(() => crypto.randomUUID());
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [[projectId, lineId], setPlace] = useState<[string, string]>([machine.project_id ?? '', '']);
   const [wrong, setWrong] = useState<string>();
   const [isDone, setIsDone] = useState(false);

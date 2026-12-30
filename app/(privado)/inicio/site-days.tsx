@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { BroughtAt } from '@/components/offline/brought-at';
@@ -6,7 +7,7 @@ import { useOffline, useOwnExpenses, useRecords } from '@/components/offline/syn
 import { Badge, type Tone } from '@/components/ui/badge';
 import { Icon, type IconName } from '@/components/ui/icon';
 import { LoadingList, Message } from '@/components/ui/states';
-import { formatDay, todayIn } from '@/core/shared/dates';
+import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { readExpected } from '@/lib/offline/receptions';
 import { readSiteDay, type SiteDay } from '@/lib/offline/site-day';
@@ -19,7 +20,7 @@ type Order = { id: string; folio: string | null; status: string; project_id: str
 export function SiteDays() {
   const { isUnavailable } = useOffline();
   const projects = useRecords<Project>('project')?.filter(({ status }) => status === 'active');
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   if (isUnavailable) return <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />;
   if (!projects) return <LoadingList label="Preparando el día" />;
   return (

@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useState } from 'react';
 import { PdfSheet } from '@/components/files/pdf-sheet';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { paymentMethods } from '@/core/finance/domain/expense';
-import { addDays, formatDay, todayIn } from '@/core/shared/dates';
+import { addDays, formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../movement-status';
 import { type Payment, stateOf, type WholeAccount } from '../account';
@@ -20,7 +21,7 @@ import { EditAccount } from './edit-account';
 /** What is owed of one account, and each payment that already came in. */
 export function AccountDetail({ id }: { id: string }) {
   const { status, data: account, reload } = useLoad<WholeAccount>(`/api/receivables/${id}`);
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const { organization: { role } } = useMember();
   const [canCollect, canCancel] = [Boolean(permissions['income.create'][role]), Boolean(permissions['income.update'][role])];
   const [isReminding, setIsReminding] = useState(false);

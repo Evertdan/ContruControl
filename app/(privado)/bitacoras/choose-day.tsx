@@ -1,10 +1,11 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
 import { useLoad } from '@/components/use-load';
-import { addDays, formatDay, todayIn } from '@/core/shared/dates';
+import { addDays, formatDay } from '@/core/shared/dates';
 
 const weekdays = [['L', 'Lunes'], ['M', 'Martes'], ['M', 'Miércoles'], ['J', 'Jueves'], ['V', 'Viernes'], ['S', 'Sábado'], ['D', 'Domingo']] as const;
 const nameOf = (first: string) => new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${first}T00:00:00Z`));
@@ -13,7 +14,7 @@ const firstOf = (day: string) => `${day.slice(0, 7)}-01`;
 type Props = { projectId: string; day: string; onChoose: (day: string) => void; onClose: () => void };
 /** A month with a mark on each day that has a log. */
 export function ChooseDay({ projectId, day, onChoose, onClose }: Props) {
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [first, setFirst] = useState(() => firstOf(day || today));
   const last = addDays(firstOf(addDays(first, 31)), -1);
   const marked = new Set(useLoad<{ data: { log_date: string }[] }>(`/api/daily-logs?project_id=${projectId}&from=${first}&to=${last}&limit=100`).data?.data.map(({ log_date }) => log_date));

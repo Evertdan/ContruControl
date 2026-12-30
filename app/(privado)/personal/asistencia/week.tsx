@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
@@ -10,7 +11,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import type { DayFraction } from '@/core/people/domain/attendance';
-import { addDays, todayIn } from '@/core/shared/dates';
+import { addDays } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { CorrectDay } from './correct-day';
 import { dayName, extraOf, fractions, isSunday, mondayOf, spanName } from './days';
@@ -21,7 +22,7 @@ type Projects = { data: { id: string; name: string }[] };
 
 export function Week() {
   const { role } = useMember().organization;
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [from, setFrom] = useState(() => mondayOf(today));
   const [asked, setAsked] = useState<string>();
   const projects = useLoad<Projects>('/api/projects?status=active&limit=100');

@@ -14,6 +14,6 @@ export async function describeMe(identity: Identity | null) {
   const profile = await findProfile(db, identity.userId);
   const user_id = identity.userId;
   if (!person) return { user_id, profile, organization: null };
-  const { name, ...limits } = await findCompany(db, person.organizationId);
-  return { user_id, profile, organization: { id: person.organizationId, name, role: person.role, project_ids: person.projectIds, read_only_since: person.readOnlySince ?? null, limits } };
+  const { name, timezone, ...limits } = await findCompany(db, person.organizationId);
+  return { user_id, profile, organization: { id: person.organizationId, name, role: person.role, project_ids: person.projectIds, read_only_since: person.readOnlySince ?? null, timezone, limits } };
 }

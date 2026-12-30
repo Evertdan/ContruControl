@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,7 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import type { DayFraction } from '@/core/people/domain/attendance';
-import { addDays, todayIn } from '@/core/shared/dates';
+import { addDays } from '@/core/shared/dates';
 import { fractions, fullDayName, rangeName, recentSpan } from '../../asistencia/days';
 
 const icons: Record<DayFraction, IconName> = { '1': 'check', '0.5': 'clock', '0': 'close' };
@@ -16,7 +17,7 @@ type Days = { name: string; work_hours: string; totals: { full_days: number; hal
 
 /** Two weeks at a time, like most pay periods. */
 export function WorkerDays({ id }: { id: string }) {
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [from, setFrom] = useState(() => recentSpan(today).from);
   const to = addDays(from, 13);
   const { status, data, reload } = useLoad<Days>(`/api/attendance?employee_id=${id}&from=${from}&to=${to}`);

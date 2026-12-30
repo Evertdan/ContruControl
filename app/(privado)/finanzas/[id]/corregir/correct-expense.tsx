@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { Receipts } from '@/components/files/receipts';
@@ -11,7 +12,6 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { checkExpense, type ExpenseDraft, expenseOf } from '@/core/finance/domain/expense-draft';
-import { todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { attach, type Prepared } from '@/lib/offline/photos';
@@ -40,7 +40,7 @@ function Correction({ expense, method, projects, onReload }: Props) {
   const { organization: { role } } = useMember();
   const { store, syncNow } = useOffline();
   const { busy, problem, send } = useSend();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [draft, setDraft] = useState<ExpenseDraft>({
     total: formatMxn(BigInt(expense.total_cents)).slice(1), category: expense.category, payment_method: expense.payment_method, description: expense.description, occurred_on: expense.occurred_on,
     project_id: expense.project_id ?? '', budget_category_id: expense.budget_category_id ?? '', has_invoice: expense.has_invoice,

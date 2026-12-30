@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Thumb } from '../inventario/photos';
@@ -13,7 +14,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList } from '@/components/use-list';
 import { type LogType, logTypes, type Weather, weathers } from '@/core/daily-logs/domain/daily-log';
-import { formatDay, todayIn } from '@/core/shared/dates';
+import { formatDay } from '@/core/shared/dates';
 import type { SavedLog } from '@/lib/offline/daily-logs';
 import { ChooseDay } from './choose-day';
 
@@ -64,7 +65,7 @@ const StatusOf = ({ status }: Pick<ListedLog, 'status'>) => (status === 'closed'
 type DaysProps = { rows: ListedLog[]; day: string; isCards: boolean | undefined; isKept?: boolean };
 /** A phone has a short row for each day; a desktop, a table, or cards with a photo. */
 function Days({ rows, day, isCards, isKept }: DaysProps) {
-  const [year] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()).slice(0, 4));
+  const year = useToday().slice(0, 4);
   if (rows.length === 0) return day ? <Message title="No hay bitácora de ese día" detail="Elige otra fecha o mira todas." /> : <Message title="Esta obra aún no tiene bitácoras" detail="Escribe la primera con lo que se hizo hoy." />;
   const titleOf = (one: ListedLog, date: string) => [date, weathers[one.weather], one.type !== 'daily' && logTypes[one.type]].filter(Boolean).join(' · ');
   return (

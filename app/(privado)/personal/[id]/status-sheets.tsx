@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,6 @@ import { TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { workerStatuses, type WorkerStatus } from '@/core/people/domain/worker';
-import { todayIn } from '@/core/shared/dates';
 import type { Worker } from '../worker';
 import { OwedNote } from './owed';
 
@@ -15,7 +15,7 @@ type Props = { worker: Worker; onDone: () => void; onClose: () => void };
 /** Nobody is deleted: the last day closes their projects, and the history stays. */
 export function Terminate({ worker, seesPay, onDone, onClose }: Props & { seesPay: boolean }) {
   const { busy, problem, send } = useSend();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;

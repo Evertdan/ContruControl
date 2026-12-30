@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { PdfSheet } from '@/components/files/pdf-sheet';
@@ -12,7 +13,6 @@ import { LoadingList, LoadProblem, Message, StatePanel } from '@/components/ui/s
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { type PaymentMethod, paymentMethods } from '@/core/finance/domain/expense';
-import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
 import { attach, type Prepared } from '@/lib/offline/photos';
 import { money } from '../../../movement-status';
@@ -41,7 +41,7 @@ export function Collect({ id }: { id: string }) {
 function Form({ account, onDone, onReload }: { account: WholeAccount; onDone: (done: Done) => void; onReload: () => void }) {
   const { store, syncNow } = useOffline();
   const { busy, problem, send } = useSend();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   // The same while it is open: a lost answer does not collect twice.
   const [id] = useState(() => crypto.randomUUID());
   const [amount, setAmount] = useState(() => (account.pending_cents / 100).toFixed(2));

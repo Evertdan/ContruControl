@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -7,14 +8,13 @@ import { Sheet } from '@/components/ui/sheet';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { paySpans, type Span } from '@/core/people/domain/pay-dates';
-import { todayIn } from '@/core/shared/dates';
 import type { Payroll, Period } from './payroll';
 
 type Props = { /** To change it. Without one, it opens a new one. */ period?: Period; onDone: (saved: Payroll) => void; onClose: () => void };
 export function ChoosePeriod({ period, onDone, onClose }: Props) {
   const { busy, problem, send } = useSend();
   const projects = useLoad<{ data: { id: string; name: string }[] }>('/api/projects?limit=100');
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [usual] = useState(() => paySpans(today));
   const [span, setSpan] = useState<Span>(period ?? usual[0]!.span);
   const [projectId, setProjectId] = useState(period?.project_id ?? '');

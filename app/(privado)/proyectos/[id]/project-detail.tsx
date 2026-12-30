@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
@@ -8,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
-import { daysBetween, formatDay, todayIn } from '@/core/shared/dates';
+import { daysBetween, formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { type ProjectStatus, StatusBadge } from '../project-status';
 import { ChangeStatus, targetsOf } from './change-status';
@@ -29,7 +30,7 @@ function dayOf({ status, start_date, execution_days }: Project, today: string): 
 export function ProjectDetail({ id }: { id: string }) {
   const { organization } = useMember();
   const { status, data: project, reload } = useLoad<Project>(`/api/projects/${id}`);
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [isChanging, setIsChanging] = useState(false);
   const [notice, setNotice] = useState<string>();
   const isAdmin = organization.role === 'admin';

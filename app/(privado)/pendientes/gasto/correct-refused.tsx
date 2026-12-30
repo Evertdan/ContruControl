@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Receipts } from '@/components/files/receipts';
@@ -11,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LoadingList, Message } from '@/components/ui/states';
 import { checkExpense, type ExpenseDraft, expenseOf } from '@/core/finance/domain/expense-draft';
-import { todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { type as expense } from '@/lib/offline/expenses';
@@ -74,7 +74,7 @@ function Correction({ refused, files: kept, projects }: { refused: Captured; fil
   const { organization: { role } } = useMember();
   const { store, syncNow } = useOffline();
   const { payload } = refused;
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [draft, setDraft] = useState<ExpenseDraft>({
     total: formatMxn(BigInt(payload.total_cents)).slice(1), category: payload.category, payment_method: payload.payment_method, description: payload.description, occurred_on: payload.occurred_on,
     project_id: payload.project_id ?? '', budget_category_id: payload.budget_category_id ?? '', has_invoice: payload.has_invoice,

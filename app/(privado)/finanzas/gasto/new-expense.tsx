@@ -4,12 +4,12 @@ import { type FormEvent, useState } from 'react';
 import { Receipts } from '@/components/files/receipts';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
+import { useCompanyDay } from '@/components/navigation/today';
 import { useOffline, useOwnExpenses, useRecords } from '@/components/offline/sync';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { approvalNotice, checkExpense, type ExpenseDraft, expenseOf } from '@/core/finance/domain/expense-draft';
-import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { spentThatDay, type } from '@/lib/offline/expenses';
@@ -20,7 +20,6 @@ import { useAskedId } from '@/components/use-asked-id';
 import { keepLastUsed, lastUsed } from '../last-used';
 
 type Company = { auto_approve_limit_cents: number; manager_approve_limit_cents: number };
-const thisDay = () => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date());
 
 /** With what this phone downloaded, so it opens the same with and without a signal. */
 export function NewExpense() {
@@ -44,6 +43,7 @@ function ExpenseForm({ projects, onSaved }: { projects: Project[]; onSaved: (id:
   const { store, syncNow } = useOffline();
   const [company] = useRecords<Company>('company') ?? [];
   const own = useOwnExpenses();
+  const thisDay = useCompanyDay();
   const [today] = useState(thisDay);
   const asked = useAskedId('obra');
   const [draft, setDraft] = useState<ExpenseDraft>(() => {

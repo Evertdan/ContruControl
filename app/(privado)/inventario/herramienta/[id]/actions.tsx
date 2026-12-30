@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
@@ -7,7 +8,6 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
-import { todayIn } from '@/core/shared/dates';
 import { type Action, permissions } from '@/core/shared/permissions';
 import { usePlaces } from '../../places';
 import { reasons, type ToolStatus, type WholeTool } from '../tool';
@@ -55,7 +55,7 @@ export type StepProps = { tool: WholeTool; onClose: () => void; onDone: () => vo
 function Change({ step, tool, onClose, onDone }: StepProps & { step: Exclude<Step, 'rent'> }) {
   const { busy, problem, send } = useSend();
   const [id] = useState(() => crypto.randomUUID());
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const places = usePlaces();
   const { fields = {} } = problem ?? {};
   async function submit(event: FormEvent<HTMLFormElement>) {

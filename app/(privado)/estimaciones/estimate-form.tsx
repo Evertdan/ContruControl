@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -12,7 +13,7 @@ import { useAskedId } from '@/components/use-asked-id';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { type BudgetedItem, measure, percentOf } from '@/core/estimates/domain/progress';
-import { addDays, todayIn } from '@/core/shared/dates';
+import { addDays } from '@/core/shared/dates';
 import { toPercent } from '@/core/shared/percent';
 import { ConceptSheet } from './concept-sheet';
 import { type Estimable, type Estimate, money } from './estimate';
@@ -75,7 +76,7 @@ function Work({ projectId, slots, draft, onReload }: WorkProps) {
 function Form({ projectId, slots, draft, estimable, onReload }: { projectId: string; slots: (HTMLElement | null)[]; draft: Estimate | undefined; estimable: Estimable; onReload: () => void }) {
   const router = useRouter();
   const { busy, problem, send } = useSend();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   // The same while it is open: a lost answer does not save two.
   const [id] = useState(() => draft?.id ?? crypto.randomUUID());
   const find = (one: string) => estimable.items.find((item) => item.id === one);

@@ -53,9 +53,9 @@ export async function findProfile(db: Database, userId: string): Promise<{ name:
   return rows[0] ?? null;
 }
 
-export async function findCompany(db: Database, organizationId: string): Promise<{ name: string } & Limits> {
-  const { rows } = await db.execute<{ name: string } & Limits>(sql`
-    select name, auto_approve_limit_cents::float8 as auto_approve_limit_cents, manager_approve_limit_cents::float8 as manager_approve_limit_cents from organizations where id = ${organizationId}`);
+export async function findCompany(db: Database, organizationId: string): Promise<{ name: string; timezone: string } & Limits> {
+  const { rows } = await db.execute<{ name: string; timezone: string } & Limits>(sql`
+    select name, timezone, auto_approve_limit_cents::float8 as auto_approve_limit_cents, manager_approve_limit_cents::float8 as manager_approve_limit_cents from organizations where id = ${organizationId}`);
   return rows[0]!;
 }
 
