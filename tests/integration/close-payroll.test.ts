@@ -170,3 +170,24 @@ test('cancelling gives back the days, the advances and the costs, unless someone
   expect((await cancel(again.id, 2)).body.error.code).toBe('INVALID_TRANSITION');
   expect((await cancel((await open()).body.id, 1)).body).toMatchObject({ status: 'cancelled', employees: [] });
 });
+
+test('it does not close when the pay of somebody changed and the total did not', async () => {
+  await twoDays();
+  await advance(miguel, 500_000);
+  const { body: draft } = await open();
+  expect(draft.employees[1].pay).toMatchObject({ gross_cents: 70_000, net_cents: 0 });
+  await run(sql`update attendance set overtime_hours = 2, overtime_rate_cents = 5000 where employee_id = ${miguel} and work_date = '2026-01-14'`);
+  const asked = { net_cents: draft.net_cents, seen: draft.seen };
+  const stale = await close(draft.id, asked);
+  expect([stale.status, stale.body.error]).toEqual([409, expect.objectContaining({ code: 'VERSION_CONFLICT', message: 'Cambiaron los días o los adelantos de alguien. Revísalos antes de cerrar.' })]);
+  expect(await costs()).toEqual([]);
+  const now = stale.body.error.current;
+  expect(now).toMatchObject({ net_cents: draft.net_cents, employees: [{}, { pay: { gross_cents: 80_000, net_cents: 0 } }] });
+  // Taking less of an advance is agreed over the draft that was seen.
+  const agreed = { net_cents: now.net_cents + 10_000, seen: now.seen, deductions: [{ employee_id: miguel, amount_cents: 70_000 }] };
+  expect((await close(draft.id, agreed)).status).toBe(200);
+  // The answer was lost, and meanwhile everybody was paid.
+  await run(sql`update payroll_items set signed_at = now(), paid_at = now()`);
+  await run(sql`update payroll_periods set status = 'paid' where id = ${draft.id}`);
+  expect(await close(draft.id, agreed)).toMatchObject({ status: 200, body: { status: 'paid' } });
+});

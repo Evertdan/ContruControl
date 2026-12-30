@@ -36,7 +36,7 @@ Están escritos para poder avanzar, pero no son definitivos.
 | Supuesto | Quién confirma | Antes de |
 | --- | --- | --- |
 | La empresa acredita el IVA de gastos con factura | Contador | Sprint 6 |
-| La hora extra usa la tarifa capturada | Contador | Sprint 8 |
+| La hora extra usa la tarifa capturada, sin dobles ni triples | Cambia por decisión del Product Owner del 30 de diciembre de 2026: se paga al menos al doble y, desde la décima de la semana, al triple. Se construye en CC-807 (#455), antes de pagar con la app | Sprint 8 |
 | El anticipo lleva IVA y se amortiza sin IVA | Contador | Sprint 9 |
 | Días laborables: lunes a sábado, sin festivos | Product Owner | Sprint 7 |
 | 7 días de gracia y precios de los planes | Product Owner | Sprint 10 |

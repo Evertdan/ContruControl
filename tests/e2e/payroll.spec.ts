@@ -13,7 +13,7 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze
 const seen = (page: Page, text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
 
 async function open(page: Page, employees: ReturnType<typeof slip>[], path = `/${period.id}`, role = 'accountant') {
-  const server = { payroll: { ...period, employees, net_cents: totalOf(employees) }, conflict: '', sent: [] as { method: string; path: string; body: Record<string, unknown> }[] };
+  const server = { payroll: { ...period, employees, net_cents: totalOf(employees), seen: 'lo que se vio' }, conflict: '', sent: [] as { method: string; path: string; body: Record<string, unknown> }[] };
   await page.clock.setFixedTime(new Date('2026-01-28T18:00:00Z'));
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [garcia], next_cursor: null } }));
@@ -126,7 +126,7 @@ test('less is taken when it was agreed, and it closes with the total that was se
     await page.getByRole('dialog').getByRole('button', { name: 'Cerrar periodo' }).click();
   };
   await close();
-  expect(server.sent[0]!.body).toEqual({ version: 1, net_cents: 9_225_00, deductions: [{ employee_id: miguel.employee_id, amount_cents: 100_00 }] });
+  expect(server.sent[0]!.body).toEqual({ version: 1, net_cents: 9_225_00, seen: 'lo que se vio', deductions: [{ employee_id: miguel.employee_id, amount_cents: 100_00 }] });
   expect(await violations(page)).toEqual([]);
   await page.getByRole('dialog').getByRole('button', { name: 'Revisar' }).click();
   await expect(page.getByText('El total cambió. Revísalo antes de cerrar.')).toBeVisible();
@@ -136,7 +136,7 @@ test('less is taken when it was agreed, and it closes with the total that was se
   await expect(page.getByRole('link', { name: 'Firmar recibos' })).toHaveAttribute('href', '/personal/nomina/recibo/r-José');
   await expect(page.getByRole('link', { name: 'Volver a Personal' })).toHaveAttribute('href', '/personal');
   expect(await violations(page)).toEqual([]);
-  expect(server.sent[1]!.body).toEqual({ version: 1, net_cents: 8_825_00, deductions: [] });
+  expect(server.sent[1]!.body).toEqual({ version: 1, net_cents: 8_825_00, seen: 'lo que se vio', deductions: [] });
   // Coming back later, the period says the same and still leads to the signatures.
   await page.reload();
   await expect(page.getByText('Periodo cerrado. Ya puedes pagar y recoger firmas.')).toBeVisible();

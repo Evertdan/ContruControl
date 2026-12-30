@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { daysBetween, formatDay } from '@/core/shared/dates';
@@ -22,13 +23,14 @@ const fields = { project_id: optional(z.uuid('Elige una obra o todas.').toLowerC
 const newPeriod = z.strictObject({ id: uuid, ...fields });
 const changedPeriod = z.strictObject({ version: z.int().positive(), ...fields });
 const cents = z.int().min(0).max(100_000_000_00);
-const closing = z.strictObject({ version: z.int().positive(), net_cents: cents, deductions: z.array(z.strictObject({ employee_id: uuid, amount_cents: cents })).max(500).default([]) });
+const closing = z.strictObject({ version: z.int().positive(), net_cents: cents, seen: z.string().max(64).optional(), deductions: z.array(z.strictObject({ employee_id: uuid, amount_cents: cents })).max(500).default([]) });
 const cancellation = z.strictObject({ version: z.int().positive() });
 const filters = z.object({ project_id: uuid.optional(), status: z.enum(['draft', 'closed', 'paid', 'cancelled']).optional() });
 
 /** `pay` is missing for whoever has no day in a list. With `missing_days`, the period cannot be closed. Only a closed one has receipts, with an id. */
 export type Payslip = { id: string | null; employee_id: string; name: string; category: string; missing_days: string[]; pay: Pay | Slip | null; signed_at: string | null; paid_at: string | null };
-export type Payroll = Period & { employees: Payslip[]; net_cents: number };
+/** `seen` only comes in a draft: it changes when the pay of anybody does, even if the total stays. */
+export type Payroll = Period & { employees: Payslip[]; net_cents: number; seen?: string };
 
 /** A manager sees only the periods of their projects: one of the whole company also has the others. */
 export async function findVisiblePeriod(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<Period> {
@@ -53,11 +55,13 @@ export async function calculate(tx: Transaction, { project_id, starts_on: from, 
   return slips.sort((a, b) => a.name.localeCompare(b.name, 'es') || (a.employee_id < b.employee_id ? -1 : 1));
 }
 
+const seenOf = (slips: { employee_id: string; pay: Pay | Slip | null }[]) => createHash('sha256').update(JSON.stringify(slips.map(({ employee_id, pay }) => [employee_id, pay]))).digest('hex');
+
 export async function read(tx: Transaction, period: Period): Promise<Payroll> {
   const employees: Payslip[] = period.status === 'draft'
     ? (await calculate(tx, period)).map(({ employee_id, name, category, missing_days, pay }) => ({ id: null, employee_id, name, category, missing_days, pay, signed_at: null, paid_at: null }))
     : (await readSlips(tx, period.id)).map((slip) => ({ ...slip, missing_days: [] }));
-  return { ...period, employees, net_cents: employees.reduce((total, { pay }) => total + (pay?.net_cents ?? 0), 0) };
+  return { ...period, employees, net_cents: employees.reduce((total, { pay }) => total + (pay?.net_cents ?? 0), 0), ...(period.status === 'draft' && { seen: seenOf(employees) }) };
 }
 
 /** The project exists and the period is short enough to be paid. */
@@ -106,7 +110,7 @@ export async function getPeriods(person: AuthContext, query: URLSearchParams, db
 
 /**
  * Closes a period: from here its days, advances and costs do not change. `net_cents` is the total that the person
- * saw; if a list or an advance changed it, they look at it again. Repeating it changes nothing.
+ * saw, and `seen` the pay of each one; if a list or an advance changed any, they look at it again. Repeating it changes nothing.
  */
 export async function closePeriod(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Payroll> {
   authorize(person, 'payroll.close');
@@ -115,7 +119,8 @@ export async function closePeriod(person: AuthContext, id: string, input: unknow
   return withOrganization(db, organizationId, async (tx) => {
     const period = await findVisiblePeriod(tx, person, id, true);
     const agreed = new Map(asked.deductions.map((one) => [one.employee_id, one.amount_cents]));
-    if (period.status === 'closed' && period.version === asked.version + 1) {
+    // Paying the last receipt moves the version once more: whoever lost the answer can still repeat the closing.
+    if ((period.status === 'closed' && period.version === asked.version + 1) || (period.status === 'paid' && period.version === asked.version + 2)) {
       const closed = await read(tx, period);
       // Nobody returns more than what they owe, so more could be asked. With the same total, asking at least what was taken from each one is the same closing.
       const isSame = closed.net_cents === asked.net_cents && closed.employees.every(({ employee_id, pay }) => (agreed.get(employee_id) ?? Infinity) >= pay!.deductions_cents);
@@ -136,6 +141,9 @@ export async function closePeriod(person: AuthContext, id: string, input: unknow
     if (slips.length === 0) throw new AppError('INVALID_TRANSITION', 'No hay días por pagar en este periodo.');
     const net = slips.reduce((total, { pay }) => total + pay!.net_cents, 0);
     if (net !== asked.net_cents) throw new AppError('VERSION_CONFLICT', 'El total cambió. Revísalo antes de cerrar.', undefined, await read(tx, period));
+    if (asked.seen !== undefined && asked.seen !== seenOf(asked.deductions.length ? await calculate(tx, period) : slips)) {
+      throw new AppError('VERSION_CONFLICT', 'Cambiaron los días o los adelantos de alguien. Revísalos antes de cerrar.', undefined, await read(tx, period));
+    }
     for (const { employee_id: employeeId, pay, days, charges, deductions } of slips) await addSlip(tx, person, { periodId: period.id, endsOn: period.ends_on, employeeId, pay: pay!, days, charges, deductions });
     await publishDays(tx, period.id);
     await setPeriodStatus(tx, period.id, 'closed');

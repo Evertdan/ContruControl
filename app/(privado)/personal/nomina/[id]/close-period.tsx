@@ -33,7 +33,7 @@ export function ClosePeriod({ payroll, agreed, onClose, onDone, onChanged }: Don
   }
   async function close() {
     const deductions = Object.entries(agreed).map(([employee_id, amount_cents]) => ({ employee_id, amount_cents }));
-    if (await send('POST', `/api/payroll-periods/${payroll.id}/close`, { version: payroll.version, net_cents: payroll.net_cents, deductions })) onDone();
+    if (await send('POST', `/api/payroll-periods/${payroll.id}/close`, { version: payroll.version, net_cents: payroll.net_cents, seen: payroll.seen, deductions })) onDone();
   }
   return (
     <ConfirmDialog open danger={false} busy={busy} title="Cerrar periodo" confirm="Cerrar periodo" onClose={onClose} onConfirm={() => void close()}>
