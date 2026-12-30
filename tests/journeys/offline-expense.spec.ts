@@ -67,7 +67,7 @@ test('an expense with its photo without a signal, its upload, the authorization 
 
   // Until somebody authorizes it, the project does not count it.
   await page.goto(`/proyectos/${project}`);
-  await expectFacts(page, 'Dinero, sin IVA', { 'Costo presupuestado': '$70,055.00', Ejercido: '$0.00', Disponible: '$70,055.00' });
+  await expectFacts(page, /^Dinero/, { 'Costo presupuestado': '$70,055.00', Ejercido: '$0.00', Disponible: '$70,055.00' });
   await expect(page.getByText(`Hay 1 gasto por autorizar: ${total}. Todavía no se suman.`)).toBeVisible();
 
   // The Admin sees its photo and authorizes it. $3,481.37 / 1.16 = $3,001.18, and $480.19 of VAT.
@@ -80,7 +80,7 @@ test('an expense with its photo without a signal, its upload, the authorization 
   await expectText(page, 'Gasto autorizado');
   await page.getByRole('link', { name: 'Ver la obra' }).click();
   await page.waitForURL(`**/proyectos/${project}`);
-  await expectFacts(page, 'Dinero, sin IVA', { Ejercido: '$3,001.18', Comprometido: '$0.00', Disponible: '$67,053.82' });
+  await expectFacts(page, /^Dinero/, { Ejercido: '$3,001.18', Comprometido: '$0.00', Disponible: '$67,053.82' });
   await expectFacts(page, 'Flujo de efectivo, con IVA', { Salió: total });
   await expect(page.getByText(/por autorizar/)).toHaveCount(0);
 

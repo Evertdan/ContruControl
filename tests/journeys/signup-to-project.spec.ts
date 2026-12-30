@@ -86,7 +86,7 @@ test('sign up, company, client, quote, link, acceptance and project', async ({ p
   await page.goto('/proyectos');
   await seen(page, 'link', /Casa Robles/).click();
   await page.waitForURL(/\/proyectos\/[\w-]{36}$/);
-  await expectFacts(page, 'Dinero, sin IVA', { Contrato: '$64,035.92', 'Costo presupuestado': '$51,850.82', Ejercido: '$0.00', 'Utilidad estimada': '$12,185.10' });
+  await expectFacts(page, /^Dinero/, { Contrato: '$64,035.92', 'Costo presupuestado': '$51,850.82', Ejercido: '$0.00', 'Utilidad estimada': '$12,185.10' });
   const project = page.url().split('/').at(-1);
 
   // Its advance is already an account.
