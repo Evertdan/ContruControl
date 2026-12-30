@@ -14,7 +14,7 @@ export function Sections() {
   const path = usePathname();
   const { organization: { role } } = useMember();
   return (
-    <nav className="cc-tabs" aria-label="Inventario">
+    <nav className="cc-tabs cc-sections" aria-label="Inventario">
       {sections.filter(({ needs }) => permissions[needs][role]).map(({ href, label }) => <Link key={href} href={href} aria-current={path === href ? 'page' : undefined}>{label}</Link>)}
     </nav>
   );
