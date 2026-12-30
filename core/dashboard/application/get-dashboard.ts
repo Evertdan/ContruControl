@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { summarize } from '@/core/finance/application/finance-summary';
-import { readProjectSummary } from '@/core/finance/application/project-summary';
+import { readProjectSummaries } from '@/core/finance/application/project-summary';
 import { authorize, authorizeProject, permissions, type Action } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { activeProjects, collected, countEquipment, countWorkers, needsAttention, ownExpenses, payrollToPay, siteDays } from '@/db/dashboard';
@@ -24,13 +24,10 @@ export async function getDashboard(person: AuthContext, query: URLSearchParams, 
   return withOrganization(db, organizationId, async (tx) => {
     const { today } = await companyDays(tx, organizationId, null);
     const { count, latest } = await activeProjects(tx, reachOf('project.read')!);
-    const projects = [];
-    for (const project of latest) {
-      if (!money) { projects.push({ ...project, money: null }); continue; }
-      const { contract_cents, estimated_profit_cents, budget_cents, spent_cents, committed_cents, physical_progress, financial_progress, is_out_of_step } = await readProjectSummary(tx, project.id);
-      const collected_cents = await collected(tx, project.id);
-      projects.push({ ...project, money: { contract_cents, collected_cents, budget_cents, spent_cents, committed_cents, estimated_profit_cents, physical_progress, financial_progress, is_out_of_step } });
-    }
+    // All of them together: what takes the time of these queries is planning each one, not running it.
+    const ids = latest.map(({ id }) => id);
+    const [summaries, income] = money ? [await readProjectSummaries(tx, ids), await collected(tx, ids)] : [null, null];
+    const projects = latest.map((project) => ({ ...project, money: summaries && income ? { ...summaries.get(project.id)!, collected_cents: income.get(project.id)! } : null }));
     return {
       // The phone keeps the answer, and only shows it to whom it belongs.
       user_id: userId, organization_id: organizationId, generated_at: new Date().toISOString(), today,

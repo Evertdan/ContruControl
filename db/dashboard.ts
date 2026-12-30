@@ -17,10 +17,10 @@ export async function activeProjects(tx: Transaction, reach: Reach): Promise<{ c
   return { count: rows[0]?.count ?? 0, latest: rows.map(({ id, name, client_name }) => ({ id, name, client_name })) };
 }
 
-/** What was collected of the contract, to compare them. */
-export async function collected(tx: Transaction, projectId: string): Promise<number> {
-  const { rows } = await tx.execute<{ total: number }>(sql`select ${collectedOfContract(sql`${projectId}::uuid`)}::float8 as total`);
-  return rows[0]!.total;
+/** What was collected of the contract of each project, to compare them. */
+export async function collected(tx: Transaction, projectIds: string[]): Promise<Map<string, number>> {
+  const { rows } = await tx.execute<{ id: string; total: number }>(sql`select p.id, ${collectedOfContract(sql`p.id`)}::float8 as total from projects p where p.id = any(${sql.param(projectIds)}::uuid[])`);
+  return new Map(rows.map(({ id, total }) => [id, total]));
 }
 
 /** The workers of the company, or of some projects. */
