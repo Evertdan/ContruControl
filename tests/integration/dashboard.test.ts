@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET } from '@/app/api/dashboard/route';
 import { GET as FINANCE } from '@/app/api/finance/summary/route';
@@ -65,6 +66,24 @@ test('the totals are those of the movements and of the finance panel', async () 
   const year = (await ask('period=year')).body.money.current;
   expect([year.from.slice(5), year.to.slice(5)]).toEqual(['01-01', '12-31']);
   expect((await ask('period=week')).body.error.code).toBe('VALIDATION_FAILED');
+});
+
+test('three projects take as many queries as one, because planning each one is what takes the time', async () => {
+  await ask();
+  const query = vi.spyOn(pg.Client.prototype, 'query');
+  try {
+    await ask();
+    const withOne = query.mock.calls.length;
+    await project('Casa Robles');
+    await project('Casa Pinos');
+    query.mockClear();
+    const { body } = await ask();
+    expect(body.projects.latest).toHaveLength(3);
+    expect(withOne).toBeGreaterThan(5);
+    expect(query.mock.calls.length).toBe(withOne);
+  } finally {
+    query.mockRestore();
+  }
 });
 
 test('it shows the three active projects with the latest activity, and what each one leaves', async () => {
