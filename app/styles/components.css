@@ -797,3 +797,15 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-compare__table .cc-btn--tertiary { justify-content: flex-start; padding-inline: 0; color: var(--cc-text); text-align: start; }
 .cc-compare__table .cc-btn--tertiary[aria-current] { text-decoration: underline; }
 @media (min-width: 1024px) { .cc-compare__table .cc-table th:first-child { width: 28%; } }
+
+/* Moving material: the narrow panel of the design as a page, with both ends side by side on a desktop. */
+.cc-move__ends { display: grid; gap: var(--cc-space-4); align-items: start; }
+@media (min-width: 1024px) { .cc-form.cc-move { max-width: 30rem; } .cc-move__ends { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* The movements: the filter stays at the end of its row. */
+.cc-views { display: flex; flex-wrap: wrap; gap: var(--cc-space-2); justify-content: flex-end; }
+.cc-views > .cc-pills { margin-right: auto; }
+.cc-moved > span:nth-child(2) { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.cc-moved > strong:last-child { flex: none; }
+.cc-moved > span > strong a { color: inherit; text-decoration: none; }
+.cc-sheet .cc-options--two .cc-choice { gap: 0; }
+.cc-sheet .cc-options--two input { margin: 0; }
