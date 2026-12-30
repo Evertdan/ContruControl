@@ -17,6 +17,7 @@ import { ClientStep } from './client-step';
 import { ConceptsStep } from './concepts-step';
 import { Kept, type KeptQuote } from './kept';
 import { ProfitStep } from './profit-step';
+import { useTiming } from './use-timing';
 import { WorkStep } from './work-step';
 
 const steps = ['Cliente', 'Obra', 'Conceptos', 'Utilidad'];
@@ -51,7 +52,7 @@ function NewQuote({ clientId, templateId }: Start) {
   const named = (id: string | undefined, data: Named | undefined) => (id && data ? { id: data.id, name: data.name } : undefined);
   if (isReady && known?.tax_rate) {
     const empty = { ...newDraft(crypto.randomUUID()), client: named(clientId, client.data), validity_days: String(known.quote_validity_days ?? '') };
-    return <Wizard from={withTemplate(empty, templateId ? template.data : undefined, () => crypto.randomUUID())} taxRate={known.tax_rate} place="quote:new" />;
+    return <Wizard from={withTemplate(empty, templateId ? template.data : undefined, () => crypto.randomUUID())} taxRate={known.tax_rate} place="quote:new" isMeasured />;
   }
   return (
     <Screen title="Nueva cotización" back="/cotizaciones" needs="quote.create">{company.status === undefined || company.data ? <LoadingList label="Preparando la cotización" /> : <LoadProblem status={company.status} title="No pudimos preparar la cotización" onRetry={company.reload} />}</Screen>
@@ -74,13 +75,14 @@ function SavedDraft({ id, place }: { id: string; place: string }) {
   );
 }
 
-type WizardProps = { from: Draft; taxRate: string; /** Where this phone keeps it. */ place: string; back?: string };
-function Wizard({ from, taxRate, place, back = '/cotizaciones' }: WizardProps) {
+type WizardProps = { from: Draft; taxRate: string; /** Where this phone keeps it. */ place: string; back?: string; /** Written from the start: one that goes on later would count only a part. */ isMeasured?: boolean };
+function Wizard({ from, taxRate, place, back = '/cotizaciones', isMeasured = false }: WizardProps) {
   const { userId, organization: { id: organizationId } } = useMember();
   // As it was when it was opened: `from` is made again each time that the screen above is drawn.
   const [start] = useState(from);
   const [draft, setDraft] = useState(start);
   const [at, setAt] = useState(from.client ? 1 : 0);
+  const sendTiming = useTiming(at, isMeasured);
   const [needsClient, setNeedsClient] = useState(false);
   const [saved, setSaved] = useState<Saved>();
   const [cannotKeep, setCannotKeep] = useState(false);
@@ -117,6 +119,7 @@ function Wizard({ from, taxRate, place, back = '/cotizaciones' }: WizardProps) {
       ? await send<Saved>('PATCH', `/api/quotes/${draft.id}`, { ...bodyOf(draft), version: draft.version })
       : await send<Saved>('POST', '/api/quotes', { ...bodyOf(draft), id: draft.id });
     if (!answer) return;
+    sendTiming();
     // What was written while it travelled is not in the server yet.
     const isWhole = latest.current === draft;
     setDraft((one) => ({ ...one, version: answer.version }));
@@ -148,16 +151,16 @@ function Wizard({ from, taxRate, place, back = '/cotizaciones' }: WizardProps) {
       {cannotKeep && <Alert tone="warning">Este teléfono no pudo guardar tus cambios. Guarda el borrador antes de salir.</Alert>}
       {reading.problem && <Alert tone="error">No pudimos leer esa plantilla. {reading.problem.message}</Alert>}
       <div className="cc-quoter">
-        <section className="cc-card cc-step" data-current={at === 0} aria-label="Cliente">
+        <section className="cc-card cc-step" data-step={0} data-current={at === 0} aria-label="Cliente">
           <ClientStep client={draft.client} error={needsClient ? 'Elige un cliente o agrégalo.' : errors.client_id} onChange={(client) => { setNeedsClient(false); change((one) => ({ ...one, client })); }} />
         </section>
-        <section className="cc-card cc-step" data-current={at === 1} aria-label="Obra">
+        <section className="cc-card cc-step" data-step={1} data-current={at === 1} aria-label="Obra">
           <WorkStep draft={draft} errors={errors} isApplying={reading.busy} onChange={(some) => change((one) => withWork(one, some))} onTemplate={choose} />
         </section>
-        <section className="cc-card cc-step" data-current={at === 2} aria-label="Conceptos">
+        <section className="cc-card cc-step" data-step={2} data-current={at === 2} aria-label="Conceptos">
           <ConceptsStep draft={draft} errors={errors} onQuantity={(id, quantity) => change((one) => withQuantity(one, id, quantity))} onAdd={(line) => change((one) => withLine(one, { ...line, id: crypto.randomUUID() }))} onRemove={(id) => change((one) => withoutLine(one, id))} />
         </section>
-        <section className="cc-card cc-step" data-current={at === 3} aria-label="Utilidad">
+        <section className="cc-card cc-step" data-step={3} data-current={at === 3} aria-label="Utilidad">
           <ProfitStep draft={draft} taxRate={taxRate} errors={errors} onChange={(some) => change((one) => ({ ...one, ...some }))} />
         </section>
       </div>

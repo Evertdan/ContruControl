@@ -17,6 +17,8 @@ export type LogFields = {
   /** How a sync operation or a background task ended, and how long the task waited. */
   outcome?: 'applied' | 'rejected' | 'done' | 'retry' | 'failed';
   wait_ms?: number;
+  /** What each step of a new quote took. */
+  quote_steps?: { seconds: number; taps: number }[];
   /** Names of the alerts of guide 12, and the monthly availability. */
   alerts?: string[];
   availability?: number;
