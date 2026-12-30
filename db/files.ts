@@ -93,6 +93,10 @@ export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, i
   return rows[0]!.used;
 }
 
+/** Whether the file already belongs to that record. */
+export const isLinked = async (tx: Transaction, fileId: string, recordId: string): Promise<boolean> =>
+  (await tx.execute(sql`select 1 from file_links where file_id = ${fileId} and entity_id = ${recordId} limit 1`)).rowCount === 1;
+
 /** What a photo shows, as the person tells it. */
 export type PhotoDetails = { description?: string | null | undefined; place?: string | null | undefined; budget_category_id?: string | null | undefined };
 /** Links a photo to a log or straight to a project. Answers whether it is new; if it was there with other details, that is a different request. */

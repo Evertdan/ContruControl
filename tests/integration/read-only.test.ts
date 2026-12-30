@@ -73,12 +73,14 @@ test('what a phone captured before is accepted, and what came later can go again
 test('a photo taken before is accepted, one that was on its way finishes, and a new one waits', async () => {
   const files = await startStorage();
   for (const [name, value] of Object.entries(files.variables)) vi.stubEnv(name, value);
-  const ask = async (id: string, captured_at?: string) => (await UPLOAD(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id, name: 'foto.jpg', type: 'image/jpeg', size: 10, sha256: 'a'.repeat(64), captured_at }) }))).status;
-  const [before, started] = [new Date(Date.now() - 2 * 86_400_000).toISOString(), randomUUID()];
+  const ask = async (id: string, captured_at?: string, project_id?: string) => (await UPLOAD(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id, name: 'foto.jpg', type: 'image/jpeg', size: 10, sha256: 'a'.repeat(64), captured_at, project_id }) }))).status;
+  const [before, started, linked] = [new Date(Date.now() - 2 * 86_400_000).toISOString(), randomUUID(), randomUUID()];
   expect([await ask(randomUUID(), before), await ask(randomUUID(), new Date().toISOString()), await ask(randomUUID())]).toEqual([200, 402, 402]);
   await run(sql`update subscriptions set status = 'active', plan = 'builder'`);
-  expect(await ask(started)).toBe(200);
+  expect([await ask(started), await ask(linked, undefined, company.project)]).toEqual([200, 200]);
   await run(sql`update subscriptions set status = 'read_only'`);
-  expect(await ask(started)).toBe(200);
+  expect([await ask(started), await ask(linked, undefined, company.project)]).toEqual([200, 200]);
+  // It was on its way, but adding it now to a project is a new change.
+  expect(await ask(started, undefined, company.project)).toBe(402);
   files.stop();
 });
