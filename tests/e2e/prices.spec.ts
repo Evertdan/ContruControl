@@ -24,12 +24,16 @@ async function open(page: Page, more: object = {}, role = 'admin') {
   return server;
 }
 
-test('several prices are updated at once, and one that fails does not repeat the others', async ({ page }) => {
+const shown = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
+
+test('several prices are updated at once, and one that fails does not repeat the others', async ({ page, isMobile }) => {
   const server = await open(page);
-  await expect(page.getByText('Subió $10.00')).toBeVisible();
-  await expect(page.getByText('Sin cambio')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Comparar precios/ })).toHaveCount(1);
-  await expect(page.getByRole('link', { name: 'Comparar precios de Cemento gris' })).toHaveAttribute('href', '/proveedores/comparar?material=m1');
+  await expect(shown(page, 'Subió $10.00')).toBeVisible();
+  await expect(shown(page, 'Sin cambio')).toBeVisible();
+  if (!isMobile) {
+    await expect(page.getByRole('link', { name: /Comparar precios/ })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'Comparar precios de Cemento gris' })).toHaveAttribute('href', '/proveedores/comparar?material=m1');
+  }
   await page.getByRole('button', { name: 'Actualizar precios' }).click();
   await page.getByLabel('Cemento gris, bulto').fill('180');
   await page.getByLabel('Grava 3/4, m³').fill('0');
@@ -43,7 +47,7 @@ test('several prices are updated at once, and one that fails does not repeat the
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(page.getByText('Actualizamos 2 precios.')).toBeVisible();
   expect(server.sent.map(({ path, body }) => [path, body.price_cents])).toEqual([['/api/products/p1/prices', 180_00], ['/api/products/p2/prices', 0], ['/api/products/p2/prices', 460_50]]);
-  await expect(page.getByText('Bajó $5.00')).toBeVisible();
+  await expect(shown(page, 'Bajó $5.00')).toBeVisible();
 });
 
 test('a product tied to a material takes its unit', async ({ page }) => {
@@ -57,11 +61,34 @@ test('a product tied to a material takes its unit', async ({ page }) => {
   await page.getByRole('button', { name: 'Guardar producto' }).click();
   await expect(page.getByText('Guardamos el producto.')).toBeVisible();
   expect(server.sent[0]!.body).toMatchObject({ supplier_id: 's1', material_id: 'm3', unit: 'pza', price_cents: 95_00 });
-  await expect(page.getByText('Primer precio')).toBeVisible();
+  await expect(shown(page, 'Primer precio')).toBeVisible();
 });
 
 test('nothing is added to an archived supplier', async ({ page }) => {
   await open(page, { archived_at: '2026-01-20T00:00:00Z' });
-  await expect(page.getByText('$185.00')).toBeVisible();
+  await expect(shown(page, '$185.00')).toBeVisible();
   for (const name of ['Agregar producto', 'Actualizar precios']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+});
+
+test('prices are one card: a table with its action on a desktop, a row per product on a phone', async ({ page, isMobile }) => {
+  await open(page);
+  const card = page.getByRole('region', { name: 'Precios', exact: true });
+  if (isMobile) {
+    await expect(card.getByRole('link', { name: /Cemento gris, bulto.*Subió \$10\.00 el 20 ene.*\$185\.00/ })).toHaveAttribute('href', '/proveedores/producto/p1');
+    await expect(card.getByRole('table')).toHaveCount(0);
+  } else {
+    await expect(card.getByRole('table', { name: 'Precios del proveedor' })).toBeVisible();
+    const heading = (await card.getByRole('heading', { name: 'Precios' }).boundingBox())!;
+    const button = (await card.getByRole('button', { name: 'Actualizar precios' }).boundingBox())!;
+    expect(button.y).toBeLessThan(heading.y + heading.height);
+  }
+  await card.getByRole('button', { name: 'Actualizar precios' }).click();
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('status')).toHaveText('No cambia pedidos ya creados.');
+  await expect(panel.getByRole('button', { name: 'Cancelar' })).toHaveCount(isMobile ? 0 : 1);
+  if (isMobile) return;
+  const [cancel, save] = await Promise.all(['Cancelar', 'Guardar'].map(async (name) => (await panel.getByRole('button', { name, exact: true }).boundingBox())!));
+  expect(cancel!.y).toBe(save!.y);
+  await panel.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(panel).toHaveCount(0);
 });

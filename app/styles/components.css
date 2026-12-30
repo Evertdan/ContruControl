@@ -504,6 +504,14 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
   .cc-money > div { display: block; }
   .cc-money > div + div { padding-left: var(--cc-space-5); border-left: 1px solid var(--cc-border); }
   .cc-money dd { font-size: 1.5rem; }
+  .cc-facts.cc-owed { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .cc-owed > div { display: block; }
+  .cc-owed > .cc-only-phone { display: none; }
+  .cc-owed > div:not(.cc-only-phone) ~ div:not(.cc-only-phone) { padding-left: var(--cc-space-5); border-left: 1px solid var(--cc-border); }
+  .cc-owed dd { font-size: 1.5rem; }
+  .cc-owed > .cc-owed__credit { order: 1; }
+  .cc-owed small { font-weight: 400; }
+  .cc-list.cc-work > .cc-split h2 { padding-inline: 0; }
 }
 .cc-progress--over progress::-webkit-progress-value { background: var(--cc-error-text); }
 .cc-progress--over progress::-moz-progress-bar { background: var(--cc-error-text); }

@@ -46,8 +46,11 @@ export function UpdatePrices({ products, onDone, onClose }: { products: Product[
             onChange={({ target }) => setEntries((all) => ({ ...all, [one.id]: { text: target.value, id: crypto.randomUUID() } }))}
           />
         ))}
-        <p className="cc-note">No cambia los pedidos ya creados.</p>
-        <Button type="submit" busy={busy}>Guardar</Button>
+        <Alert tone="info">No cambia pedidos ya creados.</Alert>
+        <div className="cc-row">
+          <Button variant="secondary" className="cc-only-desktop" onClick={close}>Cancelar</Button>
+          <Button type="submit" busy={busy}>Guardar</Button>
+        </div>
       </form>
     </Sheet>
   );
