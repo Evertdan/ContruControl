@@ -77,6 +77,11 @@ export async function updateOwed(tx: Transaction, id: string): Promise<void> {
     from (select coalesce(sum(amount_cents), 0) as paid from payable_payments where payable_id = ${id} and cancelled_at is null) p where a.id = ${id}`);
 }
 
+/** Nothing else moves: the material arrived, so its stock and its cost stay. */
+export async function cancelPayableAccount(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`update payables set status = 'cancelled' where id = ${id}`);
+}
+
 /** The payment and the money that went out stay, each one with the reason. */
 export async function cancelOutgoing(tx: Transaction, userId: string, id: string, reason: string): Promise<void> {
   await tx.execute(sql`update payable_payments set cancelled_at = now(), cancel_reason = ${reason} where id = ${id}`);

@@ -214,6 +214,7 @@ export const refused: Record<string, string[]> = {
     'PATCH transactions/[id]',
   ],
   'manager resident accountant': [
+    'POST payables/[id]/cancel',
     'POST account/close',
     'POST account/close/cancel',
     'POST account/export',

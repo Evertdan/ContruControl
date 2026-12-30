@@ -84,6 +84,7 @@ const matrix = {
   'order.receive': field,
   'order.pay': books,
   'payable.read': books,
+  'payable.cancel': { admin: all },
   // The catalog of materials is of the whole company; the stock goes by place.
   'material.read': { ...everywhere, resident: all },
   'material.write': office,

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as CANCEL_ACCOUNT } from '@/app/api/payables/[id]/cancel/route';
 import { POST as CANCEL } from '@/app/api/payables/[id]/payments/[paymentId]/cancel/route';
 import { POST as PAY } from '@/app/api/payables/[id]/payments/route';
 import { POST as RECEIVE } from '@/app/api/purchase-orders/[id]/receptions/route';
@@ -36,7 +37,7 @@ beforeEach(async () => {
 });
 afterAll(() => db.$client.end());
 
-const as = async (role: Role) => vi.mocked(currentIdentity).mockResolvedValue(await signIn(company, role, [company.project]));
+const as = async (role: Role, where = company) => vi.mocked(currentIdentity).mockResolvedValue(await signIn(where, role, [where.project]));
 const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
 async function add(table: string, fields: Record<string, unknown>): Promise<string> {
   const id = randomUUID();
@@ -122,4 +123,29 @@ test('only who pays can do it, and never for another company', async () => {
   company = await createCompany(db);
   await as('admin');
   expect(await both()).toEqual([404, 404]);
+});
+
+test('only an Admin cancels an account without payments: nothing is owed, and the cost stays in the project', async () => {
+  const drop = (body: object, id = account) => ask(CANCEL_ACCOUNT, { id }, body);
+  const [{ version }] = await run(sql`select version from payables`) as [{ version: number }];
+  const asked = { version, reason: 'El proveedor perdonó la deuda' };
+  for (const role of ['accountant', 'manager', 'resident'] as const) {
+    await as(role);
+    expect([role, (await drop(asked)).status]).toEqual([role, 403]);
+  }
+  await as('admin');
+  expect((await drop({ version, reason: 'no' })).body.error.fields).toEqual({ reason: 'Escribe el motivo, de al menos 3 letras.' });
+  expect((await drop({ ...asked, version: version + 5 })).body.error.code).toBe('VERSION_CONFLICT');
+  const paid = (await pay(payment(16_00))).body;
+  expect((await drop({ ...asked, version: paid.version })).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Esta cuenta tiene pagos. Cancélalos primero.' });
+  await cancel(paid.payments[0].id, { version: 1, reason: 'Se rechazó' });
+  const [now] = await run(sql`select version from payables`) as [{ version: number }];
+  const answers = [await drop({ ...asked, version: now.version }), await drop({ ...asked, version: now.version })]; // the second one lost its answer
+  expect(answers.map(({ status, body }) => [status, body.status, body.pending_cents])).toEqual([[200, 'cancelled', 0], [200, 'cancelled', 0]]);
+  expect((await drop({ version: now.version, reason: 'Otro motivo' })).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Esta cuenta ya está cancelada.' });
+  expect((await pay(payment(1_00))).body.error.message).toBe('Esta cuenta está cancelada.');
+  expect(await costs()).toBe(100_00);
+  expect(await run(sql`select changes->'reason'->>'to' as reason, entity_type from audit_log where action = 'payable.cancel'`)).toEqual([{ reason: 'El proveedor perdonó la deuda', entity_type: 'payable' }]);
+  await as('admin', await createCompany(db));
+  expect((await drop(asked)).status).toBe(404);
 });

@@ -162,5 +162,5 @@ export async function contactOf(tx: Transaction, id: string): Promise<{ folio: s
 }
 
 /** The reason only stays in the activity, which nobody edits. */
-export const wasCancelledBy = async (tx: Transaction, id: string, userId: string, reason: string): Promise<boolean> =>
-  (await tx.execute(sql`select 1 from audit_log where entity_type = 'receivable' and entity_id = ${id} and created_by = ${userId} and changes->'status'->>'to' = 'cancelled' and changes->'reason'->>'to' = ${reason} limit 1`)).rowCount === 1;
+export const wasCancelledBy = async (tx: Transaction, id: string, userId: string, reason: string, entityType: 'receivable' | 'payable' = 'receivable'): Promise<boolean> =>
+  (await tx.execute(sql`select 1 from audit_log where entity_type = ${entityType} and entity_id = ${id} and created_by = ${userId} and changes->'status'->>'to' = 'cancelled' and changes->'reason'->>'to' = ${reason} limit 1`)).rowCount === 1;
