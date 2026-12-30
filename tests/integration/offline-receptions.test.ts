@@ -93,6 +93,9 @@ test('a delivery captured without a signal arrives once, and its photo goes afte
 });
 
 test('two phones without a signal receive the same: both are saved, and somebody has to review it', async () => {
+  await signIn(company, 'admin');
+  await signIn(company, 'manager', [company.project]);
+  await signIn(company, 'manager'); // who is not in the project is not told
   const { order, line } = await approved();
   await expect(captureReception(store, { order_id: order, items: [{ order_item_id: line, ok_quantity: '1,5' }] })).rejects.toThrow('INVALID_DECIMAL');
   await captureReception(store, { order_id: order, items: [{ order_item_id: line, ok_quantity: '50' }] });
@@ -105,6 +108,13 @@ test('two phones without a signal receive the same: both are saved, and somebody
   const { status, receptions } = await saved(order);
   expect([status, receptions.map(({ needs_review }: { needs_review: boolean }) => needs_review).sort()]).toEqual(['received', [false, true]]);
   expect(await run(sql`select subtotal_cents::int as subtotal from payables`)).toEqual([{ subtotal: 9_250_00 }]);
+  // Who captured it could not know, and who approves orders decides what to do with it.
+  const told = await run(sql`select m.role, n.type, n.title, n.body, n.entity_id from notifications n join team_members m on m.user_id = n.user_id order by m.role`);
+  const [{ folio }] = await run(sql`select folio from purchase_orders where id = ${order}`) as [{ folio: string }];
+  const notice = { type: 'approvals', title: 'Entrega por revisar', body: `${folio}: llegó más de lo que faltaba.`, entity_id: order };
+  expect(told).toEqual([{ role: 'admin', ...notice }, { role: 'manager', ...notice }, { role: 'resident', ...notice }]);
+  await synchronize();
+  expect(await run(sql`select 1 from notifications`)).toHaveLength(3);
 });
 
 test('a delivery of an order that was cancelled is refused, and stays in the phone with its reason', async () => {

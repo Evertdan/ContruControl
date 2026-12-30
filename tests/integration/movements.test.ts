@@ -58,6 +58,19 @@ test('an income needs no approval, separates its VAT and charges no cost', async
   expect((await post(income({ occurred_on: '1999-12-31' }))).body.error).toMatchObject({ message: 'Revisa los datos del ingreso.', fields: { occurred_on: 'Revisa la fecha.' } });
 });
 
+test('money that has its own account is collected there, not written again', async () => {
+  const account = (source: string) => run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, source_id, description, due_date, subtotal_cents, tax_cents, total_cents)
+    values (${randomUUID()}, ${company.id}, 'user', 'Ana', ${company.project}, ${source}, ${source === 'estimate' ? randomUUID() : null}, 'Cuenta', '2026-01-30', 1000, 160, 1160)`);
+  expect((await post(income({ category: 'advance' }))).status).toBe(201);
+  await account('advance');
+  expect((await post(income({ category: 'advance' }))).body.error).toMatchObject({ code: 'VALIDATION_FAILED', fields: { category: expect.stringContaining('Registra ahí el cobro') } });
+  expect((await post(income({ category: 'estimate' }))).status).toBe(201);
+  await account('estimate');
+  expect((await post(income({ category: 'estimate' }))).status).toBe(422);
+  await run(sql`update receivables set status = 'cancelled'`);
+  expect((await post(income({ category: 'estimate' }))).status).toBe(201);
+});
+
 test('who cannot see incomes neither saves nor finds them', async () => {
   const [{ body: money }, { body: cost }] = [await post(income()), await post(expense())];
   await as('resident');
