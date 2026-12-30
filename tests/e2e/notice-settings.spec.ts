@@ -16,9 +16,9 @@ async function fakePush(page: Page, permission: 'granted' | 'denied') {
   }, permission);
 }
 
-async function open(page: Page, push_key: string | null = 'key') {
+async function open(page: Page, push_key: string | null = 'key', role = 'admin') {
   const server = { sent: [] as { path: string; body: unknown }[], refuse: false };
-  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [], limits: {} } } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route(/\/api\/(settings\/notifications|push-subscriptions)/, (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { types: ['receivables', 'stock'], push: true, email: true, push_key } });
     if (server.refuse) return route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'Algo falló de nuestro lado. Inténtalo de nuevo.' } } });
@@ -34,9 +34,11 @@ test('each kind of notice is chosen with a touch, and one that is not saved goes
   const server = await open(page);
   await expect(page.getByLabel('Cobros por vencer')).toBeChecked();
   await expect(page.getByLabel(/^Fallas de equipo/)).not.toBeChecked();
+  await expect(page.getByText('Lo que apagues ya no te avisa. Los avisos de algo pendiente salen de tu bandeja en unos minutos; los de algo que ya pasó se quedan.')).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
-  await page.getByLabel('Material por acabarse').click();
-  await expect.poll(() => server.sent).toEqual([{ path: '/api/settings/notifications', body: { types: ['receivables'] } }]);
+  // What this role never receives is not offered, and its stored choice travels as it was.
+  await page.getByLabel(/^Fallas de equipo/).click();
+  await expect.poll(() => server.sent).toEqual([{ path: '/api/settings/notifications', body: { types: ['receivables', 'stock', 'equipment'] } }]);
   await page.getByLabel('Por correo').click();
   await expect.poll(() => server.sent.at(-1)).toEqual({ path: '/api/settings/notifications', body: { email: false } });
   await expect(page.getByLabel('Por correo')).not.toBeChecked();
@@ -66,4 +68,21 @@ test('it says why a device cannot receive them', async ({ page }) => {
   await expect(page.getByText(/tiene bloqueados los avisos/)).toBeVisible();
   await open(page, null);
   await expect(page.getByText('Los avisos en el teléfono todavía no están disponibles.')).toBeVisible();
+});
+
+const offered = {
+  admin: ['Cobros por vencer', 'Autorizaciones', 'Obras fuera de presupuesto', 'Lista sin pasar', 'Fallas de equipo'],
+  manager: ['Autorizaciones', 'Obras fuera de presupuesto', 'Material por acabarse', 'Lista sin pasar', 'Fallas de equipo'],
+  resident: ['Autorizaciones', 'Material por acabarse', 'Lista sin pasar'],
+  accountant: ['Cobros por vencer', 'Autorizaciones'],
+};
+
+test('each role is offered only what it can receive', async ({ page }) => {
+  await fakePush(page, 'granted');
+  for (const [role, labels] of Object.entries(offered)) {
+    await open(page, 'key', role);
+    const choices = page.getByRole('group', { name: 'Qué' }).getByRole('checkbox');
+    await expect(choices).toHaveCount(labels.length);
+    for (const label of labels) await expect(page.getByLabel(new RegExp(`^${label}`))).toBeVisible();
+  }
 });

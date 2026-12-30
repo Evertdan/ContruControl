@@ -21,6 +21,14 @@ const severities: Record<Notice['severity'], { tone: Tone; icon: IconName; label
 };
 const linkOf = ({ type, entity_type, entity_id, project_id }: Notice) => (type === 'attendance' ? `/personal/lista?obra=${entity_id}` : entity_type && entity_id ? placeOf(entity_type, entity_id, project_id) : undefined);
 
+/** What the design offers to do from a notice on a desktop. It opens the same place as the notice. */
+function actionOf({ type, severity, entity_type }: Notice): string | undefined {
+  if (type === 'attendance') return undefined;
+  if (entity_type === 'expense' || entity_type === 'purchase_order') return severity === 'info' ? undefined : 'Revisar';
+  const actions: Record<string, string> = { budget_category: 'Ver obra', project: 'Ver obra', material: 'Ver inventario', equipment: 'Ver equipo', quote: 'Ver cotización' };
+  return actions[entity_type ?? ''];
+}
+
 /** What each person was told, the latest first. Opening one marks it as read. */
 export function Notices() {
   const [view, setView] = useState<string>('all');
@@ -59,7 +67,7 @@ export function Notices() {
           <h2>{nameOf(day)}</h2>
           <ul className="cc-links">
             {notices.map((one) => {
-              const [link, { tone, icon, label }] = [linkOf(one), severities[one.severity]];
+              const [link, action, { tone, icon, label }] = [linkOf(one), actionOf(one), severities[one.severity]];
               const text = (
                 <span>
                   <strong>{one.title}</strong>
@@ -67,7 +75,13 @@ export function Notices() {
                   <Badge tone={tone} icon={icon}>{label}</Badge>{!one.is_read && <> <Badge tone="info" icon="bell">Sin leer</Badge></>}
                 </span>
               );
-              return <li key={one.id}>{link ? <Link href={link} onClick={() => readOne(one)}>{text}<Icon name="chevron" /></Link> : <div className="cc-member">{text}</div>}</li>;
+              if (!link) return <li key={one.id}><div className="cc-member">{text}</div></li>;
+              return (
+                <li key={one.id}>
+                  <Link href={link} onClick={() => readOne(one)}>{text}<Icon name="chevron" /></Link>
+                  {action && <Link className="cc-btn cc-btn--secondary cc-notice-action" href={link} onClick={() => readOne(one)}>{action}</Link>}
+                </li>
+              );
             })}
           </ul>
         </section>

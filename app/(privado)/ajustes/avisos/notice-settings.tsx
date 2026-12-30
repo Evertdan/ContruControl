@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { canRing, isRinging, startRinging, stopRinging } from '@/components/navigation/this-device';
 import { Alert } from '@/components/ui/alert';
@@ -7,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
+import { noticeAudience } from '@/core/shared/notice-audience';
 import { SettingsTabs } from '../tabs';
 
 type Preferences = { types: string[]; push: boolean; email: boolean; /** Without it the server cannot call any phone. */ push_key: string | null };
@@ -30,6 +32,8 @@ export function NoticeSettings() {
 
 function Choices({ saved }: { saved: Preferences }) {
   const { busy, problem, send } = useSend();
+  const { role } = useMember().organization;
+  // The stored choice keeps every type: the same person may have another role in another company.
   const [types, setTypes] = useState(saved.types);
   const toggle = async (type: string) => {
     const before = types;
@@ -44,11 +48,11 @@ function Choices({ saved }: { saved: Preferences }) {
         <h2 id="kinds">Qué</h2>
         {problem && <Alert tone="error">{problem.message}</Alert>}
         <fieldset className="cc-form cc-fieldset" aria-labelledby="kinds" disabled={busy}>
-          {kinds.map(([type, label, detail]) => (
+          {kinds.filter(([type]) => noticeAudience[type].includes(role)).map(([type, label, detail]) => (
             <label key={type} className="cc-check"><input type="checkbox" checked={types.includes(type)} onChange={() => void toggle(type)} /><span>{label}{detail && <span className="cc-note cc-block">{detail}</span>}</span></label>
           ))}
         </fieldset>
-        <p className="cc-note">Lo que apagues tampoco aparece en tu bandeja.</p>
+        <p className="cc-note">Lo que apagues ya no te avisa. Los avisos de algo pendiente salen de tu bandeja en unos minutos; los de algo que ya pasó se quedan.</p>
       </section>
     </>
   );
