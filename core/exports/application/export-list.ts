@@ -90,11 +90,11 @@ const lists = {
     };
   },
   payroll: async (person, query, db) => {
-    const { starts_on, ends_on, status, employees, net_cents } = await getPeriod(person, query.get('period_id') ?? '', db);
+    const { starts_on, ends_on, status, employees } = await getPeriod(person, query.get('period_id') ?? '', db);
     const incomplete = employees.filter(({ missing_days }) => missing_days.length > 0);
     const stateOf = (one: (typeof employees)[number]) => (one.missing_days.length ? 'Incompleta' : one.paid_at ? 'Pagada' : one.signed_at ? 'Firmada' : status === 'cancelled' ? 'Cancelada' : 'Por firmar');
     return {
-      title: 'Prenómina', about: `Del ${formatDay(starts_on)} al ${formatDay(ends_on)}`, total: { label: 'A pagar', cents: net_cents },
+      title: 'Prenómina', about: `Del ${formatDay(starts_on)} al ${formatDay(ends_on)}`, total: { label: 'A pagar', cents: employees.reduce((sum, { pay, missing_days }) => sum + (missing_days.length ? 0 : (pay?.net_cents ?? 0)), 0) },
       notes: [...(incomplete.length ? [`Faltan días sin lista: ${incomplete.map(({ name }) => name).join(', ')}.`] : []), 'Es un control interno. No sustituye el recibo fiscal CFDI de nómina.'],
       // An incomplete one has no amount to pay yet: a figure there would be taken as good.
       tables: [{ name: 'Prenómina', columns: [text('Nombre'), number('Días'), number('Medios'), number('H. extra'), cents('Adelantos'), cents('A pagar'), text('Estado')], rows: employees.map((one) => (one.pay && !one.missing_days.length ? [one.name, one.pay.full_days, one.pay.half_days, Number(one.pay.overtime_hours), one.pay.deductions_cents, one.pay.net_cents, stateOf(one)] : [one.name, null, null, null, null, null, stateOf(one)])) }],

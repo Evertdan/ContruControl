@@ -85,13 +85,15 @@ test('a report has the flow and the result of each project', async () => {
 test('the payroll marks who has days without a list, without an amount', async () => {
   const [period, jose, raul] = [randomUUID(), randomUUID(), randomUUID()];
   for (const [id, name] of [[jose, 'José Martínez'], [raul, 'Raúl Gómez']]) await run(sql`insert into employees (id, organization_id, created_by, name, kind, category, daily_wage_cents) values (${id}, ${company.id}, 'user', ${name}, 'site', 'Oficial', 40000)`);
-  await run(sql`insert into payroll_periods (id, organization_id, created_by, project_id, starts_on, ends_on) values (${period}, ${company.id}, 'user', ${company.project}, '2026-01-13', '2026-01-13')`);
+  await run(sql`insert into payroll_periods (id, organization_id, created_by, project_id, starts_on, ends_on) values (${period}, ${company.id}, 'user', ${company.project}, '2026-01-12', '2026-01-13')`);
   await run(sql`insert into attendance (id, organization_id, created_by, employee_id, project_id, work_date, day_fraction, daily_wage_cents, overtime_hours, overtime_rate_cents) values (${randomUUID()}, ${company.id}, 'user', ${jose}, ${company.project}, '2026-01-13', 1, 40000, 2, 7500)`);
   await run(sql`insert into employee_projects (id, organization_id, created_by, employee_id, project_id, created_at) values (${randomUUID()}, ${company.id}, 'user', ${raul}, ${company.project}, '2026-01-05T18:00:00Z')`);
+  // Raúl has a paid day in a list: neither his row nor the total takes it as good yet.
+  await run(sql`insert into attendance (id, organization_id, created_by, employee_id, project_id, work_date, day_fraction, daily_wage_cents) values (${randomUUID()}, ${company.id}, 'user', ${raul}, ${company.project}, '2026-01-12', 1, 40000)`);
   const rows = await lines('payroll', { period_id: period });
   expect(rows.slice(1)).toEqual(['José Martínez,1,0,2,0.00,550.00,Por firmar', 'Raúl Gómez,,,,,,Incompleta']);
   const text = await pdf('payroll', { period_id: period });
-  for (const part of ['Del 13 ene 2026 al 13 ene 2026', 'Faltan días sin lista: Raúl Gómez.', 'No sustituye el recibo fiscal CFDI', 'A pagar $550.00']) expect(text).toContain(part);
+  for (const part of ['Del 12 ene 2026 al 13 ene 2026', 'Faltan días sin lista: Raúl Gómez.', 'No sustituye el recibo fiscal CFDI', 'A pagar $550.00']) expect(text).toContain(part);
 });
 
 test('each role exports only the lists it can see, with what it sees in them', async () => {

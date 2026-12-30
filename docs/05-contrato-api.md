@@ -177,7 +177,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/salary-advances` | Adelantos. Filtros `employee_id` y `state=open` o `all`; `pending_cents` es el saldo y, con un trabajador, `earned_cents` es lo que ganó y no se le ha pagado. No se editan: se cancelan y se capturan de nuevo |
 | `POST /api/salary-advances/:id/cancel` | Cancelar si no tiene descuentos |
 | `CRUD /api/payroll-periods` | Periodos y cálculo, de una obra o de todas, hasta 31 días. Filtros `project_id` y `status`. `GET /:id` calcula cada recibo y sus días sin lista (`missing_days`). `PATCH` solo cambia un borrador |
-| `POST /api/payroll-periods/:id/close` | Congelar. Recibe `version`, el `net_cents` que vio la persona y, si se acordó descontar menos, `deductions`. Responde `ATTENDANCE_INCOMPLETE` con los días faltantes |
+| `POST /api/payroll-periods/:id/close` | Congelar. Recibe `version`, el `net_cents` que vio la persona, el `seen` del borrador, que detecta si cambió el pago de alguien aunque el total sea igual, y, si se acordó descontar menos, `deductions`. Responde `ATTENDANCE_INCOMPLETE` con los días faltantes |
 | `POST /api/payroll-periods/:id/cancel` | Liberar las asistencias, si nadie firmó ni cobró |
 | `GET /api/payroll-items/:id` | Recibo: sus días, los renglones del cálculo y su firma. `pending_advances_cents` es lo que el trabajador debe hoy de adelantos |
 | `GET /api/payroll-items/:id/pdf` | PDF del recibo, con su firma. Responde 202 mientras se prepara |
