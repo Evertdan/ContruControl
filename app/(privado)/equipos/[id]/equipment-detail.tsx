@@ -38,7 +38,7 @@ export function EquipmentDetail({ id }: { id: string }) {
             <p className={service.isDue ? 'cc-field__error' : 'cc-note'}>{service.text}</p>
           </section>
           {one.hourly_cost && <Cost cost={one.hourly_cost} />}
-          {canManage && <Manage equipment={one} onChange={reload} />}
+          {canManage && <Manage key={one.version} equipment={one} onChange={reload} />}
         </>
       )}
     </Screen>
