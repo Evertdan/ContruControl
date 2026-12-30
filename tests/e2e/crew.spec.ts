@@ -2,8 +2,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
 const id = '30000000-0000-4000-8000-000000000001';
-const jose = { id: '20000000-0000-4000-8000-000000000001', name: 'José Martínez', category: 'Oficial albañil', status: 'active', days: 12.5, daily_wage_cents: 400_00 };
-const tomas = { ...jose, id: '20000000-0000-4000-8000-000000000002', name: 'Tomás Vega', days: 3 };
+const jose = { id: '20000000-0000-4000-8000-000000000001', name: 'José Martínez', category: 'Oficial albañil', status: 'active', days: 12.5, daily_wage_cents: 400_00, paid_cents: 4_800_00 };
+const tomas = { ...jose, id: '20000000-0000-4000-8000-000000000002', name: 'Tomás Vega', days: 3, paid_cents: 0 };
 const ivan = { ...jose, id: '20000000-0000-4000-8000-000000000003', name: 'Iván Cruz', status: 'resting', days: 0 };
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 
@@ -26,6 +26,7 @@ test('the project says who came today, and its people are changed together', asy
   await expect(page.getByText('Hoy: 1 de 2 en obra. Falta Tomás Vega.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Personal', exact: true }).and(page.locator('[aria-current=page]')).filter({ visible: true })).toBeVisible();
   await expect(page.getByText('$400.00').first()).toBeVisible();
+  for (const text of ['Total pagado', '$4,800.00', '$0.00']) await expect(page.getByText(text, { exact: true }).filter({ visible: true }).first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Cambiar personal' }).click();
   const dialog = page.getByRole('dialog', { name: 'Personal de la obra' });
@@ -49,9 +50,9 @@ test('the desktop says whose the project is and changes its status', async ({ pa
 });
 
 test('a resident sees who works there, without wages nor changes', async ({ page }) => {
-  const { daily_wage_cents: _, ...shown } = jose;
+  const { daily_wage_cents: _, paid_cents: __, ...shown } = jose;
   await open(page, 'resident', { version: 5, employees: [shown] });
   await expect(page.getByRole('link', { name: 'José Martínez' })).toBeVisible();
-  await expect(page.getByText(/Sueldo|\$/)).toHaveCount(0);
+  await expect(page.getByText(/Sueldo|Total pagado|\$/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Cambiar/ })).toHaveCount(0);
 });

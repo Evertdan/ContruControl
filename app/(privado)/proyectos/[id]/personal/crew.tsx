@@ -19,7 +19,7 @@ import { permissions } from '@/core/shared/permissions';
 import { ProjectTabs } from '../project-tabs';
 import { useProjectHeader } from '../use-project-header';
 
-type Worker = { id: string; name: string; category: string; status: WorkerStatus; days: number; daily_wage_cents?: number };
+type Worker = { id: string; name: string; category: string; status: WorkerStatus; days: number; daily_wage_cents?: number; paid_cents?: number };
 type CrewOf = { version: number; employees: Worker[]; /** Only for whoever can assign them. */ available?: Worker[] };
 type Today = { employees: { employee_id: string; saved: { day_fraction: DayFraction } | null }[] };
 
@@ -65,6 +65,7 @@ export function Crew({ id }: { id: string }) {
               { key: 'category', header: 'Puesto', cell: (one) => one.category },
               ...(permissions['worker.read_wage'][role] ? [{ key: 'wage', header: 'Sueldo por día', numeric: true, cell: (one: Worker) => formatMxn(BigInt(one.daily_wage_cents ?? 0)) }] : []),
               { key: 'days', header: 'Días aquí', numeric: true, cell: (one) => one.days },
+              ...(crew.employees[0]!.paid_cents !== undefined ? [{ key: 'paid', header: 'Total pagado', numeric: true, cell: (one: Worker) => formatMxn(BigInt(one.paid_cents!)) }] : []),
               ...(list ? [{ key: 'today', header: 'Hoy', cell: todayOf }] : []),
             ]}
           />

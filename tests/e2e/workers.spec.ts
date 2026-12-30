@@ -102,12 +102,25 @@ async function openOne(page: Page) {
   return phone;
 }
 
-test('the record says what is owed, and leaving asks for the last day', async ({ page }) => {
+test('the record says what is owed, and leaving asks for the last day', async ({ page, isMobile }) => {
+  const asked: string[] = [];
+  page.on('request', (request) => { if (/api\/(salary-advances\?.*state=open|attendance\?)/.test(request.url())) asked.push(new URL(request.url()).pathname); });
   const phone = await openOne(page);
-  await expect(page.getByText('$5,300.00')).toBeVisible();
+  await expect(seen(page, '$5,300.00')).toBeVisible();
   await expect(page.getByText('771 555 0121')).toBeVisible();
-  const period = page.getByRole('region', { name: /^Del \d+/ });
-  for (const text of ['Días completos12', 'Medios días1', 'Horas extra6']) await expect(period).toContainText(text);
+  const region = (name: RegExp | string) => page.getByRole('region', { name, exact: typeof name === 'string' });
+  if (isMobile) {
+    for (const text of ['Días completos12', 'Medios días1', 'Horas extra6']) await expect(region(/^Del \d+/)).toContainText(text);
+    await expect(seen(page, '$50.00')).toBeVisible();
+    await expect(region(/^Días del \d+/)).toHaveCount(0);
+  } else {
+    await expect(region('Sueldo por día')).toContainText('$400.00Hora extra $50.00');
+    await expect(region(/^Días del \d+ (\w+ )?al \d+ \w+$/)).toContainText('12.512 completos, 1 medio, 6 horas extra');
+    await expect(region('Por pagar')).toContainText('$5,300.00Días sin pagar $5,500.00, adelantos por descontar $200.00');
+    await expect(region(/^Del \d+/)).toHaveCount(0);
+    await expect(seen(page, '$400.00')).toHaveCount(1);
+  }
+  expect(asked.sort()).toEqual(['/api/attendance', '/api/salary-advances']);
   const receipts = page.getByRole('table', { name: 'Recibos' });
   await expect(receipts.getByRole('link', { name: '5 ene 2026 al 12 ene 2026' })).toHaveAttribute('href', '/personal/nomina/recibo/r1');
   for (const text of ['$2,800.00', '12 ene 2026', 'Firmado', 'Pendiente', 'Por firmar']) await expect(receipts.getByText(text, { exact: true })).toBeVisible();
@@ -130,6 +143,17 @@ test('the record says what is owed, and leaving asks for the last day', async ({
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('En descanso')).toBeVisible();
   expect(phone.sent).toEqual([{ status: 'terminated', last_day: '2026-01-05' }, { status: 'terminated', last_day: '2026-01-24' }, { status: 'active' }, { status: 'resting' }]);
+});
+
+test('a worker who owes is said so, with one day and one hour', async ({ page, isMobile }) => {
+  await openOne(page);
+  await page.route('**/api/attendance?*', (route) => route.fulfill({ json: { ...worked, totals: { full_days: 1, half_days: 0, absences: 0, overtime_hours: '1' } } }));
+  await page.route('**/api/salary-advances?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, pending_cents: 500_00, earned_cents: 400_00 } }));
+  await page.reload();
+  await expect(seen(page, 'Te debe')).toBeVisible();
+  await expect(seen(page, '$100.00')).toBeVisible();
+  if (!isMobile) await expect(page.getByRole('region', { name: /^Días del/ })).toContainText('11 completo, 0 medios, 1 hora extra');
+  expect(await violations(page)).toEqual([]);
 });
 
 test('a resident reads the record without money nor changes', async ({ page }) => {
@@ -155,6 +179,7 @@ test('editing sends every field with the version, and shows who changed it first
     return route.fulfill({ status: 409, json: { error: { code: 'VERSION_CONFLICT', message: 'Alguien cambió a este trabajador. Revisa los datos actuales.' } } });
   });
   await page.getByRole('link', { name: 'Editar' }).click();
+  await page.waitForURL('**/editar'); // the record names a figure like the field
   await page.getByLabel('Sueldo por día').fill('420');
   await page.getByLabel('Paga horas extra').uncheck();
   await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
