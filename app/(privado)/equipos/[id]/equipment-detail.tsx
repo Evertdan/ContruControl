@@ -14,8 +14,9 @@ import { todayIn } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { PhotoList } from '../../inventario/photos';
-import { canWork, type Equipment, type Failure, failureTypes, type HourlyCost, meterOf, ownershipOf, perHour, placeOf, serviceOf, states } from '../equipment';
+import { type Equipment, type Failure, failureTypes, type HourlyCost, meterOf, ownershipOf, perHour, placeOf, serviceOf, states } from '../equipment';
 import { Assign } from './change';
+import { RepairSheet } from './falla/[event]/repair';
 import { History } from './history';
 import { Manage } from './manage';
 
@@ -26,21 +27,31 @@ export function EquipmentDetail({ id }: { id: string }) {
   const { status, data: one, reload } = useLoad<Equipment>(`/api/equipment/${id}`);
   const canReport = canUse && one && !one.archived_at;
   const report = `/equipos/falla?equipo=${id}`;
-  const actions = canReport && (
+  const [repairing, setRepairing] = useState<Failure>();
+  // With several open failures each one is repaired from its own page: a single button would not say which.
+  const only = canManage && one?.failures.length === 1 ? one.failures[0] : undefined;
+  const repair = only && <Button onClick={() => setRepairing(only)}><Icon name="check" />Marcar reparada</Button>;
+  const actions = (canReport || repair) && (
     <>
-      <Link className="cc-btn cc-btn--secondary" href={report}>Reportar falla</Link>
-      <Link className="cc-btn cc-btn--primary" href={`/equipos/uso?equipo=${id}`}><Icon name="add" />Registrar uso</Link>
+      {canReport && (
+        <>
+          <Link className="cc-btn cc-btn--secondary" href={report}>Reportar falla</Link>
+          <Link className={`cc-btn cc-btn--${repair ? 'secondary' : 'primary'}`} href={`/equipos/uso?equipo=${id}`}><Icon name="add" />Registrar uso</Link>
+        </>
+      )}
+      {repair}
     </>
   );
   return (
-    <Screen title={one?.name ?? 'Equipo'} subtitle={one && `${ownershipOf(one)} · ${placeOf(one)}`} back="/equipos" needs="equipment.read" action={actions} footer={canReport && <Link className="cc-btn cc-btn--danger" href={report}><Icon name="warning" />Reportar falla</Link>}>
+    <Screen title={one?.name ?? 'Equipo'} subtitle={one && `${ownershipOf(one)} · ${placeOf(one)}`} back="/equipos" needs="equipment.read" action={actions} footer={repair || (canReport && <Link className="cc-btn cc-btn--danger" href={report}><Icon name="warning" />Reportar falla</Link>)}>
       {status === undefined && !one && <LoadingList label="Cargando el equipo" />}
       {status === 404 && <Message title="No encontramos este equipo" detail="Vuelve a la lista para elegir otro." />}
       {status !== undefined && status !== 404 && !one && <LoadProblem status={status} title="No pudimos cargar el equipo" onRetry={reload} />}
       {one && (
         <>
           {one.archived_at && <Alert tone="info">Este equipo está archivado. Su historial se conserva.</Alert>}
-          {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} repairHref={canManage ? `/equipos/${id}/falla/${failure.id}` : undefined} />)}
+          {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} href={`/equipos/${id}/falla/${failure.id}`} />)}
+          {repair && canReport && <div className="cc-only-phone"><Link className="cc-btn cc-btn--tertiary" href={report}>Reportar otra falla</Link></div>}
           <Figures key={one.version} equipment={one} />
           <div className="cc-company">
             <div className="cc-stack">
@@ -62,6 +73,7 @@ export function EquipmentDetail({ id }: { id: string }) {
           {canManage && <Manage key={one.version} equipment={one} onChange={reload} />}
         </>
       )}
+      {one && repairing && <RepairSheet one={one} failure={repairing} onClose={() => { setRepairing(undefined); reload(); }} />}
     </Screen>
   );
 }
@@ -130,19 +142,21 @@ function Shortcuts({ equipment, canUse, canManage, onChange }: { equipment: Equi
   );
 }
 
-function OpenFailure({ failure, repairHref }: { failure: Failure; repairHref: string | undefined }) {
+function OpenFailure({ failure, href }: { failure: Failure; href: string }) {
   const isStopped = failure.severity === 'critical';
+  const usable = isStopped ? 'No se puede usar.' : failure.severity === 'medium' ? 'Úsalo con cuidado.' : 'Puede seguir trabajando.';
   return (
-    <section className="cc-card cc-section" aria-label="Falla sin resolver">
-      <Alert tone={isStopped ? 'error' : 'warning'}>{isStopped ? 'No se puede usar.' : failure.severity === 'medium' ? 'Úsalo con cuidado.' : 'Puede seguir trabajando.'}</Alert>
-      <p>{failure.description}</p>
-      <dl className="cc-facts">
-        <div><dt>Tipo</dt><dd>{failureTypes[failure.failure_type] ?? 'Otra'}</dd></div>
-        <div><dt>Puede usarse</dt><dd>{canWork[failure.severity]}</dd></div>
-        <div><dt>Reportada</dt><dd>{[momentName(failure.reported_at, new Date()), failure.reported_by].filter(Boolean).join(' · ')}</dd></div>
-      </dl>
-      <PhotoList photos={failure.photos ?? []} label="la falla" />
-      {repairHref && <Link className="cc-btn cc-btn--secondary" href={repairHref}>Marcar reparada</Link>}
+    <section className="cc-section" aria-label="Falla sin resolver">
+      <Alert tone={isStopped ? 'error' : 'warning'}>{failure.description.replace(/\.*$/, '.')} {usable}</Alert>
+      <div className="cc-card cc-section">
+        <h2 className="cc-only-desktop">Falla</h2>
+        <dl className="cc-facts">
+          <div><dt>Tipo</dt><dd>{failureTypes[failure.failure_type] ?? 'Otra'}</dd></div>
+          <div><dt>Reportó</dt><dd>{[failure.reported_by, momentName(failure.reported_at, new Date())].filter(Boolean).join(', ')}</dd></div>
+        </dl>
+        <PhotoList photos={failure.photos ?? []} label="la falla" />
+      </div>
+      <Link className="cc-btn cc-btn--secondary" href={href}><Icon name="warning" />Ver la falla</Link>
     </section>
   );
 }

@@ -58,3 +58,14 @@ test('without machines in their projects it says so', async ({ page }) => {
   await open(page, '/equipos/falla', []);
   await expect(page.getByText('No tienes equipos a cargo')).toBeVisible();
 });
+
+test('the options have no circle, and a phone sends from the bottom while a desktop can cancel', async ({ page, isMobile }) => {
+  await open(page, `/equipos/falla?equipo=${digger}`);
+  for (const name of ['Hidráulica', 'Con cuidado']) expect((await page.getByLabel(name).boundingBox())!.width).toBeLessThan(2);
+  const top = async (name: string) => (await page.getByRole('group', { name: '¿Puede seguir trabajando?' }).getByText(name, { exact: true }).boundingBox())!.y;
+  expect(await top('No')).toBe(await top('Sí'));
+  const send = (await page.getByRole('button', { name: 'Reportar falla' }).boundingBox())!;
+  if (isMobile) expect(page.viewportSize()!.height - (send.y + send.height)).toBeLessThan(24);
+  await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveCount(isMobile ? 0 : 1);
+  if (!isMobile) await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', `/equipos/${digger}`);
+});
