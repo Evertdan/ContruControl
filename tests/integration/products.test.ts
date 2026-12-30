@@ -62,12 +62,32 @@ test('each price keeps its date, its author and how much it moved', async () => 
   const { prices, current_price_cents } = await detail(id);
   expect(current_price_cents).toBe(185_00);
   expect(prices).toMatchObject([{ price_cents: 185_00, change_cents: 10_00, created_by: userId, recorded_at: expect.stringMatching(/^\d{4}-/) }, { price_cents: 175_00, change_cents: 5_00 }, { price_cents: 170_00, change_cents: null }]);
+  await as('manager');
   await price(id, 180_00);
   expect(await list()).toMatchObject([{ current_price_cents: 180_00, change_cents: -5_00 }]);
   await price(id, 180_00);
   expect(await list()).toMatchObject([{ current_price_cents: 180_00, change_cents: 0, priced_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) }]);
   expect((await price(id, 0)).status).toBe(422);
   expect((await run(sql`select summary from audit_log where action = 'product.write' and summary like 'Actualizó%' order by created_at limit 1`))[0]).toEqual({ summary: 'Actualizó el precio de Cemento gris 50 kg a $175.00.' });
+});
+
+test('only a manager or an Admin lowers a price', async () => {
+  const { body: { id } } = await create();
+  await as('resident');
+  const { status, body } = await price(id, 169_99);
+  expect([status, body.error]).toMatchObject([403, { code: 'FORBIDDEN', fields: { price_cents: 'Solo un gerente o un Admin puede bajar un precio.' } }]);
+  // Nothing of it stays, and the same price or a higher one is still theirs.
+  expect(await detail(id)).toMatchObject({ current_price_cents: 170_00, prices: [{ price_cents: 170_00 }] });
+  expect([(await price(id, 170_00)).status, (await price(id, 175_00)).status, (await price(id, 174_99)).status]).toEqual([201, 201, 403]);
+  for (const [role, cents] of [['manager', 160_00], ['admin', 150_00]] as const) { await as(role); expect((await price(id, cents)).status).toBe(201); }
+  // One that was saved is answered as saved, although the price rose since.
+  const [resident, mine] = [await as('resident'), randomUUID()];
+  await price(id, 155_00, mine);
+  await as('admin');
+  await price(id, 165_00);
+  vi.mocked(currentIdentity).mockResolvedValue(resident);
+  expect((await price(id, 155_00, mine)).status).toBe(200);
+  expect((await detail(id)).current_price_cents).toBe(165_00);
 });
 
 test('two prices at the same time leave the last one as the current', async () => {

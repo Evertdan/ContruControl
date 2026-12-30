@@ -15,7 +15,7 @@ import { canDo, type Order } from '../order';
 
 export type Step = 'submit' | 'approve' | 'reopen' | 'reject' | 'cancel';
 const asks = {
-  submit: { title: '¿Enviar el pedido?', confirm: 'Enviar', detail: 'Toma su folio. Si pasa tu límite, espera autorización antes de compartirse.' },
+  submit: { title: '¿Enviar el pedido?', confirm: 'Enviar', detail: 'Toma su folio. Si pasa tu límite, o si registraste tú un producto y nadie más confirmó su precio, espera autorización antes de compartirse.' },
   approve: { title: '¿Autorizar este pedido?', confirm: 'Autorizar', detail: 'Ya se podrá compartir con el proveedor y recibir.' },
   reopen: { title: '¿Regresar a borrador?', confirm: 'Regresar a borrador', detail: 'Conserva su folio, pero tendrá que autorizarse otra vez.' },
 };

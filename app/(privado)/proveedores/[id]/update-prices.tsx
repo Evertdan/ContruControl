@@ -1,11 +1,13 @@
 'use client';
 import { type FormEvent, useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { centsOf } from '@/core/shared/money';
+import { permissions } from '@/core/shared/permissions';
 import type { Product } from '../product';
 
 const written = (cents: number) => (cents / 100).toFixed(2);
@@ -13,6 +15,7 @@ type Entry = { text: string; /** The one of this change: sending it again does n
 
 /** Several prices at once. Each one is saved on its own, and only the ones that changed. */
 export function UpdatePrices({ products, onDone, onClose }: { products: Product[]; onDone: (count: number) => void; onClose: () => void }) {
+  const { organization: { role } } = useMember();
   const { busy, problem, send } = useSend();
   const [entries, setEntries] = useState<Record<string, Entry>>({});
   const [saved, setSaved] = useState<Record<string, number>>({});
@@ -46,7 +49,7 @@ export function UpdatePrices({ products, onDone, onClose }: { products: Product[
             onChange={({ target }) => setEntries((all) => ({ ...all, [one.id]: { text: target.value, id: crypto.randomUUID() } }))}
           />
         ))}
-        <Alert tone="info">No cambia pedidos ya creados.</Alert>
+        <Alert tone="info">No cambia pedidos ya creados.{!permissions['product.lower_price'][role] && ' Para bajar un precio, pídelo a un gerente o a un Admin.'}</Alert>
         <div className="cc-row">
           <Button variant="secondary" className="cc-only-desktop" onClick={close}>Cancelar</Button>
           <Button type="submit" busy={busy}>Guardar</Button>

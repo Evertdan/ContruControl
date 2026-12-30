@@ -79,6 +79,7 @@ const reviewed = `
   product.read                  A A A A
   product.write                 A A A -
   product.update                A A - -
+  product.lower_price           A A - -
   order.read                    A a a A
   order.create                  A a a -
   order.update                  A a o -

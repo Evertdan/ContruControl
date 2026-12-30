@@ -74,6 +74,8 @@ const matrix = {
   'product.read': { ...everywhere, resident: all },
   'product.write': { ...office, resident: all },
   'product.update': office,
+  // Or a resident would lower a price to avoid the approval of an order.
+  'product.lower_price': office,
   'order.read': everyone,
   'order.create': site,
   'order.update': { ...site, resident: 'own' },

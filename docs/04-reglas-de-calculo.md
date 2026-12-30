@@ -261,6 +261,8 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Nadie aprueba lo que creó, salvo el Admin. Lo que crea un Admin queda aprobado.
 - Lo que crea un gerente y supera el límite directo lo aprueba el Admin.
 - Confirmar material de más compara el nuevo total del pedido, con IVA y con lo ya confirmado, contra el límite del gerente. Si lo pasa, decide un Admin. En un pedido para bodega decide un Admin desde el límite directo.
+- Si un gerente aumenta el pedido de otra persona y ese pedido necesita autorización, la da un Admin, aunque después lo envíe quien lo hizo. Si el total vuelve a lo que era antes del aumento, o a menos, se empieza de nuevo.
+- Un pedido con un producto que registró quien lo hizo o lo envía siempre necesita autorización, aunque no pase del límite, hasta que otra persona confirme su precio. Lo confirma al registrar un precio de ese producto o al autorizar un pedido que lo lleva a ese precio o a uno menor. Un Admin no la necesita.
 - Al guardar queda escrito quién debe autorizar. Cambiar los límites no reevalúa registros anteriores.
 
 ### Prenómina
