@@ -21,7 +21,7 @@ const views = [['', 'Todos'], ['in', 'Entradas'], ['out', 'Salidas'], ['transfer
 /** Everything that moved. From a material, only its own. */
 export function Movements() {
   const material = useAskedId('material');
-  return material === undefined ? null : <List material={material} />;
+  return material === undefined ? null : <List key={material} material={material} />;
 }
 
 function List({ material }: { material: string }) {

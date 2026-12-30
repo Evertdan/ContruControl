@@ -5,9 +5,11 @@ import { Screen } from '@/components/navigation/screen';
 import { Badge } from '@/components/ui/badge';
 import { SelectField, TextField } from '@/components/ui/field';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { useMember } from '@/components/navigation/member';
 import { useAskedId } from '@/components/use-asked-id';
 import { useLoad } from '@/components/use-load';
 import { mul } from '@/core/shared/money';
+import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { History, type Price } from '../producto/[id]/history';
 import { lastMove, type Move } from '../product';
@@ -45,6 +47,7 @@ export function ComparePrices() {
 }
 
 function Offers({ id }: { id: string }) {
+  const canOrder = Boolean(permissions['order.create'][useMember().organization.role]);
   const { status, data: material, reload } = useLoad<Compared>(`/api/materials/${id}/prices`);
   const [quantity, setQuantity] = useState('');
   if (status === undefined) return <LoadingList label="Comparando" />;
@@ -71,6 +74,7 @@ function Offers({ id }: { id: string }) {
           <p aria-live="polite">La diferencia con el siguiente es de {money(next.over_cheapest_cents)} por {unit}{isAmount && <>: <strong>{money(Number(mul(BigInt(next.over_cheapest_cents), amount)))}</strong> en {amount}</>}. No incluye flete.</p>
         </section>
       )}
+      {canOrder && <div className="cc-row"><Link className="cc-btn cc-btn--primary" href={`/pedidos/nuevo?proveedor=${cheapest.supplier_id}&producto=${cheapest.product_id}`}>{next ? 'Pedir al más barato' : 'Hacer pedido'}</Link></div>}
       <CheapestHistory offer={cheapest} />
     </>
   );

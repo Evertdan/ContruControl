@@ -18,6 +18,7 @@ import { useOwnPlaces } from '../own-places';
 import { levels, type Movement, type Stock } from '../stock';
 import { Count } from './count';
 import { Minimum } from './minimum';
+import { OrderIt } from './order-it';
 
 /** Where there is of a material, and how it got there. */
 export function MaterialDetail({ id }: { id: string }) {
@@ -56,6 +57,7 @@ export function MaterialDetail({ id }: { id: string }) {
             {material.value_cents !== undefined && <p>Valor al último costo: <strong>{money(material.value_cents)}</strong></p>}
           </section>
           <MoveLinks material={id} />
+          <OrderIt material={material} />
           {own.length > 0 && (
             <div className="cc-row">
               <Button variant="secondary" onClick={() => setStep('count')}>Ajustar existencia</Button>
