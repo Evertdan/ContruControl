@@ -1,5 +1,6 @@
 'use client';
 import { type FormEvent, useState } from 'react';
+import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
@@ -7,6 +8,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
+import { permissions } from '@/core/shared/permissions';
 import type { StepProps } from './actions';
 
 const periods = [['day', 'Día', 'día'], ['week', 'Semana', 'semana'], ['month', 'Mes', 'mes']] as const;
@@ -16,6 +18,7 @@ export function Rent({ tool, onClose, onDone }: StepProps) {
   const { busy, problem, send } = useSend();
   const [id] = useState(() => crypto.randomUUID());
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const canCollect = permissions['income.create'][useMember().organization.role] === 'organization';
   const [period, setPeriod] = useState<(typeof periods)[number][0]>('week');
   const [wrong, setWrong] = useState<Record<string, string>>({});
   const errors = { ...problem?.fields, ...wrong };
@@ -46,7 +49,7 @@ export function Rent({ tool, onClose, onDone }: StepProps) {
         <TextField label="Total acordado" name="total" inputMode="decimal" autoComplete="off" hint="Lo que te pagará por todo el tiempo, con IVA si lleva factura." error={errors.total_cents} />
         <TextField label="Fecha en que pagará" type="date" name="due_date" defaultValue={today} error={errors.due_date} />
         <label className="cc-check"><input type="checkbox" name="has_invoice" />Lleva factura</label>
-        <p className="cc-note">Se crea su cuenta por cobrar. Si ya te pagó, regístralo en ella.</p>
+        <p className="cc-note">Se crea su cuenta por cobrar. {canCollect ? 'Si ya te pagó, regístralo en ella.' : 'Si ya te pagó, pide a Contabilidad que lo registre.'}</p>
         <div className="cc-row">
           <Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button>
           <Button type="submit" busy={busy}>Registrar renta</Button>
