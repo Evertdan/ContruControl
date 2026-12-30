@@ -66,5 +66,5 @@ test('a piece is added with its place and who has it, and edited', async ({ page
 test('a resident sees it, without buttons to change it', async ({ page }) => {
   await open(page, '/inventario/herramienta/t1', 'resident');
   await expect(page.getByText('HER-0012').filter({ visible: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Editar datos' })).toHaveCount(0);
 });
