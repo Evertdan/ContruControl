@@ -48,8 +48,10 @@ function OfficeStart() {
   const { shown, failed, reload } = useDashboard({ ...(period !== 'month' && { period }), ...(projectId && { project_id: projectId }) });
   const data = shown?.data;
   const updated = data && momentName(data.generated_at, new Date());
+  const quote = Boolean(permissions['quote.create'][organization.role]) && <Link className="cc-btn cc-btn--primary" href="/cotizaciones/nueva">Nueva cotización</Link>;
+  const report = Boolean(permissions['project.read_costs'][organization.role]) && <Link className="cc-btn cc-btn--secondary" href="/reportes">Descargar reporte</Link>;
   return (
-    <Screen title={name ? `Hola, ${name}` : 'Hola'} subtitle={[organization.name, updated && `Actualizado ${updated}`].filter(Boolean).join(' · ')}>
+    <Screen title={name ? `Hola, ${name}` : 'Hola'} subtitle={[organization.name, updated && `Actualizado ${updated}`].filter(Boolean).join(' · ')} action={<>{report}{quote}</>}>
       {shown?.isSaved && <Alert tone="warning" action={<Button variant="secondary" onClick={reload}>Actualizar</Button>}>Estos datos son de {updated}. Pueden haber cambiado.</Alert>}
       {Boolean(permissions['income.read'][organization.role]) && (
         <div className="cc-pills" role="group" aria-label="Periodo">
@@ -65,7 +67,7 @@ function OfficeStart() {
       {!data && !failed && <LoadingList label="Cargando tu resumen" />}
       {failed && <LoadProblem status={navigator.onLine ? 500 : 0} title="No pudimos cargar tu resumen" onRetry={reload} />}
       {data?.money && <Amounts money={data.money} today={data.today} />}
-      {Boolean(permissions['quote.create'][organization.role]) && <Link className="cc-btn cc-btn--primary" href="/cotizaciones/nueva">Nueva cotización</Link>}
+      {quote && <div className="cc-only-phone">{quote}</div>}
       {data && (
         <div className="cc-columns">
           <Attention attention={data.attention} today={data.today} />

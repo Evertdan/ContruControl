@@ -87,3 +87,13 @@ test('a worker has their days with the totals', async ({ page }) => {
   await page.getByRole('button', { name: 'Anteriores' }).click();
   await expect.poll(() => asked.at(-1)).toContain('from=2026-01-05&to=2026-01-18');
 });
+
+test('the week leads to the payroll for who sees it, and says when nothing is missing', async ({ page }) => {
+  await enter(page, 'accountant');
+  await page.route('**/api/attendance**', (route) => route.fulfill({ json: { days: week, employees: [{ ...jose, days: [], missing: [] }] } }));
+  await page.goto('/personal/asistencia');
+  await expect(page.getByRole('link', { name: 'Prenómina' })).toHaveAttribute('href', '/personal/nomina');
+  await expect(page.getByText('Semana completa.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Semana anterior' }).click();
+  await expect(page.getByText('Semana completa.')).toBeVisible();
+});

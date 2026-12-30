@@ -85,6 +85,7 @@ async function openOne(page: Page) {
   const phone = { worker: { ...jose } as object, sent: [] as unknown[] };
   await page.route(`**/api/employees/${jose.id}`, (route) => route.fulfill({ json: phone.worker }));
   await page.route('**/api/employees?*', (route) => route.fulfill({ json: { ...list, data: [jose] } }));
+  await page.route('**/payslips?*', (route) => route.fulfill({ json: { next_cursor: null, data: [{ id: 'r2', starts_on: '2026-01-13', ends_on: '2026-01-27', net_cents: 5_100_00, paid_on: null, is_signed: false }, { id: 'r1', starts_on: '2026-01-05', ends_on: '2026-01-12', net_cents: 2_800_00, paid_on: '2026-01-12', is_signed: true }] } }));
   await page.route('**/api/salary-advances?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, pending_cents: 200_00, earned_cents: 5_500_00 } }));
   await page.route(`**/api/employees/${jose.id}/status`, (route) => {
     const change = route.request().postDataJSON();
@@ -101,6 +102,9 @@ test('the record says what is owed, and leaving asks for the last day', async ({
   const phone = await openOne(page);
   await expect(page.getByText('$5,300.00')).toBeVisible();
   await expect(page.getByText('771 555 0121')).toBeVisible();
+  const receipts = page.getByRole('table', { name: 'Recibos' });
+  await expect(receipts.getByRole('link', { name: '5 ene 2026 al 12 ene 2026' })).toHaveAttribute('href', '/personal/nomina/recibo/r1');
+  for (const text of ['$2,800.00', '12 ene 2026', 'Firmado', 'Pendiente', 'Por firmar']) await expect(receipts.getByText(text, { exact: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Dar de baja' }).click();
   const dialog = page.getByRole('dialog', { name: 'Dar de baja' });
@@ -149,4 +153,11 @@ test('editing sends every field with the version, and shows who changed it first
   await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
   await expect(page.getByRole('button', { name: 'Ver los datos actuales' })).toBeVisible();
   expect(sent).toEqual({ name: 'José Martínez', kind: 'site', category: 'Oficial albañil', work_hours: '8', lunch_hours: '1', phone: '771 555 0121', daily_wage_cents: 420_00, pays_overtime: false, overtime_rate_cents: null, version: 1 });
+});
+
+test('a manager without receipts in their projects is not told that the worker has none', async ({ page }) => {
+  await openOne(page);
+  await page.route('**/payslips?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Recibos' }).getByText('No hay recibos de tus obras.')).toBeVisible();
 });

@@ -46,3 +46,12 @@ test('with two projects each one leads to its own list, and what was taken witho
   await expect(day.getByText('2 de 2 en obra')).toBeVisible();
   await expect(day.getByText('Guardada, falta subirla')).toBeVisible();
 });
+
+test('a delivery that is expected leads to its receiving screen', async ({ page }) => {
+  const order = (last: number, more: object) => ({ id: `70000000-0000-4000-8000-00000000000${last}`, folio: `PED-2026-004${last}`, status: 'approved', project_id: garcia.id, required_date: '2026-01-30', items: [{ id: `i${last}`, quantity: '10', received_quantity: '0' }], ...more });
+  await open(page, [garcia], [order(5, {}), order(6, { status: 'received' }), order(7, { project_id: norte.id })].map((one) => ['purchase_order', one]));
+  const link = page.getByRole('region', { name: 'Hoy en Casa García' }).getByRole('link', { name: /Entrega por recibir/ });
+  await expect(link).toHaveCount(1);
+  await expect(link).toContainText('PED-2026-0045 · 30 ene 2026');
+  await expect(link).toHaveAttribute('href', '/pedidos/recibir?id=70000000-0000-4000-8000-000000000005');
+});

@@ -162,3 +162,15 @@ export async function findPrintedReceipt(tx: Transaction, id: string): Promise<P
     from payroll_items i join employees e on e.id = i.employee_id join payroll_periods r on r.id = i.period_id join organizations o on o.id = i.organization_id where i.id = ${id}`);
   return rows[0];
 }
+
+export type WorkerPayslip = { id: string; starts_on: string; ends_on: string; net_cents: number; paid_on: string | null; is_signed: boolean };
+/** The latest period first, without the cancelled ones. `projectIds` leaves out the periods of the whole company and of other projects. */
+export async function listPayslips(tx: Transaction, { after, limit }: Page, employeeId: string, projectIds?: string[]): Promise<WorkerPayslip[]> {
+  const { rows } = await tx.execute<WorkerPayslip>(sql`
+    select i.id, p.starts_on::text as starts_on, p.ends_on::text as ends_on, i.net_cents::float8 as net_cents, (i.paid_at at time zone o.timezone)::date::text as paid_on, i.signed_at is not null as is_signed
+    from payroll_items i join payroll_periods p on p.id = i.period_id join organizations o on o.id = i.organization_id
+    where i.employee_id = ${employeeId} and p.status <> 'cancelled' ${projectIds ? sql`and p.project_id = any(${sql.param(projectIds)}::uuid[])` : sql``}
+      ${after ? sql`and (p.ends_on::text, i.id) < (${after[0]}, ${after[1]}::uuid)` : sql``}
+    order by p.ends_on desc, i.id desc limit ${limit + 1}`);
+  return rows;
+}

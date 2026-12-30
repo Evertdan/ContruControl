@@ -4,16 +4,18 @@ import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { payments } from '@/db/advances';
+import { employees } from '@/db/employees';
 import { database, type Database } from '@/db/client';
 import { findFile, isUsedElsewhere } from '@/db/files';
 import { nextFolio } from '@/db/folios';
-import { findReceipt, payReceipt, receiptDays, setPeriodStatus, signReceipt, type SavedReceipt } from '@/db/payroll';
+import { findReceipt, listPayslips, payReceipt, receiptDays, setPeriodStatus, signReceipt, type SavedReceipt } from '@/db/payroll';
 import { findProject } from '@/db/projects';
-import { createRecord } from '@/db/records';
+import { createRecord, findRecord } from '@/db/records';
 import { lockOperation } from '@/db/sync';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
+import { readPage, toPage } from '@/lib/server/page';
 import { receiptLines, type ReceiptDay, type ReceiptLine } from '../domain/receipt';
 import { findVisiblePeriod } from './payroll';
 
@@ -37,6 +39,16 @@ export async function readReceipt(tx: Transaction, person: AuthContext, id: stri
 export async function getReceipt(person: AuthContext, id: string, db: Database = database()): Promise<Receipt> {
   authorize(person, 'payroll.read');
   return withOrganization(db, person.organizationId, (tx) => readReceipt(tx, person, id));
+}
+
+/** The receipts of one worker, in pages. */
+export async function getPayslips(person: AuthContext, employeeId: string, query: URLSearchParams, db: Database = database()) {
+  const projectIds = authorize(person, 'payroll.read') === 'organization' ? undefined : person.projectIds;
+  const page = readPage(query);
+  return withOrganization(db, person.organizationId, async (tx) => {
+    await findRecord(tx, employees, employeeId); // another company has no such worker
+    return toPage(await listPayslips(tx, page, employeeId, projectIds), page, ({ ends_on }) => ends_on);
+  });
 }
 
 /** The worker signs on the phone of who pays, with an image that this person just uploaded. It is signed once. */

@@ -6,6 +6,7 @@ import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
@@ -17,6 +18,7 @@ import { permissions } from '@/core/shared/permissions';
 import { statusLook, type Worker, workOf } from '../worker';
 import { Advances } from './advances';
 import { Owed } from './owed';
+import { Payslips } from './payslips';
 import { ChangeStatus, Terminate } from './status-sheets';
 
 const money = (cents: number) => formatMxn(BigInt(cents));
@@ -39,15 +41,17 @@ export function WorkerDetail({ id }: { id: string }) {
   const canWrite = Boolean(permissions['worker.write'][role]);
   const seesPay = Boolean(permissions['payroll.read'][role]);
   const { busy, problem, send } = useSend();
-  const [open, setOpen] = useState<'status' | 'terminate'>();
+  const [open, setOpen] = useState<'status' | 'terminate' | 'advance'>();
   const [turn, setTurn] = useState(0); // another number reads again what is owed
   const close = () => setOpen(undefined);
   const done = () => { close(); reload(); };
   const comeBack = async () => { if (await send('POST', `/api/employees/${id}/status`, { status: 'active' })) reload(); };
   const hasLeft = worker?.status === 'terminated';
   const edit = canWrite && <Link className="cc-btn cc-btn--primary" href={`/personal/${id}/editar`}>Editar</Link>;
+  const canAdvance = worker && !hasLeft && seesPay && Boolean(permissions['payroll.write'][role]);
+  const actions = <>{canAdvance && <Button variant="secondary" onClick={() => setOpen('advance')}><Icon name="wallet" />Registrar adelanto</Button>}{edit}</>;
   return (
-    <Screen title={worker?.name ?? 'Trabajador'} subtitle={worker && workOf(worker)} back="/personal" needs="worker.read" action={edit}>
+    <Screen title={worker?.name ?? 'Trabajador'} subtitle={worker && workOf(worker)} back="/personal" needs="worker.read" action={actions}>
       {problem && <Alert tone="error">{problem.message}</Alert>}
       {status === undefined && <LoadingList label="Cargando al trabajador" />}
       {status === 404 && <Message title="No encontramos a este trabajador" detail="Vuelve a la lista para elegir otro." />}
@@ -63,7 +67,8 @@ export function WorkerDetail({ id }: { id: string }) {
           {seesPay && <Owed key={turn} id={id} />}
         </div>
       )}
-      {worker && seesPay && <Advances worker={worker} canGive={!hasLeft} onChange={() => setTurn(turn + 1)} />}
+      {worker && seesPay && <Payslips id={id} />}
+      {worker && seesPay && <Advances worker={worker} canGive={!hasLeft} isGiving={open === 'advance'} onGive={(wants) => setOpen(wants ? 'advance' : undefined)} onChange={() => setTurn(turn + 1)} />}
       {worker && <Link className="cc-btn cc-btn--secondary" href={`/personal/${id}/asistencia`}>Ver su asistencia</Link>}
       {worker && canWrite && (
         <div className="cc-row">

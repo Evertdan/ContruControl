@@ -27,8 +27,9 @@ export function Week() {
   const projects = useLoad<Projects>('/api/projects?status=active&limit=100');
   const projectId = asked ?? projects.data?.data[0]?.id;
   const project = projects.data?.data.find(({ id }) => id === projectId);
+  const payroll = Boolean(permissions['payroll.read'][role]) && <Link className="cc-btn cc-btn--primary" href="/personal/nomina">Prenómina</Link>;
   return (
-    <Screen title="Asistencia" subtitle={project && `${project.name} · ${spanName(from, addDays(from, 5))}`} back="/personal" needs="attendance.read">
+    <Screen title="Asistencia" subtitle={project && `${project.name} · ${spanName(from, addDays(from, 5))}`} back="/personal" needs="attendance.read" action={payroll || undefined}>
       {projects.status === undefined && <LoadingList label="Cargando tus obras" />}
       {projects.status !== undefined && !projects.data && <LoadProblem status={projects.status} title="No pudimos cargar tus obras" onRetry={projects.reload} />}
       {projects.data?.data.length === 0 && <Message title="No tienes obras activas" detail="La asistencia se consulta por obra." />}
@@ -41,6 +42,7 @@ export function Week() {
             <Button variant="secondary" onClick={() => setFrom(addDays(from, -7))}>Semana anterior</Button>
             <Button variant="secondary" disabled={addDays(from, 7) > today} onClick={() => setFrom(addDays(from, 7))}>Semana siguiente</Button>
           </div>
+          {payroll && <div className="cc-only-phone">{payroll}</div>}
           <Days projectId={projectId} from={from} today={today} canWrite={Boolean(permissions['attendance.write'][role])} />
         </>
       )}
@@ -75,6 +77,7 @@ function Days({ projectId, from, today, canWrite }: { projectId: string; from: s
         />
       </section>
       {late.length > 0 && <Alert tone="warning">{late.length === 1 ? 'A 1 persona le falta' : `A ${late.length} personas les falta`} la lista de {lateDays.map(dayName).join(', ')}. Sin ella no se cierra la prenómina.</Alert>}
+      {late.length === 0 && addDays(from, 5) < today && <Alert tone="success">Semana completa.</Alert>}
       {canWrite && <p className="cc-note">Toca un día para corregirlo. Un día ya pagado no cambia.</p>}
       {correcting && <CorrectDay projectId={projectId} {...correcting} isPast={correcting.date < today} onClose={() => setCorrecting(undefined)} onDone={() => { setCorrecting(undefined); reload(); }} />}
     </>

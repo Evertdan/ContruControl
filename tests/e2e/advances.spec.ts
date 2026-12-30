@@ -9,6 +9,7 @@ async function open(page: Page, role: string) {
   const server = { advances: [advance(1), advance(2, { recovered_cents: 200_00 }), advance(3, { recovered_cents: 500_00 })] as ReturnType<typeof advance>[], sent: [] as Record<string, unknown>[], isLost: false };
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route(`**/api/employees/${jose.id}`, (route) => route.fulfill({ json: jose }));
+  await page.route('**/payslips?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
   await page.route('**/api/salary-advances?*', (route) => route.fulfill({ json: { data: server.advances, next_cursor: null, earned_cents: 5_300_00, pending_cents: server.advances.reduce((all, one) => all + (one.cancelled_at ? 0 : one.amount_cents - one.recovered_cents), 0) } }));
   await page.route('**/api/salary-advances', (route) => {
     const body = route.request().postDataJSON();
@@ -33,8 +34,9 @@ test('an advance is given once and changes what is owed', async ({ page }) => {
   const section = page.getByRole('region', { name: 'Adelantos' });
   for (const text of ['Por descontar', 'Falta descontar $300.00', 'Descontado']) await expect(section.getByText(text, { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Por pagar' }).getByText('$4,500.00')).toBeVisible();
-  await section.getByRole('button', { name: 'Registrar adelanto' }).click();
+  await page.getByRole('button', { name: 'Registrar adelanto' }).click();
   const sheet = page.getByRole('dialog', { name: 'Registrar adelanto' });
+  await expect(sheet.getByText('Lleva ganado $5,300.00 en días sin pagar.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Registrar' }).click();
   await expect(sheet.getByText('Escribe cuánto le diste.')).toBeVisible();
   expect(await violations(page)).toEqual([]);

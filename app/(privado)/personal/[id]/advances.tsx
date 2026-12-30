@@ -9,6 +9,7 @@ import { LoadMore } from '@/components/ui/load-more';
 import { LoadProblem } from '@/components/ui/states';
 import { Sheet } from '@/components/ui/sheet';
 import { useList } from '@/components/use-list';
+import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { paymentMethods } from '@/core/finance/domain/expense';
 import { formatDay, todayIn } from '@/core/shared/dates';
@@ -23,13 +24,13 @@ const stateOf = ({ amount_cents, recovered_cents, cancelled_at }: Advance) => {
   return <Badge tone="warning" icon="clock">{recovered_cents > 0 ? `Falta descontar ${money(amount_cents - recovered_cents)}` : 'Por descontar'}</Badge>;
 };
 
-type Props = { worker: { id: string; name: string }; /** Nobody would pay who already left. */ canGive: boolean; onChange: () => void };
+type Props = { worker: { id: string; name: string }; /** Nobody would pay who already left. */ canGive: boolean; isGiving: boolean; onGive: (wants: boolean) => void; onChange: () => void };
 /** The money given before the pay. Only for who sees the payroll. */
-export function Advances({ worker, canGive, onChange }: Props) {
+export function Advances({ worker, canGive, isGiving, onGive, onChange }: Props) {
   const { rows, status, reload, next } = useList<Advance>('/api/salary-advances', { employee_id: worker.id, state: 'all' });
-  const [open, setOpen] = useState<'new' | Advance>();
+  const [open, setOpen] = useState<Advance>();
   const canWrite = Boolean(permissions['payroll.write'][useMember().organization.role]);
-  const close = () => setOpen(undefined);
+  const close = () => { setOpen(undefined); onGive(false); };
   const done = () => { close(); reload(); onChange(); };
   return (
     <section className="cc-card cc-section" aria-labelledby="advances">
@@ -50,15 +51,16 @@ export function Advances({ worker, canGive, onChange }: Props) {
         </ul>
       )}
       <LoadMore {...next} />
-      {canWrite && canGive && <Button variant="secondary" onClick={() => setOpen('new')}>Registrar adelanto</Button>}
-      {open === 'new' && <GiveAdvance worker={worker} onDone={done} onClose={close} />}
-      {open && open !== 'new' && <CancelAdvance advance={open} onDone={done} onClose={close} />}
+      {canWrite && canGive && <div className="cc-only-phone"><Button variant="secondary" onClick={() => onGive(true)}>Registrar adelanto</Button></div>}
+      {isGiving && <GiveAdvance worker={worker} onDone={done} onClose={close} />}
+      {open && <CancelAdvance advance={open} onDone={done} onClose={close} />}
     </section>
   );
 }
 
 function GiveAdvance({ worker, onDone, onClose }: { worker: Props['worker']; onDone: () => void; onClose: () => void }) {
   const { busy, problem, send } = useSend();
+  const earned = useLoad<{ earned_cents: number }>(`/api/salary-advances?employee_id=${worker.id}&state=open&limit=1`).data?.earned_cents;
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
   // The same while it is open: a lost answer does not take the money out twice.
   const [id] = useState(() => crypto.randomUUID());
@@ -76,7 +78,7 @@ function GiveAdvance({ worker, onDone, onClose }: { worker: Props['worker']; onD
     <Sheet open side title="Registrar adelanto" onClose={() => { if (!busy) onClose(); }}>
       <form className="cc-form" onSubmit={submit} noValidate>
         {message && !fields.amount_cents && !fields.given_on && !fields.notes && <Alert tone="error">{fields.employee_id ?? message}</Alert>}
-        <p>{worker.name}. Se descuenta de su próxima prenómina.</p>
+        <p>{worker.name}. {earned !== undefined && `Lleva ganado ${money(earned)} en días sin pagar. `}Se descuenta de su próxima prenómina.</p>
         <TextField label="Importe" name="amount" inputMode="decimal" autoComplete="off" error={wrong ?? fields.amount_cents} />
         <TextField label="Fecha" name="given_on" type="date" max={today} defaultValue={today} error={fields.given_on} />
         <fieldset className="cc-choices">
