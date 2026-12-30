@@ -62,6 +62,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/settings/security/sessions` | Sesiones abiertas de la persona: dispositivo, cuándo entró y cuál es la actual |
 | `DELETE /api/settings/security/sessions/:id` | Cerrar otra sesión propia. No cierra la actual |
 | `POST /api/settings/security/password` | Cambiar la contraseña con `current_password` y `password`. Cierra las demás sesiones |
+| `GET, POST, PUT, DELETE /api/settings/security/two-steps` | Verificación en dos pasos. `GET` dice `is_on` y cuántos `recovery_codes` quedan. `POST` recibe `password` y entrega, solo esa vez, `uri`, `key` y `recovery_codes`. `PUT` la activa con el primer `code`. `DELETE` la apaga con `password` |
 | `GET, PATCH /api/settings/notifications` | Qué avisos recibe la persona (`types`) y dónde (`push`, `email`). `GET` incluye la clave pública para activar un teléfono (`push_key`), o `null` si el servidor no las tiene |
 | `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites. `tax_regime` es la clave del SAT (601, 612, 626, 620 o 621) y debe corresponder al RFC |
 | `PUT, DELETE /api/settings/organization/logo?version=N` | Logo. El cuerpo es la imagen: PNG, JPG o SVG de hasta 2 MB. Se guarda siempre como PNG. Con `organization_id`, solo si es la empresa abierta |

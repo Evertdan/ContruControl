@@ -1,4 +1,4 @@
-import { recover, resendCode, resetPassword, signIn, signOut, signUp, verifyEmail } from '@/core/access/application/accounts';
+import { recover, resendCode, resetPassword, secondStep, signIn, signOut, signUp, verifyEmail } from '@/core/access/application/accounts';
 import { AppError } from '@/core/shared/errors';
 import { observed } from '@/lib/server/observed';
 import { addressOf } from '@/lib/server/rate-limit';
@@ -18,7 +18,11 @@ function waiting(id: string): Response {
 
 const actions: Record<string, (request: Request, address: string) => Promise<Response>> = {
   'sign-up': async (request, address) => waiting((await signUp(await readJson(request), address)).pending),
-  'sign-in': async (request, address) => answer({ next: 'home' }, await signIn(await readJson(request), request.headers, address)),
+  'sign-in': async (request, address) => {
+    const { next, cookies } = await signIn(await readJson(request), request.headers, address);
+    return answer({ next }, cookies);
+  },
+  'second-step': async (request, address) => answer({ next: 'home' }, await secondStep(await readJson(request), request.headers, address)),
   verify: async (request, address) => {
     const cookies = await verifyEmail(await readJson(request), pendingOf(request), request.headers, address);
     cookies.append('set-cookie', pendingCookie('', 0));
