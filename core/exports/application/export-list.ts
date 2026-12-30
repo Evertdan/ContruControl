@@ -102,11 +102,12 @@ const lists = {
   },
   simulations: async (person, query, db) => {
     const { data: rows, winner } = await compareSimulations(person, query.get('ids'), db);
-    const percent = (part: number) => Number(part.toFixed(1));
+    // Rounded as the screen does.
+    const percent = (basisPoints: number) => Math.round(basisPoints / 10) / 10;
     return {
       title: 'Comparación de simulaciones', about: count(rows, 'simulación', 'simulaciones'), tag: 'Uso interno',
       notes: ['El margen es sobre venta. Los precios no incluyen IVA.', ...(winner ? [`${winner.best.name} deja más margen: ${winner.points.toFixed(1)} puntos más que la siguiente.`] : [])],
-      tables: [{ name: 'Simulaciones', columns: [text('Simulación'), cents('Costo'), cents('Precio'), cents('Ganas'), number('Margen %'), number('Meta %')], rows: rows.map((one) => [one.name, one.cost_cents, one.price_cents, one.price_cents - one.cost_cents, percent(one.margin_bp / 100), percent(Number(one.target_margin) * 100)]) }],
+      tables: [{ name: 'Simulaciones', columns: [text('Simulación'), cents('Costo'), cents('Precio'), cents('Ganas'), number('Margen %'), number('Meta %')], rows: rows.map((one) => [one.name, one.cost_cents, one.price_cents, one.price_cents - one.cost_cents, percent(one.margin_bp), percent(Number(one.target_margin) * 10_000)]) }],
     };
   },
 } satisfies Record<string, Read>;

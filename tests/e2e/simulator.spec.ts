@@ -27,6 +27,9 @@ test('the list says which prices reach their goal', async ({ page }) => {
   await expect(list.getByRole('listitem').filter({ hasText: 'Parrilla' })).toContainText('Abajo de 25 %');
   await expect(list.getByRole('listitem').filter({ hasText: 'Losa' })).toContainText('En meta');
   await expect(list.getByText('15.2 %')).toBeVisible();
+  await expect(list.locator('.cc-amount')).toHaveCount(0);
+  await expect(list.getByRole('listitem').first().locator('.cc-thumb')).toBeVisible();
+  expect((await list.getByText('25.0 %').boundingBox())!.height).toBeLessThan(32);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -35,10 +38,14 @@ test('a price of $5,000 that costs $4,240 leaves 15.2 %, and asks for $5,653.34 
   const result = page.getByRole('region', { name: 'Tu margen sobre venta' });
   await expect(result.getByText('15.2 %')).toBeVisible();
   await expect(result.getByText('$760.00')).toBeVisible();
-  await expect(result.getByText('Para 25 % cobra al menos $5,653.34, o baja tu costo a $3,750.00.')).toBeVisible();
+  await expect(result.getByText('Para ganar 25 % vende en $5,653.34 o baja tu costo a $3,750.00.')).toBeVisible();
+  await expect(result.getByText('Buen margen', { exact: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByLabel('Precio de venta').fill('5,653.34');
   await expect(result.getByText('Alcanzas el margen que buscas.')).toBeVisible();
+  await page.getByLabel('Precio de venta').fill('4,700');
+  await expect(result.getByText('Margen muy bajo', { exact: true })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
   await page.getByLabel('Precio de venta').fill('');
   await expect(result).toHaveCount(0);
   await page.getByLabel('Precio de venta').fill('4000');
@@ -59,7 +66,11 @@ test('a new one is written cost by cost, and says what is missing', async ({ pag
   await sheet.getByRole('button', { name: 'Agregar' }).click();
   await expect(sheet.getByText('Escribe el concepto.')).toBeVisible();
   await sheet.getByLabel('Concepto').fill('Flete');
-  await sheet.getByRole('button', { name: 'viaje' }).click();
+  await sheet.getByLabel('Unidad', { exact: true }).selectOption('Otra…');
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
+  await expect(sheet.getByText('Escribe la unidad.')).toBeVisible();
+  await sheet.getByLabel('Otra unidad').fill('tramo');
+  await sheet.getByLabel('Unidad', { exact: true }).selectOption('viaje');
   await sheet.getByLabel('Cantidad').fill('2');
   await sheet.getByLabel('Costo unitario').fill('250');
   expect(await violations(page)).toEqual([]);
@@ -116,4 +127,40 @@ test('«2,5» is two and a half, and a cost that cannot be read is not saved as 
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page.getByRole('dialog', { name: 'Guardar simulación' }).getByRole('button', { name: 'Guardar' }).click();
   await expect.poll(() => server.sent[0]?.body?.items).toEqual([{ ...items[0], quantity: '2.5', unit_cost_cents: 0 }, ...items.slice(1)]);
+});
+
+test('while a cost, a quantity or the target cannot be read, no margin is shown and it says what is missing', async ({ page }) => {
+  await open(page, '/simulador/s1');
+  const result = page.getByRole('region', { name: 'Tu margen sobre venta' });
+  const labor = page.getByRole('group', { name: 'Mano de obra' });
+  const gone = async (missing: string) => {
+    await expect(page.getByText(missing)).toBeVisible();
+    await expect(result).toHaveCount(0);
+    await expect(page.getByText(/31\.2 %|En meta|Alcanzas|Para ganar/)).toHaveCount(0);
+  };
+  await expect(result).toBeVisible();
+  for (const wrong of ['', 'abc']) {
+    await labor.getByLabel('Costo').fill(wrong);
+    await gone('Escribe cada costo con números.');
+    await expect(labor.getByText('—')).toBeVisible();
+  }
+  await labor.getByLabel('Costo').fill('0');
+  await expect(result.getByText('31.2 %')).toBeVisible();
+  await labor.getByLabel('Cantidad, jornal').fill('');
+  await gone('Escribe la cantidad de cada costo.');
+  await labor.getByLabel('Cantidad, jornal').fill('2');
+  await page.getByLabel('Margen que buscas, %').fill('');
+  await gone('Escribe un margen menor a 100 %.');
+});
+
+test('the result is dark, and each cost shows its amount beside what was written', async ({ page, isMobile }) => {
+  await open(page, '/simulador/s1');
+  await expect(page.locator('.cc-hero').getByText('15.2 %')).toBeVisible();
+  const labor = page.getByRole('group', { name: 'Mano de obra' });
+  const [quantity, cost] = [(await labor.getByLabel('Cantidad, jornal').boundingBox())!, (await labor.getByLabel('Costo').boundingBox())!];
+  expect(Math.abs(quantity.y - cost.y)).toBeLessThan(2);
+  await expect(labor.getByText('Importe', { exact: true })).toBeVisible({ visible: isMobile });
+  await expect(page.getByText('Concepto', { exact: true })).toBeVisible({ visible: !isMobile });
+  await labor.getByRole('button', { name: 'Quitar Mano de obra' }).click();
+  await expect(labor).toHaveCount(0);
 });

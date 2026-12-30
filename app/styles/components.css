@@ -830,3 +830,38 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-usage .cc-facts__total dd { font-size: 1.25rem; font-weight: 700; }
 .cc-dates .cc-field { grid-template-columns: minmax(0, 1fr); }
 .cc-dates .cc-control { min-width: 0; }
+
+/* The simulator. The result is dark; each cost is a card on a phone and a row of one table on a desktop. */
+.cc-sim__result { display: grid; gap: var(--cc-space-4); }
+.cc-sim__caption { font-size: 0.875rem; font-weight: 400; }
+.cc-sim__margin { font-size: 2.5rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cc-hero .cc-facts dt { color: inherit; }
+.cc-sim__profit { font-size: 1.125rem; font-weight: 700; }
+.cc-sim__price, .cc-sim__costs { display: grid; gap: var(--cc-space-4); }
+.cc-sim__lines ul { display: grid; gap: var(--cc-space-4); margin: 0; padding: 0; list-style: none; }
+.cc-sim__line { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cc-space-3); align-items: start; }
+.cc-sim__line > strong { grid-area: 1 / 1 / 2 / -1; padding-right: 3rem; overflow-wrap: anywhere; }
+.cc-sim__line > .cc-btn { grid-area: 1 / 2; justify-self: end; margin-block: -0.75rem; }
+.cc-sim__line > .cc-field { grid-row: 2; }
+.cc-sim__total { grid-column: 1 / -1; text-align: end; }
+.cc-sim__head, .cc-sim__unit { display: none; }
+.cc-sim__list :is(a) > span:nth-child(2) { justify-items: start; }
+.cc-sim__name { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--cc-space-2); }
+@media (min-width: 1024px) {
+  .cc-sim__price { padding: var(--cc-space-5); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); }
+  .cc-sim__costs { grid-template: 'title add' auto 'lines lines' auto / minmax(0, 1fr) auto; align-items: center; gap: 0; overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); }
+  .cc-sim__costs > h2 { grid-area: title; padding: var(--cc-space-4) var(--cc-space-5); }
+  .cc-sim__add { grid-area: add; margin: var(--cc-space-3) var(--cc-space-5); }
+  .cc-sim__lines { grid-area: lines; }
+  p.cc-sim__lines { padding: 0 var(--cc-space-5) var(--cc-space-4); }
+  .cc-sim__lines ul { gap: 0; }
+  .cc-card.cc-sim__line, .cc-sim__head { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 2fr) 48px; align-items: center; padding: var(--cc-space-3) var(--cc-space-4); border: 0; border-top: 1px solid var(--cc-border); border-radius: 0; }
+  .cc-sim__head { display: grid; background: var(--cc-surface-subtle); color: var(--cc-text-secondary); font-size: 0.875rem; font-weight: 600; }
+  .cc-sim__head > span:nth-child(5) { text-align: end; }
+  .cc-sim__line > :is(strong, .cc-field, .cc-btn, .cc-sim__total) { grid-area: auto; margin: 0; padding-right: 0; }
+  .cc-sim__line .cc-field { gap: 0; }
+  .cc-sim__line .cc-field label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .cc-sim__line .cc-field__error:empty { position: absolute; }
+  .cc-sim__unit { display: block; overflow-wrap: anywhere; }
+  .cc-sim__total > span { display: none; }
+}
