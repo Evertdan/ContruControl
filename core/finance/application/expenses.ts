@@ -50,6 +50,9 @@ function amounts({ total_cents, has_invoice, tax_cents }: Capture, taxRate: stri
   if (!has_invoice && tax_cents) throw wrong('tax_cents', 'Sin factura no hay IVA.');
   const tax = !has_invoice ? 0 : (tax_cents ?? Number(splitTaxIncluded(BigInt(total_cents), taxRate).tax));
   if (tax >= total_cents) throw wrong('tax_cents', 'El IVA debe ser menor al total.');
+  // A supplier of another region may charge the general rate. Each line of an invoice is rounded, so its VAT may pass by some cents.
+  const rate = Number(taxRate) > 0.16 ? taxRate : '0.16';
+  if (tax > Number(splitTaxIncluded(BigInt(total_cents), rate).tax) + 1_00) throw wrong('tax_cents', 'Ese IVA es mayor que el de la factura. Revísalo.');
   return { total_cents, tax_cents: tax, subtotal_cents: total_cents - tax };
 }
 
