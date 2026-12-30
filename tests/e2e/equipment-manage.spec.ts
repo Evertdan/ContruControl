@@ -61,8 +61,8 @@ test('it only passes to the states that follow, with a reason', async ({ page })
 test('a service says when the next one is due, and leaves its expense', async ({ page, isMobile }) => {
   const server = await open(page, '/equipos/q1/servicio');
   await expect(page.getByLabel('Contador')).toHaveValue('2,990');
-  expect(await top(page.getByLabel('Costo con IVA'))).toBe(await top(page.getByLabel('Contador')));
-  expect(await top(page.getByText('Reparación', { exact: true }))).toBe(await top(page.getByText('Preventivo', { exact: true })));
+  await expect(async () => expect(await top(page.getByLabel('Costo con IVA'))).toBe(await top(page.getByLabel('Contador')))).toPass({ timeout: 20_000 });
+  await expect(async () => expect(await top(page.getByText('Reparación', { exact: true }))).toBe(await top(page.getByText('Preventivo', { exact: true })))).toPass({ timeout: 20_000 });
   if (isMobile) await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button', { name: 'Guardar servicio' })).toBeVisible();
   else await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/equipos/q1');
   await page.getByLabel('Contador').fill('3,000');

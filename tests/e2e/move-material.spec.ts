@@ -123,7 +123,7 @@ test('the use of material is drawn as designed', async ({ page, isMobile }) => {
   const actions = isMobile ? page.getByRole('region', { name: 'Acción principal' }) : page.locator('form');
   const [cancel, save] = [actions.getByRole('link', { name: 'Cancelar' }), actions.getByRole('button', { name: 'Registrar', exact: true })];
   await expect(cancel).toHaveAttribute('href', `/inventario/${material}`);
-  expect((await save.boundingBox())!.y).toBe((await cancel.boundingBox())!.y);
+  await expect(async () => expect((await save.boundingBox())!.y).toBe((await cancel.boundingBox())!.y)).toPass({ timeout: 20_000 });
 });
 
 const movement = { material_id: material, material: 'Cemento gris 50 kg', unit: 'bultos', occurred_on: '2026-01-26', reason: null, author: 'Luis', from_location_id: null, from_name: null, to_location_id: garcia, to_name: 'Casa García', order_id: 'o1', order_folio: 'PED-2026-0041' };

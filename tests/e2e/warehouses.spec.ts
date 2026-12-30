@@ -24,6 +24,7 @@ const list = (page: Page) => page.getByRole('list', { name: 'Lista de bodegas' }
 test('a warehouse is added and renamed; the place of a project is not here', async ({ page }) => {
   const server = await open(page);
   await expect(list(page)).toHaveCount(1);
+  await expect(list(page).first()).toHaveCSS('border-top-width', '0px'); // the card is already its edge
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await page.getByRole('button', { name: 'Agregar bodega' }).click();
   await page.getByLabel('Nombre').fill('Bodega Norte');

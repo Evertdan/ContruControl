@@ -46,7 +46,7 @@ export function MovementDetail({ id }: { id: string }) {
   const ask = mayAsk && <Button variant="secondary" onClick={askCorrection}>Pedir corrección</Button>;
   const cancel = data && mayCancel && <Button variant="secondary" onClick={() => setIsCancelling(true)}><Icon name="close" />Cancelar {data.type === 'expense' ? 'gasto' : 'ingreso'}</Button>;
   return (
-    <Screen title={data?.description ?? 'Movimiento'} subtitle={data && [asker, data.names.project, formatDay(data.occurred_on)].filter(Boolean).join(' · ')} back="/finanzas" needs="expense.read" footer={decides && buttons} action={(ask || cancel) && <>{ask}{cancel}</>}>
+    <Screen title={data?.description ?? 'Movimiento'} subtitle={data && [asker, data.names.project, formatDay(data.occurred_on)].filter(Boolean).join(' · ')} back="/finanzas" needs="expense.read" footer={decides && <div className="cc-row cc-row--fill">{buttons}</div>} action={(ask || cancel) && <>{ask}{cancel}</>}>
       {status === undefined && !data && <LoadingList label="Cargando el movimiento" />}
       {isMissing && <Message title="No encontramos este movimiento" detail="Puede que ya no tengas acceso a su obra." />}
       {status !== undefined && !isMissing && !data && <LoadProblem status={status} title="No pudimos cargar el movimiento" onRetry={reload} />}

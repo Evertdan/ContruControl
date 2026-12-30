@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const id = '60000000-0000-4000-8000-000000000001';
 const movement = {
@@ -16,6 +16,13 @@ async function open(page: Page, role: string, saved: { movement: Shown }) {
   await page.route('**/api/files/*', async (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"/>' }));
   await page.goto(`/finanzas/${id}`);
   await expect(page.getByRole('heading', { name: 'Datos' })).toBeVisible();
+}
+/** The two buttons of a footer share their row, without touching. */
+async function sideBySide(first: Locator, second: Locator) {
+  await expect(second).toBeVisible();
+  const [left, right] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+  expect(right!.y).toBe(left!.y);
+  expect(right!.x - left!.x - left!.width).toBeGreaterThanOrEqual(8);
 }
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 
@@ -89,6 +96,7 @@ test('who can approve sees the impact, and rejects with a reason or approves', a
     expect(await top('Comprobante')).toBeLessThan(await top('Datos'));
   }
   expect(await violations(page)).toEqual([]);
+  if (isMobile) await sideBySide(page.getByRole('button', { name: 'Rechazar', exact: true }).filter({ visible: true }), page.getByRole('button', { name: 'Autorizar', exact: true }).filter({ visible: true }));
   const asked: unknown[] = [];
   await page.route(`**/api/transactions/${id}/decide`, (route) => {
     const answer = route.request().postDataJSON();
@@ -209,7 +217,7 @@ test('the movements go by day, and are searched and filtered', async ({ page, is
   await expect(page.getByText('Ningún movimiento coincide')).toBeVisible();
 });
 
-test('a receipt is seen, downloaded and shared', async ({ page }) => {
+test('a receipt is seen, downloaded and shared', async ({ page, isMobile }) => {
   await page.addInitScript(() => {
     const shared: string[] = [];
     Object.assign(window, { shared });
@@ -220,6 +228,7 @@ test('a receipt is seen, downloaded and shared', async ({ page }) => {
   await expect(page.getByAltText('Comprobante ticket.jpg')).toBeVisible();
   await expect(page.getByText('$9,250.00', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Descargar' }).filter({ visible: true })).toHaveAttribute('href', '/api/files/f1?download=true');
+  if (isMobile) await sideBySide(page.getByRole('link', { name: 'Descargar' }).filter({ visible: true }), page.getByRole('button', { name: 'Compartir' }).filter({ visible: true }));
   await page.getByRole('button', { name: 'Compartir' }).filter({ visible: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['ticket.jpg']);
   expect(await violations(page)).toEqual([]);

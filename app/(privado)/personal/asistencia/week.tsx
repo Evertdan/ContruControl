@@ -19,6 +19,7 @@ import { dayName, extraOf, fractions, isSunday, mondayOf, spanName } from './day
 type Day = { date: string; day_fraction: DayFraction; overtime_hours: string; is_paid: boolean };
 type Row = { employee_id: string; name: string; category: string; days: Day[]; missing: string[] };
 type Projects = { data: { id: string; name: string }[] };
+type WeekData = { days: string[]; employees: Row[] };
 
 export function Week() {
   const { role } = useMember().organization;
@@ -28,9 +29,14 @@ export function Week() {
   const projects = useLoad<Projects>('/api/projects?status=active&limit=100');
   const projectId = asked ?? projects.data?.data[0]?.id;
   const project = projects.data?.data.find(({ id }) => id === projectId);
+  // Read here because the subtitle depends on it. Without a project yet, `/api/me` only keeps the hook in place.
+  const loaded = useLoad<WeekData>(projectId ? `/api/attendance?project_id=${projectId}&from=${from}&to=${addDays(from, 6)}` : '/api/me');
+  const week = projectId ? loaded.data : undefined;
+  // Nobody works on Sunday, unless somebody did.
+  const shown = week?.days.filter((day) => !isSunday(day) || week.employees.some(({ days }) => days.some(({ date }) => date === day))) ?? [];
   const payroll = Boolean(permissions['payroll.read'][role]) && <Link className="cc-btn cc-btn--primary" href="/personal/nomina">Prenómina</Link>;
   return (
-    <Screen title="Asistencia" subtitle={project && `${project.name} · ${spanName(from, addDays(from, 5))}`} back="/personal" needs="attendance.read" action={payroll || undefined}>
+    <Screen title="Asistencia" subtitle={project && `${project.name} · ${spanName(from, shown.find(isSunday) ?? addDays(from, 5))}`} back="/personal" needs="attendance.read" action={payroll || undefined}>
       {projects.status === undefined && <LoadingList label="Cargando tus obras" />}
       {projects.status !== undefined && !projects.data && <LoadProblem status={projects.status} title="No pudimos cargar tus obras" onRetry={projects.reload} />}
       {projects.data?.data.length === 0 && <Message title="No tienes obras activas" detail="La asistencia se consulta por obra." />}
@@ -44,7 +50,7 @@ export function Week() {
             <Button variant="secondary" disabled={addDays(from, 7) > today} onClick={() => setFrom(addDays(from, 7))}>Semana siguiente</Button>
           </div>
           {payroll && <div className="cc-only-phone">{payroll}</div>}
-          <Days projectId={projectId} from={from} today={today} canWrite={Boolean(permissions['attendance.write'][role])} />
+          <Days projectId={projectId} from={from} today={today} week={week} shown={shown} status={loaded.status} reload={loaded.reload} canWrite={Boolean(permissions['attendance.write'][role])} />
         </>
       )}
     </Screen>
@@ -52,13 +58,11 @@ export function Week() {
 }
 
 type Correcting = { employee_id: string; name: string; date: string };
-function Days({ projectId, from, today, canWrite }: { projectId: string; from: string; today: string; canWrite: boolean }) {
-  const { status, data: week, reload } = useLoad<{ days: string[]; employees: Row[] }>(`/api/attendance?project_id=${projectId}&from=${from}&to=${addDays(from, 6)}`);
+type DaysProps = { projectId: string; from: string; today: string; canWrite: boolean; week: WeekData | undefined; shown: string[]; status: number | undefined; reload: () => void };
+function Days({ projectId, from, today, canWrite, week, shown, status, reload }: DaysProps) {
   const [correcting, setCorrecting] = useState<Correcting>();
   if (!week) return status === undefined ? <LoadingList label="Cargando la semana" /> : <LoadProblem status={status} title="No pudimos cargar la asistencia" onRetry={reload} />;
   if (week.employees.length === 0) return <Message title="Nadie trabajó aquí esa semana" detail="Asigna personal a la obra para pasar lista." />;
-  // Nobody works on Sunday, unless somebody did.
-  const shown = week.days.filter((day) => !isSunday(day) || week.employees.some(({ days }) => days.some(({ date }) => date === day)));
   const cell = ({ employee_id, name, days, missing }: Row, date: string) => {
     const one = days.find((day) => day.date === date);
     const text = one ? `${fractions[one.day_fraction].label}${extraOf(one.overtime_hours)}` : missing.includes(date) ? 'Sin lista' : '';

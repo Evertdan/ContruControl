@@ -50,7 +50,7 @@ export function ReceiptViewer({ movementId, fileId }: { movementId: string; file
     </>
   );
   return (
-    <Screen title="Comprobante" subtitle={data?.description} back={`/finanzas/${movementId}`} needs="expense.read" footer={actions}>
+    <Screen title="Comprobante" subtitle={data?.description} back={`/finanzas/${movementId}`} needs="expense.read" footer={actions && <div className="cc-row cc-row--fill">{actions}</div>}>
       {status === undefined && !data && <LoadingList label="Cargando el comprobante" />}
       {isMissing && <Message title="No encontramos este comprobante" detail="Puede que no termine de subir o que ya no tengas acceso a su obra." />}
       {status !== undefined && !isMissing && !data && <LoadProblem status={status} title="No pudimos cargar el comprobante" onRetry={reload} />}

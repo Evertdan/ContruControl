@@ -27,6 +27,9 @@ test('the activity says who did what, by day, and is filtered by person and proj
   await expect(page.getByText(/Alguien del equipo · Casa García/)).toBeVisible();
   await expect(page.getByText(/^María Pérez · \d{2}:\d{2}$/).first()).toBeVisible(); // the same in every browser
   await expect(page.getByText('Creó un cliente')).toBeVisible();
+  const row = page.getByRole('link', { name: /Envió la cotización/ });
+  const [box, chevron] = await Promise.all([row.boundingBox(), row.locator('svg').boundingBox()]);
+  expect(box!.x + box!.width - chevron!.x - chevron!.width, 'the arrow closes the row').toBeLessThan(24);
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await expect(page.getByLabel('Persona').getByRole('option')).toHaveText(['Todas', 'Solo yo', 'María Pérez']);
   await page.getByLabel('Persona').selectOption('Solo yo');

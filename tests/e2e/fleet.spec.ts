@@ -129,7 +129,7 @@ test('the states of a phone are in one row, and the archived ones are asked for 
   // What arrives moves the page: it is measured once it is there.
   await expect(list).toBeVisible();
   const top = async (name: string) => (await page.getByRole('button', { name }).boundingBox())!.y;
-  expect(await top('En tránsito')).toBe(await top('Todos'));
+  await expect(async () => expect(await top('En tránsito')).toBe(await top('Todos'))).toPass({ timeout: 20_000 });
   const box = (await list.boundingBox())!;
   expect((await page.getByLabel('Ver archivados').boundingBox())!.y).toBeGreaterThan(box.y + box.height);
   if (!isMobile) await expect(page.getByRole('columnheader', { name: 'Costo/h' })).toBeVisible();

@@ -141,6 +141,7 @@ svg { flex: none; }
 .cc-tone--dark { background: var(--cc-nav-bg); color: var(--cc-nav-text); }
 .cc-links strong, .cc-account strong { font-weight: 600; }
 .cc-links span + strong { flex: none; margin-left: auto; text-align: right; }
+.cc-links span > .cc-badge { justify-self: start; }
 .cc-thumb { flex: none; display: grid; place-items: center; width: 56px; height: 56px; object-fit: cover; border-radius: var(--cc-radius-control); background: var(--cc-neutral-bg); color: var(--cc-text-secondary); }
 .cc-named { display: flex; align-items: center; gap: var(--cc-space-3); }
 /* A search whose name is inside it: the label is only for who does not see it. */
@@ -424,6 +425,12 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-signature canvas { display: block; width: 100%; aspect-ratio: 2; border: 2px dashed var(--cc-border); border-radius: var(--cc-radius-control); background: #fff; touch-action: none; }
 .cc-signature__saved { display: block; width: min(100%, 20rem); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-control); background: #fff; }
 .cc-table tfoot td { border-top: 2px solid var(--cc-nav-bg); font-weight: 700; }
+/* While each row is a card of lines, the total has one line above it and only the columns that add something. */
+@media (max-width: 639px) {
+  .cc-table tfoot tr { border-top: 2px solid var(--cc-nav-bg); }
+  .cc-table tfoot td { border-top: 0; }
+  .cc-table tfoot td:empty { display: none; }
+}
 .cc-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: var(--cc-space-2); }
 .cc-link { min-height: 48px; padding: 0; border: 0; background: none; color: var(--cc-link); font: inherit; font-weight: 600; text-align: start; text-decoration: underline; cursor: pointer; }
 .cc-drop { display: grid; justify-items: center; gap: var(--cc-space-2); padding: var(--cc-space-4); border: 2px dashed var(--cc-border); border-radius: var(--cc-radius-control); text-align: center; overflow-wrap: anywhere; }
@@ -461,6 +468,8 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-choice[aria-pressed=true] { border-color: var(--cc-primary); }
 button.cc-choice { color: inherit; font: inherit; text-align: start; }
 .cc-choices.cc-card > .cc-btn--tertiary { justify-self: end; }
+/* What goes inside a card without padding of its own. */
+.cc-choices > .cc-inset { padding: 0 var(--cc-space-4) var(--cc-space-3); }
 .cc-stepper > label { flex: 1 1 5rem; }
 .cc-stepper .cc-note { font-weight: 400; }
 .cc-stepper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cc-space-3); }
@@ -572,6 +581,7 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-flow .cc-figures { margin-top: var(--cc-space-3); padding-top: var(--cc-space-3); border-top: 1px solid var(--cc-text-secondary); }
 .cc-divided:not(.cc-card) { margin: 0; padding: 0; list-style: none; }
 .cc-divided > li { display: grid; gap: var(--cc-space-2); padding: var(--cc-space-3) 0; border-top: 1px solid var(--cc-border); }
+.cc-card.cc-divided > li:first-child { border-top: 0; }
 .cc-list__head { align-items: center; padding-right: var(--cc-space-4); }
 .cc-bell { position: relative; display: inline-flex; }
 .cc-bell__count { position: absolute; inset: 4px 2px auto auto; min-width: 1.25rem; padding: 0 0.25rem; border-radius: 999px; background: #b91c1c; color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1.25rem; text-align: center; pointer-events: none; }
