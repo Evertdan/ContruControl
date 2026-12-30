@@ -943,3 +943,5 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-home__attention .cc-badge { order: -1; }
   .cc-home__actions { display: flex; flex-wrap: wrap; gap: var(--cc-space-2); }
 }
+/* Black on white in any theme: a camera reads it. */
+.cc-qr { display: block; width: 12rem; max-width: 100%; margin-block: var(--cc-space-2); }

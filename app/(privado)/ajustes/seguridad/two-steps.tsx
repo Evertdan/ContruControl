@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { CodeField } from '@/components/ui/code-field';
 import { TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
+import { QrCode } from '@/components/ui/qr-code';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
@@ -69,7 +70,8 @@ export function TwoSteps() {
         <Sheet open title="Agrega tu cuenta" onClose={close}>
           <form method="post" className="cc-form" noValidate onSubmit={submit}>
             {trouble}
-            <p>En tu aplicación de códigos, agrega una cuenta con esta clave:</p>
+            <div className="cc-only-desktop"><p>Escanea este código con tu aplicación de códigos:</p><QrCode text={step.uri} label="Código QR para tu aplicación de códigos" /></div>
+            <p>O agrega una cuenta con esta clave:</p>
             <p className="cc-secret">{step.key.match(/.{1,4}/g)!.join(' ')}</p>
             <CopyButton text={step.key}>Copiar clave</CopyButton>
             <a className="cc-btn cc-btn--secondary" href={step.uri}>Abrir en mi aplicación</a>

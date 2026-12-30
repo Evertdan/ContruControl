@@ -40,7 +40,7 @@ test('a person sees their sessions, closes another one and changes the password'
   expect(sent.at(-1)).toEqual({ current_password: 'Obra segura 1', password: 'Otra segura 2' });
 });
 
-test('an Admin is told to turn on the two steps, keeps the codes and turns them off', async ({ page }) => {
+test('an Admin is told to turn on the two steps, keeps the codes and turns them off', async ({ page, isMobile }) => {
   let state = { is_on: false, recovery_codes: 0 };
   const sent: [string, object][] = [];
   const codes = ['abcde-23456', 'fghjk-34567'];
@@ -65,6 +65,7 @@ test('an Admin is told to turn on the two steps, keeps the codes and turns them 
   await page.getByLabel('Tu contraseña').fill('Obra segura 1');
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByText('ABCD EFGH')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Código QR para tu aplicación de códigos' })).toBeVisible({ visible: !isMobile }); // the phone opens its own application
   await expect(page.getByRole('link', { name: 'Abrir en mi aplicación' })).toHaveAttribute('href', /^otpauth:/);
   expect(await violations()).toEqual([]);
   const code = page.getByLabel('Código de 6 dígitos');
