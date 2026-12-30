@@ -72,7 +72,7 @@ function Amounts({ report }: { report: Report }) {
           caption="Resultado por obra" rows={projects} rowKey={({ id }) => id} empty={<Message title="No hay obras activas" detail="Aquí verás la utilidad estimada de cada una." />}
           columns={[
             { key: 'name', header: 'Obra', cell: ({ id, name }) => <Link href={`/proyectos/${id}`}>{name}</Link> },
-            { key: 'contract', header: 'Contrato', numeric: true, cell: (one) => money(one.contract_cents) },
+            { key: 'contract', header: 'Contrato sin IVA', numeric: true, cell: (one) => money(one.contract_cents) },
             { key: 'cost', header: 'Costo estimado', numeric: true, cell: (one) => money(one.cost_cents) },
             { key: 'profit', header: 'Utilidad estimada', numeric: true, cell: (one) => money(one.estimated_profit_cents) },
             { key: 'margin', header: 'Margen', numeric: true, cell: (one) => `${(Number(one.margin) * 100).toFixed(1)}%` },

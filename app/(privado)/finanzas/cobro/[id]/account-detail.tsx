@@ -6,8 +6,6 @@ import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { TextAreaField } from '@/components/ui/field';
-import { Sheet } from '@/components/ui/sheet';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { paymentMethods } from '@/core/finance/domain/expense';
@@ -15,6 +13,7 @@ import { addDays, formatDay, todayIn } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../movement-status';
 import { type Payment, stateOf, type WholeAccount } from '../account';
+import { Remind } from '../remind';
 import { Cancel } from './cancel';
 import { EditAccount } from './edit-account';
 
@@ -82,18 +81,5 @@ function Received({ payment: { transaction_id, paid_on, amount_cents, payment_me
         {onCancel && <Button variant="tertiary" aria-label={`Cancelar el cobro del ${formatDay(paid_on)}`} onClick={onCancel}>Cancelar</Button>}
       </div>
     </div>
-  );
-}
-
-/** The server wrote the message; the person can change it, and sends it. */
-function Remind({ reminder: { message: proposed, url }, name, onClose }: { reminder: { message: string; url: string }; name: string; onClose: () => void }) {
-  const [message, setMessage] = useState(proposed);
-  return (
-    <Sheet open title="Recordar cobro" onClose={onClose}>
-      <p><strong>{name}</strong><span className="cc-note cc-block">Por WhatsApp</span></p>
-      <TextAreaField label="Mensaje" rows={4} maxLength={1000} value={message} onChange={(event) => setMessage(event.target.value)} />
-      <p className="cc-note">Se abre WhatsApp con el mensaje listo. Tú decides si lo envías.</p>
-      <a className="cc-btn cc-btn--primary" href={`${url.split('?')[0]}?text=${encodeURIComponent(message)}`} target="_blank" rel="noopener noreferrer" onClick={onClose}>Abrir WhatsApp</a>
-    </Sheet>
   );
 }

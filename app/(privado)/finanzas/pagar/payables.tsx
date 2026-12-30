@@ -39,6 +39,10 @@ function List({ supplier }: { supplier: string }) {
   const [view, setView] = useState<string>('pending');
   const { status, rows, totals, reload, next } = useList<ListedPayable, Totals>('/api/payables', { q, view, supplier_id: supplier });
   const name = supplier && rows?.[0]?.supplier;
+  // Of the whole list: the sum once all of it is here, or what the server adds up, which knows no search.
+  const total = view === 'paid' || view === 'cancelled' || !rows ? undefined
+    : !next.isLeft ? rows.reduce((sum, one) => sum + one.pending_cents, 0)
+    : q ? undefined : view === 'pending' ? totals?.pending.cents : view === 'overdue' ? totals?.overdue.cents : undefined;
   const figures = totals && ([['Debes', totals.pending, ''], ['Vencido', totals.overdue, 'cc-only-desktop'], ['Vence en 7 días', totals.soon, 'cc-only-desktop']] as const);
   return (
     <Screen title="Por pagar" subtitle={totals && [name, accounts(totals.pending.count)].filter(Boolean).join(' · ')} back={supplier ? `/proveedores/${supplier}` : '/finanzas'} needs="payable.read">
@@ -77,10 +81,10 @@ function List({ supplier }: { supplier: string }) {
             <DataTable
               caption="Cuentas" rows={rows} rowKey={(one) => one.id} empty={null}
               columns={[
-                { key: 'supplier', header: 'Proveedor', cell: (one) => <><Link href={`/finanzas/pagar/${one.id}`}>{one.supplier}</Link>{one.project_name && <span className="cc-note cc-block">{one.project_name}</span>}</> },
+                { key: 'supplier', header: 'Proveedor', total: total === undefined ? undefined : 'Total', cell: (one) => <><Link href={`/finanzas/pagar/${one.id}`}>{one.supplier}</Link>{one.project_name && <span className="cc-note cc-block">{one.project_name}</span>}</> },
                 { key: 'order', header: 'Pedido', cell: (one) => one.order_id && <Link href={`/pedidos/${one.order_id}`}>{one.order_folio}</Link> },
                 { key: 'due', header: 'Vence', cell: (one) => formatDay(one.due_date) },
-                { key: 'pending', header: 'Saldo', numeric: true, cell: amount },
+                { key: 'pending', header: 'Saldo', numeric: true, total: total === undefined ? undefined : money(total), cell: amount },
                 { key: 'status', header: 'Estado', cell: (one) => <Badge {...stateOf(one)}>{stateOf(one).label}</Badge> },
                 { key: 'action', header: 'Acción', cell: (one) => canPay && isOwed(one) && <Link href={`/finanzas/pagar/${one.id}/registrar`} aria-label={`Registrar pago a ${one.supplier}`}>Registrar pago</Link> },
               ]}

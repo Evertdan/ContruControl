@@ -34,8 +34,12 @@ export function MovementDetail({ id }: { id: string }) {
   const { buttons, panel } = useDecision(data, { onDone: done, onReload: refresh });
   const decides = data && canDecide(data, { userId, role });
   const isMissing = status === 404 || status === 422;
+  const isWaiting = data?.status === 'pending';
+  const asker = isWaiting && data.type === 'expense' && data.names.author && `Lo pide ${data.names.author}`;
+  const ask = data && isOwn(data) && canAskCorrection(data, role, limits.manager_approve_limit_cents) && <Button variant="secondary" onClick={() => { setNotice(undefined); setIsAsking(true); }}>Pedir corrección</Button>;
+  const cancel = data?.status === 'approved' && isOwn(data) && permissions[`${data.type}.update`][role] && <Button variant="secondary" onClick={() => setIsCancelling(true)}><Icon name="close" />Cancelar {data.type === 'expense' ? 'gasto' : 'ingreso'}</Button>;
   return (
-    <Screen title={data?.description ?? 'Movimiento'} subtitle={data && [data.names.project, formatDay(data.occurred_on)].filter(Boolean).join(' · ')} back="/finanzas" needs="expense.read" footer={decides && buttons}>
+    <Screen title={data?.description ?? 'Movimiento'} subtitle={data && [asker, data.names.project, formatDay(data.occurred_on)].filter(Boolean).join(' · ')} back="/finanzas" needs="expense.read" footer={decides && buttons} action={(ask || cancel) && <>{ask}{cancel}</>}>
       {status === undefined && !data && <LoadingList label="Cargando el movimiento" />}
       {isMissing && <Message title="No encontramos este movimiento" detail="Puede que ya no tengas acceso a su obra." />}
       {status !== undefined && !isMissing && !data && <LoadProblem status={status} title="No pudimos cargar el movimiento" onRetry={reload} />}
@@ -47,22 +51,20 @@ export function MovementDetail({ id }: { id: string }) {
           {decides && <div className="cc-only-desktop"><div className="cc-row">{buttons}</div></div>}
           {data.decision_reason && <Alert tone={data.status === 'rejected' ? 'error' : 'info'}>Motivo: {data.decision_reason}</Alert>}
           {correctionOf(data, { userId, role }) && <Link className={`cc-btn cc-btn--${data.status === 'rejected' ? 'primary' : 'secondary'}`} href={`/finanzas/${id}/corregir`}>{data.status === 'rejected' ? 'Corregir y reenviar' : 'Editar gasto'}</Link>}
+          {/* A phone reads what waits for approval before its receipt. */}
           <div className="cc-company">
+            {isWaiting && <div className="cc-stack"><Amounts movement={data} /><Impact movement={data} /></div>}
             <div className="cc-company__main"><Receipts id={id} files={data.files} /></div>
-            <div className="cc-stack">
-              <Amounts movement={data} />
-              {data.status === 'pending' && <Impact movement={data} />}
-              <Facts movement={data} />
-            </div>
+            {isWaiting ? <Facts movement={data} /> : <div className="cc-stack"><Amounts movement={data} /><Facts movement={data} /></div>}
           </div>
           {data.status === 'approved' && !isOwn(data) && <p className="cc-note">Este movimiento viene de otro registro. Para corregirlo, cancela ese cobro o pago.</p>}
-          {isOwn(data) && canAskCorrection(data, role, limits.manager_approve_limit_cents) && <Button variant="secondary" onClick={() => { setNotice(undefined); setIsAsking(true); }}>Pedir corrección</Button>}
+          {ask && <div className="cc-only-phone">{ask}</div>}
           {isAsking && <RequestCorrection movement={data} onClose={() => setIsAsking(false)} onDone={done} onReload={refresh} />}
-          {data.status === 'approved' && isOwn(data) && permissions[`${data.type}.update`][role] && (
-            <>
+          {cancel && (
+            <div className="cc-only-phone">
               <p className="cc-note">Un movimiento aprobado no se borra. Si está mal, cancélalo con un motivo y queda el registro.</p>
-              <Button variant="secondary" onClick={() => setIsCancelling(true)}>Cancelar {data.type === 'expense' ? 'gasto' : 'ingreso'}</Button>
-            </>
+              {cancel}
+            </div>
           )}
           {isCancelling && <CancelMovement movement={data} project={data.names.project} onClose={() => setIsCancelling(false)} onDone={() => { setIsCancelling(false); reload(); }} onReload={() => { setIsCancelling(false); reload(); }} />}
         </>

@@ -13,6 +13,8 @@ import { monthPeriod, type Period } from '@/core/finance/domain/period';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { type ListedMovement, MovementList } from './movement-list';
+import { type Filter, noFilter } from './movimientos/empty-filter';
+import { Filters } from './movimientos/filters';
 import { money } from './movement-status';
 import { OwnExpenses } from './own-expenses';
 import { ChoosePeriod, periodTitle } from './period';
@@ -37,8 +39,9 @@ function Panel() {
   const { status, data, reload } = useLoad<Summary>(`/api/finance/summary?from=${period.from}&to=${period.to}`);
   const where = permissions['income.read'][role] === 'organization' ? 'todas las obras' : 'tus obras';
   const add = <Link className="cc-btn cc-btn--primary" href="/finanzas/gasto"><Icon name="add" />Registrar gasto</Link>;
+  const reports = permissions['project.read_costs'][role] && <Link className="cc-btn cc-btn--secondary" href="/reportes"><Icon name="file" />Reportes</Link>;
   return (
-    <Screen title="Finanzas" subtitle={`${periodTitle(period)}, ${where}`} needs="income.read" action={add}>
+    <Screen title="Finanzas" subtitle={`${periodTitle(period)}, ${where}`} needs="income.read" action={<>{reports}{add}</>}>
       <div className="cc-row">
         <Button variant="secondary" onClick={() => setIsChoosing(true)}>Elegir periodo</Button>
       </div>
@@ -50,7 +53,7 @@ function Panel() {
         {data && <Amounts summary={data} />}
         <div className="cc-company__main"><Latest /></div>
       </div>
-      <div className="cc-only-phone">{add}</div>
+      <div className="cc-only-phone">{reports}{add}</div>
     </Screen>
   );
 }
@@ -93,13 +96,22 @@ function Owes({ id, title, owed, href }: { id: string; title: string; owed: Owed
 
 /** The latest ones, whatever the period: also what waits to be approved. */
 function Latest() {
-  const { status, rows, reload } = useList<ListedMovement>('/api/transactions', { limit: '5' });
+  const [filter, setFilter] = useState<Filter>(noFilter);
+  const { status, rows, reload } = useList<ListedMovement>('/api/transactions', { limit: '5', ...filter });
   return (
     <section className="cc-section" aria-labelledby="latest">
-      <div className="cc-split"><h2 id="latest">Últimos movimientos</h2><Link href="/finanzas/movimientos">Ver todos</Link></div>
+      <div className="cc-split">
+        <h2 id="latest">Últimos movimientos</h2>
+        <div className="cc-row">
+          <div className="cc-only-desktop"><Filters filter={filter} seesIncome onChange={setFilter} /></div>
+          <Link href="/finanzas/movimientos">Ver todos</Link>
+        </div>
+      </div>
       {status === undefined && <LoadingList label="Cargando los movimientos" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar los movimientos" onRetry={reload} />}
-      {rows?.length === 0 && <Message title="Aún no hay movimientos" detail="Registra el primer gasto, o el cobro de un anticipo." />}
+      {rows?.length === 0 && (Object.values(filter).some(Boolean)
+        ? <Message title="Ningún movimiento coincide" detail="Cambia los filtros." />
+        : <Message title="Aún no hay movimientos" detail="Registra el primer gasto, o el cobro de un anticipo." />)}
       {rows && rows.length > 0 && <MovementList rows={rows} caption="Últimos movimientos" />}
     </section>
   );

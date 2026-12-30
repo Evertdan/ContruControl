@@ -54,3 +54,17 @@ test('an account shows its payments and a reminder that the person can change', 
   await open(page, '/finanzas/cobro/r9');
   await expect(page.getByText('No encontramos esta cuenta')).toBeVisible();
 });
+
+test('the first one owed is reminded from the list of a phone, and a desktop adds them up', async ({ page, isMobile }) => {
+  await open(page, '/finanzas/cobro', [{ ...all[1]!, id: 'r3' }, all[2]!]);
+  if (!isMobile) {
+    await expect(page.getByRole('button', { name: 'Recordar por WhatsApp' })).toHaveCount(0);
+    await expect(page.locator('tfoot')).toHaveText('Total$60,088.00');
+    return;
+  }
+  await page.getByRole('button', { name: 'Recordar por WhatsApp' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Recordar cobro' });
+  await expect(sheet.getByLabel('Mensaje')).toHaveValue(/EST-2026-0003/);
+  await expect(sheet.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/527711234567\?text=/);
+  expect(await violations(page)).toEqual([]);
+});

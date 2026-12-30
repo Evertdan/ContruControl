@@ -36,3 +36,14 @@ test('with nothing to pay it says so, and a manager does not see it', async ({ p
   await expect(page.getByText('No tienes acceso')).toBeVisible();
   await expect(page.getByText('No debes nada')).toHaveCount(0);
 });
+
+test('the total of a desktop is of the whole list, not of the loaded page', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'a table of a desktop');
+  await open(page);
+  await expect(page.locator('tfoot')).toHaveText('Total$29,000.00');
+  await page.route('**/api/payables?*', (route) => route.fulfill({ json: { data: [hidalgo], next_cursor: 'more', totals: { ...totals, pending: { count: 3, cents: 48_430_00 } } } }));
+  await page.reload();
+  await expect(page.locator('tfoot')).toHaveText('Total$48,430.00');
+  await page.getByLabel('Buscar por proveedor, obra o pedido').fill('Hidalgo');
+  await expect(page.locator('tfoot')).toHaveCount(0);
+});

@@ -1,5 +1,8 @@
+'use client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { countWaiting } from '@/lib/offline/pending';
+import { useOffline } from '../offline/sync';
 import { Button } from './button';
 import { Icon, type IconName } from './icon';
 
@@ -46,7 +49,25 @@ export function NoAccess() {
 /** What did not load, by the answer of the server: `status` is 0 without a signal. */
 export function LoadProblem({ status, title, onRetry }: { status: number; title: string; onRetry: () => void }) {
   if (status === 403) return <NoAccess />;
-  return <Message error title={title} detail={status === 0 ? 'Conéctate a internet e intenta de nuevo.' : 'Algo falló de nuestro lado. Inténtalo de nuevo.'} action={<Button onClick={onRetry}>Reintentar</Button>} />;
+  return <Message error title={title} detail={status === 0 ? 'Conéctate a internet e intenta de nuevo.' : 'Algo falló de nuestro lado. Inténtalo de nuevo.'} action={<><Button onClick={onRetry}>Reintentar</Button><Kept /></>} />;
+}
+
+/** What was captured and has not gone up yet: a screen that does not load does not lose it. */
+function Kept() {
+  const { store, state } = useOffline();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let isCurrent = true;
+    if (store) countWaiting(store).then((found) => { if (isCurrent) setCount(found); }, () => {});
+    return () => { isCurrent = false; };
+  }, [store, state]);
+  if (count === 0) return null;
+  return (
+    <>
+      <p>Lo que guardaste sigue en este dispositivo.</p>
+      <Link href="/pendientes" className="cc-btn cc-btn--secondary">Ver pendientes</Link>
+    </>
+  );
 }
 
 /** The shape of a list while it arrives: cards on a phone, rows on a desktop. */

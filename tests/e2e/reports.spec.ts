@@ -33,6 +33,7 @@ test('the flow says where the money came from and went, and never calls it profi
   await expect(page.getByText(/Incluye \$200,000.00 de anticipos/)).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Materiales' })).toHaveAttribute('aria-valuetext', '53%');
   await expect(page.getByText('20.0%').filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Contrato sin IVA' })).toHaveCount(1);
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
   await expect.poll(() => asked.at(-1)).toEqual({ from: '2026-01-01', to: '2026-01-31', project_id: 'p1' });

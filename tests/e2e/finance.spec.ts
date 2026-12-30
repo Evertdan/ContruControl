@@ -1,5 +1,10 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import type * as Queue from '@/lib/offline/queue';
+import type * as Store from '@/lib/offline/store';
+import { openPhone } from './offline';
+
+declare const offline: typeof Queue & typeof Store;
 
 const flow = { from: '2026-01-01', to: '2026-01-31', cash_in_cents: 485_000_00, cash_in_count: 4, cash_out_cents: 312_000_00, cash_out_count: 1, flow_cents: 173_000_00 };
 const summary = { current: flow, previous: { ...flow, flow_cents: -20_000_00 }, receivable: { total_cents: 175_044_00, overdue_cents: 85_000_00, next_due_date: null }, payable: { total_cents: 48_430_00, overdue_cents: 0, next_due_date: '2026-01-31' } };
@@ -55,4 +60,35 @@ test('a resident only finds their own expenses', async ({ page }) => {
   const asked = await open(page, 'resident');
   await expect(page.getByText('Solo ves los que tú registras').filter({ visible: true })).toBeVisible();
   expect(asked).toEqual([]);
+});
+
+test('the panel leads to the reports, and on a desktop filters its movements', async ({ page, isMobile }) => {
+  await open(page, 'admin');
+  await expect(page.getByRole('link', { name: 'Reportes', exact: true }).filter({ visible: true }).and(page.locator('[href="/reportes"].cc-btn'))).toHaveCount(1);
+  if (isMobile) return expect(page.getByRole('button', { name: 'Filtrar' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filtrar' }).click();
+  await page.getByRole('radio', { name: 'Por autorizar' }).check();
+  const asked = page.waitForRequest((request) => request.url().includes('/api/transactions?limit=5&status=pending'));
+  await page.getByRole('button', { name: 'Aplicar' }).click();
+  await asked;
+  await expect(page.getByRole('button', { name: 'Filtrar (1)' })).toBeVisible();
+});
+
+test('a list that does not load leads to what still waits in this device', async ({ page }) => {
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'yo', profile: { name: 'Roberto' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'admin', project_ids: [] } } }));
+  await page.route('**/api/sync/**', (route) => route.fulfill({ status: 500, json: {} }));
+  await page.route('**/api/transactions?**', (route) => route.fulfill({ status: 500, json: {} }));
+  await page.goto('/finanzas/movimientos');
+  await expect(page.getByText('No pudimos cargar los movimientos')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver pendientes' })).toHaveCount(0);
+  await openPhone(page);
+  await page.evaluate(async () => {
+    const store = await offline.LocalStore.open({ userId: 'yo', organizationId: 'a' });
+    await offline.capture(store, 'quote.upsert', { id: 'one', project_name: 'Casa' }, []);
+    store.close();
+  });
+  await page.goto('/finanzas/movimientos');
+  await expect(page.getByText('Lo que guardaste sigue en este dispositivo.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver pendientes' })).toHaveAttribute('href', '/pendientes');
+  expect(await violations(page)).toEqual([]);
 });
