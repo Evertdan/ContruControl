@@ -31,7 +31,7 @@ export function Inventory() {
   const value = counted.length > 0 && counted.every(({ value_cents }) => value_cents !== undefined) ? counted.reduce((sum, { value_cents = 0 }) => sum + value_cents, 0) : undefined;
   const short = rows?.filter((one) => statusOf(one.places) !== 'enough') ?? [];
   return (
-    <Screen title="Inventario" subtitle={place ? places.find(({ id }) => id === place)?.name : 'Todas las ubicaciones'} needs="inventory.read">
+    <Screen title="Inventario" subtitle={place ? places.find(({ id }) => id === place)?.name : 'Todas las ubicaciones'} needs="inventory.read" action={rows && <MoveLinks part="title" />}>
       <Sections />
       {!low && short.length > 0 && <Alert tone="warning">{short.length === 1 ? `${short[0]!.name} está en el mínimo o por debajo.` : `${short.length} materiales están en el mínimo o por debajo.`}</Alert>}
       <TextField label="Buscar material" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
@@ -43,7 +43,8 @@ export function Inventory() {
         <button type="button" className="cc-pill" aria-pressed={!low} onClick={() => setLow(false)}>Todos</button>
         <button type="button" className="cc-pill" aria-pressed={low} onClick={() => setLow(true)}>Por acabarse</button>
       </div>
-      {rows && <MoveLinks />}
+      {rows && <div className="cc-only-phone"><MoveLinks /></div>}
+      {rows && <div className="cc-only-desktop"><MoveLinks part="use" /></div>}
       {value !== undefined && <p>Valor al último costo: <strong>{money(value)}</strong></p>}
       {status === undefined && <LoadingList label="Cargando el inventario" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar el inventario" onRetry={reload} />}

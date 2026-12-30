@@ -1,11 +1,15 @@
 'use client';
+import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { useOffline, useRecords } from '@/components/offline/sync';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
+import { useLoad } from '@/components/use-load';
 import { todayIn } from '@/core/shared/dates';
 import { captureMove, isLess, type readMaterials, stockAfter } from '@/lib/offline/inventory';
+import type { Tool } from './herramienta/tool';
 import type { Place } from './stock';
 
 export type Kind = 'consumption' | 'transfer';
@@ -61,31 +65,50 @@ export function MoveForm({ kind, materials, places, materialId, onSaved }: Props
   }
   const options = [...places].sort(byName).map(({ id, name }) => <option key={id} value={id}>{name}</option>);
   return (
-    <form className="cc-form" onSubmit={submit} noValidate>
-      {hasFailed && <Alert tone="error">No pudimos guardarlo en este dispositivo. Libera espacio e intenta de nuevo.</Alert>}
-      <SelectField label="Material" value={chosen} error={errors.material} onChange={(event) => setChosen(event.target.value)}>
-        <option value="">Elige uno</option>
-        {[...materials].sort(byName).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-      </SelectField>
-      <SelectField label={isTransfer ? 'De' : 'Obra'} value={from} error={errors.from} hint={material && from ? `Hay ${thereIs(from)} ${material.unit}.` : undefined} onChange={(event) => setFrom(event.target.value)}><option value="">Elige uno</option>{options}</SelectField>
-      {isTransfer && <SelectField label="A" value={to} error={errors.to} hint={material && to ? `Hay ${thereIs(to)} ${material.unit}.` : undefined} onChange={(event) => setTo(event.target.value)}><option value="">Elige uno</option>{options}</SelectField>}
-      <TextField label={material ? `Cantidad (${material.unit})` : 'Cantidad'} inputMode="decimal" autoComplete="off" value={text} error={errors.quantity} onChange={(event) => setText(event.target.value)} />
-      {categories.length > 0 && (
-        <SelectField key={isTransfer ? to : from} label="Partida (opcional)" name="budget_category_id" defaultValue="">
-          <option value="">Sin partida</option>
-          {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    <>
+      <form className="cc-form" onSubmit={submit} noValidate>
+        {hasFailed && <Alert tone="error">No pudimos guardarlo en este dispositivo. Libera espacio e intenta de nuevo.</Alert>}
+        <SelectField label="Material" value={chosen} error={errors.material} onChange={(event) => setChosen(event.target.value)}>
+          <option value="">Elige uno</option>
+          {[...materials].sort(byName).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </SelectField>
-      )}
-      {isTransfer ? <TextField label="Quién lo lleva" name="carried_by" maxLength={200} autoComplete="off" error={errors.carried_by} /> : <TextField label="Nota (opcional)" name="notes" maxLength={500} />}
-      <TextField label="Fecha" type="date" name="occurred_on" max={today} defaultValue={today} error={errors.occurred_on} />
-      {left !== undefined && (
-        <Alert tone={isLess(left, minimum ?? '0') ? 'warning' : 'info'}>
-          {left.startsWith('-') ? `${nameOf(from)} quedaría con ${left} ${material!.unit}. Puedes guardarlo: avisamos para revisar qué falta registrar.`
-            : minimum && isLess(left, minimum) ? `${nameOf(from)} queda con ${left} ${material!.unit}, menos que el mínimo de ${minimum}.` : `${nameOf(from)} queda con ${left} ${material!.unit}.`}
-          {isTransfer && to && to !== from && ` ${nameOf(to)} queda con ${stockAfter(thereIs(to), quantity, 1)} ${material!.unit}.`}
-        </Alert>
-      )}
-      <Button type="submit" busy={isBusy}>{isTransfer ? 'Registrar traslado' : 'Registrar uso'}</Button>
-    </form>
+        <SelectField label={isTransfer ? 'De' : 'Obra'} value={from} error={errors.from} hint={material && from ? `Hay ${thereIs(from)} ${material.unit}.` : undefined} onChange={(event) => setFrom(event.target.value)}><option value="">Elige uno</option>{options}</SelectField>
+        {isTransfer && <SelectField label="A" value={to} error={errors.to} hint={material && to ? `Hay ${thereIs(to)} ${material.unit}.` : undefined} onChange={(event) => setTo(event.target.value)}><option value="">Elige uno</option>{options}</SelectField>}
+        <TextField label={material ? `Cantidad (${material.unit})` : 'Cantidad'} inputMode="decimal" autoComplete="off" value={text} error={errors.quantity} onChange={(event) => setText(event.target.value)} />
+        {categories.length > 0 && (
+          <SelectField key={isTransfer ? to : from} label="Partida (opcional)" name="budget_category_id" defaultValue="">
+            <option value="">Sin partida</option>
+            {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </SelectField>
+        )}
+        {isTransfer ? <TextField label="Quién lo lleva" name="carried_by" maxLength={200} autoComplete="off" error={errors.carried_by} /> : <TextField label="Nota (opcional)" name="notes" maxLength={500} />}
+        <TextField label="Fecha" type="date" name="occurred_on" max={today} defaultValue={today} error={errors.occurred_on} />
+        {left !== undefined && (
+          <Alert tone={isLess(left, minimum ?? '0') ? 'warning' : 'info'}>
+            {left.startsWith('-') ? `${nameOf(from)} quedaría con ${left} ${material!.unit}. Puedes guardarlo: avisamos para revisar qué falta registrar.`
+              : minimum && isLess(left, minimum) ? `${nameOf(from)} queda con ${left} ${material!.unit}, menos que el mínimo de ${minimum}.` : `${nameOf(from)} queda con ${left} ${material!.unit}.`}
+            {isTransfer && to && to !== from && ` ${nameOf(to)} queda con ${stockAfter(thereIs(to), quantity, 1)} ${material!.unit}.`}
+          </Alert>
+        )}
+        <Button type="submit" busy={isBusy}>{isTransfer ? 'Registrar traslado' : 'Registrar uso'}</Button>
+      </form>
+      {isTransfer && from && <ToolsThere key={from} from={from} name={nameOf(from)!} />}
+    </>
+  );
+}
+
+/** A tool changes place from its own page, which needs a signal: here are those that can leave the origin. */
+function ToolsThere({ from, name }: { from: string; name: string }) {
+  const { data } = useLoad<{ data: Tool[] }>(`/api/assets?location_id=${from}&limit=100`);
+  const tools = data?.data.filter(({ status }) => status === 'available' || status === 'in_use') ?? [];
+  if (tools.length === 0) return null;
+  return (
+    <section className="cc-card cc-section" aria-labelledby="tools">
+      <h2 id="tools">Herramienta en {name}</h2>
+      <p className="cc-note">La herramienta se traslada desde su ficha.</p>
+      <ul className="cc-links">
+        {tools.map((one) => <li key={one.id}><Link href={`/inventario/herramienta/${one.id}`}><span><strong>{one.name}</strong><span className="cc-note cc-block">{one.code}</span></span><Icon name="chevron" /></Link></li>)}
+      </ul>
+    </section>
   );
 }

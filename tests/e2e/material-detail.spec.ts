@@ -16,6 +16,7 @@ async function open(page: Page, role = 'manager') {
   await page.route(/\/api\/(inventory\/movements|materials)/, (route) => {
     const request = route.request();
     if (request.url().endsWith('/prices')) return route.fulfill({ json: { offers: [{ product_id: 'x1', supplier_id: 's1', supplier: 'Materiales López', price_cents: 180_00, over_cheapest_cents: 0 }, { product_id: 'x2', supplier_id: 's2', supplier: 'Ferretería Sur', price_cents: 185_00, over_cheapest_cents: 5_00 }] } });
+    if (request.url().endsWith(material) && request.method() === 'GET' && !request.url().includes('movements')) return route.fulfill({ json: { id: material, last_cost_cents: 185_00 } });
     if (request.method() === 'GET') return route.fulfill({ json: { data: [{ id: 'v1', type: 'consumption', material_id: material, material: 'Cemento gris 50 kg', unit: 'bultos', quantity: '38', occurred_on: '2026-01-26', reason: 'Losa', author: 'Luis Hernández', from_location_id: garcia, from_name: 'Casa García', to_location_id: null, to_name: null, order_id: null, order_folio: null }], next_cursor: null } });
     server.sent.push({ method: request.method(), path: new URL(request.url()).pathname, body: request.postDataJSON() });
     if (server.problem) return route.fulfill({ status: 422, json: { error: server.problem } });
@@ -49,6 +50,7 @@ test('a count keeps its reason, and shows what the server refuses', async ({ pag
   expect(await violations(page)).toEqual([]);
   server.problem = undefined;
   await sheet.getByLabel('Contados').fill('11');
+  await expect(sheet.getByText('La diferencia de 1 bultos, $185.00, queda registrada.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Ajustar', exact: true }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByText('Casa García tiene 11 bultos; el mínimo es 30.')).toBeVisible();

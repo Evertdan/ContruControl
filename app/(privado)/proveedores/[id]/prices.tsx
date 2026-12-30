@@ -34,7 +34,7 @@ export function Prices({ supplierId, isArchived }: { supplierId: string; isArchi
         <DataTable
           caption="Precios del proveedor" rows={rows} rowKey={(one) => one.id} empty={<p className="cc-note">Aún no guardas sus precios.</p>}
           columns={[
-            { key: 'name', header: 'Producto', cell: (one) => <Link href={`/proveedores/producto/${one.id}`}>{one.name}</Link> },
+            { key: 'name', header: 'Producto', cell: (one) => <><Link href={`/proveedores/producto/${one.id}`}>{one.name}</Link>{one.material_id && <Link className="cc-block" href={`/proveedores/comparar?material=${one.material_id}`} aria-label={`Comparar precios de ${one.name}`}>Comparar precios</Link>}</> },
             { key: 'unit', header: 'Unidad', cell: (one) => one.unit },
             { key: 'price', header: 'Precio', numeric: true, cell: (one) => money(one.current_price_cents) },
             { key: 'change', header: 'Cambio', cell: (one) => moved(one.change_cents) },

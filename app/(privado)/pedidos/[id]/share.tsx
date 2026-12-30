@@ -13,17 +13,18 @@ import { formatPhone } from '@/core/shared/contact';
 import { canDo, isOpenToSupplier, type Order } from '../order';
 
 type Copy = { id: string; left_out: string[] };
+export type Sharing = 'share' | 'pdf' | undefined;
+export const canShare = (member: Parameters<typeof canDo>[0], order: Order) => isOpenToSupplier(order) && canDo(member, 'order.share', order);
 /** Sends the order to the supplier from the phone of the person, and asks for the same again. */
-export function Share({ order, onChange }: { order: Order; onChange: () => void }) {
+export function Share({ order, onChange, open, setOpen }: { order: Order; onChange: () => void; /** Its button on a desktop is beside the title. */ open: Sharing; setOpen: (open: Sharing) => void }) {
   const member = useMember();
   const router = useRouter();
   const { busy, problem, send } = useSend();
-  const [open, setOpen] = useState<'share' | 'pdf'>();
   // The same while it is open: a lost answer does not make two.
   const [copyId] = useState(() => crypto.randomUUID());
   const [copy, setCopy] = useState<Copy>();
   const isOpen = isOpenToSupplier(order);
-  const canShare = isOpen && canDo(member, 'order.share', order);
+  const isShareable = canShare(member, order);
   const message = order.folio ? orderMessage({ ...order, folio: order.folio }) : undefined;
   /** The link already opened by itself: this only notes it, and a failure does not stop anybody. */
   const note = async (channel: 'whatsapp' | 'email') => { if (await send('POST', `/api/purchase-orders/${order.id}/share`, { channel })) onChange(); setOpen(undefined); };
@@ -37,8 +38,8 @@ export function Share({ order, onChange }: { order: Order; onChange: () => void 
     <>
       {problem && <Alert tone="error">{problem.message}</Alert>}
       <div className="cc-row">
-        {canShare && <Button variant="secondary" onClick={() => setOpen('share')}>Compartir</Button>}
-        {isOpen && !canShare && <Button variant="secondary" onClick={() => setOpen('pdf')}>Ver PDF</Button>}
+        {isShareable && <div className="cc-only-phone"><Button variant="secondary" onClick={() => setOpen('share')}>Compartir</Button></div>}
+        {isOpen && !isShareable && <Button variant="secondary" onClick={() => setOpen('pdf')}>Ver PDF</Button>}
         {order.folio && permissions['order.create'][member.organization.role] && <Button variant="tertiary" busy={busy} onClick={() => void repeat()}>Repetir pedido</Button>}
       </div>
       {open === 'share' && message && (

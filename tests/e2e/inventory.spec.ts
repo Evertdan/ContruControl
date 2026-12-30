@@ -32,6 +32,9 @@ test('each material says how much there is and which is running out', async ({ p
   const asked = await open(page, '/inventario');
   await expect(page.getByText('Cemento gris 50 kg está en el mínimo o por debajo.')).toBeVisible();
   await expect(page.getByText('$11,020.00')).toBeVisible();
+  const link = (name: string) => page.getByRole('link', { name, exact: true }).filter({ visible: true });
+  await expect(link('Trasladar')).toHaveCount(1);
+  await expect(link(isMobile ? 'Agregar material' : 'Agregar')).toHaveAttribute('href', '/inventario/nuevo');
   await expect(page.getByText('Bajo', { exact: true }).filter({ visible: true })).toHaveCount(1);
   if (!isMobile) await expect(page.getByText('Casa García: 12 bultos, mínimo 30')).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -52,12 +55,14 @@ test('without materials it says where they come from', async ({ page }) => {
   await expect(page.getByText('Aún no hay materiales')).toBeVisible();
 });
 
-test('the movements say what, where and who, and are filtered', async ({ page }) => {
+test('the movements say what, where and who, and are filtered', async ({ page, isMobile }) => {
   const asked = await open(page, '/inventario/movimientos');
-  const list = page.getByRole('list', { name: 'Movimientos' });
+  const list = isMobile ? page.getByRole('list', { name: 'Movimientos del 26 ene 2026' }) : page.getByRole('table', { name: 'Lista' });
+  if (isMobile) await expect(page.getByRole('heading', { name: '26 ene 2026' })).toBeVisible();
+  else for (const name of ['Material', 'Tipo', 'Cantidad', 'Ubicación', 'Fecha']) await expect(list.getByRole('columnheader', { name })).toBeVisible();
   await expect(list.getByText('−38 bultos')).toBeVisible();
   await expect(list.getByText('De Bodega central a otra obra')).toBeVisible();
-  await expect(list.getByText('26 ene 2026 · lo llevó Beto · Luis Hernández')).toBeVisible();
+  await expect(list.getByText('lo llevó Beto · Luis Hernández')).toBeVisible();
   await expect(list.getByRole('link', { name: 'PED-2026-0041' })).toHaveAttribute('href', '/pedidos/o1');
   await page.getByRole('button', { name: 'Filtrar' }).click();
   const sheet = page.getByRole('dialog', { name: 'Filtrar movimientos' });

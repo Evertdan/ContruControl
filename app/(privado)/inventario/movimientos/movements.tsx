@@ -1,18 +1,22 @@
 'use client';
+import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { LoadMore } from '@/components/ui/load-more';
 import { Sheet } from '@/components/ui/sheet';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { DataTable } from '@/components/ui/table';
 import { useAskedId } from '@/components/use-asked-id';
 import { useList } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
+import { formatDay } from '@/core/shared/dates';
 import { MovementRows } from '../movement-rows';
 import { usePlaces } from '../places';
 import { Sections } from '../sections';
-import type { Movement, Place, Stock } from '../stock';
+import { kinds, type Movement, notesOf, type Place, signedQuantity, type Stock, whereOf } from '../stock';
 
 type Filter = { view: string; material_id: string; location_id: string; from: string; to: string };
 const none: Filter = { view: '', material_id: '', location_id: '', from: '', to: '' };
@@ -37,10 +41,38 @@ function List({ material }: { material: string }) {
       {status === undefined && <LoadingList label="Cargando los movimientos" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar los movimientos" onRetry={reload} />}
       {rows?.length === 0 && (count > 0 ? <Message title="Ningún movimiento coincide" detail="Cambia los filtros para ver otros." /> : <Message title="Aún no hay movimientos" detail="Las entregas, los usos y los traslados aparecen aquí." />)}
-      {rows && rows.length > 0 && <section className="cc-card"><MovementRows rows={rows} label="Movimientos" /></section>}
+      {rows && rows.length > 0 && <Listed rows={rows} />}
       <LoadMore {...next} />
       {isChoosing && <Filters filter={filter} places={places} onClose={() => setIsChoosing(false)} onChange={(chosen) => { setFilter(chosen); setIsChoosing(false); }} />}
     </Screen>
+  );
+}
+
+/** By day on a phone; a table on a desktop. */
+function Listed({ rows }: { rows: Movement[] }) {
+  return (
+    <>
+      <div className="cc-only-phone">
+        {[...new Set(rows.map((one) => one.occurred_on))].map((day) => (
+          <section key={day} className="cc-card cc-section" aria-labelledby={`day-${day}`}>
+            <h2 id={`day-${day}`}>{formatDay(day)}</h2>
+            <MovementRows rows={rows.filter((one) => one.occurred_on === day)} label={`Movimientos del ${formatDay(day)}`} isUnderDay />
+          </section>
+        ))}
+      </div>
+      <section className="cc-card cc-only-desktop">
+        <DataTable
+          caption="Lista" rows={rows} rowKey={({ id }) => id} empty={null}
+          columns={[
+            { key: 'material', header: 'Material', cell: (one) => <><Link href={`/inventario/${one.material_id}`}>{one.material}</Link><span className="cc-note cc-block">{notesOf(one)}</span>{one.order_id && <Link className="cc-block" href={`/pedidos/${one.order_id}`}>{one.order_folio}</Link>}</> },
+            { key: 'type', header: 'Tipo', cell: ({ type }) => <Badge {...kinds[type]}>{kinds[type].label}</Badge> },
+            { key: 'quantity', header: 'Cantidad', numeric: true, cell: signedQuantity },
+            { key: 'where', header: 'Ubicación', cell: whereOf },
+            { key: 'day', header: 'Fecha', cell: (one) => formatDay(one.occurred_on) },
+          ]}
+        />
+      </section>
+    </>
   );
 }
 

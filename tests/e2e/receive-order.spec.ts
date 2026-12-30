@@ -34,6 +34,7 @@ test('a delivery is captured without a signal, with what came damaged', async ({
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await confirm(page);
   await expect(page.getByText('Guardada en este dispositivo. El inventario se actualiza al subirla.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver inventario' })).toHaveAttribute('href', '/inventario');
 });
 
 test('more than what was missing asks to confirm it', async ({ page }) => {

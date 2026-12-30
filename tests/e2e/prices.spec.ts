@@ -28,6 +28,8 @@ test('several prices are updated at once, and one that fails does not repeat the
   const server = await open(page);
   await expect(page.getByText('Subió $10.00')).toBeVisible();
   await expect(page.getByText('Sin cambio')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Comparar precios/ })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Comparar precios de Cemento gris' })).toHaveAttribute('href', '/proveedores/comparar?material=m1');
   await page.getByRole('button', { name: 'Actualizar precios' }).click();
   await page.getByLabel('Cemento gris, bulto').fill('180');
   await page.getByLabel('Grava 3/4, m³').fill('0');
