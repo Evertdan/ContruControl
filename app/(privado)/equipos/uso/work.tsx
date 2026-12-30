@@ -1,0 +1,35 @@
+'use client';
+import { useState } from 'react';
+import { SelectField } from '@/components/ui/field';
+import { Capture, type Machine } from '../capture';
+import { Fuel } from './fuel';
+import { Hours } from './hours';
+
+/** The work of a machine, or its fuel. */
+export function Work() {
+  return <Capture title="Uso y combustible" saved="Uso registrado">{(props) => <Choose {...props} />}</Capture>;
+}
+
+function Choose({ machines, chosen, onSaved }: { machines: Machine[]; chosen: string; onSaved: (operation: string) => void }) {
+  const [id, setId] = useState(chosen || (machines.length === 1 ? machines[0]!.id : ''));
+  const [kind, setKind] = useState<'usage' | 'fuel'>('usage');
+  const machine = machines.find((one) => one.id === id);
+  return (
+    <>
+      {!chosen && (
+        <SelectField label="Equipo" value={id} onChange={(event) => setId(event.target.value)}>
+          <option value="">Elige uno</option>
+          {machines.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+        </SelectField>
+      )}
+      <fieldset className="cc-choices">
+        <legend>¿Qué registras?</legend>
+        <div className="cc-options">
+          <label className="cc-choice"><input type="radio" name="kind" checked={kind === 'usage'} onChange={() => setKind('usage')} />Horas de uso</label>
+          <label className="cc-choice"><input type="radio" name="kind" checked={kind === 'fuel'} onChange={() => setKind('fuel')} />Combustible</label>
+        </div>
+      </fieldset>
+      {machine && (kind === 'usage' ? <Hours key={id} machine={machine} onSaved={onSaved} /> : <Fuel key={id} machine={machine} />)}
+    </>
+  );
+}
