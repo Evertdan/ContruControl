@@ -92,7 +92,7 @@ test('entering says what failed: the password, the server or the signal', async 
   await expect(problem).toHaveText('Sin conexión. Conéctate a internet e intenta de nuevo.');
 });
 
-test('from the first screen a person can enter, and nobody arrives at the start without a session', async ({ page }) => {
+test('from the first screen a person can enter, and nobody arrives at the start without a session', async ({ page, isMobile }) => {
   await page.route('**/api/me', (route) => route.fulfill({ status: 401, json: {} }), { times: 1 });
   await page.goto('/inicio');
   await expect(page).toHaveURL('/entrar');
@@ -101,7 +101,7 @@ test('from the first screen a person can enter, and nobody arrives at the start 
   await expect(page.locator('.cc-alert[role=alert]')).toHaveText(/No pudimos cargar tu cuenta/);
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Persona de Prueba' }, organization: { name: 'Constructora de Prueba', role: 'admin' } } }));
   await page.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(page.getByRole('heading', { name: 'Hola, Persona de Prueba' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: isMobile ? 'Hola, Persona de Prueba' : /^Resumen de / })).toBeVisible();
   await answer(page, 'sign-out', 200, { next: 'sign-in' });
   await page.getByRole('button', { name: /^Mi cuenta/ }).click();
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();

@@ -1,20 +1,36 @@
 import Link from 'next/link';
+import { calendarPeriod } from '@/core/finance/domain/period';
 import { periodName } from '@/core/finance/domain/period-name';
 import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
-import type { Home } from './use-dashboard';
+import type { Home, Span } from './use-dashboard';
 
 const money = (cents: number) => formatMxn(BigInt(cents));
 const count = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`;
 
+const spanNames: Record<Span, string> = { month: 'mes', quarter: 'trimestre', year: 'año' };
+
+/** `Resumen de enero`, `Resumen de enero a marzo` or `Resumen de 2026`. */
+export function summaryTitle(span: Span, day: string): string {
+  const { from, to } = calendarPeriod(span, day);
+  // The name of a whole month, without its year.
+  const month = (of: string) => periodName(calendarPeriod('month', of)).slice('de '.length, -' 2026'.length);
+  if (span === 'year') return `Resumen ${periodName({ from, to })}`;
+  return `Resumen de ${span === 'month' ? month(from) : `${month(from)} a ${month(to)}`}`;
+}
+
+export const FlowNote = () => <p className="cc-note">El flujo no es utilidad: incluye anticipos de trabajo por hacer.</p>;
+
+type Amounted = { money: NonNullable<Home['money']>; today: string; /** Of a desktop, which names the span and not its dates. */ span?: Span };
 /** The flow is what came in less what went out. It is not called a profit. */
-export function Amounts({ money: { current, previous, receivable }, today }: { money: NonNullable<Home['money']>; today: string }) {
+export function Amounts({ money: { current, previous, receivable }, today, span }: Amounted) {
   const change = current.flow_cents - previous.flow_cents;
   return (
     <>
-      <section className="cc-flow" aria-labelledby="flow">
-        <h2 id="flow">Flujo {periodName(current)}</h2>
+      <section className={span ? 'cc-flow cc-summary' : 'cc-flow'} aria-labelledby="flow">
+        <h2 id="flow">{span ? `Flujo del ${spanNames[span]}` : `Flujo ${periodName(current)}`}</h2>
         <strong className="cc-flow__total">{money(current.flow_cents)}</strong>
+        {span && <p>Cobrado menos gastado</p>}
         <p>{change === 0 ? 'Igual que el periodo anterior' : `${money(Math.abs(change))} ${change > 0 ? 'más' : 'menos'} que el periodo anterior`}</p>
         <dl className="cc-figures">
           <div><dt>Cobrado</dt><dd><strong>{money(current.cash_in_cents)}</strong></dd><dd className="cc-figures__note">{count(current.cash_in_count, 'cobro', 'cobros')}</dd></div>
@@ -26,7 +42,7 @@ export function Amounts({ money: { current, previous, receivable }, today }: { m
           </div>
         </dl>
       </section>
-      <p className="cc-note">El flujo no es utilidad: incluye anticipos de trabajo por hacer.</p>
+      {!span && <FlowNote />}
     </>
   );
 }

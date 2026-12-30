@@ -56,14 +56,14 @@ test('the account menu leads to every place of the account', async ({ page }) =>
 });
 
 const member = (role: string) => ({ profile: { name: 'Persona de Prueba' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [] } });
-test('a private screen waits for the account, and says when it cannot load it', async ({ page }) => {
+test('a private screen waits for the account, and says when it cannot load it', async ({ page, isMobile }) => {
   let answers = 0;
   await page.route('**/api/me', (route) => (answers++ ? route.fulfill({ json: member('manager') }) : route.abort()));
   await page.goto('/inicio');
   await expect(page.locator('.cc-alert[role=alert]')).toHaveText(/No pudimos cargar tu cuenta/);
   await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toBeVisible();
   await page.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(page.getByRole('heading', { name: 'Hola, Persona de Prueba' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: isMobile ? 'Hola, Persona de Prueba' : /^Resumen de / })).toBeVisible();
   await expect(main(page).getByRole('link', { name: 'Inicio' })).toHaveAttribute('aria-current', 'page');
   await accessible(page);
 });
