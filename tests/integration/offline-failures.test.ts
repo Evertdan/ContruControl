@@ -76,12 +76,14 @@ async function known() {
   const { equipment, waiting } = await readFleet(store);
   return { machines: equipment.map(({ status, failures }) => [status, failures.map(({ description }) => description)]), waiting: waiting.map(({ state }) => state) };
 }
+/** The event that an operation will leave in the server. */
+const eventOf = async (operation: string) => (await readFleet(store)).waiting.find(({ id }) => id === operation)!.payload.id;
 const events = () => run(sql`select id, severity, project_id from equipment_events`);
 
 test('a failure reported without a signal arrives once, stops the machine from the start, and its photo goes after it', async () => {
   expect(await known()).toEqual({ machines: [['active', []]], waiting: [] });
   expect(JSON.stringify(await readFleet(store))).not.toContain('cost');
-  const id = await captureFailure(store, leak(), [photo]);
+  const id = await eventOf(await captureFailure(store, leak(), [photo]));
   expect(await known()).toEqual({ machines: [['failure', ['Fuga de aceite']]], waiting: ['pending'] });
   loses = true;
   await synchronize();
@@ -107,7 +109,7 @@ test('a minor one leaves it working, and one of a machine that is no longer here
 });
 
 test('the photo of a failure is added by whoever reported it, and seen by whoever sees the machine', async () => {
-  const id = await captureFailure(store, leak());
+  const id = await eventOf(await captureFailure(store, leak()));
   await synchronize();
   const storage = { uploadLink: async () => 'https://storage.test/upload' } as unknown as Storage;
   const person = async (role: Role, projects: string[]) => getAuthContext(await signIn(company, role, projects));
@@ -124,7 +126,7 @@ test('the photo of a failure is added by whoever reported it, and seen by whoeve
 
 test('hours of work without a signal arrive once, and the meter never goes back', async () => {
   const shift = { equipment_id: digger, meter_start: '2500', meter_value: '2508', occurred_on: '2026-01-26' };
-  const id = await captureUse(store, shift, [photo]);
+  const id = await eventOf(await captureUse(store, shift, [photo]));
   // The project of that day, even if the machine moves before this is sent.
   expect((await readFleet(store)).waiting[0]!.payload).toMatchObject({ project_id: company.project });
   await expect(captureUse(store, { ...shift, meter_start: '2507.5', meter_value: '2510' })).rejects.toThrow('The meter already showed 2508');

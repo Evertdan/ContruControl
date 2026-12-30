@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { momentName } from '@/components/offline/describe';
@@ -13,7 +14,8 @@ import { Manage } from './manage';
 
 /** What a machine costs, when its service is due and what is wrong with it. */
 export function EquipmentDetail({ id }: { id: string }) {
-  const canManage = Boolean(permissions['equipment.write'][useMember().organization.role]);
+  const { organization: { role } } = useMember();
+  const [canManage, canUse] = [Boolean(permissions['equipment.write'][role]), Boolean(permissions['equipment.use'][role])];
   const { status, data: one, reload } = useLoad<Equipment>(`/api/equipment/${id}`);
   const service = one && serviceOf(one);
   return (
@@ -24,6 +26,7 @@ export function EquipmentDetail({ id }: { id: string }) {
       {one && service && (
         <>
           {one.archived_at && <Alert tone="info">Este equipo está archivado. Su historial se conserva.</Alert>}
+          {canUse && !one.archived_at && <div className="cc-row"><Link className="cc-btn cc-btn--secondary" href={`/equipos/falla?equipo=${id}`}>Reportar falla</Link></div>}
           {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} />)}
           <section className="cc-card" aria-label="Datos">
             <Badge {...states[one.status]}>{states[one.status].label}</Badge>
