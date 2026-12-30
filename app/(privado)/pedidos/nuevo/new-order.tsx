@@ -33,10 +33,13 @@ export function NewOrder() {
       syncNow();
     }, () => setFound({ id: asked }));
   }, [store, state, syncNow, asked]);
+  // Saving goes at the foot of a phone and beside the title of a desktop, outside the form.
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const [action, setAction] = useState<HTMLElement | null>(null);
   const draft = found?.id === asked ? found?.one : undefined;
   const isReady = store && suppliers && products && places && asked !== undefined && (!asked || found?.id === asked) && (places.length > 0 || (state !== undefined && state !== 'syncing'));
   return (
-    <Screen title={asked ? 'Editar pedido' : 'Nuevo pedido'} back="/pedidos" needs="order.create">
+    <Screen title={asked ? 'Editar pedido' : 'Nuevo pedido'} back="/pedidos" needs="order.create" footer={<div className="cc-slot" ref={setFooter} />} action={<div className="cc-slot" ref={setAction} />}>
       {isUnavailable ? <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />
         : saved ? <Saved key={saved.operation} {...saved} />
         : !isReady ? <LoadingList label="Preparando el pedido" />
@@ -44,7 +47,7 @@ export function NewOrder() {
         : draft?.state === 'conflict' ? <Conflict id={asked} />
         : known && known.status !== 'draft' ? <Message title="Este pedido ya no es un borrador" detail="Para cambiarlo, ábrelo y elige Editar." />
         : suppliers.every(({ archived_at }) => archived_at) ? <Message title="Aún no tienes proveedores" detail="Registra uno con sus precios para pedirle material." />
-        : <OrderForm key={asked} draft={draft?.draft} suppliers={suppliers} products={products} places={places} onSaved={setSaved} />}
+        : <OrderForm key={asked} draft={draft?.draft} suppliers={suppliers} products={products} places={places} slots={{ footer, action }} onSaved={setSaved} />}
     </Screen>
   );
 }
