@@ -8,11 +8,12 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import type { Role } from '@/core/shared/permissions';
+import { eraseEnded } from '@/lib/offline/store';
 import { AccessPage } from '../access-page';
 import { goToSignIn } from '@/components/navigation/remembered';
 
 type Company = { id: string; name: string; role: Role; active_projects: number; current: boolean };
-type Mine = { name: string | null; items: Company[] };
+type Mine = { user_id: string; name: string | null; items: Company[] };
 const projects = (count: number) => (count === 1 ? '1 obra activa' : `${count} obras activas`);
 
 export function Companies() {
@@ -34,6 +35,8 @@ export function Companies() {
       if (answer.status === 401) return goToSignIn();
       if (!answer.ok) return setMine('failed');
       const found: Mine = await answer.json();
+      // Whoever lost an access arrives here, and what this phone kept of that company goes. A browser that cannot do it goes on.
+      await eraseEnded(found.user_id, found.items.map(({ id }) => id)).catch(() => {});
       setMine(found);
       // With only one there is nothing to choose, unless the person came here from it.
       const [only, ...others] = found.items;

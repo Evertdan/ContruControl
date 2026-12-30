@@ -18,7 +18,7 @@ export async function listCompanies(identity: Identity | null) {
   identify({ user_id: userId });
   const db = database();
   const companies = await ownCompanies(db, userId, (role) => authorize({ role }, 'project.read') === 'organization');
-  return { name: (await findProfile(db, userId))?.name ?? null, items: companies.map((company) => ({ ...company, current: company.id === organizationId })) };
+  return { user_id: userId, name: (await findProfile(db, userId))?.name ?? null, items: companies.map((company) => ({ ...company, current: company.id === organizationId })) };
 }
 
 /** From now on the session works in this company. One where the person is not answers as one that does not exist. */

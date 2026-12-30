@@ -67,7 +67,7 @@ test('a private screen waits for the account, and says when it cannot load it', 
 
 test('who lost the access to the company goes to choose another', async ({ page }) => {
   await page.route('**/api/me', (route) => route.fulfill({ status: 403, json: { error: { code: 'MEMBERSHIP_REVOKED' } } }));
-  await page.route('**/api/organizations', (route) => route.fulfill({ json: { name: 'Persona de Prueba', items: [] } }));
+  await page.route('**/api/organizations', (route) => route.fulfill({ json: { user_id: 'ana', name: 'Persona de Prueba', items: [] } }));
   await page.goto('/inicio');
   await expect(page).toHaveURL('/empresas');
 });
