@@ -87,11 +87,15 @@ test('an advance that is owed is collected in its account, not written again as 
   expect([await income('advance'), await income('settlement')]).toEqual([422, 201]);
   await run(sql`update receivables set status = 'paid', paid_cents = total_cents`);
   expect(await income('advance')).toBe(201);
-  // An estimate that was sent opens its account when it is approved.
+  // An estimate opens its account when it is approved, also one that is still a draft or was rejected.
   await budget();
   expect(await income('estimate')).toBe(201);
-  await estimate('sent', walls, 1, 5000);
-  expect([await income('estimate'), await income('settlement')]).toEqual([422, 201]);
+  for (const status of ['draft', 'sent', 'rejected']) {
+    await estimate(status, walls, 1, 5000);
+    expect([await income('estimate'), await income('settlement')], status).toEqual([422, 201]);
+    await run(sql`update estimates set status = 'cancelled', status_reason = 'Otra'`);
+    expect(await income('estimate'), `without the ${status} one`).toBe(201);
+  }
 });
 
 test('it is out of step above the limit of the company, in both directions and only while it is active', async () => {

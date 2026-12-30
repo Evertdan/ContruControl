@@ -66,9 +66,9 @@ export async function collectedOf(tx: Transaction, projectId: string, source?: R
 /** Whether the project still has something to collect of this kind. */
 export const hasOpenAccount = async (tx: Transaction, projectId: string, source: Receivable['source_type']): Promise<boolean> =>
   (await tx.execute(sql`select 1 from receivables where project_id = ${projectId} and source_type = ${source} and status in ('open', 'partial') limit 1`)).rowCount === 1;
-/** An estimate that the client has not answered yet. */
-export const waitsForAnswer = async (tx: Transaction, projectId: string): Promise<boolean> =>
-  (await tx.execute(sql`select 1 from estimates where project_id = ${projectId} and status = 'sent' limit 1`)).rowCount === 1;
+/** An estimate that is not approved yet. A rejected one can be corrected and approved later. */
+export const waitsForApproval = async (tx: Transaction, projectId: string): Promise<boolean> =>
+  (await tx.execute(sql`select 1 from estimates where project_id = ${projectId} and status in ('draft', 'sent', 'rejected') limit 1`)).rowCount === 1;
 /** Whether what was sent to the client already took more advance than what would be left without this account. */
 export async function isAdvanceTaken(tx: Transaction, projectId: string, accountId: string): Promise<boolean> {
   const { rows } = await tx.execute<{ taken: boolean }>(sql`
