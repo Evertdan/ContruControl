@@ -12,6 +12,7 @@ const sections: { label: string; detail: string; href: string; icon: IconName; i
   { label: 'Empresa y documentos', detail: 'RFC, impuestos y textos del PDF', href: '/ajustes/empresa', icon: 'building' },
   { label: 'Equipo y permisos', detail: 'Quién entra y qué puede hacer', href: '/ajustes/equipo', icon: 'people' },
   { label: 'Límites de autorización', detail: 'Desde qué monto se autoriza un gasto', href: '/ajustes/limites', icon: 'check' },
+  { label: 'Plan y pago', detail: 'Tu prueba, tus límites y los planes', href: '/ajustes/plan', icon: 'wallet' },
   { label: 'Actividad', detail: 'Quién hizo qué', href: '/ajustes/actividad', icon: 'clock', isForAll: true },
   { label: 'Mi perfil', detail: 'Datos, foto y firma', href: '/ajustes/perfil', icon: 'user', isForAll: true },
   { label: 'Notificaciones', detail: 'Qué avisos recibes y dónde', href: '/ajustes/avisos', icon: 'bell', isForAll: true },
