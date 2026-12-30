@@ -10,6 +10,7 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { Editor } from '../editor';
 import type { WholeSimulation } from '../simulation';
+import { Quote } from './quote';
 
 export function OneSimulation({ id }: { id: string }) {
   const { status, data: one, reload } = useLoad<WholeSimulation>(`/api/simulations/${id}`);
@@ -19,6 +20,7 @@ export function OneSimulation({ id }: { id: string }) {
       {status === 404 && <Message title="No encontramos esta simulación" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !one && <LoadProblem status={status} title="No pudimos cargar la simulación" onRetry={reload} />}
       {one && <Editor key={one.version} simulation={one} onSaved={reload} onReload={reload} />}
+      {one && <Quote key={`quote-${one.version}`} simulation={one} />}
       {one && <Delete simulation={one} />}
     </Screen>
   );
