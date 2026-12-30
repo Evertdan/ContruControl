@@ -2,21 +2,22 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { TextAreaField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
 import { callLink, greeting, mailLink, whatsAppLink } from '@/core/clients/domain/contact-link';
 import { formatPhone } from '@/core/shared/contact';
 import type { Client } from '../client-form';
 
 /** Nothing is sent from here: it opens the app of the phone, and the person decides. */
-export function Contact({ client, title = 'Mensaje al cliente', text = greeting(client.contact_name) }: { client: Pick<Client, 'contact_name' | 'phone' | 'email'>; title?: string; /** Where the message starts. */ text?: string }) {
+export function Contact({ client, title = 'Mensaje al cliente', text = greeting(client.contact_name), isFilled = false }: { client: Pick<Client, 'contact_name' | 'phone' | 'email'>; title?: string; /** Where the message starts. */ text?: string; isFilled?: boolean }) {
   const [open, setOpen] = useState<'call' | 'message'>();
   const [message, setMessage] = useState(text);
   const close = () => setOpen(undefined);
   return (
     <>
-      <div className="cc-row">
+      <div className={isFilled ? 'cc-row cc-row--fill' : 'cc-row'}>
         <Button variant="secondary" onClick={() => setOpen('call')}>Llamar</Button>
-        <Button variant="secondary" onClick={() => setOpen('message')}>WhatsApp</Button>
+        <Button variant="secondary" onClick={() => setOpen('message')}><Icon name="upload" />WhatsApp</Button>
         {client.email && <a className="cc-btn cc-btn--secondary" href={mailLink(client.email)}>Correo</a>}
       </div>
       {open === 'call' && (
