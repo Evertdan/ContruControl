@@ -55,6 +55,7 @@ test('an income needs no approval, separates its VAT and charges no cost', async
   expect((await post(income({ category: 'settlement' }))).status).toBe(201);
   expect((await post(expense())).body.error.code).toBe('INVALID_TRANSITION');
   for (const wrong of [{ category: 'materials' }, { occurred_on: '2999-01-01' }, { project_id: null }, { budget_category_id: line }]) expect((await post(income(wrong))).status).toBe(422);
+  expect((await post(income({ occurred_on: '1999-12-31' }))).body.error).toMatchObject({ message: 'Revisa los datos del ingreso.', fields: { occurred_on: 'Revisa la fecha.' } });
 });
 
 test('who cannot see incomes neither saves nor finds them', async () => {

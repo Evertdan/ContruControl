@@ -564,7 +564,7 @@ modulo	05:Filtro de periodo del panel	CC-605	3	planeado	Este mes, anterior, año
 modulo	05:Variación contra periodo anterior	CC-605	3	planeado	
 modulo	05:Movimientos recientes e historial	CC-604	1	planeado	Lista de movimientos
 modulo	05:Registrar gasto	CC-601	1,2	planeado	Captura de gasto
-modulo	05:Registrar ingreso	CC-604	1	planeado	Ingresos
+modulo	05:Registrar ingreso	CC-604	1	planeado	Ingresos: pantalla /finanzas/ingreso, desde Finanzas y Movimientos
 modulo	05:Validaciones de fecha, descripción y monto	CC-601	1	planeado	Fecha no futura, descripción de 3 caracteres, monto mayor a cero
 modulo	05:Categorías de gasto e ingreso	CC-601	1	planeado	Categoría obligatoria
 modulo	05:Métodos de pago	CC-601	1	planeado	
