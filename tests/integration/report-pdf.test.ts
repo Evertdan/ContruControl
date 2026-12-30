@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import { extractText } from 'unpdf';
+import sharp from 'sharp';
+import { extractImages, extractText, getDocumentProxy } from 'unpdf';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { POST } from '@/app/api/reports/route';
+import { fileServices } from '@/core/files/application/files';
 import { makeReport } from '@/core/finance/application/report-pdf';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -29,15 +31,17 @@ afterAll(async () => { await db.$client.end(); files?.stop(); });
 const as = async (role: Role, projects = [company.project]) => vi.mocked(currentIdentity).mockResolvedValue(await signIn(company, role, projects));
 const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
 const ask = async (body: unknown) => { const answer = await POST(new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) })); return { status: answer.status, body: await answer.json() }; };
+const imagesOf = async (place: string) => (await extractImages(await getDocumentProxy(new Uint8Array(await (await fetch(place)).arrayBuffer())), 1)).length;
 const textOf = async (place: string) => (await extractText(new Uint8Array(await (await fetch(place)).arrayBuffer()), { mergePages: true })).text;
 /** Asks, lets the server draw it, and reads what it says. */
-async function read(body: unknown) {
+const read = async (body: unknown) => textOf(await draw(body));
+async function draw(body: unknown): Promise<string> {
   expect((await ask(body)).status).toBe(202);
   const jobs = await run(sql`select data from pgboss.job where name = 'report.pdf' and data ->> 'organizationId' = ${company.id} order by created_on desc limit 1`);
   await makeReport(jobs[0]!.data as Tasks['report.pdf']);
   const ready = await ask(body);
   expect(ready).toMatchObject({ status: 200, body: { status: 'ready' } });
-  return textOf(ready.body.url);
+  return ready.body.url;
 }
 const movement = (type: string, category: string, cents: number, project: string | null = company.project) => run(sql`
   insert into transactions (id, organization_id, created_by, type, folio, project_id, category, description, occurred_on, subtotal_cents, tax_cents, total_cents, payment_method, has_invoice, status)
@@ -108,6 +112,23 @@ describe('of a project and of a client', () => {
     expect(await read(project({ with_collected: true, note: 'Cancelada' }))).toContain('Cobrado $500,000.00');
     const inside = await read(project({ with_costs: true }));
     for (const part of ['Solo para uso interno', 'Presupuesto $709.30', 'Utilidad estimada $999,290.70']) expect(inside).toContain(part);
+  });
+
+  test('the report has the two latest photos of the project, only for who can see them', async () => {
+    expect(await imagesOf(await draw(project()))).toBe(0);
+    for (const day of [18, 19, 20]) {
+      const [id, bytes] = [randomUUID(), await sharp({ create: { width: 60, height: 40, channels: 3, background: { r: day * 10, g: 90, b: 0 } } }).jpeg().toBuffer()];
+      const key = `files/${company.id}/${id}`;
+      await fileServices().storage.write(key, bytes, 'image/jpeg');
+      await run(sql`insert into files (id, organization_id, created_by, storage_key, original_name, mime_type, size_bytes, sha256, width, height, status, captured_at)
+        values (${id}, ${company.id}, 'user', ${key}, 'obra.jpg', 'image/jpeg', ${bytes.length}, ${'a'.repeat(64)}, 60, 40, 'ready', ${`2026-01-${day}T16:00:00Z`})`);
+      await run(sql`insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id) values (${randomUUID()}, ${company.id}, 'user', ${id}, 'project', ${company.project})`);
+    }
+    expect(await imagesOf(await draw(project()))).toBe(2);
+    await as('resident');
+    expect(await imagesOf(await draw(project({ note: 'Del residente' })))).toBe(2);
+    await as('accountant');
+    expect(await imagesOf(await draw(project({ note: 'Del contador' })))).toBe(0);
   });
 
   test('a client gets what was agreed and paid, and never a cost or a profit', async () => {

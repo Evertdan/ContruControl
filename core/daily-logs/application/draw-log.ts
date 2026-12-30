@@ -1,6 +1,6 @@
 import { formatDay, todayIn } from '@/core/shared/dates';
 import type { SavedLog } from '@/db/daily-logs';
-import { drawCompany, drawFooters, ink, margin, readable, soft, startPdf, width, type Letterhead } from '@/lib/server/pdf';
+import { drawCompany, drawFooters, drawPhotos, ink, margin, readable, soft, startPdf, width, type Letterhead } from '@/lib/server/pdf';
 import { incidentTypes, logTypes, results, weathers, type LogType, type Weather } from '../domain/daily-log';
 
 /** Raise it when the design changes: the saved PDFs are drawn again. */
@@ -20,7 +20,8 @@ const progressOf = ({ progress, result }: Record<string, unknown>) =>
 export function drawLog(saved: PrintedLog, photos: Buffer[], logo?: Buffer): Promise<Uint8Array<ArrayBuffer>> {
   const name = saved.type === 'daily' ? 'Bitácora' : `Bitácora: ${logTypes[saved.type as LogType].toLowerCase()},`;
   const title = `${name} del ${formatDay(saved.log_date)}`;
-  const { doc, done, style, line, room } = startPdf(`${title} · ${saved.project_name}`, saved.company.name);
+  const pdf = startPdf(`${title} · ${saved.project_name}`, saved.company.name);
+  const { doc, done, style, line, room } = pdf;
   const log = readable(doc, saved);
   const moment = (at: string) => {
     const time = new Date(at);
@@ -53,14 +54,7 @@ export function drawLog(saved: PrintedLog, photos: Buffer[], logo?: Buffer): Pro
     line(doc.y);
   }
 
-  // Two in each line, whole: cutting one could hide what it proves.
-  const [side, tall] = [(width - 10) / 2, 170];
-  for (let i = 0; i < photos.length; i += 2) {
-    room(tall + 12);
-    const y = doc.y + 12;
-    photos.slice(i, i + 2).forEach((photo, place) => doc.image(photo, margin + place * (side + 10), y, { fit: [side, tall], align: 'center', valign: 'center' }));
-    doc.y = y + tall;
-  }
+  drawPhotos(pdf, photos);
 
   const say = (label: string, text: string) => {
     room(40);

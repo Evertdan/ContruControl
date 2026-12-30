@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import sharp from 'sharp';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { fileServices } from '@/core/files/application/files';
 import { authorize } from '@/core/shared/permissions';
@@ -7,7 +6,7 @@ import { findLog, findPrintedProject, type SavedLog } from '@/db/daily-logs';
 import { findFile } from '@/db/files';
 import { addTaskOnce, type Tasks } from '@/db/tasks';
 import { withOrganization, type Transaction } from '@/db/tenant';
-import { readLogo } from '@/lib/server/pdf';
+import { readLogo, readPhotos } from '@/lib/server/pdf';
 import { findVisible } from './daily-logs';
 import { drawLog, layout, type PrintedLog } from './draw-log';
 
@@ -45,11 +44,6 @@ export async function makeLogPdf({ organizationId, logId }: Tasks['daily_log.pdf
     return { log, files };
   });
   if (!found) return;
-  const photos: Buffer[] = [];
-  for (const { storageKey, size } of found.files) {
-    const bytes = await storage.read(storageKey, size);
-    if (!bytes) throw new Error('The file of a photo is not there');
-    photos.push(await sharp(bytes).resize(1000, 700, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 78 }).toBuffer());
-  }
+  const photos = await readPhotos(found.files, storage);
   await storage.write(keyOf(organizationId, logId, found.log), await drawLog(found.log, photos, await readLogo(found.log.company, storage)), 'application/pdf');
 }
