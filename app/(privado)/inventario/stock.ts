@@ -1,6 +1,7 @@
 import type { Tone } from '@/components/ui/badge';
 import type { IconName } from '@/components/ui/icon';
 import { formatDay } from '@/core/shared/dates';
+import { measure } from '@/core/shared/measure';
 
 export type LevelStatus = 'negative' | 'low' | 'enough';
 export type PlaceLevel = { location_id: string; name: string; kind: 'warehouse' | 'project'; quantity: string; minimum_quantity: string | null; status: LevelStatus };
@@ -33,6 +34,6 @@ const hidden = 'otra obra';
 /** Where it happened. The name of a project that the person does not see does not come. */
 export const whereOf = ({ type, from_name, to_name }: Movement) => (type === 'transfer' ? `De ${from_name ?? hidden} a ${to_name ?? hidden}` : (from_name ?? to_name ?? hidden));
 /** Less only when it leaves for good: a transfer changes the place and not how much there is. */
-export const signedQuantity = ({ type, from_location_id, quantity, unit }: Movement) => `${type === 'transfer' ? '' : from_location_id ? '−' : '+'}${quantity} ${unit}`;
+export const signedQuantity = ({ type, from_location_id, quantity, unit }: Movement) => `${type === 'transfer' ? '' : from_location_id ? '−' : '+'}${measure(quantity, unit)}`;
 export const notesOf = (one: Movement) => [one.type === 'transfer' && one.reason ? `lo llevó ${one.reason}` : one.reason, one.author].filter(Boolean).join(' · ');
 export const detailOf = (one: Movement) => [formatDay(one.occurred_on), notesOf(one)].filter(Boolean).join(' · ');

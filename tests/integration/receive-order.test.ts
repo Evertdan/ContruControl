@@ -87,7 +87,7 @@ test('what arrives incomplete leaves the order partial, and only what is right c
 test('two people who receive the same at once do not go over the order without knowing it', async () => {
   const answers = await Promise.all([receive([some(cementLine, '30')]), receive([some(cementLine, '30')])]);
   expect(answers.map(({ status }) => status).sort()).toEqual([201, 422]);
-  expect(answers.find(({ status }) => status === 422)!.body.error.fields).toEqual({ 'items.0.ok_quantity': 'Solo faltan 20 bulto.' });
+  expect(answers.find(({ status }) => status === 422)!.body.error.fields).toEqual({ 'items.0.ok_quantity': 'Solo faltan 20 bultos.' });
   const { body } = await receive([some(cementLine, '30')], { accepts_excess: true });
   expect(body).toMatchObject({ reception: { needs_review: true, items: [{ missing_quantity: '0' }] }, order: { status: 'partial' } });
   expect(await stock()).toEqual([['Cemento', '60']]);

@@ -115,11 +115,11 @@ test('a negative stock tells the manager, and closes when it is solved', async (
   await move(gravel, hidden, null, '3');
   expect((await stock()).data[0]).toMatchObject({ quantity: '-3', value_cents: 0, places: [{ status: 'low' }, { status: 'negative' }] });
   const told = async () => { await watchAll(db, [company.id]); return run(sql`select user_id, title, body, severity, resolved_at is not null as ended from notifications where title = 'Existencia negativa' and user_id in (${resident}, ${manager})`); };
-  const notice = { user_id: manager, title: 'Existencia negativa', body: 'Cemento gris · -3 bulto en Bodega central', severity: 'warning' };
+  const notice = { user_id: manager, title: 'Existencia negativa', body: 'Cemento gris · -3 bultos en Bodega central', severity: 'warning' };
   expect(await told()).toEqual([{ ...notice, ended: false }]);
   await move(cement, site, null, '2');
   const seen = (await (await DASHBOARD(new Request(`https://app.test/?project_id=${company.project}`))).json()).attention.items.filter(({ kind }: { kind: string }) => kind === 'stock');
-  expect(seen).toMatchObject([{ id: cement, title: 'Cemento gris · -2 bulto en Casa de prueba' }]);
+  expect(seen).toMatchObject([{ id: cement, title: 'Cemento gris · -2 bultos en Casa de prueba' }]);
   await move(cement, null, warehouse, '3');
   await move(cement, null, site, '2');
   expect(await told()).toEqual([{ ...notice, ended: true }]);

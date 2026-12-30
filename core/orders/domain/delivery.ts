@@ -1,3 +1,4 @@
+import { lacking } from '@/core/shared/measure';
 import { dec, decimalText } from '@/core/shared/money';
 import { amountOf } from './order-draft';
 
@@ -23,7 +24,7 @@ export function readDelivery(lines: Pending[], written: Record<string, LineArriv
     const one = written[line.id]!;
     const { ok, damaged, isOver } = readLine(line, one);
     if (ok === undefined || damaged === undefined) { wrong[line.id] = 'Escribe una cantidad, o déjala vacía si no llegó.'; return []; }
-    if (isOver && !acceptsExcess) wrong[line.id] = Number(line.pending_quantity) > 0 ? `Solo faltan ${line.pending_quantity} ${line.unit}.` : 'Este material ya se recibió completo.';
+    if (isOver && !acceptsExcess) wrong[line.id] = Number(line.pending_quantity) > 0 ? `Solo ${lacking(line.pending_quantity, line.unit)}.` : 'Este material ya se recibió completo.';
     return ok === '0' && damaged === '0' ? [] : [{ order_item_id: line.id, ok_quantity: ok, damaged_quantity: damaged, reason: one.reason.trim() || null }];
   });
   if (items.length === 0 && Object.keys(wrong).length === 0) wrong.items = 'Escribe cuánto llegó de al menos un material.';

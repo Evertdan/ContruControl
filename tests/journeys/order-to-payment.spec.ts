@@ -98,12 +98,12 @@ test('order, authorization, a short delivery, the rest, inventory and payment', 
   const sand = resident.getByRole('region', { name: 'Arena' });
   await sand.getByLabel('buen estado').fill('7.8');
   await sand.getByLabel('Dañado').fill('1.2');
-  await expect(sand.getByText('Falta 4.7 m³.')).toBeVisible();
+  await expect(sand.getByText('Faltan 4.7 m³.')).toBeVisible();
   await confirmDelivery(resident);
   await resident.goto(order);
   await expectText(resident, 'Recibido en parte');
   await expect(resident.getByText('Llegó el 55% de lo que se pidió.')).toBeVisible();
-  await expectStock(resident, { 'Cemento gris': '40 bulto', Arena: '7.8 m³' });
+  await expectStock(resident, { 'Cemento gris': '40 bultos', Arena: '7.8 m³' });
   await page.goto('/finanzas/pagar');
   await expectFacts(page, undefined, { Debes: '$12,613.81' });
   await page.goto(`/proyectos/${project}`);
@@ -116,7 +116,7 @@ test('order, authorization, a short delivery, the rest, inventory and payment', 
   await resident.goto(order);
   await expectText(resident, 'Recibido');
   await expect(resident.getByRole(isWide(resident) ? 'button' : 'link', { name: 'Registrar entrega' })).toHaveCount(0);
-  await expectStock(resident, { 'Cemento gris': '75 bulto', Arena: '12.5 m³' });
+  await expectStock(resident, { 'Cemento gris': '75 bultos', Arena: '12.5 m³' });
   await resident.context().close();
   await page.goto('/finanzas/pagar');
   await expectFacts(page, undefined, { Debes: '$22,582.74' });

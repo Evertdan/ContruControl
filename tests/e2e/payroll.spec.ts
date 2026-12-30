@@ -64,7 +64,7 @@ test('the periods are listed by state, and a new one takes the usual dates', asy
 
 test('a draft shows what each person is paid and which lists are missing', async ({ page, isMobile }) => {
   const server = await open(page, [jose, miguel, pedro]);
-  await expect(page.getByText('2 de 3 personas con todos sus días')).toBeVisible();
+  await expect(page.getByText('2 de 3 personas con todos sus días').filter({ visible: true })).toBeVisible();
   await expect(page.getByText('A 1 persona le falta asistencia.')).toBeVisible();
   for (const text of ['$5,300.00', '$3,525.00', '$500.00', 'Sin calcular', 'Falta la lista del 24 ene 2026']) await expect(seen(page, text).first()).toBeVisible();
   await expect(page.getByText('No sustituye el recibo fiscal CFDI de nómina.')).toBeVisible();
@@ -126,6 +126,9 @@ test('less is taken when it was agreed, and it closes with the total that was se
   await sheet.getByLabel('Descontar de sus adelantos').fill('100');
   await sheet.getByRole('button', { name: 'Aplicar' }).click();
   await expect(page.getByRole('region', { name: 'Total' }).getByText('$9,225.00')).toBeVisible();
+  // A phone shows the total on the dark card.
+  const isPhone = page.viewportSize()!.width < 1024;
+  await expect(page.getByRole('region', { name: 'Total' })).toHaveClass(isPhone ? /cc-hero/ : /^cc-card$/);
   server.conflict = 'El total cambió. Revísalo antes de cerrar.';
   const close = async () => {
     await page.getByRole('button', { name: 'Cerrar periodo' }).filter({ visible: true }).click();

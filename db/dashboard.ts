@@ -1,4 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
+import { plurals } from '@/core/shared/measure';
 import { listDay } from './attendance';
 import { committed, isCommitted } from './orders';
 import { collectedOfContract, outOfStep, progressText } from './progress';
@@ -56,6 +57,9 @@ const placeOfStock = (id: SQL) => sql`join inventory_locations l on l.id = ${id}
 /** The warehouses belong to nobody in particular, unless only one project is asked. */
 const inPlaces = ({ projectIds, projectId }: Reach) => sql`${projectIds ? sql`and (l.project_id is null or l.project_id = any(${sql.param(projectIds)}::uuid[]))` : sql``} ${projectId ? sql`and l.project_id = ${projectId}` : sql``}`;
 
+/** The unit of the material `m` as `measure` writes it beside that quantity. */
+const unitOf = (quantity: SQL) => sql`case when abs(${quantity}) = 1 then m.unit else coalesce(${JSON.stringify(plurals)}::jsonb ->> m.unit, m.unit) end`;
+
 /** What cannot wait, the most serious first, with the rules of «Avisos» in docs/08-estados-y-flujos.md. */
 export async function needsAttention(tx: Transaction, { organizationId, userId, isAdmin, ...watched }: Watched, limit: number | null = 10): Promise<{ count: number; items: Attention[] }> {
   const { receivable, budget, attendance, approval, order, correction, stock, low, failure, maintenance, progress } = watched;
@@ -82,10 +86,10 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
       from transactions t where t.type = 'expense' and t.status = 'rejected' and t.created_by = ${userId} and t.updated_at > now() - interval '30 days'
         ${correction.projectIds ? sql`and (t.project_id is null or t.project_id = any(${sql.param(correction.projectIds)}::uuid[]))` : sql``} ${correction.projectId ? sql`and t.project_id = ${correction.projectId}` : sql``}`,
     // Something was used or moved without saying where it came from.
-    stock && sql`select 'stock', 'warning', m.id, null::uuid, m.name || ' · ' || string_agg(trim_scale(s.quantity) || ' ' || m.unit || ' en ' || coalesce(p.name, l.name), ', ' order by l.kind, l.name, l.id), null::bigint, null::date
+    stock && sql`select 'stock', 'warning', m.id, null::uuid, m.name || ' · ' || string_agg(trim_scale(s.quantity) || ' ' || ${unitOf(sql`s.quantity`)} || ' en ' || coalesce(p.name, l.name), ', ' order by l.kind, l.name, l.id), null::bigint, null::date
       from material_stock s join materials m on m.id = s.material_id ${placeOfStock(sql`s.location_id`)} where s.quantity < 0 ${inPlaces(stock)} group by m.id`,
     // Nobody orders for a stopped project, nor a material that is not used any more.
-    low && sql`select 'low', 'warning', m.id, null::uuid, m.name || ' · ' || string_agg('quedan ' || trim_scale(coalesce(s.quantity, 0)) || ' ' || m.unit || ' en ' || coalesce(p.name, l.name) || ' (mínimo ' || trim_scale(n.minimum_quantity) || ')', ', ' order by l.kind, l.name, l.id), null::bigint, null::date
+    low && sql`select 'low', 'warning', m.id, null::uuid, m.name || ' · ' || string_agg('quedan ' || trim_scale(coalesce(s.quantity, 0)) || ' ' || ${unitOf(sql`coalesce(s.quantity, 0)`)} || ' en ' || coalesce(p.name, l.name) || ' (mínimo ' || trim_scale(n.minimum_quantity) || ')', ', ' order by l.kind, l.name, l.id), null::bigint, null::date
       from material_minimums n join materials m on m.id = n.material_id and m.archived_at is null left join material_stock s on s.material_id = n.material_id and s.location_id = n.location_id ${placeOfStock(sql`n.location_id`)}
       where coalesce(s.quantity, 0) <= n.minimum_quantity and l.archived_at is null and (p.id is null or p.status = 'active') ${inPlaces(low)} group by m.id`,
     failure && sql`select 'failure', 'critical', e.id, e.project_id, e.name || ' · ' || string_agg(f.description, ', ' order by f.created_at, f.id), null::bigint, min(f.occurred_on)

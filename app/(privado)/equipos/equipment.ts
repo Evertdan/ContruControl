@@ -1,7 +1,10 @@
 import type { Tone } from '@/components/ui/badge';
 import type { IconName } from '@/components/ui/icon';
+import { meterOf } from '@/core/shared/measure';
 import type { Photo } from '../inventario/photos';
 import { money } from '../finanzas/movement-status';
+
+export { meterOf };
 
 export type Status = 'active' | 'failure' | 'maintenance' | 'inactive' | 'in_transit';
 export type Severity = 'minor' | 'medium' | 'critical';
@@ -26,8 +29,6 @@ export const failureTypes: Record<string, string> = { mechanical: 'Mecánica', e
 /** The question of the phone: «¿Puede seguir trabajando?». */
 export const canWork: Record<Severity, string> = { minor: 'Sí', medium: 'Con cuidado', critical: 'No' };
 
-/** `2,500 h` or `85,000 km`. */
-export const meterOf = (value: string | number, { meter_unit }: Pick<Equipment, 'meter_unit'>): string => `${Number(value).toLocaleString('es-MX')} ${meter_unit === 'km' ? 'km' : 'h'}`;
 export const placeOf = ({ project }: Equipment): string => project ?? 'Sin obra';
 export const ownershipOf = ({ ownership }: Equipment): string => (ownership === 'owned' ? 'Propio' : 'Rentado');
 /** Without hours in a month nobody can say what an hour costs. */

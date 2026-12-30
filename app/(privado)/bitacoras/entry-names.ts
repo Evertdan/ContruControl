@@ -1,4 +1,5 @@
 import { type Entry, incidentTypes, results } from '@/core/daily-logs/domain/daily-log';
+import { measure } from '@/core/shared/measure';
 
 /** What can be added to a log, with the words of its section and its button. */
 export const kinds = {
@@ -15,7 +16,7 @@ export const percentOf = (progress: unknown): string => (progress === null || pr
 export function entryDetail({ kind, payload }: Pick<Entry, 'kind' | 'payload'>): string {
   const { progress, location, result, quantity, unit, type, resolved, resolution } = payload as Record<string, string | boolean | null | undefined>;
   const parts = kind === 'activity' ? [percentOf(progress) && `${percentOf(progress)} %`, location, results[result as keyof typeof results]]
-    : kind === 'material' ? [`${Number(quantity)} ${unit}`]
+    : kind === 'material' ? [measure(Number(quantity), unit as string)]
     : kind === 'incident' ? [incidentTypes[type as keyof typeof incidentTypes], resolved ? 'Resuelto' : 'Sin resolver', resolution]
     : [];
   return parts.filter(Boolean).join(' · ');

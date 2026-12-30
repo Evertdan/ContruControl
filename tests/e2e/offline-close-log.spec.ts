@@ -92,7 +92,7 @@ test('what arrives after the closing becomes a note, and its photos stay in the 
   expect(await step(page, 'asNote')).toBeNull();
   const { queue, photos } = await phone(page);
   // The closing of this phone is gone, and nothing waits for it.
-  expect(queue.map(({ type, depends_on, payload }) => [type, depends_on, payload.body])).toEqual([['daily_log.note', [], 'Llovió desde las 15:00.'], ['daily_log.note', [], 'Clima: Soleado\nZapatas, 50%, Zona A\nCemento, 50 bulto']]);
+  expect(queue.map(({ type, depends_on, payload }) => [type, depends_on, payload.body])).toEqual([['daily_log.note', [], 'Llovió desde las 15:00.'], ['daily_log.note', [], 'Clima: Soleado\nZapatas, 50%, Zona A\nCemento, 50 bultos']]);
   expect((queue[1]!.payload.log as { id: string }).id).toBe('log');
   expect(photos).toEqual(['log']);
 });

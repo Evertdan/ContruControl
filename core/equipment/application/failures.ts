@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { addExpense, authorizeExpense, expenseFields, lockExpenses } from '@/core/finance/application/expenses';
 import { AppError } from '@/core/shared/errors';
+import { meterOf } from '@/core/shared/measure';
 import { dec } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -104,7 +105,7 @@ export async function resolveFailure(person: AuthContext, equipmentId: string, f
       if (isSame) return { ...(await detailOf(tx, person, one.id)), expense: await expenseOf(tx, event.id) };
       throw new AppError('INVALID_TRANSITION', 'Esta falla ya se marcó como reparada.');
     }
-    if (meter_value && dec(meter_value) < dec(one.meter_value)) throw wrong('meter_value', `El contador ya marcaba ${one.meter_value}.`);
+    if (meter_value && dec(meter_value) < dec(one.meter_value)) throw wrong('meter_value', `El contador ya marcaba ${meterOf(one.meter_value, one)}.`);
     await endFailure(tx, event.id, { resolution, cost_cents: total_cents, meter_value });
     if (meter_value) await setMeter(tx, one.id, meter_value);
     if (one.status === 'failure' && !(await hasCriticalFailure(tx, one.id))) await setStatus(tx, one.id, 'active');

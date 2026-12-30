@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
+import { measure } from '@/core/shared/measure';
 import { mul } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -54,8 +55,8 @@ async function detail(tx: Transaction, asked: Asked, day: string): Promise<NewMo
 }
 
 const summaryOf = (asked: Asked, { quantity: count }: NewMovement, { name, unit }: Material, from: Place, to?: Place) => {
-  if (to) return `Trasladó ${count} ${unit} de ${name}, de ${from.name} a ${to.name}.`;
-  return asked.type === 'consumption' ? `Usó ${count} ${unit} de ${name} en ${from.name}.` : `Ajustó ${name} en ${from.name}: contó ${(asked as { counted_quantity: string }).counted_quantity} ${unit}.`;
+  if (to) return `Trasladó ${measure(count, unit)} de ${name}, de ${from.name} a ${to.name}.`;
+  return asked.type === 'consumption' ? `Usó ${measure(count, unit)} de ${name} en ${from.name}.` : `Ajustó ${name} en ${from.name}: contó ${measure((asked as { counted_quantity: string }).counted_quantity, unit)}.`;
 };
 
 /**

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { useLoad } from '@/components/use-load';
+import { measure } from '@/core/shared/measure';
 import { numberText } from '@/core/shared/number';
 import { captureMove, isLess, type readMaterials, stockAfter } from '@/lib/offline/inventory';
 import type { Tool } from './herramienta/tool';
@@ -46,7 +47,7 @@ export function MoveForm({ kind, materials, places, materialId, onSaved, isWide,
   const isShort = left !== undefined && (left.startsWith('-') || isLow);
   const arrives = left !== undefined && isTransfer && to && to !== from ? stockAfter(thereIs(to), quantity, 1) : undefined;
   const atLeast = levelOf(to)?.minimum_quantity;
-  const unit = material?.unit;
+  const unit = material?.unit ?? '';
   const short = isLow ? (isLess(left!, minimum!) ? `menos que el mínimo de ${minimum}` : 'justo el mínimo') : '';
   // A phone says how much there is in the choice itself; a desktop and a use, under the quantity.
   const isInChoice = isTransfer && !isWide;
@@ -104,21 +105,21 @@ export function MoveForm({ kind, materials, places, materialId, onSaved, isWide,
         <TextField label="Fecha" type="date" name="occurred_on" max={today} defaultValue={today} error={errors.occurred_on} />
         {isShort && (
           <Alert tone="warning">
-            {left.startsWith('-') ? `${nameOf(from)} quedaría con ${left} ${unit}. Puedes guardarlo; después revisa qué falta registrar.`
-              : isTransfer ? `${nameOf(from)} queda con ${left} ${unit}, ${short}.` : `Quedarán ${left} ${unit}, ${short}.`}
-            {isWide && arrives !== undefined && ` ${nameOf(to)} quedará con ${arrives} ${unit}.`}
+            {left.startsWith('-') ? `${nameOf(from)} quedaría con ${measure(left, unit)}. Puedes guardarlo; después revisa qué falta registrar.`
+              : isTransfer ? `${nameOf(from)} queda con ${measure(left, unit)}, ${short}.` : `Quedarán ${measure(left, unit)}, ${short}.`}
+            {isWide && arrives !== undefined && ` ${nameOf(to)} quedará con ${measure(arrives, unit)}.`}
           </Alert>
         )}
-        {!isTransfer && left !== undefined && !isShort && <Alert tone="info">Quedarán {left} {unit}.</Alert>}
+        {!isTransfer && left !== undefined && !isShort && <Alert tone="info">Quedarán {measure(left, unit)}.</Alert>}
         {isWide && !isShort && arrives !== undefined && (
-          atLeast && isLess(atLeast, arrives) ? <Alert tone="success">{nameOf(to)} quedará con {arrives} {unit}, arriba del mínimo de {atLeast}.</Alert>
-            : <Alert tone="info">{nameOf(to)} quedará con {arrives} {unit}.</Alert>
+          atLeast && isLess(atLeast, arrives) ? <Alert tone="success">{nameOf(to)} quedará con {measure(arrives, unit)}, arriba del mínimo de {atLeast}.</Alert>
+            : <Alert tone="info">{nameOf(to)} quedará con {measure(arrives, unit)}.</Alert>
         )}
         {isInChoice && left !== undefined && (
           <div role="status">
             <dl className="cc-card cc-facts">
-              <div><dt>{nameOf(from)} queda con</dt><dd>{left} {unit}</dd></div>
-              {arrives !== undefined && <div><dt>{nameOf(to)} queda con</dt><dd>{arrives} {unit}</dd></div>}
+              <div><dt>{nameOf(from)} queda con</dt><dd>{measure(left, unit)}</dd></div>
+              {arrives !== undefined && <div><dt>{nameOf(to)} queda con</dt><dd>{measure(arrives, unit)}</dd></div>}
             </dl>
           </div>
         )}

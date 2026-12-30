@@ -55,7 +55,7 @@ function Choose({ type, title, filters = {}, all, onClose }: Props & { onClose: 
     if ('problem' in file) setProblem(file.problem);
     else setReady({ file, url: URL.createObjectURL(file) });
   }
-  if (isPdf) return <PdfSheet title={`Exportar ${title.toLowerCase()}`} address="/api/exports" ask={ask} gone="No encontramos esta lista." name={title} onClose={onClose} />;
+  if (isPdf) return <PdfSheet title={`${title} en PDF`} address="/api/exports" ask={ask} gone="No encontramos esta lista." name={title} onClose={onClose} />;
   const canShare = ready && navigator.canShare?.({ files: [ready.file] });
   return (
     <Sheet open title={`Exportar ${title.toLowerCase()}`} onClose={onClose}>

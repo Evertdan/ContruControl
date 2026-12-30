@@ -13,6 +13,7 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import type { SavedQuote } from '@/core/quotes/domain/draft';
 import { formatDay } from '@/core/shared/dates';
+import { measure } from '@/core/shared/measure';
 import { formatMxn, mul } from '@/core/shared/money';
 import { toPercent } from '@/core/shared/percent';
 import { permissions } from '@/core/shared/permissions';
@@ -87,7 +88,7 @@ export function QuoteDetail({ id }: { id: string }) {
                 caption="Conceptos" rows={quote.items} rowKey={(one) => one.id} empty={<Message title="Aún no tiene conceptos" />}
                 columns={[
                   { key: 'name', header: 'Concepto', total: <strong>Total sin IVA</strong>, cell: (one) => <strong>{one.name}</strong> },
-                  { key: 'quantity', header: 'Cantidad', numeric: true, cell: (one) => `${one.quantity} ${one.unit}` },
+                  { key: 'quantity', header: 'Cantidad', numeric: true, cell: (one) => measure(one.quantity, one.unit) },
                   { key: 'cost', header: 'Costo', numeric: true, total: <strong>{money(quote.cost_cents)}</strong>, cell: (one) => formatMxn(mul(BigInt(one.unit_cost_cents), one.quantity)) },
                   { key: 'price', header: 'Precio al cliente', numeric: true, total: <strong>{money(quote.subtotal_cents)}</strong>, cell: (one) => money(one.total_cents) },
                 ]}

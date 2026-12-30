@@ -60,7 +60,7 @@ test('a minimum is of a material in a place, and it can be changed or removed', 
   expect((await minimum(site, '11')).body.stock.places[0]).toMatchObject({ minimum_quantity: '11', status: 'enough' });
   await minimum(site, '11');
   expect((await minimum(site, null)).body.stock.places[0]).toMatchObject({ minimum_quantity: null, status: 'enough' });
-  expect((await run(sql`select summary from audit_log where action = 'inventory.adjust' order by created_at`)).map(({ summary }) => summary)).toEqual(['Puso el mínimo de Cemento gris en Casa de prueba: 12.5 bulto.', 'Puso el mínimo de Cemento gris en Casa de prueba: 11 bulto.', 'Quitó el mínimo de Cemento gris en Casa de prueba.']);
+  expect((await run(sql`select summary from audit_log where action = 'inventory.adjust' order by created_at`)).map(({ summary }) => summary)).toEqual(['Puso el mínimo de Cemento gris en Casa de prueba: 12.5 bultos.', 'Puso el mínimo de Cemento gris en Casa de prueba: 11 bultos.', 'Quitó el mínimo de Cemento gris en Casa de prueba.']);
 });
 
 test('a minimum needs a quantity, a place within reach and a material in use', async () => {
@@ -80,10 +80,10 @@ test('at the minimum, whoever runs the project is told once, and it closes when 
   await add('material_minimums', { material_id: cement, location_id: hidden, minimum_quantity: 9 });
   expect(await told(resident)).toEqual([]);
   await use('1');
-  const low = ['Material bajo', 'Cemento gris · quedan 30 bulto en Casa de prueba (mínimo 30)', cement];
+  const low = ['Material bajo', 'Cemento gris · quedan 30 bultos en Casa de prueba (mínimo 30)', cement];
   expect([await told(resident), await told(manager), await told(accountant)]).toEqual([[low], [low], []]);
   await use('32');
-  expect(await told(manager)).toEqual([['Existencia negativa', 'Cemento gris · -2 bulto en Casa de prueba', cement], ['Material bajo', 'Cemento gris · quedan -2 bulto en Casa de prueba (mínimo 30)', cement]]);
+  expect(await told(manager)).toEqual([['Existencia negativa', 'Cemento gris · -2 bultos en Casa de prueba', cement], ['Material bajo', 'Cemento gris · quedan -2 bultos en Casa de prueba (mínimo 30)', cement]]);
   expect(await run(sql`select count(*)::int as count from notifications where user_id = ${resident} and type = 'stock'`)).toEqual([{ count: 1 }]);
   await stockIs(site, '50');
   expect([await told(resident), await told(manager)]).toEqual([[], []]);
@@ -97,9 +97,9 @@ test('nobody is told of a stopped project nor of an archived material', async ()
   expect(await told(userId)).toEqual([]);
   await run(sql`update projects set status = 'active' where id = ${company.project}`);
   await add('material_minimums', { material_id: cement, location_id: warehouse, minimum_quantity: 9 });
-  expect((await told(userId)).map(([, body]) => body)).toEqual(['Cemento gris · quedan 0 bulto en Casa de prueba (mínimo 5), quedan 0 bulto en Bodega central (mínimo 9)']);
+  expect((await told(userId)).map(([, body]) => body)).toEqual(['Cemento gris · quedan 0 bultos en Casa de prueba (mínimo 5), quedan 0 bultos en Bodega central (mínimo 9)']);
   await run(sql`update inventory_locations set archived_at = now() where id = ${warehouse}`);
-  expect((await told(userId)).map(([, body]) => body)).toEqual(['Cemento gris · quedan 0 bulto en Casa de prueba (mínimo 5)']);
+  expect((await told(userId)).map(([, body]) => body)).toEqual(['Cemento gris · quedan 0 bultos en Casa de prueba (mínimo 5)']);
   await run(sql`update materials set archived_at = now()`);
   expect(await told(userId)).toEqual([]);
 });

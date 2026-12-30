@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
+import { measure } from '@/core/shared/measure';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
@@ -26,7 +27,7 @@ export async function setMaterialMinimum(person: AuthContext, id: string, input:
     if ((await findMinimum(tx, material.id, place.id)) !== minimum_quantity) {
       if (minimum_quantity === null) await removeMinimum(tx, material.id, place.id);
       else await setMinimum(tx, person, material.id, place.id, minimum_quantity);
-      const summary = minimum_quantity === null ? `Quitó el mínimo de ${name} en ${place.name}.` : `Puso el mínimo de ${name} en ${place.name}: ${minimum_quantity} ${unit}.`;
+      const summary = minimum_quantity === null ? `Quitó el mínimo de ${name} en ${place.name}.` : `Puso el mínimo de ${name} en ${place.name}: ${measure(minimum_quantity, unit)}.`;
       await recordChange(tx, { organizationId, userId, projectId: place.project_id ?? undefined, action: 'inventory.adjust', entityType: 'material', entityId: material.id, summary });
     }
     return { id: material.id, location_id: place.id, minimum_quantity, stock: await stockOf(tx, person, material.id) };

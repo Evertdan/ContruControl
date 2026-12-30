@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { addExpense, authorizeExpense, checkBudgetCategory, expenseFields, lockExpenses } from '@/core/finance/application/expenses';
 import { AppError } from '@/core/shared/errors';
+import { meterOf } from '@/core/shared/measure';
 import { dec, decimalText, hourlyCost, usageCharge } from '@/core/shared/money';
 import { authorize, authorizeProject } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -69,7 +70,7 @@ async function checkDay(tx: Transaction, organizationId: string, day: string, pr
 
 /** The hours of this work. The meter never goes back, not even with captures that arrive late. */
 function hoursOf(one: Equipment, { meter_start, meter_value, hours }: Pick<z.infer<typeof use>, 'meter_start' | 'meter_value' | 'hours'>): string {
-  if (dec(meter_start) < dec(one.meter_value)) throw wrong('meter_start', `El contador ya marcaba ${one.meter_value}.`);
+  if (dec(meter_start) < dec(one.meter_value)) throw wrong('meter_start', `El contador ya marcaba ${meterOf(one.meter_value, one)}.`);
   if (dec(meter_value) <= dec(meter_start)) throw wrong('meter_value', 'Debe marcar más que al empezar.');
   if (one.meter_unit === 'hours') {
     const worked = dec(meter_value) - dec(meter_start);
@@ -124,7 +125,7 @@ async function registerFuel(person: AuthContext, equipmentId: string, input: unk
       if (!isSame) throw taken();
       return { record: await answerOf(tx, person, one), created: false };
     }
-    if (asked.meter_value && dec(asked.meter_value) < dec(one.meter_value)) throw new AppError('VALIDATION_FAILED', 'Revisa los datos de la carga.', { meter_value: `El contador ya marcaba ${one.meter_value}.` });
+    if (asked.meter_value && dec(asked.meter_value) < dec(one.meter_value)) throw new AppError('VALIDATION_FAILED', 'Revisa los datos de la carga.', { meter_value: `El contador ya marcaba ${meterOf(one.meter_value, one)}.` });
     // The expense checks its day, its project and its budget line.
     await addExpense(tx, person, {
       id: crypto.randomUUID(), type: 'expense', category: 'tools', description: `Combustible de ${one.name}: ${asked.liters} L`, occurred_on: asked.occurred_on, total_cents, payment_method, has_invoice, project_id: projectId, budget_category_id: asked.budget_category_id,

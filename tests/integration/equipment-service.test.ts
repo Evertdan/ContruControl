@@ -69,7 +69,7 @@ test('the same service twice is one, with one expense', async () => {
 test('its data are checked, and a critical failure is not repaired by a service', async () => {
   const { body: { id, version } } = await create();
   expect((await serve(id, { service_type: undefined, description: 'x' })).body.error.fields).toEqual({ service_type: 'Elige si fue preventivo o una reparación.', description: 'Escribe qué se hizo, en al menos 3 letras.' });
-  expect((await serve(id, { meter_value: '2499' })).body.error.fields).toEqual({ meter_value: 'El contador ya marcaba 2500.' });
+  expect((await serve(id, { meter_value: '2499' })).body.error.fields).toEqual({ meter_value: 'El contador ya marcaba 2,500 h.' });
   expect((await serve(id, { occurred_on: '2099-01-01' })).body.error.fields).toEqual({ occurred_on: 'La fecha no puede ser futura.' });
   expect((await serve(id, { total_cents: 1 })).body.error.fields).toEqual({ payment_method: 'Elige la forma de pago.' });
   await put(id, version, 'maintenance');

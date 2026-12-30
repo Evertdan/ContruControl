@@ -7,10 +7,11 @@ import { Button } from '@/components/ui/button';
 import { TextAreaField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
+import { measure } from '@/core/shared/measure';
 import { canDo, type Order, type Reception } from '../order';
 
 const said = ({ ok_quantity, damaged_quantity, missing_quantity, unit }: Reception['items'][number]) =>
-  [`${ok_quantity} ${unit} bien`, damaged_quantity !== '0' && `${damaged_quantity} con daño`, missing_quantity !== '0' && `faltaron ${missing_quantity}`].filter(Boolean).join(' · ');
+  [`${measure(ok_quantity, unit)} bien`, damaged_quantity !== '0' && `${damaged_quantity} con daño`, missing_quantity !== '0' && `faltaron ${missing_quantity}`].filter(Boolean).join(' · ');
 
 /** Everything that arrived of an order, the latest first, and the end of one whose rest will not come. */
 export function Deliveries({ order, onChange }: { order: Order; onChange: () => void }) {

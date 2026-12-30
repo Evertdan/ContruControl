@@ -60,7 +60,7 @@ test('a rented one charges nothing, nor does one in a warehouse', async () => {
 
 test('the meter never goes back', async () => {
   const { body: { id } } = await create();
-  expect((await work(id, { meter_start: '2499.99' })).body.error.fields).toEqual({ meter_start: 'El contador ya marcaba 2500.' });
+  expect((await work(id, { meter_start: '2499.99' })).body.error.fields).toEqual({ meter_start: 'El contador ya marcaba 2,500 h.' });
   expect((await work(id, { meter_value: '2500' })).body.error.fields).toEqual({ meter_value: 'Debe marcar más que al empezar.' });
   const both = await Promise.all([work(id), work(id, { meter_value: '2509' })]);
   expect(both.map(({ status }) => status).sort()).toEqual([201, 422]);
@@ -130,7 +130,7 @@ test('fuel over the limit waits for approval, and its data are checked', async (
   await run(sql`update organizations set auto_approve_limit_cents = 200000, manager_approve_limit_cents = 500000 where id = ${company.id}`);
   await as('resident');
   expect((await fill(id, { liters: '0', total_cents: 0 })).body.error.fields).toMatchObject({ liters: 'Escribe cuántos litros.', total_cents: expect.any(String) });
-  expect((await fill(id, { meter_value: '2499' })).body.error.fields).toEqual({ meter_value: 'El contador ya marcaba 2500.' });
+  expect((await fill(id, { meter_value: '2499' })).body.error.fields).toEqual({ meter_value: 'El contador ya marcaba 2,500 h.' });
   expect((await fill(id, { occurred_on: '2099-01-01' })).body.error.fields).toEqual({ occurred_on: 'La fecha no puede ser futura.' });
   expect((await fill(id)).status).toBe(201);
   expect(await spending()).toMatchObject([{ status: 'pending' }]);

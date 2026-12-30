@@ -81,13 +81,25 @@ export function PayrollDetail({ id }: { id: string }) {
 function Summary({ payroll: { employees, net_cents, status } }: { payroll: Payroll }) {
   const late = employees.filter(({ missing_days }) => missing_days.length > 0).length;
   const ready = employees.length - late;
+  const label = status === 'cancelled' ? 'Se había calculado' : 'Total a pagar';
+  const counted = late > 0 ? `${ready} de ${employees.length} personas con todos sus días` : employees.length === 1 ? '1 persona' : `${employees.length} personas`;
   return (
     <>
-      <section className="cc-card" aria-label="Total">
-        <p className="cc-note">{status === 'cancelled' ? 'Se había calculado' : 'Total a pagar'}</p>
-        <strong className="cc-amount">{money(net_cents)}</strong>
-        <p className="cc-note">{late > 0 ? `${ready} de ${employees.length} personas con todos sus días` : employees.length === 1 ? '1 persona' : `${employees.length} personas`}</p>
+      {/* A phone shows it on the dark card. */}
+      <section className="cc-card cc-hero cc-only-phone" aria-label="Total">
+        <div>
+          <span className="cc-note cc-block">{label}</span>
+          <strong className="cc-flow__total cc-block">{money(net_cents)}</strong>
+          <span className="cc-note cc-block">{counted}</span>
+        </div>
       </section>
+      <div className="cc-only-desktop">
+        <section className="cc-card" aria-label="Total">
+          <p className="cc-note">{label}</p>
+          <strong className="cc-amount">{money(net_cents)}</strong>
+          <p className="cc-note">{counted}</p>
+        </section>
+      </div>
       {late > 0 && <Alert tone="warning" action={<div className="cc-only-phone"><Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Completar listas</Link></div>}>{late === 1 ? 'A 1 persona le falta' : `A ${late} personas les falta`} asistencia. Completa sus listas antes de cerrar.</Alert>}
     </>
   );

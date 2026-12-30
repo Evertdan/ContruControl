@@ -146,6 +146,6 @@ test('hours of work without a signal arrive once, and the meter never goes back'
   isCut = true;
   await synchronize();
   isCut = false;
-  expect((await readFleet(store)).waiting).toMatchObject([{ state: 'rejected', error: { fields: { meter_start: 'El contador ya marcaba 2520.' } } }]);
+  expect((await readFleet(store)).waiting).toMatchObject([{ state: 'rejected', error: { fields: { meter_start: 'El contador ya marcaba 2,520 h.' } } }]);
   expect([await meter(), await run(sql`select sum(hours)::float8 as hours from equipment_events`)]).toEqual(['2510', [{ hours: 10 }]]);
 });

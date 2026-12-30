@@ -42,7 +42,11 @@ test('a part is collected first, then the rest, and the account ends paid', asyn
   await page.getByLabel('Efectivo').check();
   await page.getByRole('button', { name: 'Registrar cobro' }).click();
   await expect(page.getByText('Recibiste $10,000.00. Quedan $20,044.00 por cobrar.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Compartir recibo' })).toBeVisible();
+  // The preview opens over a centered panel and keeps its own alignment.
+  await page.getByRole('button', { name: 'Compartir recibo' }).click();
+  const preview = page.getByRole('dialog', { name: 'Recibo de cobro' });
+  await expect(preview.getByRole('heading', { name: 'Recibo de cobro' })).toHaveCSS('text-align', 'start');
+  await preview.getByRole('button', { name: /Cerrar|Volver|Regresar/ }).click();
   expect(server.sent[0]).toEqual({ path: '/payments', body: { id: expect.any(String), amount_cents: 10_000_00, paid_on: '2026-01-27', payment_method: 'cash' } });
   await page.goto('/finanzas/cobro/r1/registrar');
   await expect(amount).toHaveValue('20044.00');

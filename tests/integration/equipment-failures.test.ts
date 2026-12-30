@@ -67,7 +67,7 @@ test('it works again when no critical failure is left', async () => {
   for (const [event, severity] of [[first, 'critical'], [second, 'critical'], [minor, 'minor']]) await report(id, { id: event, severity });
   expect((await resolve(id, first, { resolution: ' ' })).body.error.fields).toEqual({ resolution: 'Escribe qué se reparó, en al menos 3 letras.' });
   expect((await resolve(id, first)).body).toMatchObject({ status: 'failure', expense: null });
-  expect((await resolve(id, second, { meter_value: '2499' })).body.error.fields).toEqual({ meter_value: 'El contador ya marcaba 2500.' });
+  expect((await resolve(id, second, { meter_value: '2499' })).body.error.fields).toEqual({ meter_value: 'El contador ya marcaba 2,500 h.' });
   expect((await resolve(id, second, { meter_value: '2510' })).body).toMatchObject({ status: 'active', meter_value: '2510', next_maintenance_meter: '3000', failures: [{ id: minor }] });
   expect((await resolve(id, second, { meter_value: '2510' })).status).toBe(200);
   for (const other of [{ meter_value: '2510', resolution: 'Otra cosa' }, { meter_value: '2511' }, {}]) expect((await resolve(id, second, other)).body.error.code).toBe('INVALID_TRANSITION');

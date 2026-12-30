@@ -619,7 +619,7 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-log .cc-photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cc-log-days__write { justify-self: start; }
 }
-.cc-sheet.cc-view { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; background: var(--cc-bg); overflow-wrap: anywhere; }
+.cc-sheet.cc-view { width: 100%; max-width: none; height: 100dvh; max-height: none; margin: 0; border-radius: 0; background: var(--cc-bg); overflow-wrap: anywhere; text-align: start; }
 .cc-view__content { display: grid; grid-template: 'back title' auto 'body body' minmax(12rem, 1fr) 'actions actions' auto / auto minmax(0, 1fr); height: 100%; }
 .cc-view__content > :is(.cc-view__back, .cc-view__title) { padding-block: var(--cc-space-3); background: var(--cc-surface); }
 .cc-view__back { grid-area: back; align-self: stretch; }

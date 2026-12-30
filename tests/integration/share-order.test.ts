@@ -63,7 +63,7 @@ test('the supplier gets the order in a PDF, drawn again when it changes', async 
   await make();
   const { body } = await ask(PDF);
   const { text } = await extractText(new Uint8Array(await (await fetch(body.url)).arrayBuffer()), { mergePages: true });
-  for (const part of ['Constructora ficticia', 'PED-2026-0045', 'Materiales del Centro', 'Casa de prueba', 'Entrega: 30 ene 2026', '50 bulto', '$9,250.00', '$1,840.00', '$13,340.00', 'Antes de las 10:00.']) expect(text).toContain(part);
+  for (const part of ['Constructora ficticia', 'PED-2026-0045', 'Materiales del Centro', 'Casa de prueba', 'Entrega: 30 ene 2026', '50 bultos', '$9,250.00', '$1,840.00', '$13,340.00', 'Antes de las 10:00.']) expect(text).toContain(part);
   await run(sql`update purchase_orders set notes = 'Por la puerta de atrás.' where id = ${id}`);
   expect((await ask(PDF)).status).toBe(202);
 });
