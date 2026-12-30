@@ -3,6 +3,7 @@ import { type FormEvent, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextAreaField, TextField } from '@/components/ui/field';
+import { TaxRegimeField } from '@/components/ui/tax-regime-field';
 import { useSend } from '@/components/use-send';
 import { numberText } from '@/core/shared/number';
 import { toPercent, toRate } from '@/core/shared/percent';
@@ -37,8 +38,7 @@ export function CompanyFields({ id, company, canEdit, onEdit, onReload, onDone }
           <TextField label="Nombre" autoComplete="organization" {...text('name')} />
           <TextField label="RFC" autoCapitalize="characters" {...text('rfc')} />
         </div>
-        <TextField label="Régimen fiscal" list={`${id}-regimes`} hint="Escríbelo como aparece en tu constancia." {...text('tax_regime')} />
-        <datalist id={`${id}-regimes`}><option value="Régimen Simplificado de Confianza" /><option value="General de Ley Personas Morales" /></datalist>
+        <TaxRegimeField label="Régimen fiscal" rfc={shown.rfc ?? ''} saved={company.tax_regime} error={errors.tax_regime} />
         <TextAreaField label="Dirección fiscal" rows={3} {...text('address')} />
         <TextField label="Teléfono" type="tel" autoComplete="tel" {...text('phone')} />
         <div className="cc-pair cc-pair--short">

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { parseRfc } from '@/core/shared/contact';
 import { AppError } from '@/core/shared/errors';
+import { checkRegime } from '@/core/shared/tax-regime';
 import { recordChange } from '@/db/activity';
 import { database } from '@/db/client';
 import { addAdmin, enterOrganization, insertOrganization, savedOrganization } from '@/db/new-organization';
@@ -15,6 +16,7 @@ const fields = z.strictObject({
   id: z.uuid().toLowerCase(),
   name: requiredText(200),
   rfc: optional(parsed(parseRfc, 'Revisa el RFC: 12 o 13 letras y números.')),
+  tax_regime: optional(text(100)).default(null),
   company_type: z.enum(kinds, 'Elige el tipo de obra.'),
   address: optional(text(300)),
 });
@@ -30,6 +32,8 @@ export async function createOrganization(identity: Identity | null, input: unkno
   const { userId, sessionId } = identity;
   identify({ user_id: userId });
   const { id, ...company } = readFields(fields, input, 'Revisa los datos de tu empresa.');
+  const wrong = company.tax_regime && checkRegime(company.tax_regime, company.rfc);
+  if (wrong) throw new AppError('VALIDATION_FAILED', 'Revisa los datos de tu empresa.', { tax_regime: wrong });
   return withOrganization(database(), id, async (tx) => {
     if (await insertOrganization(tx, { id, ...company })) {
       several(userId); // only the new ones count: trying again does not

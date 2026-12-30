@@ -1,17 +1,17 @@
 import { sql } from 'drizzle-orm';
 import type { Transaction } from './tenant';
 
-export type NewOrganization = { id: string; name: string; rfc: string | null; company_type: string; address: string | null };
+export type NewOrganization = { id: string; name: string; rfc: string | null; tax_regime: string | null; company_type: string; address: string | null };
 
 /** Answers whether it is new: the same id may be of another company. */
-export async function insertOrganization(tx: Transaction, { id, name, rfc, company_type, address }: NewOrganization): Promise<boolean> {
-  const { rowCount } = await tx.execute(sql`insert into organizations (id, name, rfc, company_type, address) values (${id}, ${name}, ${rfc}, ${company_type}, ${address}) on conflict (id) do nothing`);
+export async function insertOrganization(tx: Transaction, { id, name, rfc, tax_regime, company_type, address }: NewOrganization): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`insert into organizations (id, name, rfc, tax_regime, company_type, address) values (${id}, ${name}, ${rfc}, ${tax_regime}, ${company_type}, ${address}) on conflict (id) do nothing`);
   return rowCount === 1;
 }
 
-export async function savedOrganization(tx: Transaction, { id, name, rfc, company_type, address }: NewOrganization): Promise<{ name: string; version: number; is_same: boolean }> {
+export async function savedOrganization(tx: Transaction, { id, name, rfc, tax_regime, company_type, address }: NewOrganization): Promise<{ name: string; version: number; is_same: boolean }> {
   const { rows } = await tx.execute<{ name: string; version: number; is_same: boolean }>(sql`
-    select name, version, (name = ${name} and company_type = ${company_type} and rfc is not distinct from ${rfc}::text and address is not distinct from ${address}::text) as is_same from organizations where id = ${id}`);
+    select name, version, (name = ${name} and company_type = ${company_type} and rfc is not distinct from ${rfc}::text and tax_regime is not distinct from ${tax_regime}::text and address is not distinct from ${address}::text) as is_same from organizations where id = ${id}`);
   return rows[0]!;
 }
 

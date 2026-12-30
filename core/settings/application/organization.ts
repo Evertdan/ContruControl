@@ -3,6 +3,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { parsePhone, parseRfc } from '@/core/shared/contact';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
+import { checkRegime } from '@/core/shared/tax-regime';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { findOrganization, updateOrganization, type Organization, type OrganizationFields } from '@/db/organizations';
@@ -52,6 +53,10 @@ export async function editOrganization(person: AuthContext, input: unknown, db: 
     if (before.version !== version) throw new AppError('VERSION_CONFLICT', 'Alguien cambió estos datos. Revisa los actuales.', undefined, before);
     const names = Object.keys(after) as (keyof OrganizationFields)[];
     if (names.every((name) => before[name] === after[name])) return before;
+    // What was written before there was a list stays as it is until somebody changes it.
+    const isKept = after.tax_regime === before.tax_regime && !/^\d{3}$/.test(after.tax_regime ?? '');
+    const wrong = after.tax_regime && !isKept && checkRegime(after.tax_regime, after.rfc);
+    if (wrong) throw new AppError('VALIDATION_FAILED', 'Revisa los datos de la empresa.', { tax_regime: wrong });
     await updateOrganization(tx, organizationId, after);
     const saved = Object.fromEntries(names.map((name) => [name, before[name]]));
     await recordChange(tx, { organizationId, userId, action: 'organization.update', entityType: 'organization', entityId: organizationId, summary: 'Cambió los datos de la empresa.', before: saved, after });

@@ -63,9 +63,9 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `DELETE /api/settings/security/sessions/:id` | Cerrar otra sesión propia. No cierra la actual |
 | `POST /api/settings/security/password` | Cambiar la contraseña con `current_password` y `password`. Cierra las demás sesiones |
 | `GET, PATCH /api/settings/notifications` | Qué avisos recibe la persona (`types`) y dónde (`push`, `email`). `GET` incluye la clave pública para activar un teléfono (`push_key`), o `null` si el servidor no las tiene |
-| `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites |
+| `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites. `tax_regime` es la clave del SAT (601, 612, 626, 620 o 621) y debe corresponder al RFC |
 | `PUT, DELETE /api/settings/organization/logo?version=N` | Logo. El cuerpo es la imagen: PNG, JPG o SVG de hasta 2 MB. Se guarda siempre como PNG. Con `organization_id`, solo si es la empresa abierta |
-| `POST /api/organizations` | Crear empresa con un `id` del cliente; quien la crea queda como Admin y entra en ella |
+| `POST /api/organizations` | Crear empresa con un `id` del cliente y, si se quiere, su RFC y su régimen; quien la crea queda como Admin y entra en ella |
 | `GET /api/organizations` | Empresas donde trabaja la persona, con su rol y obras activas, y cuál está abierta. También `user_id`: el teléfono borra lo que guardaba de las que ya no están en la lista |
 | `POST /api/organizations/:id/enter` | Entrar a una empresa. Si no pertenece a ella, `404` |
 | `GET, POST /api/settings/team` | Listar e invitar. `email_sent` dice si el correo salió; el enlace funciona 7 días |
