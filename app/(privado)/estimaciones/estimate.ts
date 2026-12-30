@@ -5,7 +5,7 @@ import { formatMxn } from '@/core/shared/money';
 export type EstimateStatus = 'draft' | 'sent' | 'approved' | 'rejected' | 'paid' | 'cancelled';
 /** The amounts do not come for a resident. */
 export type Estimate = {
-  id: string; version: number; folio: string | null; status: EstimateStatus; status_reason: string | null; created_by: string; project_id: string; issue_date: string; due_date: string; notes: string | null;
+  id: string; version: number; folio: string | null; status: EstimateStatus; status_reason: string | null; sent_at: string | null; approved_at: string | null; created_by: string; project_id: string; issue_date: string; due_date: string; notes: string | null;
   subtotal_cents?: number; amortization_rate?: string; amortization_cents?: number; tax_rate?: string; tax_cents?: number; total_cents?: number; signed_pdf_file_id?: string | null; receivable_id?: string | null;
   items: { budget_item_id: string; name: string; unit: string; category: string; quantity: string; budget_quantity: string; total_cents?: number }[];
   photos: { id: string; status?: string }[]; signatures: { party: 'client' | 'contractor'; signer_name: string; signed_at: string; signature_file_id: string }[];

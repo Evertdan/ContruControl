@@ -21,6 +21,8 @@ const kinds: Record<string, Kind> = {
   'equipment_event.create': { icon: 'machine', title: ({ type }) => (type === 'failure' ? 'Falla de equipo' : 'Uso de equipo'), detail: ({ description }) => description },
 };
 
+/** The day of a moment, with the clock of this phone. */
+export const momentDay = (moment: string) => { const at = new Date(moment); return formatDay(`${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`); };
 /** "hoy 11:05", "ayer 17:40" or "26 ene 2026 17:40", with the clock of this phone. */
 export function momentName(moment: string, now: Date): string {
   const at = new Date(moment);

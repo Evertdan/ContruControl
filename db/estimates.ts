@@ -85,6 +85,15 @@ export async function signaturesOf(tx: Transaction, estimateId: string): Promise
   return rows;
 }
 
+/** When it was last sent and approved, which only the activity knows. */
+export async function estimateMoments(tx: Transaction, { id, project_id }: { id: string; project_id: string }): Promise<{ sent_at: string | null; approved_at: string | null }> {
+  const { rows } = await tx.execute<{ sent_at: string | null; approved_at: string | null }>(sql`
+    select to_char(max(created_at) filter (where action = 'estimate.send') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as sent_at,
+      to_char(max(created_at) filter (where action = 'estimate.review' and changes->'status'->>'to' in ('approved', 'paid')) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as approved_at
+    from audit_log where project_id = ${project_id} and entity_type = 'estimate' and entity_id = ${id}`);
+  return rows[0]!;
+}
+
 /** What was signed, if someone signed it. */
 export async function signedContent(tx: Transaction, id: string): Promise<PrintedEstimate | undefined> {
   return (await tx.execute<{ content: PrintedEstimate | null }>(sql`select signed_content as content from estimates where id = ${id}`)).rows[0]?.content ?? undefined;

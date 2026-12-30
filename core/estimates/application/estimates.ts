@@ -4,7 +4,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions, reaches } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { budgetedItems, estimatedMoney, estimateItems, estimates, replaceItems, signaturesOf, countEstimates, estimateStatuses, listEstimates, type EstimateItem, type EstimateSignature, type SavedEstimate } from '@/db/estimates';
+import { budgetedItems, estimatedMoney, estimateItems, estimateMoments, estimates, replaceItems, signaturesOf, countEstimates, estimateStatuses, listEstimates, type EstimateItem, type EstimateSignature, type SavedEstimate } from '@/db/estimates';
 import { filesOf, linkPhoto, type LinkedFile } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { collectedAdvance, collectedOf } from '@/db/receivables';
@@ -35,14 +35,15 @@ const changes = z.strictObject({ version: z.int().positive(), ...typed.shape, no
 
 /** A resident says how much was built; what it is worth is for who runs the project. */
 const seesMoney = ({ role }: AuthContext) => permissions['project.read_costs'][role] !== undefined;
-export type Estimate = Partial<SavedEstimate> & Pick<SavedEstimate, 'id' | 'version' | 'status' | 'project_id'> & { items: (Partial<EstimateItem> & Progress)[]; photos: LinkedFile[]; signatures: Pick<EstimateSignature, 'party' | 'signer_name' | 'signed_at' | 'signature_file_id'>[] };
+export type Estimate = Partial<SavedEstimate> & Pick<SavedEstimate, 'id' | 'version' | 'status' | 'project_id'> & { items: (Partial<EstimateItem> & Progress)[]; photos: LinkedFile[]; signatures: Pick<EstimateSignature, 'party' | 'signer_name' | 'signed_at' | 'signature_file_id'>[]; sent_at: string | null; approved_at: string | null };
 
 export async function shown(tx: Transaction, person: AuthContext, saved: SavedEstimate): Promise<Estimate> {
   const [items, photos] = [await estimateItems(tx, saved.id), await filesOf(tx, 'estimate', saved.id)];
   const signatures = (await signaturesOf(tx, saved.id)).map(({ party, signer_name, signed_at, signature_file_id }) => ({ party, signer_name, signed_at, signature_file_id }));
-  if (seesMoney(person)) return { ...saved, items, photos, signatures };
+  const moments = saved.status === 'draft' ? { sent_at: null, approved_at: null } : await estimateMoments(tx, saved);
+  if (seesMoney(person)) return { ...saved, items, photos, signatures, ...moments };
   const { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes } = saved;
-  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, photos, signatures, items: items.map(({ budget_item_id, name, unit, category, quantity, budget_quantity }) => ({ budget_item_id, name, unit, category, quantity, budget_quantity })) };
+  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, photos, signatures, ...moments, items: items.map(({ budget_item_id, name, unit, category, quantity, budget_quantity }) => ({ budget_item_id, name, unit, category, quantity, budget_quantity })) };
 }
 
 const textOf = (items: Progress[]) => JSON.stringify(items.map(({ budget_item_id, quantity }) => [budget_item_id, quantity]).sort());

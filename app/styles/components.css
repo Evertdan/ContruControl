@@ -608,3 +608,9 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-work td { vertical-align: middle; }
   .cc-unlabeled label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+/* What happened comes after the work on a phone, and beside everything on a desktop. */
+.cc-followed, .cc-followed > * { display: grid; gap: var(--cc-space-4); min-width: 0; }
+@media (min-width: 1024px) {
+  .cc-followed { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); grid-template-rows: auto 1fr; align-items: start; }
+  .cc-followed > :nth-child(2) { grid-column: 2; grid-row: 1 / span 2; }
+}
