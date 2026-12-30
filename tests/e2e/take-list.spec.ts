@@ -91,6 +91,14 @@ test('correcting a day that is over asks why, and a paid day does not change', a
   expect(phone.sent[0]!.entries.map(({ version }) => version).sort()).toEqual([3, null]);
 });
 
+test('a day that is paid for everybody offers nothing to save', async ({ page }) => {
+  const entry = { project_id: garcia.id, work_date: '2026-01-24', version: 1, day_fraction: '1', overtime_hours: '0', budget_category_id: null, entry_time: null, exit_time: null, is_paid: true };
+  await open(page, [jose, miguel, raul].map((one, index) => ({ id: `d${index}`, ...one, ...entry })));
+  await page.getByLabel('Fecha').fill('2026-01-24');
+  await expect(page.getByRole('status').filter({ hasText: 'presentes' })).toHaveText('3 de 3 presentes');
+  for (const name of ['Guardar lista', 'Todos completos']) await expect(page.getByRole('button', { name }).filter({ visible: true })).toHaveCount(0);
+});
+
 test('two lists of the same day are compared, and each difference has a choice', async ({ page }) => {
   const phone = await open(page);
   const saved = { version: 4, day_fraction: '0.5', overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null };

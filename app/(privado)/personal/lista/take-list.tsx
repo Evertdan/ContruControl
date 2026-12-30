@@ -112,11 +112,12 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
       setBusy(false);
     }
   }
+  const isOpen = lines.some(({ is_paid }) => !is_paid);
   return (
     <form id="list" className="cc-form" onSubmit={submit} noValidate>
       <div className="cc-day__name">
         <p role="status"><strong className="cc-day__count">{present}</strong> de {lines.length} presentes</p>
-        <Button variant="secondary" onClick={everybody}><Icon name="check" />Todos completos</Button>
+        {isOpen && <Button variant="secondary" onClick={everybody}><Icon name="check" />Todos completos</Button>}
       </div>
       {failure && <Alert tone="error">{failure}</Alert>}
       <ul className="cc-days" aria-label="Personal de la obra">
@@ -124,7 +125,7 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
       </ul>
       {missing > 0 && present > 0 && <p className="cc-note">{missing === 1 ? 'Falta marcar a 1 persona.' : `Falta marcar a ${missing} personas.`} Puedes guardar y completarla después.</p>}
       {asksReason && <TextField label="Motivo de la corrección" maxLength={500} value={reason} error={errors.reason} onChange={(event) => setReason(event.target.value)} />}
-      <Button type="submit" busy={busy} className="cc-desktop-action">Guardar lista</Button>
+      {isOpen && <Button type="submit" busy={busy} className="cc-desktop-action">Guardar lista</Button>}
     </form>
   );
 }
