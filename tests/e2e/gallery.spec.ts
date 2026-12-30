@@ -31,10 +31,13 @@ test('the photos of a project are filtered by budget line and date', async ({ pa
   const server = await open(page);
   await expect(page.getByRole('heading', { name: '26 ene 2026' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cimbra de losa' })).toBeVisible();
+  const count = page.getByText('Casa García · 2 fotos').filter({ visible: true });
+  await expect(count).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Estructura', exact: true }).click();
   await expect(page.getByRole('heading', { name: '26 ene 2026' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Cimbra de losa' })).toBeVisible();
+  await expect(count).toHaveCount(0);
   await page.getByLabel('Desde').fill('2026-01-26');
   await expect(page.getByText('Ninguna foto coincide')).toBeVisible();
   expect(Object.fromEntries(server.asked.at(-1)!)).toEqual({ budget_category_id: categories[0]!.id, from: '2026-01-26' });

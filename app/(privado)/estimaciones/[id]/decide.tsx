@@ -6,6 +6,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { TextAreaField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { permissions, reaches } from '@/core/shared/permissions';
@@ -21,6 +22,13 @@ const reasons = {
   reject: { title: 'Rechazar estimación', confirm: 'Marcar rechazada', detail: 'Escribe qué pidió corregir el cliente.' },
   cancel: { title: 'Cancelar estimación', confirm: 'Cancelar estimación', detail: 'El avance y el anticipo que ocupaba quedan libres. No se puede deshacer.' },
 };
+
+/** Collecting what was approved: beside the title of a desktop, among the next steps of a phone. */
+export function CollectLink({ estimate: { status, receivable_id } }: { estimate: Estimate }) {
+  const { organization: { role } } = useMember();
+  if (status !== 'approved' || !receivable_id || !permissions['income.create'][role]) return null;
+  return <Link className="cc-btn cc-btn--primary" href={`/finanzas/cobro/${receivable_id}/registrar`}><Icon name="wallet" />Registrar cobro</Link>;
+}
 
 /** The next steps of an estimate, for who runs the project. The server checks each one again. */
 export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: () => void }) {
@@ -59,7 +67,7 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
         {canManage && status === 'draft' && <Button disabled={isOld} onClick={() => setStep('send')}>Enviar a firma</Button>}
         {canManage && status === 'sent' && isSigned && <Button disabled={isOld} onClick={() => setStep('approve')}>Aprobada</Button>}
         {canManage && status === 'sent' && !isSigned && <Link className="cc-btn cc-btn--primary" href={`/estimaciones/${id}/firmar`}>Firmar</Link>}
-        {canCollect && <Link className="cc-btn cc-btn--primary" href={`/finanzas/cobro/${receivable_id}/registrar`}>Registrar cobro</Link>}
+        {canCollect && <span className="cc-only-phone"><CollectLink estimate={estimate} /></span>}
         {canEdit && <Link className="cc-btn cc-btn--secondary" href={`/estimaciones/${id}/editar`}>Editar</Link>}
         {canManage && status === 'sent' && <Button variant="secondary" disabled={isOld} onClick={() => setStep('reject')}>Rechazada</Button>}
         {canManage && (status === 'sent' || status === 'rejected') && <Button variant="secondary" disabled={isOld} onClick={() => setStep('reopen')}>Corregir</Button>}

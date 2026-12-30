@@ -56,7 +56,7 @@ test('an open log goes back to its capture, also when it is of another day', asy
   await expect(page.getByText('Instalación eléctrica')).toBeVisible();
 });
 
-test('the PDF is prepared, and then it is shared or downloaded', async ({ page }) => {
+test('the PDF is prepared, and then it is shared or downloaded', async ({ page, isMobile }) => {
   await page.addInitScript(() => {
     const shared: string[] = [];
     Object.assign(window, { shared });
@@ -69,7 +69,10 @@ test('the PDF is prepared, and then it is shared or downloaded', async ({ page }
   });
   await page.route('**/listo.pdf', (route) => route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.7' }));
   await open(page, closed);
-  await page.getByRole('button', { name: 'Bitácora en PDF' }).click();
+  const ask = page.getByRole('button', { name: /^(Bitácora en PDF|Descargar PDF)$/ });
+  await expect(ask).toHaveCount(1);
+  await expect(ask).toHaveText(isMobile ? 'Bitácora en PDF' : 'Descargar PDF');
+  await ask.click();
   const sheet = page.getByRole('dialog', { name: 'Bitácora en PDF' });
   await expect(sheet.getByText('No pudimos preparar el PDF.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Reintentar' }).click();

@@ -30,9 +30,11 @@ export function Gallery({ id }: { id: string }) {
   if (first && first.categories !== categories) setCategories(first.categories);
   const isFiltered = Object.values(filter).some(Boolean);
   const days = [...new Set(rows?.map(({ day }) => day))];
+  // Only when it is the whole gallery: without a filter, and with nothing left to load.
+  const count = !isFiltered && !next.isLeft && rows && rows.length > 0 && (rows.length === 1 ? '1 foto' : `${rows.length} fotos`);
   const pill = (value: string, label: string) => <button key={value} type="button" className="cc-pill" aria-pressed={value === filter.budget_category_id} onClick={() => setFilter({ ...filter, budget_category_id: value })}>{label}</button>;
   return (
-    <Screen title="Fotos" subtitle={project?.name} back={`/proyectos/${id}`} needs="daily_log.read" footer={<Button onClick={() => setIsUploading(true)}>Subir fotos</Button>} action={<Button onClick={() => setIsUploading(true)}><Icon name="upload" />Subir fotos</Button>}>
+    <Screen title="Fotos" subtitle={[project?.name, count].filter(Boolean).join(' · ')} back={`/proyectos/${id}`} needs="daily_log.read" footer={<Button onClick={() => setIsUploading(true)}>Subir fotos</Button>} action={<Button onClick={() => setIsUploading(true)}><Icon name="upload" />Subir fotos</Button>}>
       <ProjectTabs id={id} />
       {saved > 0 && <Alert tone="info" action={<Button variant="tertiary" onClick={() => { setSaved(0); reload(); }}>Actualizar</Button>}>{saved === 1 ? '1 foto guardada en este dispositivo. Aparecerá aquí cuando se suba.' : `${saved} fotos guardadas en este dispositivo. Aparecerán aquí cuando se suban.`}</Alert>}
       {categories.length > 0 && <div className="cc-pills" role="group" aria-label="Partida">{pill('', 'Todas')}{categories.map((one) => pill(one.id, one.name))}</div>}

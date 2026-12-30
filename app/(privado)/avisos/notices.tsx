@@ -40,11 +40,12 @@ export function Notices() {
   const readOne = ({ id, is_read }: Notice) => { if (!is_read) void fetch(`/api/notifications/${id}/read`, { method: 'POST', keepalive: true }).catch(() => {}); };
   const days = Map.groupBy(rows ?? [], (one) => todayIn(clock.timezone, new Date(one.created_at)));
   const nameOf = (day: string) => (day === clock.today ? 'Hoy' : day === addDays(clock.today, -1) ? 'Ayer' : formatDay(day));
+  const markAll = Boolean(unread) && view === 'all' && rows && rows.length > 0 && <Button variant="secondary" busy={busy} onClick={() => void readAll()}>Marcar como leídos</Button>;
+  const settings = (variant: 'secondary' | 'tertiary') => <Link className={`cc-btn cc-btn--${variant}`} href="/ajustes/avisos">Configurar</Link>;
   return (
-    <Screen title="Avisos" subtitle={unread === undefined ? undefined : unread === 0 ? 'Todo leído' : `${unread} sin leer`} back="/inicio">
-      <div className="cc-row">
-        {Boolean(unread) && view === 'all' && rows && rows.length > 0 && <Button variant="secondary" busy={busy} onClick={() => void readAll()}>Marcar como leídos</Button>}
-        <Link className="cc-btn cc-btn--tertiary" href="/ajustes/avisos">Configurar</Link>
+    <Screen title="Avisos" subtitle={unread === undefined ? undefined : unread === 0 ? 'Todo leído' : `${unread} sin leer`} back="/inicio" action={<>{markAll}{settings('secondary')}</>}>
+      <div className="cc-only-phone">
+        <div className="cc-row">{markAll}{settings('tertiary')}</div>
       </div>
       {problem && <Alert tone="error">{problem.message}</Alert>}
       <div className="cc-pills" role="group" aria-label="Avisos">

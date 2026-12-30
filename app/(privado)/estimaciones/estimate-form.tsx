@@ -88,7 +88,7 @@ function Form({ projectId, draft, estimable, onReload }: { projectId: string; dr
     <form className="cc-form" onSubmit={submit} noValidate>
       {problem && <Alert tone="error" action={isOld ? <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button> : undefined}>{fields.items ?? problem.message}</Alert>}
       <h2>¿Qué se ejecutó?</h2>
-      {lines.map((line, place) => <Concept key={line.id} item={find(line.id)!} line={line} problem={fields[`items.${place}.quantity`]} onChange={change} onRemove={() => setLines(lines.filter((one) => one !== line))} />)}
+      {lines.map((line, place) => <Concept key={line.id} item={find(line.id)!} line={line} problem={fields[`items.${place}.quantity`]} onChange={change} amount={line.quantity ? measured(estimable, [line], rate)?.items[0]!.total_cents : undefined} onRemove={() => setLines(lines.filter((one) => one !== line))} />)}
       {isChecked && lines.length === 0 && <p className="cc-field__error" role="alert">Agrega al menos un concepto.</p>}
       {free.length > 0 && (
         <SelectField label="Agregar concepto" value="" hint="Solo aparecen los que tienen avance por cobrar." onChange={({ target }) => { const item = find(target.value); if (item) setLines([...lines, { id: item.id, percent: percentOf(item.pending_quantity, item.quantity), quantity: item.pending_quantity }]); }}>
@@ -110,8 +110,8 @@ function Form({ projectId, draft, estimable, onReload }: { projectId: string; dr
   );
 }
 
-type ConceptProps = { item: Open; line: Line; problem: string | undefined; onChange: (line: Line) => void; onRemove: () => void };
-function Concept({ item, line: { id, percent, quantity }, problem, onChange, onRemove }: ConceptProps) {
+type ConceptProps = { item: Open; line: Line; problem: string | undefined; onChange: (line: Line) => void; amount: number | undefined; onRemove: () => void };
+function Concept({ item, line: { id, percent, quantity }, problem, onChange, amount, onRemove }: ConceptProps) {
   const left = percentOf(item.pending_quantity, item.quantity);
   return (
     <section className="cc-card cc-section" aria-label={item.name}>
@@ -120,25 +120,43 @@ function Concept({ item, line: { id, percent, quantity }, problem, onChange, onR
         label="Avance a cobrar %" inputMode="decimal" autoComplete="off" value={percent} error={problem ?? (quantity ? undefined : `Escribe un avance mayor a 0 y de hasta ${left}%.`)}
         hint={quantity && `Son ${quantity} de ${item.quantity} ${item.unit}. Quedan ${left}% por estimar.`} onChange={({ target }) => onChange({ id, percent: target.value, quantity: quantityOf(target.value, item) })}
       />
+      {amount !== undefined && <dl className="cc-facts"><div><dt>Importe</dt><dd>{money(amount)}</dd></div></dl>}
     </section>
   );
 }
 
-/** The same arithmetic as the server, before saving. A resident does not receive prices, so there is nothing to show. */
-function Preview({ estimable: { items, advance, tax_rate, rounding_cents = 0 }, lines, rate }: { estimable: Estimable; lines: Line[]; rate: string | undefined }) {
-  if (!advance || !tax_rate || rate === undefined || lines.length === 0 || lines.some(({ quantity }) => !quantity)) return null;
+/** The same arithmetic as the server, before saving. A resident does not receive prices, so there is nothing to measure. */
+function measured({ items, advance, tax_rate, rounding_cents = 0 }: Estimable, lines: Line[], rate: string | undefined) {
+  if (!advance || !tax_rate || rate === undefined || lines.length === 0 || lines.some(({ quantity }) => !quantity)) return undefined;
   const budget = items.map((one) => ({ ...one, taken: Number(one.estimated_quantity) > 0 ? [{ quantity: one.estimated_quantity, total: String(one.estimated_cents) }] : [] })) as BudgetedItem[];
-  const measured = measure(budget, lines.map((one) => ({ budget_item_id: one.id, quantity: one.quantity! })), { rounding_cents, amortization_rate: rate, tax_rate, pending_advance: BigInt(advance.pending_cents) });
-  if (!measured) return null;
-  const { subtotal_cents, amortization_cents, tax_cents, total_cents } = measured.amounts;
+  return measure(budget, lines.map((one) => ({ budget_item_id: one.id, quantity: one.quantity! })), { rounding_cents, amortization_rate: rate, tax_rate, pending_advance: BigInt(advance.pending_cents) });
+}
+
+function Preview({ estimable, lines, rate }: { estimable: Estimable; lines: Line[]; rate: string | undefined }) {
+  const { advance, tax_rate } = estimable;
+  const amounts = measured(estimable, lines, rate)?.amounts;
+  if (!advance || !tax_rate || !amounts) return null;
+  const { subtotal_cents, amortization_cents, tax_cents, total_cents } = amounts;
   return (
-    <section className="cc-card" aria-label="A cobrar">
-      <dl className="cc-facts">
-        <div><dt>Trabajo ejecutado</dt><dd>{money(subtotal_cents)}</dd></div>
-        {amortization_cents > 0 && <div><dt>Amortización de anticipo</dt><dd>−{money(amortization_cents)}</dd></div>}
-        <div><dt>IVA {toPercent(tax_rate)}%</dt><dd>{money(tax_cents)}</dd></div>
-        <div className="cc-facts__total"><dt>A cobrar</dt><dd>{money(total_cents)}</dd></div>
-      </dl>
-    </section>
+    <>
+      <section className="cc-card" aria-label="A cobrar">
+        <dl className="cc-facts">
+          <div><dt>Trabajo ejecutado</dt><dd>{money(subtotal_cents)}</dd></div>
+          {amortization_cents > 0 && <div><dt>Amortización de anticipo</dt><dd>−{money(amortization_cents)}</dd></div>}
+          <div><dt>IVA {toPercent(tax_rate)}%</dt><dd>{money(tax_cents)}</dd></div>
+          <div className="cc-facts__total"><dt>A cobrar</dt><dd>{money(total_cents)}</dd></div>
+        </dl>
+      </section>
+      {advance.collected_cents > 0 && (
+        <section className="cc-card" aria-labelledby="advance">
+          <h2 id="advance">Anticipo</h2>
+          <dl className="cc-facts">
+            <div><dt>Recibido</dt><dd>{money(advance.collected_cents)}</dd></div>
+            <div><dt>Ya descontado</dt><dd>{money(advance.amortized_cents)}</dd></div>
+            <div><dt>Queda después</dt><dd>{money(advance.pending_cents - amortization_cents)}</dd></div>
+          </dl>
+        </section>
+      )}
+    </>
   );
 }

@@ -53,3 +53,20 @@ test('a resident is not sent where they cannot enter', async ({ page }) => {
   await expect(page.getByText('Tú eres Residente.')).toBeVisible();
   for (const name of ['Cotizar ahora', 'Ir a mi equipo', 'Cambiar los límites']) await expect(page.getByRole('link', { name })).toHaveCount(0);
 });
+
+test('the help is filtered by what is needed, without accents or capital letters', async ({ page }) => {
+  await openHelp(page, 'admin');
+  const field = page.getByRole('searchbox', { name: '¿Qué necesitas?' });
+  const topics = page.locator('summary');
+  await field.fill('COTIZACION');
+  await expect(topics.filter({ hasText: 'Crear una cotización' })).toBeVisible();
+  await expect(topics.filter({ hasText: 'Autorizar gastos' })).toHaveCount(0);
+  await field.fill('prenomina');
+  await expect(topics).toHaveText([/Trabajar sin conexión/]);
+  await field.fill('zzz');
+  await expect(topics).toHaveCount(0);
+  await expect(page.getByText('No encontramos ese tema')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await field.fill('');
+  await expect(topics).toHaveCount(4);
+});

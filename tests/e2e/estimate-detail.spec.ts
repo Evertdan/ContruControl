@@ -78,3 +78,15 @@ test('a resident only edits the own draft, without amounts', async ({ page }) =>
   await expect(page.getByText('80%')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
 });
+
+test('what is collected and the PDF are offered once, beside the title of a desktop', async ({ page, isMobile }) => {
+  await open(page, { status: 'approved', receivable_id: 'r1' }, 'admin');
+  const collect = page.getByRole('link', { name: 'Registrar cobro' });
+  await expect(collect).toHaveCount(1);
+  await expect(collect).toHaveAttribute('href', '/finanzas/cobro/r1/registrar');
+  const pdf = page.getByRole('button', { name: /(Compartir|Descargar) PDF/ });
+  await expect(pdf).toHaveCount(1);
+  await expect(pdf).toHaveText(isMobile ? 'Compartir PDF' : 'Descargar PDF');
+  if (!isMobile) for (const one of [collect, pdf]) await expect(page.locator('.cc-shell__title').locator(one)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});

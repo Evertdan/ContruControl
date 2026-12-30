@@ -8,7 +8,7 @@ const all = [
   notice('n3', { type: 'approvals', severity: 'info', title: 'Cotización aceptada', body: 'COT-2026-0021', entity_type: 'quote', entity_id: 'q1', project_id: null, is_read: true, created_at: '2026-01-26T16:00:00.000001Z' }),
 ];
 
-test('the notices are read one by one or all at once, and the bell counts them', async ({ page }) => {
+test('the notices are read one by one or all at once, and the bell counts them', async ({ page, isMobile }) => {
   let unread = 2;
   const sent: { path: string; body: unknown }[] = [];
   await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
@@ -35,6 +35,8 @@ test('the notices are read one by one or all at once, and the bell counts them',
   await expect(page).toHaveURL('/proyectos/p1/presupuesto/c1');
   await expect.poll(() => sent.map(({ path }) => path)).toEqual(['/api/notifications/n1/read']);
   await page.goto('/avisos');
+  await expect(page.getByRole('link', { name: 'Configurar' })).toHaveCount(1);
+  if (!isMobile) for (const one of [page.getByRole('link', { name: 'Configurar' }), page.getByRole('button', { name: 'Marcar como leídos' })]) await expect(page.locator('.cc-shell__title').locator(one)).toBeVisible();
   await page.getByRole('button', { name: 'Marcar como leídos' }).click();
   await expect(page.getByText('Todo leído').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Avisos', exact: true })).toBeVisible();

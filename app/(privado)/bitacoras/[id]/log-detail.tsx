@@ -7,6 +7,7 @@ import { momentName } from '@/components/offline/describe';
 import { useRecords } from '@/components/offline/sync';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
@@ -31,15 +32,21 @@ export function LogDetail({ id }: { id: string }) {
   const action = log && (isClosed
     ? <Button variant="secondary" onClick={() => setIsNoting(true)}>Agregar nota aclaratoria</Button>
     : <Link className="cc-btn cc-btn--primary" href={`/bitacoras/nueva?id=${id}`}>Seguir escribiendo</Link>);
+  const desktop = log && (
+    <>
+      <Button variant="secondary" onClick={() => setIsPrinting(true)}><Icon name="download" />Descargar PDF</Button>
+      {action}
+    </>
+  );
   return (
-    <Screen title={log ? `Bitácora del ${formatDay(log.log_date)}` : 'Bitácora'} subtitle={log && [project, log.type !== 'daily' && logTypes[log.type], log.folio].filter(Boolean).join(' · ')} back="/bitacoras" needs="daily_log.read" footer={action} action={action}>
+    <Screen title={log ? `Bitácora del ${formatDay(log.log_date)}` : 'Bitácora'} subtitle={log && [project, log.type !== 'daily' && logTypes[log.type], log.folio].filter(Boolean).join(' · ')} back="/bitacoras" needs="daily_log.read" footer={action} action={desktop}>
       {status === undefined && <LoadingList label="Cargando la bitácora" />}
       {status === 404 && <Message title="No encontramos esta bitácora" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !log && <LoadProblem status={status} title="No pudimos cargar la bitácora" onRetry={reload} />}
       {log && (
         <>
           {isClosed ? <Alert tone="info">Cerrada{log.closer && ` por ${log.closer}`}{log.closed_at && `, ${momentName(log.closed_at, now)}`}. Ya no se puede cambiar, solo aclarar.</Alert> : <Alert tone="warning">Sigue abierta. Ciérrala cuando termine el día.</Alert>}
-          <Button variant="secondary" onClick={() => setIsPrinting(true)}>Bitácora en PDF</Button>
+          <div className="cc-only-phone"><Button variant="secondary" onClick={() => setIsPrinting(true)}>Bitácora en PDF</Button></div>
           <div className="cc-company">
             <div className="cc-stack">
               <section className="cc-card" aria-label="El día">

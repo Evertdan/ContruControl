@@ -14,7 +14,7 @@ async function open(page: Page) {
   await page.route('**/api/search?*', (route) => {
     const q = new URL(route.request().url()).searchParams.get('q')!;
     asked.push(q);
-    return route.fulfill({ json: q === 'garcía' ? garcia : { projects: none, clients: none, quotes: none, estimates: none, orders: none, suppliers: none } });
+    return route.fulfill({ json: q === 'garcía' ? garcia : q === 'casa' ? { ...garcia, clients: { ...garcia.clients, has_more: false } } : { projects: none, clients: none, quotes: none, estimates: none, orders: none, suppliers: none } });
   });
   await page.goto('/buscar');
   return asked;
@@ -42,4 +42,15 @@ test('without results it says what to try, and one letter is not searched', asyn
   await field.fill('z');
   await expect(page.getByText('Sin resultados')).toHaveCount(0);
   expect(asked).toEqual(['zzz']);
+});
+
+test('a desktop says what was searched, and how many there are only when all came', async ({ page, isMobile }) => {
+  await open(page);
+  await page.getByRole('searchbox').fill('garcía');
+  const heading = page.getByRole('heading', { name: 'Resultados de “garcía”' });
+  await expect(page.getByRole('link', { name: /EST-2026-0003/ })).toBeVisible();
+  await expect(heading).toHaveCount(isMobile ? 0 : 1);
+  await expect(page.getByText(/^\d+ resultados?$/)).toHaveCount(0);
+  await page.getByRole('searchbox').fill('casa');
+  await expect(page.getByText('4 resultados')).toBeVisible({ visible: !isMobile });
 });
