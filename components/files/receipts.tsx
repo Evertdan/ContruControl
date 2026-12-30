@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { type DragEvent, useEffect, useId, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -31,12 +31,18 @@ export function Receipts({ title = 'Comprobante', files, disabled, onChange }: P
     setBusy(false);
   }
   const isFull = files.length >= most;
+  function drop(event: DragEvent) {
+    event.preventDefault();
+    if (disabled || busy || isFull) return;
+    const [file, ...others] = event.dataTransfer.files;
+    if (others.length > 0) setProblem('Arrastra un archivo a la vez.'); else if (file) void pick(file);
+  }
   const input = (name: string, props: { accept: string; capture?: 'environment' }) => (
     // Emptied after each choice, so the same file can be tried again.
     <input id={`${id}-${name}`} type="file" {...props} disabled={disabled || busy || isFull} onChange={({ target }) => { const file = target.files?.[0]; target.value = ''; if (file) void pick(file); }} />
   );
   return (
-    <section className="cc-drop" aria-label={title === 'Comprobante' ? 'Comprobantes' : title}>
+    <section className="cc-drop" onDragOver={(event) => event.preventDefault()} onDrop={drop} aria-label={title === 'Comprobante' ? 'Comprobantes' : title}>
       <strong>{title} (opcional)</strong>
       {files.length > 0 && (
         <ul className="cc-files">
@@ -49,6 +55,7 @@ export function Receipts({ title = 'Comprobante', files, disabled, onChange }: P
           ))}
         </ul>
       )}
+      <p className="cc-only-desktop">Arrastra un archivo aquí o elígelo.</p>
       <div className="cc-row">
         <div className="cc-only-phone">
           {input('camera', { accept: 'image/*', capture: 'environment' })}
