@@ -19,6 +19,9 @@ const views = [['all', 'Todos'], ['critical', 'Críticos'], ['to_approve', 'Por 
 const severities: Record<Notice['severity'], { tone: Tone; icon: IconName; label: string }> = {
   critical: { tone: 'error', icon: 'warning', label: 'Crítico' }, warning: { tone: 'warning', icon: 'warning', label: 'Advertencia' }, info: { tone: 'info', icon: 'bell', label: 'Aviso' },
 };
+/** What a notice is about, when its record says it; otherwise its severity draws it. */
+const kinds: Record<string, IconName> = { expense: 'clock', purchase_order: 'cart', material: 'box', equipment: 'machine', quote: 'file', project: 'site', budget_category: 'site' };
+const iconOf = ({ type, severity, entity_type }: Notice): IconName => (type === 'attendance' ? 'people' : (kinds[entity_type ?? ''] ?? severities[severity].icon));
 const linkOf = ({ type, entity_type, entity_id, project_id }: Notice) => (type === 'attendance' ? `/personal/lista?obra=${entity_id}` : entity_type && entity_id ? placeOf(entity_type, entity_id, project_id) : undefined);
 
 /** What the design offers to do from a notice on a desktop. It opens the same place as the notice. */
@@ -67,13 +70,16 @@ export function Notices() {
           <h2>{nameOf(day)}</h2>
           <ul className="cc-links">
             {notices.map((one) => {
-              const [link, action, { tone, icon, label }] = [linkOf(one), actionOf(one), severities[one.severity]];
+              const [link, action, { tone, label }] = [linkOf(one), actionOf(one), severities[one.severity]];
               const text = (
-                <span>
-                  <strong>{one.title}</strong>
-                  {one.body && <span className="cc-note cc-block">{one.body}</span>}
-                  <Badge tone={tone} icon={icon}>{label}</Badge>{!one.is_read && <> <Badge tone="info" icon="bell">Sin leer</Badge></>}
-                </span>
+                <>
+                  <span className={`cc-list__icon cc-tone--${tone}`}><Icon name={iconOf(one)} size={24} /><span className="cc-hidden">{label}</span></span>
+                  <span>
+                    <strong>{one.title}</strong>
+                    {one.body && <span className="cc-note cc-block">{one.body}</span>}
+                    {!one.is_read && <Badge tone="info" icon="bell">Sin leer</Badge>}
+                  </span>
+                </>
               );
               if (!link) return <li key={one.id}><div className="cc-member">{text}</div></li>;
               return (

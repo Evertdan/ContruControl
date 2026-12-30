@@ -25,6 +25,8 @@ const isOwed = ({ status }: ListedAccount) => status === 'open' || status === 'p
 const dueText = (one: ListedAccount) => (isOwed(one) ? `${one.due === 'overdue' ? 'venció' : 'vence'} el ${formatDay(one.due_date)}` : formatDay(one.due_date));
 /** What is left while it is owed; afterwards, what it was. */
 const amount = (one: ListedAccount) => money(isOwed(one) ? one.pending_cents : one.total_cents);
+/** What opens a row of a phone: its state, and a paper for what can still wait. */
+const mark = (one: ListedAccount) => ({ ...stateOf(one), ...(isOwed(one) && one.due === 'later' && { icon: 'file' as const }) });
 
 /** What the clients owe, the first to be due on top. */
 export function Accounts({ project }: { project: string }) {
@@ -39,22 +41,32 @@ export function Accounts({ project }: { project: string }) {
   const total = view === 'paid' || view === 'cancelled' || !rows ? undefined
     : !next.isLeft ? rows.reduce((sum, one) => sum + one.pending_cents, 0)
     : q ? undefined : view === 'pending' ? totals?.pending.cents : view === 'overdue' ? totals?.overdue.cents : undefined;
-  const figures = totals && ([['Total', totals.pending, ''], ['Vencido', totals.overdue, 'cc-only-desktop'], ['Vence en 7 días', totals.soon, 'cc-only-desktop']] as const);
   return (
     <Screen title="Por cobrar" subtitle={totals && accounts(totals.pending.count)} back="/finanzas" needs="income.read">
       <div className="cc-row">
         {canCollect && <Link className="cc-btn cc-btn--secondary" href="/finanzas/cobro/nueva">Nueva cuenta</Link>}
         {rows && rows.length > 0 && <ExportList type="receivables" title="Cuentas por cobrar" filters={{ q, view, project_id: project }} all={{ view: 'all' }} />}
       </div>
-      {figures && (
-        <dl className="cc-figures">
-          {figures.map(([label, { count, cents }, only]) => (
-            <div key={label} className={`cc-card ${only}`}>
-              <dt>{label}</dt>
-              <dd><strong>{money(cents)}</strong><span className="cc-note cc-block">{accounts(count)}</span>{!only && totals.overdue.cents > 0 && <span className="cc-block cc-only-phone"><Badge tone="error" icon="warning">{money(totals.overdue.cents)} ya vencidos</Badge></span>}</dd>
+      {totals && (
+        <>
+          <section className="cc-card cc-hero cc-only-phone" aria-label="Te deben">
+            <div>
+              <span className="cc-note cc-block">Te deben</span>
+              <strong className="cc-flow__total cc-block">{money(totals.pending.cents)}</strong>
+              {totals.overdue.cents > 0 && <span className="cc-note cc-block">{money(totals.overdue.cents)} ya vencidos</span>}
             </div>
-          ))}
-        </dl>
+          </section>
+          <div className="cc-only-desktop">
+            <dl className="cc-figures">
+              {([['Total', totals.pending], ['Vencido', totals.overdue], ['Vence en 7 días', totals.soon]] as const).map(([label, { count, cents }]) => (
+                <div key={label} className="cc-card">
+                  <dt>{label}</dt>
+                  <dd><strong>{money(cents)}</strong><span className="cc-note cc-block">{accounts(count)}</span></dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </>
       )}
       {project && <p>{rows?.[0]?.project_name ? `Solo de ${rows[0].project_name}.` : 'Solo de una obra.'} <Link href="/finanzas/cobro">Ver todas las obras</Link></p>}
       <TextField label="Buscar por cuenta, cliente u obra" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
@@ -66,17 +78,20 @@ export function Accounts({ project }: { project: string }) {
       {rows?.length === 0 && (q || project || view !== 'pending' ? <Message title="Ninguna cuenta coincide" detail="Prueba con otra búsqueda o elige otras cuentas." /> : <Message title="Nadie te debe" detail="Una estimación aprobada o un anticipo aparecen aquí." />)}
       {rows && rows.length > 0 && (
         <>
-          <ul className="cc-links cc-only-phone" aria-label="Cuentas por cobrar">
-            {rows.map((one) => (
-              <li key={one.id}>
-                <Link href={`/finanzas/cobro/${one.id}`}>
-                  <span><strong>{one.description}</strong><span className="cc-note cc-block">{one.project_name ?? one.debtor_name} · {dueText(one)}</span><Badge {...stateOf(one)}>{stateOf(one).label}</Badge></span>
-                  <strong>{amount(one)}</strong>
-                  <Icon name="chevron" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="cc-only-phone">
+            <ul className="cc-links" aria-label="Cuentas por cobrar">
+              {rows.map((one) => (
+                <li key={one.id}>
+                  <Link href={`/finanzas/cobro/${one.id}`}>
+                    <span className={`cc-list__icon cc-tone--${mark(one).tone}`}><Icon name={mark(one).icon} size={24} /><span className="cc-hidden">{mark(one).label}</span></span>
+                    <span><strong>{one.description}</strong><span className="cc-note cc-block">{one.project_name ?? one.debtor_name} · {dueText(one)}</span></span>
+                    <strong>{amount(one)}</strong>
+                    <Icon name="chevron" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
           <section className="cc-card cc-only-desktop">
             <DataTable
               caption="Cuentas" rows={rows} rowKey={(one) => one.id} empty={null}

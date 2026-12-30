@@ -37,6 +37,21 @@ test('the accounts tell apart what is late and what is due soon', async ({ page 
   await expect(page.getByText('Ninguna cuenta coincide')).toBeVisible();
 });
 
+test('a phone says what is owed on top and opens each row with an icon of its state', async ({ page, isMobile }) => {
+  await open(page, '/finanzas/cobro');
+  const rows = page.getByRole('list', { name: 'Cuentas por cobrar' });
+  if (!isMobile) {
+    await expect(rows).toBeHidden();
+    await expect(seen(page, 'Te deben')).toHaveCount(0);
+    await expect(seen(page, 'Vence en 7 días')).toBeVisible();
+    return;
+  }
+  const hero = page.locator('.cc-hero');
+  await expect(hero).toContainText('Te deben$175,044.00$85,000.00 ya vencidos');
+  await expect(seen(page, 'Total')).toHaveCount(0);
+  for (const [index, tone] of ['error', 'warning', 'neutral'].entries()) await expect(rows.getByRole('link').nth(index).locator(`.cc-list__icon.cc-tone--${tone} svg`)).toBeVisible();
+});
+
 test('a project opens its own accounts, and from there all of them', async ({ page }) => {
   const asked = await open(page, '/finanzas/cobro?obra=p1');
   await expect(page.getByText('Solo de Casa García.')).toBeVisible();
@@ -55,6 +70,9 @@ test('an account shows its payments and a reminder that the person can change', 
   await open(page, '/finanzas/cobro/r3');
   for (const text of ['$20,044.00', 'Próxima', '25 ene 2026', 'Transferencia', 'Cancelado']) await expect(seen(page, text).first()).toBeVisible();
   await expect(page.getByText('Era de otra obra')).toBeVisible();
+  const list = page.locator('ul.cc-divided');
+  await expect(list).toHaveCSS('list-style-type', 'none');
+  for (const side of ['margin-top', 'margin-bottom', 'padding-left']) await expect(list).toHaveCSS(side, '0px');
   await page.getByRole('button', { name: 'Recordar por WhatsApp' }).click();
   const sheet = page.getByRole('dialog', { name: 'Recordar cobro' });
   await sheet.getByLabel('Mensaje').fill('Hola, ¿me confirmas?');
