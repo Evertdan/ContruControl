@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET, PATCH } from '@/app/api/settings/organization/route';
+import { POST as EXPENSE } from '@/app/api/transactions/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -19,7 +21,7 @@ beforeAll(async () => {
 beforeEach(async () => { company = await createCompany(db); await as('admin'); });
 afterAll(() => db.$client.end());
 
-const as = async (role: Role, where = company) => vi.mocked(currentIdentity).mockResolvedValue(await signIn(where, role));
+const as = async (role: Role, where = company) => vi.mocked(currentIdentity).mockResolvedValue(await signIn(where, role, [where.project]));
 const send = (body: object) => PATCH(new Request('https://app.test', { method: 'PATCH', body: JSON.stringify(body) }));
 const read = () => GET(new Request('https://app.test'));
 const defaults = {
@@ -38,6 +40,16 @@ test('the company data is edited, validated and recorded', async () => {
   expect(await (await send({ ...typed, version: 2 })).json()).toEqual(saved);
   const { rows } = await company.run((tx) => tx.execute(sql`select summary, changes from audit_log`));
   expect(rows).toMatchObject([{ summary: 'Cambió los datos de la empresa.', changes: { tax_rate: { from: '0.16', to: '0.08' }, rfc: { from: null, to: 'COT1503157H9' } } }]);
+});
+
+test('a new limit applies from the next expense', async () => {
+  const spend = async () => (await (await EXPENSE(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: randomUUID(), type: 'expense', project_id: company.project, category: 'materials', description: 'Cemento', occurred_on: '2026-01-21', total_cents: 100_00, payment_method: 'cash', has_invoice: false }) }))).json()).status;
+  await as('resident');
+  expect(await spend()).toBe('approved');
+  await as('admin');
+  await send({ ...defaults, version: 1, auto_approve_limit_cents: 50_00 });
+  await as('resident');
+  expect(await spend()).toBe('pending');
 });
 
 test('each wrong field says what to do', async () => {

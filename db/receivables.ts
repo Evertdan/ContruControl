@@ -66,6 +66,9 @@ export async function collectedOf(tx: Transaction, projectId: string, source?: R
 /** Whether the project still has something to collect of this kind. */
 export const hasOpenAccount = async (tx: Transaction, projectId: string, source: Receivable['source_type']): Promise<boolean> =>
   (await tx.execute(sql`select 1 from receivables where project_id = ${projectId} and source_type = ${source} and status in ('open', 'partial') limit 1`)).rowCount === 1;
+/** An estimate that the client has not answered yet. */
+export const waitsForAnswer = async (tx: Transaction, projectId: string): Promise<boolean> =>
+  (await tx.execute(sql`select 1 from estimates where project_id = ${projectId} and status = 'sent' limit 1`)).rowCount === 1;
 export const collectedAdvance = (tx: Transaction, projectId: string) => collectedOf(tx, projectId, 'advance');
 
 /** What the client owes for an estimate that was approved. Its unique source prevents charging it twice. */
@@ -150,3 +153,7 @@ export async function contactOf(tx: Transaction, id: string): Promise<{ folio: s
     select e.folio, c.contact_name, c.phone from receivables r left join clients c on c.id = r.client_id left join estimates e on r.source_type = 'estimate' and e.id = r.source_id where r.id = ${id}`);
   return rows[0]!;
 }
+
+/** The reason only stays in the activity, which nobody edits. */
+export const wasCancelledBy = async (tx: Transaction, id: string, userId: string, reason: string): Promise<boolean> =>
+  (await tx.execute(sql`select 1 from audit_log where entity_type = 'receivable' and entity_id = ${id} and created_by = ${userId} and changes->'status'->>'to' = 'cancelled' and changes->'reason'->>'to' = ${reason} limit 1`)).rowCount === 1;

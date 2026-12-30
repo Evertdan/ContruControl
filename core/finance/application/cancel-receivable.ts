@@ -5,7 +5,7 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { findProject } from '@/db/projects';
-import { cancelAccount, cancelPayment, findReceivable, paymentsOf, updateBalance } from '@/db/receivables';
+import { cancelAccount, cancelPayment, findReceivable, paymentsOf, updateBalance, wasCancelledBy } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields, text } from '@/lib/server/fields';
 import { reachReceivable } from './collect';
@@ -29,8 +29,8 @@ export async function cancelReceivable(person: AuthContext, id: string, input: u
   return withOrganization(db, organizationId, async (tx) => {
     const account = await lockReceivable(tx, person, id);
     if (account.status === 'cancelled') {
-      // The same request again: nothing else changed since what it saw.
-      if (account.version === asked.version + 1) return complete(tx, account.id);
+      // The same request again: nothing else changed since what it saw, and its reason is the one that stayed.
+      if (account.version === asked.version + 1 && (await wasCancelledBy(tx, account.id, userId, asked.reason))) return complete(tx, account.id);
       throw new AppError('INVALID_TRANSITION', 'Esta cuenta ya está cancelada.', undefined, account);
     }
     if (!['advance', 'asset_rental', 'other'].includes(account.source_type)) throw new AppError('INVALID_TRANSITION', 'Esta cuenta viene de otro documento. Cancélala desde ahí.');
