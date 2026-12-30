@@ -41,11 +41,17 @@ export async function flowBetween(tx: Transaction, from: string, to: string, rea
 }
 
 export type Owed = { total_cents: number; overdue_cents: number; next_due_date: string | null };
-/** What is still to be collected or paid today, whatever the period. */
-export async function owed(tx: Transaction, table: 'receivables' | 'payables', today: string, reach: Reach): Promise<Owed> {
+/** What a client is charged apart from the contract, without VAT: it is not in the contract nor in the estimated profit. */
+export async function chargedApart(tx: Transaction, projectId: string): Promise<number> {
+  const { rows } = await tx.execute<{ cents: number }>(sql`select coalesce(sum(subtotal_cents), 0)::float8 as cents from receivables where project_id = ${projectId} and source_type = 'other' and status <> 'cancelled'`);
+  return rows[0]!.cents;
+}
+
+/** What is still to be collected or paid today, whatever the period. Without a day, nothing is told apart as overdue. */
+export async function owed(tx: Transaction, table: 'receivables' | 'payables', today: string | null, reach: Reach): Promise<Owed> {
   const { rows } = await tx.execute<Owed>(sql`
-    select coalesce(sum(total_cents - paid_cents), 0)::float8 as total_cents, coalesce(sum(total_cents - paid_cents) filter (where due_date < ${today}), 0)::float8 as overdue_cents,
-      (min(due_date) filter (where due_date >= ${today}))::text as next_due_date
+    select coalesce(sum(total_cents - paid_cents), 0)::float8 as total_cents, coalesce(sum(total_cents - paid_cents) filter (where due_date < ${today}::date), 0)::float8 as overdue_cents,
+      (min(due_date) filter (where due_date >= ${today}::date))::text as next_due_date
     from ${sql.identifier(table)} where status in ('open', 'partial') ${within(reach)}`);
   return rows[0]!;
 }

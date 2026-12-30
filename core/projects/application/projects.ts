@@ -70,7 +70,7 @@ export async function getProjects(person: AuthContext, query: URLSearchParams, d
     const { data, next_cursor } = toPage(await listProjects(tx, page, { ...filter, search, projectIds }), page, ({ place }) => place);
     const ids = data.map(({ id }) => id);
     const seen = permissions['project.read_costs'][person.role] ? { progress: await progressOf(tx, ids), profits: await profitsOf(tx, ids) } : undefined;
-    return { data: data.map(({ place: _, ...project }) => ({ ...shownProject(person, project), ...seen?.progress.get(project.id), ...(seen && { estimated_profit_cents: seen.profits.get(project.id)! }) })), next_cursor, counts: await countProjects(tx, projectIds) };
+    return { data: data.map(({ place: _, ...project }) => ({ ...shownProject(person, project), ...seen?.progress.get(project.id), ...(seen && { estimated_profit_cents: project.status === 'cancelled' ? null : seen.profits.get(project.id)! }) })), next_cursor, counts: await countProjects(tx, projectIds) };
   });
 }
 

@@ -35,7 +35,7 @@ export function Projects() {
     { key: 'done', header: 'Ejecutado', cell: (one) => <Progress label="Ejecutado" isLabelHidden tone="done" value={one.physical_progress ?? null} /> },
     { key: 'collected', header: 'Cobrado', cell: (one) => <Progress label="Cobrado" isLabelHidden tone="collected" value={one.financial_progress ?? '0'} /> },
     { key: 'contract', header: 'Contrato sin IVA', numeric: true, cell: (one) => money(one.contract_cents) },
-    { key: 'profit', header: 'Utilidad est.', numeric: true, cell: (one) => (one.estimated_profit_cents === null ? 'Sin presupuesto' : money(one.estimated_profit_cents)) },
+    { key: 'profit', header: 'Utilidad est.', numeric: true, cell: (one) => (one.status === 'cancelled' ? 'No aplica' : one.estimated_profit_cents === null ? 'Sin presupuesto' : money(one.estimated_profit_cents)) },
   ];
   const add = canCreate && <Link className="cc-btn cc-btn--primary" href="/proyectos/nuevo"><Icon name="add" />Nueva obra</Link>;
   return (

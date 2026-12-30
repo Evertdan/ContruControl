@@ -7,6 +7,7 @@ import { formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
 import { authorizeProject, permissions } from '@/core/shared/permissions';
 import { findFile } from '@/db/files';
+import { projectMoney } from '@/db/finance';
 import { listPhotos } from '@/db/photos';
 import { progressOf } from '@/db/progress';
 import { findProject } from '@/db/projects';
@@ -19,6 +20,7 @@ import { expenseCategories, incomeCategories } from '../domain/expense';
 import { monthPeriod, type Period } from '../domain/period';
 import { periodName } from '../domain/period-name';
 import { estimatedProfit } from '../domain/profit';
+import { owedOf } from './project-summary';
 import { drawReport, layout, type Report, type Section } from './draw-report';
 import { checkPeriod, moneyReach, periodFields, readFlow } from './reports';
 
@@ -66,7 +68,11 @@ async function projectReport(tx: Transaction, { project_id, note, with_collected
     const share = own.collected_cents / own.contract_cents;
     bars.push({ text: `Cobrado del contrato: ${rate(share)}`, value: share });
   }
-  if (with_costs) {
+  if (with_costs && project.status === 'cancelled') {
+    const { cash_in_cents, cash_out_cents } = await projectMoney(tx, project_id);
+    const { receivable_cents, payable_cents } = await owedOf(tx, project_id);
+    sections.push({ title: 'Resultado con IVA', columns: ['Concepto', 'Importe'], rows: [['Cobrado', money(cash_in_cents)], ['Gastado', money(cash_out_cents)], ['Por cobrar', money(receivable_cents)], ['Por pagar', money(payable_cents)]] });
+  } else if (with_costs) {
     const [result] = await projectResults(tx, { project_id }, true);
     const { contract_cents, budget_cents, spent_cents, committed_cents } = result!;
     const profit = estimatedProfit(result!);
