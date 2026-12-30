@@ -120,17 +120,20 @@ export async function lastShared(tx: Transaction, id: string): Promise<Shared | 
   return rows[0] ?? null;
 }
 
-/** What an order counts for the limits: its total, or with the prices of the catalog if someone wrote lower ones. */
-const worth = sql`greatest(o.total_cents, (
-  select round(coalesce(sum(round(i.quantity * greatest(i.unit_price_cents, p.current_price_cents))), 0) * (1 + o.tax_rate)) from purchase_order_items i join products p on p.id = i.product_id where i.order_id = o.id))::float8`;
-export async function worthOf(tx: Transaction, id: string): Promise<number> {
-  const { rows } = await tx.execute<{ worth: number }>(sql`select ${worth} as worth from purchase_orders o where o.id = ${id}`);
+/**
+ * What an order counts for the limits: its total, or with the prices of the catalog if someone wrote lower ones.
+ * The last price that somebody else recorded counts too, or lowering the catalog first would avoid the approval.
+ */
+const worth = (userId: string) => sql`greatest(o.total_cents, (
+  select round(coalesce(sum(round(i.quantity * greatest(i.unit_price_cents, p.current_price_cents, (select h.price_cents from product_prices h where h.product_id = p.id and h.created_by <> ${userId} order by h.created_at desc, h.id desc limit 1)))), 0) * (1 + o.tax_rate)) from purchase_order_items i join products p on p.id = i.product_id where i.order_id = o.id))::float8`;
+export async function worthOf(tx: Transaction, id: string, userId: string): Promise<number> {
+  const { rows } = await tx.execute<{ worth: number }>(sql`select ${worth(userId)} as worth from purchase_orders o where o.id = ${id}`);
   return rows[0]!.worth;
 }
 /** What this person already ordered that day for the same project, without what was refused or cancelled. */
 export async function orderedOn(tx: Transaction, { userId, projectId, day }: { userId: string; projectId: string | null; day: string }): Promise<number> {
   const { rows } = await tx.execute<{ total: number }>(sql`
-    select coalesce(sum(${worth}), 0)::float8 as total from purchase_orders o
+    select coalesce(sum(${worth(userId)}), 0)::float8 as total from purchase_orders o
     where submitted_by = ${userId} and submitted_on = ${day} and project_id is not distinct from ${projectId}::uuid and status in ('pending_approval', 'approved', 'partial', 'received', 'closed')`);
   return rows[0]!.total;
 }

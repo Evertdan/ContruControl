@@ -98,6 +98,26 @@ test('a price written below the one of the catalog does not avoid the approval',
   expect(await send(150_01)).toMatchObject({ status: 'pending_approval' });
 });
 
+test('lowering the price of the catalog before ordering does not avoid the approval', async () => {
+  const { userId } = await as('resident');
+  const price = async (cents: number, author: string, at: string) => {
+    await add('product_prices', { product_id: cement, price_cents: cents, created_by: author, created_at: at });
+    await run(sql`update products set current_price_cents = ${cents} where id = ${cement}`);
+  };
+  const ten = async () => {
+    const id = await draft(10);
+    await run(sql`update purchase_order_items set quantity = 10, unit_price_cents = 1 where order_id = ${id}`);
+    return submit(id);
+  };
+  await price(210_00, 'office', '2026-01-10T10:00:00Z');
+  await price(1, userId, '2026-01-10T11:00:00Z');
+  expect(await ten()).toMatchObject({ status: 'pending_approval', required_approver: 'manager', total_cents: 10 }); // counts as $2,100
+  // When somebody else confirms that it is cheaper, it is.
+  await as('resident');
+  await price(20_00, 'office', '2026-01-10T12:00:00Z');
+  expect(await ten()).toMatchObject({ status: 'approved' });
+});
+
 test('two orders that arrive together are not both under the limit', async () => {
   await as('resident');
   for (const place of [site, warehouse]) {
