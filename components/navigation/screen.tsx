@@ -1,6 +1,7 @@
 'use client';
 import type { ReactNode } from 'react';
 import { permissions, type Action } from '@/core/shared/permissions';
+import { SpaceNotice } from '../offline/space-notice';
 import { Alert } from '../ui/alert';
 import { NoAccess } from '../ui/states';
 import { AppShell } from './app-shell';
@@ -17,6 +18,7 @@ export function Screen({ needs, footer, action, children, ...frame }: Props) {
   return (
     <AppShell member={{ name, company: organization.name, role: organization.role, unread }} {...frame} footer={isAllowed ? footer : undefined} action={isAllowed ? action : undefined}>
       {isOffline && <Alert tone="info">Sin conexión. Lo que consultas y guardas en el servidor vuelve al recuperar la señal.</Alert>}
+      <SpaceNotice />
       {isAllowed ? children : <NoAccess />}
     </AppShell>
   );

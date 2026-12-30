@@ -117,7 +117,7 @@ test('what others move, and what arrives of an order, comes down with the materi
 });
 
 test('a count that comes from a queue is refused, because what it compares with may be old', async () => {
-  await capture(store, 'inventory.move', { id: randomUUID(), type: 'adjustment', material_id: cement, location_id: warehouse, counted_quantity: '1', reason: 'Conteo' });
+  await capture(store, 'stock_movement.create', { id: randomUUID(), type: 'adjustment', material_id: cement, location_id: warehouse, counted_quantity: '1', reason: 'Conteo' });
   await synchronize();
   expect(await listQueue(store)).toMatchObject([{ state: 'rejected', error: { fields: { type: 'Un ajuste necesita conexión.' } } }]);
   expect(await moved()).toEqual([]);

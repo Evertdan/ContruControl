@@ -81,7 +81,9 @@ Dos envíos simultáneos de la misma operación chocan en la llave primaria: el 
 
 ### Tipos de operación
 
-`transaction.create`, `attendance.upsert`, `daily_log.upsert`, `daily_log.close`, `daily_log.note`, `reception.create`, `stock_movement.create`, `equipment_event.create`, `quote.upsert`, `purchase_order.upsert`, `file.link`.
+`transaction.create`, `attendance.upsert`, `daily_log.upsert`, `daily_log.close`, `daily_log.note`, `reception.create`, `stock_movement.create`, `equipment_event.create`, `quote.upsert`, `purchase_order.upsert`.
+
+Un archivo no es una operación: se sube después de su registro, como explica [Fotos](#fotos).
 
 En `daily_log.upsert` va solo lo que la persona agregó, cambió o quitó. Si la bitácora diaria ya existía, la respuesta trae el id de esa bitácora. Los registros nuevos nunca chocan; un clima, un número de personas o un registro que otra persona cambió después responde `conflict`.
 
@@ -139,7 +141,7 @@ Con archivos de máximo 1 MB, reanudar significa reintentar el archivo completo,
 - Cerrar sesión con pendientes exige confirmar que se perderán.
 - Un acceso revocado borra los datos locales en el siguiente contacto con el servidor. Un teléfono que nunca se conecta conserva su copia: es un límite conocido.
 - El servidor acepta la versión actual y la anterior de `schema_version`. Una más vieja recibe `426` y la app se actualiza sin perder la cola.
-- Se solicita `navigator.storage.persist()`. Con más del 80 % del espacio usado, avisa.
+- Se solicita `navigator.storage.persist()`. Con más del 80 % del espacio usado, todas las pantallas privadas avisan que la próxima captura podría no guardarse.
 
 ## Pruebas obligatorias
 
