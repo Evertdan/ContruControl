@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Thumb } from '../inventario/photos';
+import { BroughtAt } from '@/components/offline/brought-at';
 import { useRecords } from '@/components/offline/sync';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -48,7 +49,7 @@ function KeptLogs({ projectId, day, isCards, onRetry }: { projectId: string; day
   if (!kept?.length) return <LoadProblem status={0} title="No pudimos cargar las bitácoras" onRetry={onRetry} />;
   const wordsOf = ({ entries }: SavedLog, kind: string) => entries.filter((one) => one.kind === kind).map(({ description }) => description);
   const rows = kept.sort((one, other) => other.log_date.localeCompare(one.log_date)).map((one): ListedLog => ({ ...one, activities: wordsOf(one, 'activity'), incidents: wordsOf(one, 'incident'), photos: one.photos?.length ?? 0 }));
-  return <><Alert tone="info">Sin conexión. Son las bitácoras que guardó este dispositivo.</Alert><Days rows={rows} day={day} isCards={isCards} isKept /></>;
+  return <><Alert tone="info">Sin conexión. Son las bitácoras que guardó este dispositivo.</Alert><BroughtAt /><Days rows={rows} day={day} isCards={isCards} isKept /></>;
 }
 
 const hrefOf = (one: ListedLog, isKept?: boolean) => (isKept && one.status === 'draft' ? `/bitacoras/nueva?id=${one.id}` : `/bitacoras/${one.id}`);

@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { Screen } from '@/components/navigation/screen';
+import { BroughtAt } from '@/components/offline/brought-at';
 import { useOffline, useOwnExpenses, useRecords } from '@/components/offline/sync';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -52,6 +53,7 @@ export function OwnExpenses() {
             </ul>
           </section>
         )}
+      {!isArriving && own && own.length > 0 && <BroughtAt onlyWithoutSignal />}
       {!isArriving && own && own.length > 0 && <p className="cc-note">Aparecen los de los últimos 60 días y los que esperan en este dispositivo.</p>}
       {!isUnavailable && <Link className="cc-btn cc-btn--primary" href="/finanzas/gasto">Registrar gasto</Link>}
     </Screen>

@@ -585,3 +585,6 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-print canvas { display: block; width: 100%; max-height: 100vh; object-fit: contain; break-after: page; }
   .cc-print canvas:last-child { break-after: auto; }
 }
+/* Empty, it stays for the screen reader without taking a gap. */
+.cc-pulled { text-align: center; }
+.cc-pulled:empty { position: absolute; }

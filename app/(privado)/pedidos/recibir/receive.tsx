@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
+import { BroughtAt } from '@/components/offline/brought-at';
 import { useSent } from '@/components/offline/use-sent';
 import { useOffline } from '@/components/offline/sync';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
@@ -32,7 +33,7 @@ export function Receive() {
         : !isReady ? <LoadingList label="Preparando la entrega" />
         : !one ? <Message title="No encontramos este pedido" detail="Ábrelo desde la lista de pedidos cuando tengas señal." />
         : !receivable.includes(one.order.status) ? <Message title="Este pedido no se puede recibir" detail={one.order.status === 'cancelled' ? 'Se canceló.' : 'Todavía no está autorizado.'} />
-        : <DeliveryForm key={asked} orderId={asked!} items={one.items} isClosed={one.order.status === 'closed'} onSaved={setSaved} />}
+        : <><BroughtAt onlyWithoutSignal /><DeliveryForm key={asked} orderId={asked!} items={one.items} isClosed={one.order.status === 'closed'} onSaved={setSaved} /></>}
     </Screen>
   );
 }

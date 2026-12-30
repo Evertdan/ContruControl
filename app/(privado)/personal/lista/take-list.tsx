@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
+import { BroughtAt } from '@/components/offline/brought-at';
 import { useOffline, useRecords } from '@/components/offline/sync';
 import { useSent } from '@/components/offline/use-sent';
 import { Alert } from '@/components/ui/alert';
@@ -43,6 +44,7 @@ export function TakeList() {
         : saved ? <Done id={saved} onAnother={() => setSaved(undefined)} />
         : (
           <>
+            <BroughtAt onlyWithoutSignal />
             <div className="cc-pair">
               <SelectField label="Obra" value={projectId} onChange={(event) => setAsked(event.target.value)}>
                 <option value="">Elige una obra</option>

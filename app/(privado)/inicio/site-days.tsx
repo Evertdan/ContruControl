@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { BroughtAt } from '@/components/offline/brought-at';
 import { useOffline, useOwnExpenses, useRecords } from '@/components/offline/sync';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -23,6 +24,7 @@ export function SiteDays() {
   if (!projects) return <LoadingList label="Preparando el día" />;
   return (
     <>
+      <BroughtAt onlyWithoutSignal />
       {projects.length === 0 && <Message title="No tienes obras activas" detail="Cuando te asignen una, aquí verás su día." />}
       {projects.map((one) => <ProjectDay key={one.id} project={one} today={today} />)}
       <LatestExpenses />

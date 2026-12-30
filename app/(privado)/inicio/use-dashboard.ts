@@ -24,14 +24,14 @@ async function ask(query: Record<string, string>): Promise<Shown<Home> | undefin
 export function useDashboard(query: Record<string, string>) {
   const { store, state, isUnavailable } = useOffline();
   const asked = String(new URLSearchParams(query));
-  const [answer, setAnswer] = useState<{ asked: string; shown: Shown<Home> | undefined }>();
+  const [answer, setAnswer] = useState<{ asked: string; turn: number; shown: Shown<Home> | undefined }>();
   const [turn, setTurn] = useState(0);
   const reload = useCallback(() => setTurn((count) => count + 1), []);
   useEffect(() => {
     if (!store && !isUnavailable) return;
     let isCurrent = true;
     const one = Object.fromEntries(new URLSearchParams(asked));
-    (store ? loadDashboard<Home>(store, one) : ask(one)).catch(() => undefined).then((shown) => { if (isCurrent) setAnswer({ asked, shown }); });
+    (store ? loadDashboard<Home>(store, one) : ask(one)).catch(() => undefined).then((shown) => { if (isCurrent) setAnswer({ asked, turn, shown }); });
     return () => { isCurrent = false; };
   }, [store, isUnavailable, asked, turn]);
   useEffect(() => {
@@ -48,5 +48,5 @@ export function useDashboard(query: Record<string, string>) {
     return () => { isCurrent = false; };
   }, [store, state, asked, reload]);
   const known = answer?.asked === asked ? answer : undefined;
-  return { shown: known?.shown, failed: Boolean(known && !known.shown), reload };
+  return { shown: known?.shown, failed: Boolean(known && !known.shown), reload, turn, answered: answer?.turn ?? -1 };
 }

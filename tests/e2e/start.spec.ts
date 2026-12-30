@@ -137,3 +137,37 @@ test('the desktop quotes and takes the report from beside the title, only who ca
   await expect(page.getByRole('link', { name: 'Descargar reporte' })).toHaveCount(isMobile ? 0 : 1);
   if (!isMobile) await expect(page.getByRole('link', { name: 'Descargar reporte' })).toHaveAttribute('href', '/reportes');
 });
+
+/** A finger that goes down the screen, as a touch screen says it. */
+const pull = (page: Page, down: number, aside = 0) => page.evaluate(([x, y]) => {
+  const target = document.querySelector('h1')!;
+  const at = (clientX: number, clientY: number) => [new Touch({ identifier: 1, target, clientX, clientY })];
+  const say = (type: string, touches: Touch[]) => target.dispatchEvent(new TouchEvent(type, { bubbles: true, touches }));
+  say('touchstart', at(100, 100));
+  say('touchmove', at(100 + x!, 100 + y!));
+  say('touchend', []);
+}, [aside, down]);
+
+test('pulling down from the top updates the start once, and says it while it does', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only a touch screen is pulled');
+  const asked = await open(page, () => home);
+  await expect(page.getByText('$173,000.00')).toBeVisible();
+  const before = asked.length;
+  // Neither a short pull, one to the side, nor one with the page scrolled.
+  await pull(page, 40);
+  await pull(page, 120, 90);
+  await page.evaluate(() => window.scrollTo(0, 300));
+  await pull(page, 200);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => { arrive = resolve; });
+  await page.route(/\/api\/dashboard/, async (route) => { await held; await route.fallback(); });
+  await pull(page, 200);
+  await expect(page.getByRole('status').filter({ hasText: 'Actualizando…' })).toBeVisible();
+  // The browser of Android would reload the whole page with the same gesture.
+  await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'contain');
+  expect(await violations(page)).toEqual([]);
+  arrive();
+  await expect(page.getByText('Actualizando…')).toHaveCount(0);
+  expect(asked).toHaveLength(before + 1);
+});
