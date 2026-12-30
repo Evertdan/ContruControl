@@ -16,6 +16,7 @@ import { spentThatDay, type } from '@/lib/offline/expenses';
 import type { Prepared } from '@/lib/offline/photos';
 import { capture } from '@/lib/offline/queue';
 import { ExpenseFields, type Project } from '../expense-fields';
+import { useAskedId } from '@/components/use-asked-id';
 import { keepLastUsed, lastUsed } from '../last-used';
 
 type Company = { auto_approve_limit_cents: number; manager_approve_limit_cents: number };
@@ -44,10 +45,13 @@ function ExpenseForm({ projects, onSaved }: { projects: Project[]; onSaved: (id:
   const [company] = useRecords<Company>('company') ?? [];
   const own = useOwnExpenses();
   const [today] = useState(thisDay);
+  const asked = useAskedId('obra');
   const [draft, setDraft] = useState<ExpenseDraft>(() => {
     const last = lastUsed(userId, organizationId, today);
     const active = projects.filter(({ status }) => status === 'active');
-    const project_id = projects.some(({ id }) => id === last.project_id) ? last.project_id : active.length === 1 ? active[0]!.id : '';
+    // The project that it was opened from goes before the last one that was used.
+    const known = [asked, last.project_id].find((one) => projects.some(({ id }) => id === one));
+    const project_id = known !== undefined ? known : active.length === 1 ? active[0]!.id : '';
     return { ...last, project_id, total: '', category: '', description: '', budget_category_id: '', has_invoice: false };
   });
   const [id] = useState(() => crypto.randomUUID());
