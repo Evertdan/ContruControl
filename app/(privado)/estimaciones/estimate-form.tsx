@@ -173,6 +173,7 @@ function Preview({ estimable, lines, rate }: { estimable: Estimable; lines: Line
           <h2 id="advance">Anticipo</h2>
           <dl className="cc-facts">
             <div><dt>Recibido</dt><dd>{money(advance.collected_cents)}</dd></div>
+            {advance.withheld_cents > 0 && <div><dt>ISR retenido</dt><dd>{money(advance.withheld_cents)}</dd></div>}
             <div><dt>Ya descontado</dt><dd>{money(advance.amortized_cents)}</dd></div>
             <div><dt>Queda después</dt><dd>{money(advance.pending_cents - amortization_cents)}</dd></div>
           </dl>
@@ -184,6 +185,7 @@ function Preview({ estimable, lines, rate }: { estimable: Estimable; lines: Line
           <dl className="cc-facts">
             <div><dt>Valor</dt><dd>{money(contract.total_cents)}</dd></div>
             <div><dt>Ya cobrado</dt><dd>{money(contract.collected_cents)}</dd></div>
+            {contract.withheld_cents > 0 && <div><dt>ISR retenido</dt><dd>{money(contract.withheld_cents)}</dd></div>}
             <div><dt>Por cobrar</dt><dd>{money(contract.pending_cents)}</dd></div>
           </dl>
         </section>

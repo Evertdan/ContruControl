@@ -267,6 +267,13 @@
       "when": 1798391502103,
       "tag": "0037_stock_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798391503103,
+      "tag": "0038_withheld_tax",
+      "breakpoints": true
     }
   ]
 }

@@ -11,13 +11,14 @@ import { useLoad } from '@/components/use-load';
 import { money } from '../../finanzas/movement-status';
 import { Statement } from './statement';
 
-type Balance = { id: string; name: string; projects: number; contract_cents: number; collected_cents: number; pending_cents: number };
+type Balance = { id: string; name: string; projects: number; contract_cents: number; collected_cents: number; withheld_cents: number; pending_cents: number };
 
 /** What each client agreed, paid and owes, and their account to send it. */
 export function ClientBalances() {
   const { status, data, reload } = useLoad<{ data: Balance[] }>('/api/reports/clients');
   const [chosen, setChosen] = useState<Balance>();
   const send = (one: Balance) => <Button variant="tertiary" aria-label={`Enviar estado de cuenta de ${one.name}`} onClick={() => setChosen(one)}>Enviar</Button>;
+  const isWithheld = data?.data.some(({ withheld_cents }) => withheld_cents > 0);
   return (
     <Screen title="Por cliente" subtitle="Con IVA" back="/reportes" needs="project.read_costs">
       {status === undefined && !data && <LoadingList label="Cargando el reporte" />}
@@ -34,6 +35,7 @@ export function ClientBalances() {
                     <Link href={`/clientes/${one.id}`}><strong>{one.name}</strong></Link>
                     <small>Contratado {money(one.contract_cents)}</small>
                     <small>Cobrado {money(one.collected_cents)}</small>
+                    {one.withheld_cents > 0 && <small>ISR retenido {money(one.withheld_cents)}</small>}
                     <strong>Por cobrar {money(one.pending_cents)}</strong>
                   </span>
                   {send(one)}
@@ -52,6 +54,7 @@ export function ClientBalances() {
               { key: 'projects', header: 'Obras', numeric: true, cell: (one) => one.projects },
               { key: 'contract', header: 'Contratado', numeric: true, cell: (one) => money(one.contract_cents) },
               { key: 'collected', header: 'Cobrado', numeric: true, cell: (one) => money(one.collected_cents) },
+              ...(isWithheld ? [{ key: 'withheld', header: 'ISR retenido', numeric: true, cell: (one: Balance) => money(one.withheld_cents) }] : []),
               { key: 'pending', header: 'Por cobrar', numeric: true, cell: (one) => money(one.pending_cents) },
               { key: 'action', header: 'Estado de cuenta', cell: send },
             ]}

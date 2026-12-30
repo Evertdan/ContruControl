@@ -126,7 +126,7 @@ stateDiagram-v2
 
 ## Cuentas por cobrar y pagar
 
-`open` → `partial` → `paid`, siempre calculado por la suma de pagos vigentes. "Vencida" no es un estado: es `due_date` anterior a hoy con saldo. No se acepta un pago mayor al saldo. Un cobro o pago se cancela con motivo; el saldo y el estado se recalculan y su movimiento se cancela con él. `cancelled` solo es posible sin pagos vigentes.
+`open` → `partial` → `paid`, siempre calculado por la suma de pagos vigentes. "Vencida" no es un estado: es `due_date` anterior a hoy con saldo. El ISR que retuvo el cliente cuenta para el saldo y el estado, aunque no sea dinero recibido. No se acepta un pago mayor al saldo. Un cobro o pago se cancela con motivo; el saldo y el estado se recalculan y su movimiento se cancela con él. `cancelled` solo es posible sin pagos vigentes.
 
 ## Trabajador y pase de lista
 

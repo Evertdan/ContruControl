@@ -5,7 +5,7 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze
 
 async function open(page: Page, path: string, role = 'accountant') {
   const server = {
-    account: { id: 'r1', version: 1, client_id: 'c1', debtor_name: 'Familia García', project_id: null, source_type: 'advance', description: 'Anticipo', due_date: '2026-01-29', subtotal_cents: 25_900_00, tax_cents: 4_144_00, total_cents: 30_044_00, paid_cents: 0, pending_cents: 30_044_00, status: 'open', payments: [] as Record<string, unknown>[], reminder: null },
+    account: { id: 'r1', version: 1, client_id: 'c1', debtor_name: 'Familia García', project_id: null, source_type: 'advance', description: 'Anticipo', due_date: '2026-01-29', subtotal_cents: 25_900_00, tax_cents: 4_144_00, total_cents: 30_044_00, paid_cents: 0, withheld_cents: 0, pending_cents: 30_044_00, status: 'open', payments: [] as Record<string, unknown>[], reminder: null },
     problem: undefined as object | undefined, sent: [] as { path: string; body: Record<string, unknown> }[],
   };
   await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
@@ -17,13 +17,14 @@ async function open(page: Page, path: string, role = 'accountant') {
     server.sent.push({ path, body });
     if (server.problem) return route.fulfill({ status: 422, json: { error: server.problem } });
     if (path === '/payments') {
-      const paid = account.paid_cents + body.amount_cents;
-      const payment = { id: body.id, version: 1, paid_on: body.paid_on, amount_cents: body.amount_cents, payment_method: body.payment_method, transaction_id: '70000000-0000-4000-8000-000000000001', cancelled_at: null, cancel_reason: null };
-      Object.assign(account, { paid_cents: paid, pending_cents: account.total_cents - paid, status: paid === account.total_cents ? 'paid' : 'partial', payments: [payment, ...account.payments] });
+      const withheld_cents = body.withheld_cents ?? 0;
+      const paid = account.paid_cents + body.amount_cents + withheld_cents;
+      const payment = { id: body.id, version: 1, paid_on: body.paid_on, amount_cents: body.amount_cents, withheld_cents, payment_method: body.payment_method, transaction_id: '70000000-0000-4000-8000-000000000001', cancelled_at: null, cancel_reason: null };
+      Object.assign(account, { paid_cents: paid, withheld_cents: account.withheld_cents + withheld_cents, pending_cents: account.total_cents - paid, status: paid === account.total_cents ? 'paid' : 'partial', payments: [payment, ...account.payments] });
       return route.fulfill({ status: 201, json: { payment, receivable: account } });
     }
     Object.assign(account.payments[0]!, { cancelled_at: '2026-01-27T18:00:00Z', cancel_reason: body.reason });
-    Object.assign(account, { paid_cents: 0, pending_cents: account.total_cents, status: 'open' });
+    Object.assign(account, { paid_cents: 0, withheld_cents: 0, pending_cents: account.total_cents, status: 'open' });
     return route.fulfill({ json: account });
   });
   await page.goto(path);
@@ -52,6 +53,24 @@ test('a part is collected first, then the rest, and the account ends paid', asyn
   await expect(amount).toHaveValue('20044.00');
   await page.getByRole('button', { name: 'Registrar cobro' }).click();
   await expect(page.getByText('«Anticipo» quedó pagada por $30,044.00.')).toBeVisible();
+});
+
+test('the tax that the client withheld settles the account and is seen apart, also when it is cancelled', async ({ page }) => {
+  const server = await open(page, '/finanzas/cobro/r1/registrar');
+  await page.getByLabel('ISR retenido').fill('323.75');
+  await page.getByRole('button', { name: 'Registrar cobro' }).click();
+  await expect(page.getByText('Lo recibido y lo retenido suman más de lo que falta por cobrar.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('¿Cuánto recibiste?').fill('29720.25');
+  await page.getByRole('button', { name: 'Registrar cobro' }).click();
+  await expect(page.getByText('«Anticipo» quedó pagada: recibiste $29,720.25 y te retuvieron $323.75 de ISR.')).toBeVisible();
+  expect(server.sent).toMatchObject([{ body: { amount_cents: 29_720_25, withheld_cents: 323_75 } }]);
+  await page.goto('/finanzas/cobro/r1');
+  const balance = page.getByRole('region', { name: 'Saldo' });
+  for (const text of ['Cobrado$29,720.25', 'ISR retenido$323.75', 'Saldo$0.00']) await expect(balance).toContainText(text);
+  await expect(page.getByText('ISR retenido: $323.75')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancelar el cobro del 27 ene 2026' }).click();
+  await expect(page.getByText(/vuelve a deber \$30,044.00/)).toBeVisible();
 });
 
 test('another person collected first: it says so and nothing is repeated', async ({ page }) => {

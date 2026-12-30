@@ -46,7 +46,7 @@ export async function cancelReceivable(person: AuthContext, id: string, input: u
   });
 }
 
-/** A payment that did not arrive. Its income is cancelled with it, and the client owes that money again. */
+/** A payment that did not arrive. Its income and what was withheld are cancelled with it, and the client owes all of it again. */
 export async function cancelCollection(person: AuthContext, id: string, paymentId: string, input: unknown, db: Database = database()) {
   authorize(person, 'income.update');
   const asked = readFields(cancellation, input, 'Revisa la cancelación.');
@@ -64,7 +64,9 @@ export async function cancelCollection(person: AuthContext, id: string, paymentI
     await updateBalance(tx, account.id);
     await recordChange(tx, {
       organizationId, userId, projectId: account.project_id ?? undefined, action: 'income.update', entityType: 'receivable', entityId: account.id,
-      summary: `Canceló un cobro de ${account.description}.`, before: { paid_cents: account.paid_cents, reason: null }, after: { paid_cents: account.paid_cents - payment.amount_cents, reason: asked.reason },
+      summary: `Canceló un cobro de ${account.description}.`,
+      before: { paid_cents: account.paid_cents, withheld_cents: account.withheld_cents, reason: null },
+      after: { paid_cents: account.paid_cents - payment.amount_cents - payment.withheld_cents, withheld_cents: account.withheld_cents - payment.withheld_cents, reason: asked.reason },
     });
     return complete(tx, account.id);
   });

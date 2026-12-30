@@ -167,6 +167,7 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Gasto sin factura | Total $9,250 | Subtotal $9,250; IVA $0 |
 | Anticipo | Contrato $531,250; 50 %; IVA 16 % | Subtotal $265,625; IVA $42,500; total $308,125 |
 | Cobro en 3 partes | Cuenta de $100 (subtotal $86.21); pagos de $33.33, $33.33 y $33.34 | Los subtotales suman $86.21 y el IVA $13.79 |
+| Cobro con ISR retenido | Cuenta de $11,600 (subtotal $10,000); recibe $11,475 y le retienen $125 | Pagada; ingreso de $11,475: subtotal $9,875 e IVA $1,600 |
 | Avance en 3 partes | 1 unidad de $100; avances de 0.3333, 0.3333 y 0.3334 | Los importes suman $100 |
 | Simulador a cotización | Costo $4,240; precio $5,000 | Utilidad 0.179245; subtotal fijo $5,000 |
 | Precio menor al costo | Costo $5,000; precio $4,240 | `PRICE_BELOW_COST`; se simula, pero no se convierte |
@@ -194,7 +195,7 @@ La pantalla del simulador puede mostrar el precio sugerido sin centavos ($5,653)
 | Indicador | Fórmula |
 | --- | --- |
 | Avance físico | Σ (cantidad estimada aprobada × precio) ÷ Σ (cantidad presupuestada × precio) |
-| Avance financiero | Cobrado sin IVA ÷ contrato sin IVA |
+| Avance financiero | (Cobrado sin IVA + ISR retenido) ÷ contrato sin IVA |
 | Costo ejercido | Σ `cost_entries` |
 | Comprometido | Pedidos aprobados pendientes de recibir, sin IVA: el total de cada renglón menos lo ya registrado en sus recepciones |
 | Costo presupuestado | Σ costo de conceptos + Σ `budget_categories.adjustment_cents` |
@@ -219,13 +220,15 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Con factura, el IVA propuesto sale de separar el total con la tasa de la empresa. Se puede corregir para igualar la factura, por ejemplo si incluye productos con tasa 0 %; debe ser menor al total.
 - Un gasto con factura carga a la obra el subtotal. Se supone que la empresa acredita el IVA; falta la confirmación del contador.
 - Un pago parcial se separa en proporción a su cuenta con `splitPayment`. El último se lleva la diferencia, así que la suma siempre coincide.
+- El ISR que retiene el cliente se captura en pesos junto con el cobro; la app no lo calcula. Lo recibido más lo retenido se separa con `splitPayment` y la retención se resta del subtotal, así que el IVA queda completo.
+- La retención baja el saldo y deja pagada la cuenta, pero no es ingreso: no suma a lo cobrado ni al flujo, y se muestra aparte. Lo recibido más lo retenido no supera el saldo.
 - La cuenta por pagar de una recepción parcial usa `partialLine` por renglón. Su IVA es el del subtotal recibido acumulado menos el ya registrado, para igualar el del pedido al completarlo.
 
 ### Anticipos
 
 - Al crear una obra con anticipo mayor a cero se crea una cuenta por cobrar: contrato × porcentaje, más IVA. Vence el día de inicio y se puede ajustar.
 - Un anticipo adicional se registra a mano como otra cuenta de tipo `advance`.
-- El saldo por amortizar es lo **cobrado** de los anticipos, sin IVA, menos lo ya amortizado.
+- El saldo por amortizar es lo **cobrado** de los anticipos, sin IVA y con el ISR retenido, menos lo ya amortizado.
 - El IVA en el anticipo y en su amortización es un supuesto; falta la confirmación del contador.
 
 ### Material

@@ -174,7 +174,15 @@ test('the balances of the clients are rows on a phone and a table on a desktop',
   await open(page, '/reportes/clientes');
   await expect(page.getByRole('button', { name: 'Enviar estado de cuenta de Familia García' })).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(isMobile ? 0 : 1);
+  await expect(page.getByText('ISR retenido')).toHaveCount(0);
   if (!isMobile) return void await expect(page.locator('.cc-card').getByRole('table')).toHaveCount(1);
   const row = page.getByRole('listitem').filter({ hasText: 'Familia García' });
   for (const text of ['Contratado $616,250.00', 'Cobrado $300,000.00', 'Por cobrar $25,000.00']) await expect(row).toContainText(text);
+});
+
+test('what a client withheld is beside what was collected', async ({ page, isMobile }) => {
+  await open(page, '/reportes/clientes');
+  await page.route('**/api/reports/clients', (route) => route.fulfill({ json: { data: [{ id: 'c1', name: 'Familia García', projects: 1, contract_cents: 11_600_00, collected_cents: 11_475_00, withheld_cents: 125_00, pending_cents: 0 }] } }));
+  await page.reload();
+  await expect(page.getByRole(isMobile ? 'listitem' : 'row').filter({ hasText: 'Familia García' })).toContainText(isMobile ? 'ISR retenido $125.00' : '$11,475.00$125.00$0.00');
 });

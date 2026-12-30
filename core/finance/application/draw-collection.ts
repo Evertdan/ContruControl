@@ -24,7 +24,10 @@ export function drawCollection(saved: PrintedPayment, logo?: Buffer): Promise<Ui
   style(9, soft).text(formatDay(payment.paid_on), right);
   style(18, ink, 'bold').text(payment.is_cancelled ? 'Recibo de pago cancelado' : 'Recibo de pago', margin, Math.max(end, doc.y) + 24, { width }).moveDown(0.8);
 
-  drawTable(pdf, columns, company.color, [[payment.description, money(payment.amount_cents)]]);
+  drawTable(pdf, columns, company.color, [
+    [payment.description, money(payment.amount_cents + payment.withheld_cents)],
+    ...(payment.withheld_cents > 0 ? [['ISR retenido', money(0 - payment.withheld_cents)]] : []),
+  ]);
   const method = paymentMethods[payment.payment_method as PaymentMethod].toLowerCase();
   style(10, ink).text(`Recibimos de ${payment.debtor_name}, por ${method}.`, margin, doc.y + 14, { width });
   style(9, soft).text('Comprobante interno. No sustituye la factura CFDI.', { width }).moveDown(1);

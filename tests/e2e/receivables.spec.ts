@@ -20,7 +20,7 @@ async function open(page: Page, path: string, rows: object[] = all) {
     return route.fulfill({ json: { data: isPaid ? [] : rows, next_cursor: null, today: '2026-01-27', totals: { pending: { count: rows.length, cents: rows.length && 175_044_00 }, overdue: { count: 1, cents: rows.length && 85_000_00 }, soon: { count: 1, cents: 30_044_00 } } } });
   });
   const message = 'Hola, Ana. La estimación EST-2026-0003 por $20,044.00 vence el 29 ene 2026.';
-  await page.route('**/api/receivables/r3', (route) => route.fulfill({ json: { ...account(3, 'Estimación EST-2026-0003', { status: 'partial', paid_cents: 10_000_00, pending_cents: 20_044_00 }), payments, reminder: { message, url: `https://wa.me/527711234567?text=${encodeURIComponent(message)}` } } }));
+  await page.route('**/api/receivables/r3', (route) => route.fulfill({ json: { ...account(3, 'Estimación EST-2026-0003', { status: 'partial', paid_cents: 10_000_00, pending_cents: 20_044_00 }), withheld_cents: 0, payments, reminder: { message, url: `https://wa.me/527711234567?text=${encodeURIComponent(message)}` } } }));
   await page.route('**/api/receivables/r9', (route) => route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'No encontramos esta cuenta por cobrar.' } } }));
   await page.goto(path);
   return asked;

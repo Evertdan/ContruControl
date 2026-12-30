@@ -86,7 +86,7 @@ const lists = {
     const { data } = await getClientsReport(person, db);
     return {
       title: 'Saldos por cliente', about: count(data, 'cliente', 'clientes'), total: { label: 'Por cobrar', cents: data.reduce((sum, { pending_cents }) => sum + pending_cents, 0) },
-      tables: [{ name: 'Saldos por cliente con IVA', columns: [text('Cliente'), number('Obras'), cents('Contratado'), cents('Cobrado'), cents('Por cobrar')], rows: data.map((one) => [one.name, one.projects, one.contract_cents, one.collected_cents, one.pending_cents]) }],
+      tables: [{ name: 'Saldos por cliente con IVA', columns: [text('Cliente'), number('Obras'), cents('Contratado'), cents('Cobrado'), cents('ISR retenido'), cents('Por cobrar')], rows: data.map((one) => [one.name, one.projects, one.contract_cents, one.collected_cents, one.withheld_cents, one.pending_cents]) }],
     };
   },
   payroll: async (person, query, db) => {

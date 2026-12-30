@@ -7,11 +7,14 @@ export type Progress = { physical_progress: string | null; financial_progress: s
 /** What was collected of the contract, without VAT: a rent or another income of the project is not part of it. */
 export const collectedOfContract = (projectId: SQL) => sql`(select coalesce(sum(t.subtotal_cents), 0) from transactions t where t.project_id = ${projectId} and t.type = 'income' and t.status = 'approved' and t.category in ('advance', 'estimate', 'settlement'))`;
 
+/** The tax that the client withheld in the same accounts: it did not come in, but nobody owes it. */
+export const withheldOfContract = (projectId: SQL) => sql`(select coalesce(sum(r.withheld_cents), 0) from receivables r where r.project_id = ${projectId} and r.source_type in ('advance', 'estimate'))`;
+
 /** What the client approved of the budget, at its price. Null without a budget. */
 export const doneOfBudget = (projectId: SQL) => sql`trim_scale(round((select coalesce(sum(i.quantity * b.unit_price_cents), 0) from estimate_items i join estimates e on e.id = i.estimate_id join budget_items b on b.id = i.budget_item_id where e.project_id = ${projectId} and e.status in ('approved', 'paid'))
   / nullif((select sum(b.quantity * b.unit_price_cents) from budget_items b where b.project_id = ${projectId}), 0), 6))`;
 
-const collectedShare = (projectId: SQL, contract: SQL) => sql`trim_scale(round(${collectedOfContract(projectId)} / ${contract}::numeric, 6))`;
+const collectedShare = (projectId: SQL, contract: SQL) => sql`trim_scale(round((${collectedOfContract(projectId)} + ${withheldOfContract(projectId)}) / ${contract}::numeric, 6))`;
 /** Whether they differ more than the limit of the company, in any direction. Without a budget there is nothing to compare. */
 export const outOfStep = (p: SQL) => sql`(${p}.status = 'active' and coalesce(abs(${doneOfBudget(sql`${p}.id`)} - ${collectedShare(sql`${p}.id`, sql`${p}.contract_cents`)}) > (select progress_gap_alert from organizations where id = ${p}.organization_id), false))`;
 /** Both, as a person reads them. */

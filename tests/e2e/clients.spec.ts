@@ -9,7 +9,7 @@ async function enter(page: Page, role = 'manager') {
   await page.route('**/api/clients/*/summary', (route) => route.fulfill({ json: summary }));
 }
 const summary = {
-  client_since: '2025-12-03', contract_cents: 531_250_00, collected_cents: 265_625_00, pending_cents: 30_044_00, overdue_cents: 0, next_due_date: '2026-01-29',
+  client_since: '2025-12-03', contract_cents: 531_250_00, collected_cents: 265_000_00, withheld_cents: 625_00, pending_cents: 30_044_00, overdue_cents: 0, next_due_date: '2026-01-29',
   projects: [{ id: 'p1', name: 'Casa García', status: 'active', physical_progress: '0.38', financial_progress: '0.5', is_out_of_step: true }],
   quotes: [{ id: 'q1', folio: 'COT-2025-0110', project_name: 'Casa residencial', issued_on: '2025-12-15', status: 'accepted', total_cents: 616_250_00 }],
   payments: [{ occurred_on: '2025-12-20', description: 'Anticipo', total_cents: 308_125_00 }],

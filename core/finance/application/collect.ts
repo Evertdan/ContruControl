@@ -18,6 +18,7 @@ const invalid = 'Revisa los datos del cobro.';
 const newPayment = z.strictObject({
   id: z.uuid().toLowerCase(),
   amount_cents: z.int('Escribe cuánto recibiste.').positive('Escribe un monto mayor a cero.'),
+  withheld_cents: z.int('Escribe la retención en pesos.').nonnegative('Escribe la retención en pesos.').default(0),
   paid_on: z.iso.date('Elige la fecha del cobro.').refine((day) => day >= '2000-01-01', 'Revisa la fecha del cobro.'),
   payment_method: z.enum(Object.keys(paymentMethods) as [PaymentMethod, ...PaymentMethod[]], 'Elige la forma de pago.'),
 });
@@ -36,7 +37,7 @@ export async function reachReceivable(tx: Transaction, person: AuthContext, id: 
   return found;
 }
 
-/** Saves what a client paid, all or a part, and its income. Two that arrive together never go over the balance. */
+/** Saves what a client paid, all or a part, and its income. The tax that they withheld settles the account too, but it is not income. Two that arrive together never go over the balance. */
 export async function collect(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<{ record: Collected; created: boolean }> {
   authorize(person, 'income.create');
   const asked = readFields(newPayment, input, invalid);
@@ -49,7 +50,7 @@ export async function collect(person: AuthContext, id: string, input: unknown, d
     const account = (await findReceivable(tx, id, true))!;
     const [before] = await findRecords(tx, collections, [asked.id]);
     if (before) {
-      const isSame = before.receivable_id === account.id && before.amount_cents === asked.amount_cents && before.paid_on === asked.paid_on && before.payment_method === asked.payment_method;
+      const isSame = before.receivable_id === account.id && before.amount_cents === asked.amount_cents && before.withheld_cents === asked.withheld_cents && before.paid_on === asked.paid_on && before.payment_method === asked.payment_method;
       if (!isSame) throw new AppError('IDEMPOTENCY_CONFLICT', collections.messages.duplicate);
       return { record: { payment: before, receivable: account }, created: false };
     }
@@ -58,10 +59,14 @@ export async function collect(person: AuthContext, id: string, input: unknown, d
     const { today } = await companyDays(tx, organizationId, null);
     if (asked.paid_on > today) throw wrong('paid_on', 'La fecha no puede ser futura.');
     if (asked.amount_cents > account.pending_cents) throw wrong('amount_cents', 'El monto es mayor a lo que falta por cobrar.');
-    const { subtotal, tax } = splitPayment(BigInt(asked.amount_cents), { subtotal: BigInt(account.subtotal_cents), total: BigInt(account.total_cents) }, await activePayments(tx, account.id));
+    const settled = asked.amount_cents + asked.withheld_cents;
+    if (settled > account.pending_cents) throw wrong('withheld_cents', 'Lo recibido y lo retenido suman más de lo que falta por cobrar.');
+    const { subtotal, tax } = splitPayment(BigInt(settled), { subtotal: BigInt(account.subtotal_cents), total: BigInt(account.total_cents) }, await activePayments(tx, account.id));
     const author = { organizationId, userId, ...(project_id && { projectId: project_id }) };
-    const money = { subtotal_cents: Number(subtotal), tax_cents: Number(tax) };
-    const { record: payment } = await createRecord(tx, collections, author, asked.id, { receivable_id: account.id, paid_on: asked.paid_on, amount_cents: asked.amount_cents, payment_method: asked.payment_method, ...money }, `Registró un cobro a ${account.debtor_name}.`);
+    // It is withheld from the part without VAT, so the VAT came in whole.
+    if (BigInt(asked.withheld_cents) > subtotal) throw wrong('withheld_cents', 'La retención es mayor a lo que se cobra sin IVA.');
+    const money = { subtotal_cents: Number(subtotal) - asked.withheld_cents, tax_cents: Number(tax) };
+    const { record: payment } = await createRecord(tx, collections, author, asked.id, { receivable_id: account.id, paid_on: asked.paid_on, amount_cents: asked.amount_cents, withheld_cents: asked.withheld_cents, payment_method: asked.payment_method, ...money }, `Registró un cobro a ${account.debtor_name}.`);
     const folio = await nextFolio(tx, organizationId, 'transaction', today);
     await createRecord(tx, receipts, author, crypto.randomUUID(), {
       type: 'income', folio, project_id, budget_category_id: null, category: categories[account.source_type], description: `Cobro: ${account.description}`, occurred_on: asked.paid_on, ...money, total_cents: asked.amount_cents,

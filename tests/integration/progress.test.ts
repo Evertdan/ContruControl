@@ -5,6 +5,7 @@ import { POST as INCOME } from '@/app/api/transactions/route';
 import { GET as DASHBOARD } from '@/app/api/dashboard/route';
 import { GET as SUMMARY } from '@/app/api/projects/[id]/summary/route';
 import { GET as LIST } from '@/app/api/projects/route';
+import { POST as PAY } from '@/app/api/receivables/[id]/payments/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -67,6 +68,17 @@ test('the physical one counts what the client approved, and the financial one wh
   await collected('settlement', 100_000, 'cancelled');
   await collected('other', 100_000);
   expect(await progress()).toEqual(['0.3', '0.5', true]);
+});
+
+test('a contract settled with a withholding is whole, and not out of step because of it', async () => {
+  await budget();
+  await estimate('approved', walls, 100, 5000);
+  await estimate('approved', slab, 50, 10000);
+  await run(sql`update organizations set progress_gap_alert = 0.01 where id = ${company.id}`);
+  const id = randomUUID();
+  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${id}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', 1000000, 160000, 1160000)`);
+  expect((await PAY(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: randomUUID(), amount_cents: 11_475_00, withheld_cents: 125_00, paid_on: '2026-01-21', payment_method: 'transfer' }) }), { params: Promise.resolve({ id }) })).status).toBe(201);
+  expect(await progress()).toEqual(['1', '1', false]);
 });
 
 test('without a budget there is nothing to compare, and it is not zero', async () => {

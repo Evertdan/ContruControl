@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET as periodGet } from '@/app/api/finance/summary/route';
+import { POST as PAY } from '@/app/api/receivables/[id]/payments/route';
+import { GET as flowGet } from '@/app/api/reports/flow/route';
 import { GET as summaryGet } from '@/app/api/projects/[id]/summary/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -77,6 +79,15 @@ test('flow, cost and estimated profit are apart, and an advance is not profit', 
   const after = (await summary()).body;
   expect(after.cash).toEqual({ in_cents: 308_125_00, out_cents: 200_000_00, flow_cents: 108_125_00 });
   expect({ ...after, cash: before.cash }).toEqual(before);
+});
+
+test('a withholding is in no total of money, and nobody owes it', async () => {
+  const id = await add('receivables', { debtor_name: 'Cliente', project_id: company.project, source_type: 'advance', description: 'Anticipo', due_date: '2026-01-05', subtotal_cents: 10_000_00, tax_cents: 1_600_00, total_cents: 11_600_00 });
+  await PAY(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: randomUUID(), amount_cents: 11_475_00, withheld_cents: 125_00, paid_on: '2026-01-18', payment_method: 'transfer' }) }), { params: Promise.resolve({ id }) });
+  const january = 'from=2026-01-01&to=2026-01-31';
+  expect((await panel(january)).body).toMatchObject({ current: { cash_in_cents: 11_475_00, flow_cents: 11_475_00 }, receivable: { total_cents: 0 } });
+  expect((await read(await flowGet(new Request(`https://app.test/?${january}`)))).body).toMatchObject({ cash_in_cents: 11_475_00, flow_cents: 11_475_00, advances_cents: 11_475_00 });
+  expect((await summary()).body.cash.in_cents).toBe(11_475_00);
 });
 
 test('what was ordered and did not arrive is committed, and over the budget it lowers the profit', async () => {

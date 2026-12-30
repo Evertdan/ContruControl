@@ -616,13 +616,15 @@ CREATE TABLE receivables (LIKE _base INCLUDING ALL,
   subtotal_cents bigint NOT NULL CHECK (subtotal_cents >= 0),
   tax_cents bigint NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
   total_cents bigint NOT NULL CHECK (total_cents > 0),
-  paid_cents bigint NOT NULL DEFAULT 0,
+  paid_cents bigint NOT NULL DEFAULT 0, -- lo recibido más lo retenido
+  withheld_cents bigint NOT NULL DEFAULT 0, -- la parte de paid_cents que es ISR retenido
   status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','partial','paid','cancelled')),
   UNIQUE (source_type, source_id),
   -- Un anticipo no lleva source_id: una obra puede tener varios.
   CHECK (source_type <> 'advance' OR (project_id IS NOT NULL AND source_id IS NULL)),
   CHECK (source_type <> 'estimate' OR source_id IS NOT NULL),
   CHECK (paid_cents BETWEEN 0 AND total_cents),
+  CHECK (withheld_cents BETWEEN 0 AND paid_cents),
   CHECK (total_cents = subtotal_cents + tax_cents),
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
   FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id)
@@ -631,7 +633,8 @@ CREATE TABLE receivables (LIKE _base INCLUDING ALL,
 CREATE TABLE receivable_payments (LIKE _base INCLUDING ALL,
   receivable_id uuid NOT NULL,
   paid_on date NOT NULL,
-  amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+  amount_cents bigint NOT NULL CHECK (amount_cents > 0), -- lo recibido
+  withheld_cents bigint NOT NULL DEFAULT 0 CHECK (withheld_cents >= 0),
   subtotal_cents bigint NOT NULL CHECK (subtotal_cents >= 0),
   tax_cents bigint NOT NULL CHECK (tax_cents >= 0),
   payment_method text NOT NULL,

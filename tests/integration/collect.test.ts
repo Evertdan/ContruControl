@@ -72,11 +72,32 @@ test('three parts add up to the exact subtotal and tax', async () => {
   expect(await run(sql`select sum(subtotal_cents)::int as subtotal, sum(tax_cents)::int as tax from receivable_payments`)).toEqual([{ subtotal: 100_00, tax: 16_00 }]);
 });
 
+test('what was received and withheld never go over the balance, and add up to the exact subtotal and tax', async () => {
+  const id = await owe({ subtotal: 10_000_00, tax: 1_600_00 });
+  for (const [amount_cents, withheld_cents] of [[11_475_00, 125_01], [100, -1], [100, 1.5], [1_00, 11_000_00]]) expect((await pay(id, { amount_cents, withheld_cents })).body.error.fields).toHaveProperty('withheld_cents');
+  expect(await incomes()).toEqual([]);
+  const part = payment({ amount_cents: 5_000_00, withheld_cents: 60_00 });
+  expect((await answerOf(POST(send(part), at(id)))).body.receivable).toMatchObject({ status: 'partial', pending_cents: 6_540_00 });
+  expect((await answerOf(POST(send(part), at(id)))).status).toBe(200);
+  expect((await answerOf(POST(send({ ...part, withheld_cents: 61_00 }), at(id)))).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect((await pay(id, { amount_cents: 6_475_00, withheld_cents: 65_00 })).body.receivable).toMatchObject({ status: 'paid', withheld_cents: 125_00 });
+  expect(await run(sql`select sum(subtotal_cents)::int as subtotal, sum(tax_cents)::int as tax from transactions`)).toEqual([{ subtotal: 9_875_00, tax: 1_600_00 }]);
+  // The client gave the whole advance, so all of it is returned in the estimates.
+  expect(await company.run((tx) => collectedAdvance(tx, company.project))).toBe(10_000_00n);
+});
+
 test('two payments at the same time never go over the balance', async () => {
   const id = await owe({ subtotal: 100_00, tax: 0 });
   const answers = await Promise.all([pay(id, { amount_cents: 60_00 }), pay(id, { amount_cents: 60_00 })]);
   expect(answers.map(({ status }) => status).sort()).toEqual([201, 422]);
   expect(await incomes()).toHaveLength(1);
+});
+
+test('two withholdings at the same time never go over the balance, even if the money alone fits', async () => {
+  const id = await owe({ subtotal: 10_000_00, tax: 1_600_00 });
+  const answers = await Promise.all([1, 2].map(() => pay(id, { amount_cents: 5_800_00, withheld_cents: 75_00 })));
+  expect(answers.map(({ status }) => status).sort()).toEqual([201, 422]);
+  expect(await run(sql`select paid_cents::int as paid, withheld_cents::int as withheld from receivables`)).toEqual([{ paid: 5_875_00, withheld: 75_00 }]);
 });
 
 test('collecting while the expenses of the project are saved stops neither', async () => {
