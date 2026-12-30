@@ -65,7 +65,7 @@ export function PendingList() {
       {hasFailed && <Alert tone="error">No pudimos guardar el cambio en este dispositivo. Intenta de nuevo.</Alert>}
       {notice && <Alert tone="warning">{notice}</Alert>}
       {waiting && items.length === 0 && kept.length === 0 && (
-        <StatePanel icon="check" tone="success" title="Todo está al día" detail={sent.length > 0 ? `Subimos ${records(sent.length)}.` : 'No tienes registros por subir.'}>
+        <StatePanel icon="check" tone="success" title="Todo está al día" detail={sent.length > 0 ? `Subimos ${records(sent.length)}${state === 'synced' && waiting.synced_at ? ` a las ${momentName(waiting.synced_at, now).split(' ').at(-1)}` : ''}.` : 'No tienes registros por subir.'}>
           <Link className="cc-btn cc-btn--primary" href="/inicio">Volver al inicio</Link>
         </StatePanel>
       )}

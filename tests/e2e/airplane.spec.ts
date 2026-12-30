@@ -94,7 +94,7 @@ test('a private screen opens without a signal for who used it last, until the se
   status = 0;
   await context.setOffline(true);
   await page.goto('/cotizaciones/nueva');
-  await expect(page.getByText('Sin conexión. Lo que consultas')).toBeVisible();
+  await expect(page.getByText('Sin conexión. Tus capturas se guardan aquí.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Nueva cotización' })).toBeVisible();
   // The signal comes back and the session had ended: nobody stays inside.
   status = 401;
