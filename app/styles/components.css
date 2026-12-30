@@ -481,6 +481,15 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 .cc-card.cc-hero { padding-top: 2.5rem; border: 0; background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') top left / auto 24px repeat-x; color: var(--cc-nav-text); }
 .cc-hero .cc-note { color: inherit; }
 .cc-hero .cc-btn--icon { color: inherit; }
+/* Equipment: the states in one row, each cost on one line, and the history of a phone. */
+.cc-pills.cc-pills--scroll { flex-wrap: nowrap; min-width: 0; overflow-x: auto; margin: -3px; padding: 3px; }
+.cc-pills--scroll > * { flex: none; white-space: nowrap; }
+.cc-fleet a > span:nth-child(2) { justify-items: start; overflow-wrap: anywhere; }
+.cc-fleet a > :is(strong, svg) { flex: none; white-space: nowrap; }
+.cc-history { margin: 0; padding: 0; list-style: none; }
+.cc-history li { display: flex; align-items: center; gap: var(--cc-space-3); padding-block: var(--cc-space-3); border-top: 1px solid var(--cc-border); }
+.cc-history li > span:nth-child(2) { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.cc-history li > strong { flex: none; text-align: right; }
 @media (max-width: 1023px) {
   .cc-card.cc-figures__main { padding-top: 2.5rem; border: 0; background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') top left / auto 24px repeat-x; color: var(--cc-nav-text); }
   .cc-figures__main .cc-note { color: inherit; }

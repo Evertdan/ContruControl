@@ -106,3 +106,61 @@ test('one stopped machine is said in singular', async ({ page }) => {
   await page.reload();
   await expect(page.getByText('1 inactivo', { exact: true }).filter({ visible: true })).toBeVisible();
 });
+
+test('each row of a phone ends in a chevron, with its cost on one line and a picture of what it is', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The rows are only of a phone');
+  await open(page, '/equipos');
+  const rows = page.getByRole('list', { name: 'Equipos' }).getByRole('link');
+  expect((await page.getByText('$487.50/h').filter({ visible: true }).boundingBox())!.height).toBeLessThan(30);
+  for (const row of [rows.nth(0), rows.nth(1)]) {
+    const [whole, chevron] = [(await row.boundingBox())!, (await row.locator(':scope > svg').boundingBox())!];
+    expect(whole.x + whole.width - (chevron.x + chevron.width)).toBeLessThan(24);
+  }
+  // A truck and a digger are told apart by their picture.
+  await expect(rows.nth(0).locator('.cc-thumb path')).toHaveAttribute('d', /^M2 5h12/);
+  await expect(rows.nth(1).locator('.cc-thumb path')).toHaveAttribute('d', /^M4 14h8/);
+});
+
+test('the states of a phone are in one row, and the archived ones are asked for after the list', async ({ page, isMobile }) => {
+  await open(page, '/equipos');
+  const list = isMobile ? page.getByRole('list', { name: 'Equipos' }) : page.getByRole('table');
+  // What arrives moves the page: it is measured once it is there.
+  await expect(list).toBeVisible();
+  const top = async (name: string) => (await page.getByRole('button', { name }).boundingBox())!.y;
+  expect(await top('En tránsito')).toBe(await top('Todos'));
+  const box = (await list.boundingBox())!;
+  expect((await page.getByLabel('Ver archivados').boundingBox())!.y).toBeGreaterThan(box.y + box.height);
+  if (!isMobile) await expect(page.getByRole('columnheader', { name: 'Costo/h' })).toBeVisible();
+});
+
+test('a phone reads cost, service, buttons and history; a desktop has the history beside the cost', async ({ page, isMobile }) => {
+  await open(page, '/equipos/q1', 'admin');
+  const at = async (name: string) => (await page.getByRole('region', { name, exact: true }).boundingBox())!;
+  const [cost, history] = [await at('Costo por hora'), await at('Historial')];
+  const fuel = (await page.getByRole('link', { name: 'Diésel' }).boundingBox())!;
+  if (isMobile) {
+    await expect(page.getByText('Por hora', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Costo por hora' })).toBeHidden();
+    expect(fuel.y).toBeGreaterThan(cost.y);
+    expect(history.y).toBeGreaterThan(fuel.y);
+    expect((await at('Datos')).y).toBeGreaterThan(history.y);
+    return;
+  }
+  await expect(page.getByText('Total', { exact: true })).toBeVisible();
+  expect(Math.abs(cost.y - history.y)).toBeLessThan(2);
+  expect(cost.x).toBeGreaterThan(history.x + history.width);
+  expect(fuel.x).toBeGreaterThan(history.x + history.width);
+});
+
+test('what is left for the next service is said under its own title', async ({ page }) => {
+  await open(page, '/equipos/q1', 'admin');
+  const service = page.getByRole('region', { name: /^Próximo (mantenimiento|servicio)/ });
+  const [title, left] = [service.getByRole('heading'), service.getByText('Faltan 500 h.')];
+  expect((await left.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y);
+  await expect(page.getByRole('region', { name: 'Datos' })).not.toContainText('Faltan');
+  await expect(page.getByRole('region', { name: 'Costo por hora' })).not.toContainText('Faltan');
+  // Nothing comes between what an hour costs and the next service, where «Operador» is its last name.
+  const cost = (await page.getByRole('region', { name: 'Costo por hora' }).boundingBox())!;
+  const box = (await service.boundingBox())!;
+  expect(box.y - (cost.y + cost.height)).toBeLessThan(24);
+});

@@ -37,7 +37,7 @@ test('a machine is added, and its cost of an hour is calculated while it is writ
   await page.getByLabel('Horas al mes').fill('160');
   await page.getByLabel('Litros por hora').fill('7,0');
   await page.getByLabel('Precio por litro').fill('25');
-  await page.getByLabel('Operador').selectOption('Luis Hernández');
+  await page.getByLabel('Operador').selectOption('e1');
   await page.getByLabel('Está en').selectOption('Casa García');
   await expect(page.getByText('$487.50')).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -51,8 +51,8 @@ test('a machine is added, and its cost of an hour is calculated while it is writ
 
 test('one in kilometers is a vehicle, and what is not known is sent as zero', async ({ page }) => {
   const server = await open(page, '/equipos/nuevo');
-  await page.getByLabel('Kilómetros').check();
-  await expect(page.getByLabel('Vehículo')).toBeChecked();
+  await page.getByLabel('Se mide en').selectOption('Kilómetros');
+  await expect(page.getByLabel('Tipo')).toHaveValue('vehicle');
   await page.getByLabel('Nombre').fill('Camioneta');
   await page.getByLabel('Servicio cada, km').fill('5000');
   await page.getByLabel('Contador actual').fill('85000');
@@ -79,4 +79,11 @@ test('a resident does not manage it', async ({ page }) => {
   await open(page, '/equipos/q1', 'resident');
   await expect(page.getByText('2,500 h', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Editar' })).toHaveCount(0);
+});
+
+test('the fields are in pairs, as designed, and the operator says what a day of theirs costs', async ({ page }) => {
+  await open(page, '/equipos/nuevo');
+  const top = async (label: string) => (await page.getByLabel(label).boundingBox())!.y;
+  for (const [left, right] of [['Se mide en', 'Contador actual'], ['Costo al mes', 'Horas al mes'], ['Litros por hora', 'Precio por litro']] as const) expect(await top(left)).toBe(await top(right));
+  await expect(page.getByLabel('Operador').getByRole('option')).toHaveText(['Sin operador', 'Luis Hernández · $500.00 al día']);
 });
