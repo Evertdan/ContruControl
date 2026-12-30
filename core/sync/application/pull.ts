@@ -105,6 +105,8 @@ async function changesOf(tx: Transaction, person: AuthContext, type: Type, ids: 
 const cursors = z.object({
   /** A phone that never downloaded a kind of record starts again, or it would miss the old ones. */
   kinds: z.literal(types.length),
+  /** It goes up when a record gains something that the phone needs. 2: the status of each worker of a crew. */
+  version: z.literal(2),
   organization: z.string(), role: z.string(), at: z.number(), log: z.tuple([z.string().regex(/^\d{1,19}$/), z.string().regex(/^\d{1,18}$/)]),
   full: z.object({ type: z.enum(types), after: z.uuid() }).optional(),
 });
@@ -145,7 +147,7 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
       return answer((await inOrder(parts.filter(([type]) => allowed(type)), ([type, ids]) => changesOf(tx, person, type, ids))).flat(), null, false);
     }
 
-    const cursor: Cursor = text ? read(text, person) : { kinds: types.length, organization: person.organizationId, role: person.role, at: Date.now(), log: await logEnd(tx), full: { type: types[0]!, after: none } };
+    const cursor: Cursor = text ? read(text, person) : { kinds: types.length, version: 2, organization: person.organizationId, role: person.role, at: Date.now(), log: await logEnd(tx), full: { type: types[0]!, after: none } };
     if (cursor.full) {
       const changes: SyncChange[] = [];
       let { type, after } = cursor.full;

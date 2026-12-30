@@ -37,7 +37,9 @@ export const employeeChanges = z.strictObject({ version: z.int().positive(), ...
 
 /** Everybody who works in a project. */
 export const crewChanges = z.strictObject({ version: z.int().positive(), employees: z.array(z.uuid().toLowerCase()).max(500) });
-export const employeeStatus = z.strictObject({ status: z.enum(keys<WorkerStatus>(workerStatuses), 'Elige un estado.'), last_day: z.iso.date('Escribe el último día.').optional() });
+/** An app that was open before 0035 still sends why a worker is not available. It is not kept. */
+const withoutHealth = (status: unknown) => (status === 'sick' || status === 'injured' ? 'unavailable' : status);
+export const employeeStatus = z.strictObject({ status: z.preprocess(withoutHealth, z.enum(keys<WorkerStatus>(workerStatuses), 'Elige un estado.')), last_day: z.iso.date('Escribe el último día.').optional() });
 
 const invalid = 'No pudimos leer esta lista. Vuelve a abrirla.';
 export const employeeQuery = z.object({

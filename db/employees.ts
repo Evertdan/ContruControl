@@ -5,7 +5,7 @@ import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
 type WorkerKind = 'site' | 'office';
-type WorkerStatus = 'active' | 'resting' | 'sick' | 'injured' | 'terminated';
+type WorkerStatus = 'active' | 'resting' | 'unavailable' | 'terminated';
 export type EmployeeFields = {
   name: string; kind: WorkerKind; category: string; daily_wage_cents: number; work_hours: string; lunch_hours: string; pays_overtime: boolean; overtime_rate_cents: number | null; phone: string | null;
 };

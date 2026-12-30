@@ -1540,7 +1540,7 @@ Depende de: CC-503.
   - 07 · Lista y ficha de personal de obra
   - 07 · Alta con jornada, comida, hora extra y teléfono
   - 07 · Crear nueva categoría de trabajador: Categoría propia de la empresa
-  - 07 · Estados del trabajador y baja: Activo, descanso, enfermo, lesionado y baja
+  - 07 · Estados del trabajador y baja: Activo, descanso, no disponible y baja
   - 07 · Personal administrativo
 - **Reglas y pruebas**
   - 07 · No capturar CURP, NSS, bancarios ni biométricos: Restricción.

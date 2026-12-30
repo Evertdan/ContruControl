@@ -83,11 +83,21 @@ test('leaving needs the last day and keeps the history, and the worker can come 
   expect([(await list()).data, (await list('state=inactive')).data.length]).toEqual([[], 1]);
   expect(await run(sql`select 1 as day from attendance`)).toHaveLength(1);
   expect((await move(id, { status: 'active' })).body).toMatchObject({ status: 'active', terminated_on: null });
-  await move(id, { status: 'injured', last_day: '2026-01-20' });
-  expect((await open(id)).body).toMatchObject({ status: 'injured', terminated_on: null });
+  await move(id, { status: 'unavailable', last_day: '2026-01-20' });
+  expect((await open(id)).body).toMatchObject({ status: 'unavailable', terminated_on: null });
   expect((await run(sql`select summary from audit_log order by created_at`)).map(({ summary }) => summary)).toEqual([
-    'Registró a José Martínez en el personal.', 'Dio de baja a José Martínez.', 'Reingresó a José Martínez.', 'Cambió a José Martínez de activo a lesionado.',
+    'Registró a José Martínez en el personal.', 'Dio de baja a José Martínez.', 'Reingresó a José Martínez.', 'Cambió a José Martínez de activo a no disponible.',
   ]);
+});
+
+test('an app that was open before sends why, and only that the worker is not available is kept', async () => {
+  for (const old of ['sick', 'injured']) {
+    const { id } = (await create()).body;
+    expect(await move(id, { status: old })).toMatchObject({ status: 200, body: { status: 'unavailable' } });
+  }
+  expect((await move((await create()).body.id, { status: 'ill' })).body.error.fields.status).toBe('Elige un estado.');
+  await expect(run(sql`update employees set status = 'sick'`)).rejects.toThrow();
+  expect(JSON.stringify(await run(sql`select summary, changes from audit_log`))).not.toMatch(/sick|injured|enferm|lesion/i);
 });
 
 test('the list searches, separates site and office, and offers the categories in use', async () => {
@@ -119,7 +129,7 @@ test('a resident sees only who is in their projects, without wages, and changes 
     expect(Object.keys(shown).filter((name) => name.endsWith('_cents'))).toEqual([]);
   }
   expect((await open(other.id)).status).toBe(404);
-  expect([(await create()).status, (await edit(mine.id, {})).status, (await move(mine.id, { status: 'sick' })).status]).toEqual([403, 403, 403]);
+  expect([(await create()).status, (await edit(mine.id, {})).status, (await move(mine.id, { status: 'unavailable' })).status]).toEqual([403, 403, 403]);
   await as('accountant', []);
   expect((await open(other.id)).body.daily_wage_cents).toBe(400_00);
   expect((await create()).status).toBe(403);

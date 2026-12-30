@@ -1,4 +1,5 @@
-export const workerStatuses = { active: 'Activo', resting: 'En descanso', sick: 'Enfermo', injured: 'Lesionado', terminated: 'Baja' } as const;
+/** `unavailable` never says why: the health of a person is sensitive data. */
+export const workerStatuses = { active: 'Activo', resting: 'En descanso', unavailable: 'No disponible', terminated: 'Baja' } as const;
 export type WorkerStatus = keyof typeof workerStatuses;
 
 /** To start with. Each company adds its own by writing them. */

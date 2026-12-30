@@ -128,6 +128,12 @@ stateDiagram-v2
 
 `open` → `partial` → `paid`, siempre calculado por la suma de pagos vigentes. "Vencida" no es un estado: es `due_date` anterior a hoy con saldo. No se acepta un pago mayor al saldo. Un cobro o pago se cancela con motivo; el saldo y el estado se recalculan y su movimiento se cancela con él. `cancelled` solo es posible sin pagos vigentes.
 
+## Trabajador y pase de lista
+
+`active`, `resting`, `unavailable` ("No disponible") o `terminated`. "No disponible" no dice el motivo, porque la salud es un dato sensible.
+
+"Todos completos" marca día completo solo a quien está activo y no tiene nada marcado. No cambia una falta, un medio día ni horas extra; a los demás se les marca uno por uno.
+
 ## Prenómina
 
 ```mermaid

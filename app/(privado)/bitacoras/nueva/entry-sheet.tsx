@@ -42,6 +42,7 @@ export function EntrySheet({ kind, entry, onSave, onRemove, onClose }: Props) {
     setErrors(wrong);
     if (Object.keys(wrong).length === 0) onSave({ id: entry?.id ?? crypto.randomUUID(), kind, description: fields.description!.trim(), payload: payloadOf(kind, before, fields) });
   }
+  const [type, setType] = useState(textOf('type') || 'accident');
   const words = { name: 'description', maxLength: 2000, defaultValue: entry?.description, error: errors.description };
   return (
     <Sheet open title={entry ? kinds[kind].edit : kinds[kind].add} onClose={onClose}>
@@ -72,10 +73,10 @@ export function EntrySheet({ kind, entry, onSave, onRemove, onClose }: Props) {
         )}
         {kind === 'incident' && (
           <>
-            <SelectField label="Tipo de incidente" name="type" defaultValue={textOf('type') || 'accident'}>
+            <SelectField label="Tipo de incidente" name="type" value={type} onChange={(event) => setType(event.target.value)}>
               {Object.entries(incidentTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </SelectField>
-            <TextAreaField label="Qué pasó" {...words} />
+            <TextAreaField label="Qué pasó" hint={type === 'accident' ? 'Describe lo ocurrido sin detalles médicos.' : undefined} {...words} />
             <label className="cc-choice"><input type="checkbox" name="resolved" checked={isResolved} onChange={(event) => setIsResolved(event.target.checked)} />Ya se resolvió</label>
             {isResolved && <TextAreaField label="Cómo se resolvió (opcional)" name="resolution" maxLength={2000} defaultValue={textOf('resolution')} />}
           </>

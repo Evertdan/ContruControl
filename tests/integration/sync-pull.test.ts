@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as CHANGE_STATUS } from '@/app/api/employees/[id]/status/route';
 import { GET } from '@/app/api/sync/pull/route';
 import type { Role } from '@/core/shared/permissions';
 import { forgetOldChanges, type SyncChange } from '@/core/sync/application/pull';
@@ -192,6 +193,9 @@ test('another role, an old cursor or a broken one start again, and an ended acce
   const old = JSON.parse(Buffer.from(cursor, 'base64url').toString());
   const aged = (days: number) => Buffer.from(JSON.stringify({ ...old, at: Date.now() - days * 86_400_000 })).toString('base64url');
   expect([(await pull({ cursor: aged(88) })).status, (await pull({ cursor: aged(90) })).status, (await pull({ cursor: 'x' })).status, (await pull({ cursor: Buffer.from(JSON.stringify({ ...old, organization: randomUUID() })).toString('base64url') })).status, (await pull({ limit: '501' })).status]).toEqual([200, 410, 410, 410, 422]);
+  // A phone that kept the lists without the status of each worker downloads them again.
+  const { version: _, ...before } = old;
+  expect((await pull({ cursor: Buffer.from(JSON.stringify(before)).toString('base64url') })).status).toBe(410);
   await run(sql`update team_members set status = 'revoked' where user_id = ${user}`);
   expect((await pull({ cursor })).body.error.code).toBe('MEMBERSHIP_REVOKED');
   // The phone of another account must not hear that it ended, nor receive anything.
@@ -221,7 +225,7 @@ test('the phone keeps who is in each list and the last lists, without wages', as
   await as('resident', [company.project]);
   const { changes, cursor } = await sync(undefined, '2');
   const of = (type: string) => changes.filter((one) => one.type === type);
-  expect(of('crew')).toEqual([{ type: 'crew', id: company.project, operation: 'upsert', record: { id: company.project, employees: [{ employee_id: ana, name: 'Ana', category: 'Fierrero', pays_overtime: true }] } }]);
+  expect(of('crew')).toEqual([{ type: 'crew', id: company.project, operation: 'upsert', record: { id: company.project, employees: [{ employee_id: ana, name: 'Ana', category: 'Fierrero', pays_overtime: true, status: 'active' }] } }]);
   expect(of('attendance')).toEqual([expect.objectContaining({ id: mine, record: expect.objectContaining({ project_id: company.project, employee_id: ana, name: 'Ana', day_fraction: '0.5', version: 1, is_paid: false }) })]);
   // As a whole value: a random id may have the same digits inside.
   expect(JSON.stringify([of('crew'), of('attendance')])).not.toMatch(/wage|rate|[:"](43210|5432)[",}\]]/);
@@ -231,6 +235,11 @@ test('the phone keeps who is in each list and the last lists, without wages', as
   await log('attendance', theirs, other);
   await log('employee', ana);
   await until(cursor, [`crew ${company.project}`]);
+  // Who stops being available is no longer marked by «Todos completos» in a phone that was up to date.
+  await as('admin');
+  expect((await CHANGE_STATUS(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ status: 'unavailable' }) }), { params: Promise.resolve({ id: ana }) })).status).toBe(200);
+  await as('resident', [company.project]);
+  await expect.poll(async () => (await pull({ cursor })).body.changes.find((one: SyncChange) => one.type === 'crew')?.record).toMatchObject({ employees: [{ employee_id: ana, status: 'unavailable' }] });
   await log('attendance', mine, company.project);
   await until(cursor, [`attendance ${mine}`, `crew ${company.project}`]);
   await as('manager', [other]);

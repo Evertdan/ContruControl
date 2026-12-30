@@ -90,9 +90,9 @@ async function synchronize() {
     const syncing = startSync(store, said);
   });
 }
-const worker = async (name: string) => {
+const worker = async (name: string, status = 'active') => {
   const id = randomUUID();
-  await run(sql`insert into employees (id, organization_id, created_by, name, category, daily_wage_cents) values (${id}, ${company.id}, 'user', ${name}, 'Albañil', 40000)`);
+  await run(sql`insert into employees (id, organization_id, created_by, name, category, daily_wage_cents, status) values (${id}, ${company.id}, 'user', ${name}, 'Albañil', 40000, ${status})`);
   await run(sql`insert into employee_projects (id, organization_id, created_by, employee_id, project_id, created_at) values (${randomUUID()}, ${company.id}, 'user', ${id}, ${company.project}, '2026-01-05')`);
   return id;
 };
@@ -159,6 +159,7 @@ test.each(['good', 'weak'] as const)('a whole day in airplane mode arrives once 
 
 test('a log captured before the list of the day closes with the people that the phone showed', async () => {
   for (const name of ['Ana', 'Beto']) await worker(name);
+  await worker('Carla', 'unavailable'); // one touch does not mark her
   store = await LocalStore.open({ userId: await as('resident'), organizationId: company.id });
   await synchronize();
   const [{ day }] = await run<{ day: string }>(sql`select (now() at time zone timezone)::date::text as day from organizations where id = ${company.id}`) as [{ day: string }];

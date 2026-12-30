@@ -42,7 +42,7 @@ export function Terminate({ worker, seesPay, onDone, onClose }: Props & { seesPa
 
 const present = (Object.keys(workerStatuses) as WorkerStatus[]).filter((status) => status !== 'terminated');
 
-/** Resting, sick or injured: still in the company. */
+/** Resting or not available: still in the company. */
 export function ChangeStatus({ worker, onDone, onClose }: Props) {
   const { busy, problem, send } = useSend();
   const [status, setStatus] = useState(worker.status);

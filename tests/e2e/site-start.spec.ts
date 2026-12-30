@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
 const [garcia, norte] = [{ id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' }, { id: '30000000-0000-4000-8000-000000000002', name: 'Bodega Norte', status: 'active' }];
-const worker = (last: number, name: string) => ({ employee_id: `20000000-0000-4000-8000-00000000000${last}`, name, category: 'Ayudante', pays_overtime: false });
+const worker = (last: number, name: string) => ({ employee_id: `20000000-0000-4000-8000-00000000000${last}`, name, category: 'Ayudante', pays_overtime: false, status: 'active' });
 const crew = [worker(1, 'José Martínez'), worker(2, 'Tomás Vega')];
 const attended = (last: number, day_fraction: string) => ({ ...crew[last - 1], id: `a${last}`, version: 1, project_id: garcia.id, work_date: '2026-01-28', day_fraction, overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null, is_paid: false });
 const closed = { id: 'c0000000-0000-4000-8000-000000000001', version: 2, project_id: garcia.id, type: 'daily', log_date: '2026-01-28', weather: 'sunny', workers_present: 1, status: 'closed', entries: [] };
