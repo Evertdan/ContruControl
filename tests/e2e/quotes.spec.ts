@@ -303,7 +303,7 @@ test('a rejection asks why, and who only reads cannot answer for the client', as
   await expect(page.getByRole('button', { name: 'Aceptada' })).toHaveCount(0);
 });
 
-test('a sent quote says what happened, is reminded, renewed and cancelled', async ({ page }) => {
+test('a sent quote says what happened, is reminded, renewed and cancelled', async ({ page, isMobile }) => {
   await openQuote(page, 'sent');
   const now = new Date().toISOString();
   const tracking = { created_at: '2026-01-27T18:48:00.000Z', author: 'Roberto López', sent_at: '2026-01-27T18:55:00.000Z', first_viewed_at: now, decided_at: null, decision_source: null, decision_reason: null, has_project: false };
@@ -318,9 +318,9 @@ test('a sent quote says what happened, is reminded, renewed and cancelled', asyn
   }
   await page.reload();
   await expect(page.getByText('Creada por Roberto López')).toBeVisible();
-  await expect(page.locator('.cc-facts dt')).toHaveText(['La vio el cliente', 'Enviada', 'Creada por Roberto López']);
+  await expect(page.getByRole('region', { name: 'Seguimiento' }).locator('li strong')).toHaveText(['La vio el cliente', 'Enviada', 'Creada por Roberto López']);
   await expect(page.getByText(/^Hoy \d\d:\d\d$/)).toBeVisible();
-  await page.getByRole('button', { name: 'Recordar' }).click();
+  await page.getByRole('button', { name: isMobile ? 'Recordar' : 'Enviar recordatorio' }).click();
   await page.getByLabel('Mensaje').fill('Hola, Juan. ¿Cómo vas?');
   await expect(page.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', `https://wa.me/527715550101?text=${encodeURIComponent('Hola, Juan. ¿Cómo vas?')}`);
   expect(await violations(page)).toEqual([]);
@@ -338,4 +338,40 @@ test('a sent quote says what happened, is reminded, renewed and cancelled', asyn
   await page.waitForURL(/\/editar$/); // its id is known once it was sent
   await expect(page).toHaveURL(new RegExp(`/cotizaciones/${String(bodies.at(-1)!.id)}/editar$`));
   expect(bodies.at(-1)!.client_id).toBe(garcia.id);
+});
+
+test('a sent quote is reminded from the phone footer or the tracking card, with its contact and totals', async ({ page, isMobile }) => {
+  await openQuote(page, 'sent');
+  const tracking = { created_at: '2026-01-27T18:48:00.000Z', author: null, sent_at: '2026-01-27T18:55:00.000Z', first_viewed_at: null, decided_at: null, decision_source: null, decision_reason: null, has_project: false };
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, status: 'sent', client_id: garcia.id, tracking } }));
+  await page.reload();
+  const card = page.getByRole('region', { name: 'Seguimiento' });
+  await expect(card.locator('li svg')).toHaveCount(2);
+  await expect(card.getByRole('button', { name: 'Enviar recordatorio' })).toHaveCount(isMobile ? 0 : 1);
+  const footer = page.locator('.cc-footer');
+  if (isMobile) await expect(footer.getByRole('button')).toHaveText(['Recordar', 'Aceptada']);
+  else await expect(page.getByRole('button', { name: 'Recordar', exact: true })).toHaveCount(0);
+  const totalRow = page.getByRole('row', { name: /Total sin IVA/ });
+  await expect(totalRow).toContainText('$425,000.00');
+  await expect(totalRow).toContainText('$531,250.00');
+  expect(await violations(page)).toEqual([]);
+  await (isMobile ? footer : card).getByRole('button', { name: /Recordar|Enviar recordatorio/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Recordar cotización' });
+  await expect(dialog.getByText('JG')).toBeVisible();
+  await expect(dialog.getByText('Juan García')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Cancelar' })).toHaveCount(isMobile ? 0 : 1);
+  expect(await violations(page)).toEqual([]);
+  if (isMobile) await dialog.getByRole('button', { name: 'Cerrar' }).click();
+  else await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await expect(page.getByRole('button', { name: /^Duplicar.*Crea un borrador igual/ })).toBeVisible();
+});
+
+test('who only reads is offered neither the reminder nor the copy', async ({ page }) => {
+  await openQuote(page, 'sent', 'accountant');
+  await expect(page.getByRole('link', { name: 'Ver como cliente' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Recordar|Enviar recordatorio/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await expect(page.getByRole('button', { name: /Duplicar/ })).toHaveCount(0);
 });
