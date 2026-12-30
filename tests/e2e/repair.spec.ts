@@ -1,0 +1,54 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+const truck = {
+  id: 'q2', version: 1, archived_at: null, name: 'Camioneta Ford F-150', kind: 'vehicle', ownership: 'owned', status: 'failure', meter_unit: 'km', meter_value: '85000', next_maintenance_meter: '90000', monthly_hours: '0', maintenance_interval: '5000', fuel_liters_per_hour: '0',
+  operator_employee_id: null, operator: null, project_id: null, project: null, failures: [{ id: 'f1', failure_type: 'mechanical', severity: 'critical', description: 'Pierde agua del radiador', reported_at: '2026-01-26T23:20:00Z', reported_by: 'Luis Hernández', photos: [] }],
+};
+
+async function open(page: Page, path: string, role = 'manager') {
+  const server = { sent: [] as Record<string, unknown>[], isRepaired: false };
+  await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
+  await page.route(/\/api\/equipment/, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { ...truck, ...(server.isRepaired && { failures: [], status: 'active' }) } });
+    const body = route.request().postDataJSON();
+    server.sent.push(body);
+    if (!body.resolution) return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos de la reparación.', fields: { resolution: 'Escribe qué se reparó, en al menos 3 letras.' } } } });
+    return route.fulfill({ json: { ...truck, expense: body.total_cents > 0 ? { id: 't1', folio: 'GAS-2026-0009', status: 'pending' } : null } });
+  });
+  await page.goto(path);
+  return server;
+}
+
+test('a repair with a cost leaves one expense, and says that it waits to be approved', async ({ page }) => {
+  const server = await open(page, '/equipos/q2');
+  await page.getByRole('link', { name: 'Marcar reparada' }).click();
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Escribe qué se reparó, en al menos 3 letras.')).toBeVisible();
+  await page.getByLabel('Qué se reparó').fill('Cambio de manguera');
+  await page.getByLabel('Contador').fill('85,010');
+  await expect(page.getByLabel('Forma de pago')).toHaveCount(0);
+  await page.getByLabel('Costo con IVA').fill('1,200');
+  await page.getByLabel('Forma de pago').selectOption('Transferencia');
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Su costo quedó como el gasto GAS-2026-0009, que espera aprobación.')).toBeVisible();
+  expect(server.sent[1]).toEqual({ resolution: 'Cambio de manguera', total_cents: 1_200_00, meter_value: '85010', payment_method: 'transfer', has_invoice: false, occurred_on: '2026-01-27' });
+});
+
+test('one without a cost registers no expense', async ({ page }) => {
+  const server = await open(page, '/equipos/q2/falla/f1');
+  await page.getByLabel('Qué se reparó').fill('Se apretó la abrazadera');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('La ficha del equipo ya se actualizó.')).toBeVisible();
+  expect(server.sent[0]).toEqual({ resolution: 'Se apretó la abrazadera', total_cents: 0, meter_value: '' });
+});
+
+test('one that is already repaired says so, and a resident does not repair', async ({ page }) => {
+  await open(page, '/equipos/q2/falla/f9');
+  await expect(page.getByText('Esta falla ya no está pendiente')).toBeVisible();
+  await open(page, '/equipos/q2', 'resident');
+  await expect(page.getByText('Pierde agua del radiador')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Marcar reparada' })).toHaveCount(0);
+});
