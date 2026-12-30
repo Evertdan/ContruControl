@@ -14,7 +14,7 @@ async function open(page: Page, path: string, role = 'manager') {
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [{ id: 'p1', name: 'Casa García' }], next_cursor: null } }));
   await page.route(/\/api\/equipment/, (route) => {
     const request = route.request();
-    if (request.method() === 'GET') return route.fulfill({ json: server.one });
+    if (request.method() === 'GET') return route.fulfill({ json: request.url().includes('/events') ? { data: [], next_cursor: null } : server.one });
     const path = new URL(request.url()).pathname;
     server.sent.push({ method: request.method(), path, body: request.postDataJSON() });
     if (path.endsWith('/archive')) server.one.archived_at = '2026-01-20T00:00:00Z';

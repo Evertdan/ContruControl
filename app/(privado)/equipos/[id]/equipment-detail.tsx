@@ -5,11 +5,13 @@ import { Screen } from '@/components/navigation/screen';
 import { momentName } from '@/components/offline/describe';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { permissions } from '@/core/shared/permissions';
 import { PhotoList } from '../../inventario/photos';
 import { canWork, type Equipment, type Failure, failureTypes, type HourlyCost, meterOf, ownershipOf, perHour, placeOf, serviceOf, states } from '../equipment';
+import { History } from './history';
 import { Manage } from './manage';
 
 /** What a machine costs, when its service is due and what is wrong with it. */
@@ -18,26 +20,37 @@ export function EquipmentDetail({ id }: { id: string }) {
   const [canManage, canUse] = [Boolean(permissions['equipment.write'][role]), Boolean(permissions['equipment.use'][role])];
   const { status, data: one, reload } = useLoad<Equipment>(`/api/equipment/${id}`);
   const service = one && serviceOf(one);
+  const actions = canUse && one && !one.archived_at && (
+    <>
+      <Link className="cc-btn cc-btn--secondary" href={`/equipos/falla?equipo=${id}`}>Reportar falla</Link>
+      <Link className="cc-btn cc-btn--primary" href={`/equipos/uso?equipo=${id}`}><Icon name="add" />Registrar uso</Link>
+    </>
+  );
   return (
-    <Screen title={one?.name ?? 'Equipo'} subtitle={one && `${ownershipOf(one)} · ${placeOf(one)}`} back="/equipos" needs="equipment.read">
+    <Screen title={one?.name ?? 'Equipo'} subtitle={one && `${ownershipOf(one)} · ${placeOf(one)}`} back="/equipos" needs="equipment.read" action={actions}>
       {status === undefined && !one && <LoadingList label="Cargando el equipo" />}
       {status === 404 && <Message title="No encontramos este equipo" detail="Vuelve a la lista para elegir otro." />}
       {status !== undefined && status !== 404 && !one && <LoadProblem status={status} title="No pudimos cargar el equipo" onRetry={reload} />}
       {one && service && (
         <>
           {one.archived_at && <Alert tone="info">Este equipo está archivado. Su historial se conserva.</Alert>}
-          {canUse && !one.archived_at && <div className="cc-row"><Link className="cc-btn cc-btn--primary" href={`/equipos/uso?equipo=${id}`}>Registrar uso</Link><Link className="cc-btn cc-btn--secondary" href={`/equipos/falla?equipo=${id}`}>Reportar falla</Link></div>}
+          <div className="cc-only-phone"><div className="cc-row">{actions}</div></div>
           {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} repairHref={canManage ? `/equipos/${id}/falla/${failure.id}` : undefined} />)}
-          <section className="cc-card" aria-label="Datos">
-            <Badge {...states[one.status]}>{states[one.status].label}</Badge>
-            <dl className="cc-facts">
-              <div><dt>Contador</dt><dd>{meterOf(one.meter_value, one)}</dd></div>
-              <div><dt>Próximo servicio</dt><dd>A los {meterOf(one.next_maintenance_meter, one)}</dd></div>
-              <div><dt>Operador</dt><dd>{one.operator ?? 'Sin operador'}</dd></div>
-            </dl>
-            <p className={service.isDue ? 'cc-field__error' : 'cc-note'}>{service.text}</p>
-          </section>
-          {one.hourly_cost && <Cost cost={one.hourly_cost} />}
+          <div className="cc-company">
+            <div className="cc-stack">
+              <section className="cc-card" aria-label="Datos">
+                <Badge {...states[one.status]}>{states[one.status].label}</Badge>
+                <dl className="cc-facts">
+                  <div><dt>Contador</dt><dd>{meterOf(one.meter_value, one)}</dd></div>
+                  <div><dt>Próximo servicio</dt><dd>A los {meterOf(one.next_maintenance_meter, one)}</dd></div>
+                  <div><dt>Operador</dt><dd>{one.operator ?? 'Sin operador'}</dd></div>
+                </dl>
+                <p className={service.isDue ? 'cc-field__error' : 'cc-note'}>{service.text}</p>
+              </section>
+              {one.hourly_cost && <Cost cost={one.hourly_cost} />}
+            </div>
+            <div className="cc-company__main"><History equipment={one} /></div>
+          </div>
           {canManage && <Manage key={one.version} equipment={one} onChange={reload} />}
         </>
       )}

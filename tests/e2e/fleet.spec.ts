@@ -15,6 +15,7 @@ async function open(page: Page, path: string, role = 'manager') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
   await page.route(/\/api\/equipment/, (route) => {
     const { pathname, search } = new URL(route.request().url());
+    if (pathname.endsWith('/events')) return route.fulfill({ json: { data: [], next_cursor: null } });
     if (pathname !== '/api/equipment') return route.fulfill({ json: pathname.endsWith('q2') ? truck : role === 'resident' ? withoutCosts : digger });
     asked.push(search);
     return route.fulfill({ json: { data: role === 'resident' ? [withoutCosts] : [truck, digger], next_cursor: null, totals: { active: 1, failure: 1, maintenance: 0, inactive: 0, in_transit: 0 } } });

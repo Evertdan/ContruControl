@@ -14,6 +14,7 @@ async function open(page: Page, path: string, status = 'active') {
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [{ id: 'p1', name: 'Casa García' }, { id: 'p2', name: 'Remodelación López' }], next_cursor: null } }));
   await page.route(/\/api\/equipment/, (route) => {
     const request = route.request();
+    if (request.method() === 'GET' && request.url().includes('/events')) return route.fulfill({ json: { data: [], next_cursor: null } });
     if (request.method() === 'GET') return route.fulfill({ json: { ...digger, status } });
     server.sent.push({ path: new URL(request.url()).pathname.replace('/api/equipment/q1/', ''), body: request.postDataJSON() });
     if (server.problem) return route.fulfill({ status: 409, json: { error: server.problem } });

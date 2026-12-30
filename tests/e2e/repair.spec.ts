@@ -11,6 +11,7 @@ async function open(page: Page, path: string, role = 'manager') {
   await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
   await page.route(/\/api\/equipment/, (route) => {
+    if (route.request().method() === 'GET' && route.request().url().includes('/events')) return route.fulfill({ json: { data: [], next_cursor: null } });
     if (route.request().method() === 'GET') return route.fulfill({ json: { ...truck, ...(server.isRepaired && { failures: [], status: 'active' }) } });
     const body = route.request().postDataJSON();
     server.sent.push(body);
