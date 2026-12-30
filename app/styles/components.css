@@ -741,3 +741,16 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-stock .cc-table :is(th, td:not([data-numeric='true']), .cc-block) { white-space: normal; overflow-wrap: anywhere; }
 .cc-moves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cc-space-3); }
 .cc-moves > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.cc-material__side, .cc-saved { display: grid; gap: var(--cc-space-4); min-width: 0; }
+@media (min-width: 1024px) { .cc-material__side { align-content: start; } .cc-saved { width: min(100%, 30rem); } .cc-saved > a { justify-self: center; } }
+.cc-material__hay { display: block; font-size: 2rem; line-height: 1.25; overflow-wrap: anywhere; }
+.cc-material .cc-links__still > span:nth-child(2) { justify-items: start; min-width: 0; overflow-wrap: anywhere; }
+.cc-material .cc-links__still > strong { max-width: 45%; }
+.cc-material__more { padding: var(--cc-space-3) var(--cc-space-4); border-top: 1px solid var(--cc-border); }
+.cc-stock > .cc-material__more { padding: var(--cc-space-3) 0 0; }
+.cc-pair.cc-pair--top { align-items: start; }
+.cc-options.cc-options--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cc-options--two .cc-choice { justify-content: center; font-weight: 600; text-align: center; }
+.cc-options--two .cc-choice input { width: 1px; height: 1px; opacity: 0; }
+.cc-material .cc-list .cc-links { border-top: 0; }
+.cc-options--two .cc-choice:has(:focus-visible) { outline: 3px solid var(--cc-focus); outline-offset: 2px; }

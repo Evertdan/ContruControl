@@ -16,20 +16,22 @@ import { AddPhotos } from '../photos';
 export function NewMaterial() {
   const [saved, setSaved] = useState<{ id: string; name: string }>();
   const [hasPhotos, setHasPhotos] = useState(false);
+  const sending = useSend();
   return (
-    <Screen title="Agregar material" back="/inventario" needs="material.write">
-      {!saved ? <Form onSaved={setSaved} /> : (
+    <Screen title="Agregar material" back="/inventario" needs="material.write" footer={!saved && <Button type="submit" form="material" busy={sending.busy}>Guardar material</Button>}>
+      {!saved ? <div className="cc-desktop-card"><Form sending={sending} onSaved={setSaved} /></div> : (
         <StatePanel icon="check" title="Material guardado" detail={hasPhotos ? `${saved.name} ya tiene sus fotos.` : `Si quieres, agrega una foto de ${saved.name} para reconocerlo.`}>
-          {!hasPhotos && <AddPhotos owner={{ material_id: saved.id }} onDone={() => setHasPhotos(true)} />}
-          <Link className="cc-btn cc-btn--primary" href={`/inventario/${saved.id}`}>Ver material</Link>
+          <div className="cc-saved">
+            {!hasPhotos && <AddPhotos owner={{ material_id: saved.id }} onDone={() => setHasPhotos(true)} />}
+            <Link className="cc-btn cc-btn--primary" href={`/inventario/${saved.id}`}>Ver material</Link>
+          </div>
         </StatePanel>
       )}
     </Screen>
   );
 }
 
-function Form({ onSaved }: { onSaved: (one: { id: string; name: string }) => void }) {
-  const { busy, problem, send } = useSend();
+function Form({ sending: { busy, problem, send }, onSaved }: { sending: ReturnType<typeof useSend>; onSaved: (one: { id: string; name: string }) => void }) {
   const [id] = useState(() => crypto.randomUUID());
   const places = useOwnPlaces();
   const [place, setPlace] = useState('');
@@ -47,25 +49,30 @@ function Form({ onSaved }: { onSaved: (one: { id: string; name: string }) => voi
   const { fields = {} } = problem ?? {};
   const of = (field: string) => fields[`start.${field}`] ?? fields[field];
   return (
-    <form className="cc-form" onSubmit={submit} noValidate>
+    <form id="material" className="cc-form" onSubmit={submit} noValidate>
       {problem && <Alert tone="error">{problem.message}</Alert>}
       <TextField label="Material" name="name" maxLength={200} error={fields.name} />
-      <TextField label="Unidad" name="unit" maxLength={20} hint="Por ejemplo: bulto, m³ o pza." error={fields.unit} />
-      <TextField label="Categoría (opcional)" name="category" maxLength={100} error={fields.category} />
+      <div className={`cc-pair cc-pair--top${place ? ' cc-pair--short' : ''}`}>
+        <TextField label="Unidad" name="unit" maxLength={20} hint="Por ejemplo: bulto, m³ o pza." error={fields.unit} />
+        {place && <TextField label={places.find((one) => one.id === place)?.kind === 'warehouse' ? 'Mínimo en bodega' : 'Mínimo en obra'} name="minimum" inputMode="decimal" autoComplete="off" hint="Avisamos cuando quede esa cantidad o menos." error={of('minimum_quantity')} />}
+      </div>
       <SelectField label="Está en" value={place} error={of('location_id')} hint="Si ya tienes en existencia o quieres avisos." onChange={(event) => setPlace(event.target.value)}>
         <option value="">Aún no hay</option>
         {places.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
       </SelectField>
       {place && (
-        <>
-          <div className="cc-pair">
-            <TextField label="Cantidad" name="quantity" inputMode="decimal" autoComplete="off" error={of('quantity')} />
-            <TextField label="Costo unitario" name="cost" inputMode="decimal" autoComplete="off" error={wrong ?? of('unit_cost_cents')} />
-          </div>
-          <TextField label="Mínimo (opcional)" name="minimum" inputMode="decimal" autoComplete="off" hint="Avisamos cuando quede esa cantidad o menos." error={of('minimum_quantity')} />
-        </>
+        <div className="cc-pair cc-pair--short cc-pair--top">
+          <TextField label="Cantidad" name="quantity" inputMode="decimal" autoComplete="off" error={of('quantity')} />
+          <TextField label="Costo unitario" name="cost" inputMode="decimal" autoComplete="off" error={wrong ?? of('unit_cost_cents')} />
+        </div>
       )}
-      <Button type="submit" busy={busy}>Guardar material</Button>
+      <TextField label="Categoría (opcional)" name="category" maxLength={100} error={fields.category} />
+      <div className="cc-only-desktop">
+        <div className="cc-row cc-row--fill">
+          <Link className="cc-btn cc-btn--secondary" href="/inventario">Cancelar</Link>
+          <Button type="submit" busy={busy}>Guardar material</Button>
+        </div>
+      </div>
     </form>
   );
 }
