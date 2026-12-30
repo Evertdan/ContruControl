@@ -1,5 +1,5 @@
 'use client';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type Ref, useImperativeHandle, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -19,9 +19,11 @@ const pesos = (cents: number) => (cents / 100).toFixed(2);
 /** What is not written yet counts as zero while it is simulated; saving asks for it. */
 const costOf = ({ quantity, cost }: Line) => ({ quantity: amount.test(clean(quantity)) ? clean(quantity) : '0', unit_cost_cents: centsOf(cost) ?? 0 });
 
+/** «Guardar» is in the frame of the screen, beside the title or below. */
+export type EditorHandle = { save: () => void; hasChanges: () => boolean };
 type Props = { simulation?: WholeSimulation; onSaved: (id: string) => void; onReload?: () => void };
 /** Whether a price is worth it, calculated while it is written. */
-export function Editor({ simulation, onSaved, onReload }: Props) {
+export function Editor({ ref, simulation, onSaved, onReload }: Props & { ref?: Ref<EditorHandle> }) {
   const [price, setPrice] = useState(simulation ? pesos(simulation.price_cents) : '');
   const [target, setTarget] = useState(toPercent(simulation?.target_margin ?? '0.25'));
   const [lines, setLines] = useState<Line[]>(() => (simulation?.items ?? []).map(({ description, unit, quantity, unit_cost_cents }, place) => ({ key: String(place), description, unit, quantity, cost: pesos(unit_cost_cents) })));
@@ -34,43 +36,58 @@ export function Editor({ simulation, onSaved, onReload }: Props) {
   const missing = price_cents <= 0 ? 'Escribe el precio de venta.' : !isTarget ? 'Escribe un margen menor a 100 %.' : lines.length === 0 ? 'Agrega al menos un costo.' : lines.some((one) => Number(costOf(one).quantity) === 0) ? 'Escribe la cantidad de cada costo.' : undefined;
   const [isTried, setIsTried] = useState(false);
   const goal = goalOf({ margin_bp: result.margin_bp, target_margin: isTarget ? rate : '0' }, result.reaches_target);
+  const written = JSON.stringify([price, target, lines]);
+  const [saved] = useState(written);
+  useImperativeHandle(ref, () => ({
+    hasChanges: () => written !== saved,
+    save() {
+      setIsTried(true);
+      // What is missing is said at the top, far from the button of a phone.
+      if (missing) window.scrollTo({ top: 0 });
+      else setStep('save');
+    },
+  }));
   return (
     <>
-      <div className="cc-pair">
-        <TextField label="Precio de venta" inputMode="decimal" autoComplete="off" hint="Sin IVA." value={price} onChange={(event) => setPrice(event.target.value)} />
-        <TextField label="Margen que buscas, %" inputMode="decimal" autoComplete="off" value={target} onChange={(event) => setTarget(event.target.value)} />
-      </div>
-      <section className="cc-card cc-section" aria-labelledby="costs">
-        <h2 id="costs">Tus costos</h2>
-        {lines.length === 0 && <p className="cc-note">Agrega lo que te cuesta: mano de obra, materiales, fletes.</p>}
-        {lines.length > 0 && <ul className="cc-divided">
-          {lines.map((one) => (
-            <li key={one.key}><div role="group" aria-label={one.description}>
-              <p className="cc-row"><strong>{one.description}</strong><span className="cc-amount">{money(Number(lineTotal(costOf(one))))}</span></p>
-              <div className="cc-pair">
-                <TextField label={`Cantidad, ${one.unit}`} inputMode="decimal" autoComplete="off" value={one.quantity} onChange={(event) => change(one.key, { quantity: event.target.value })} />
-                <TextField label="Costo" inputMode="decimal" autoComplete="off" value={one.cost} onChange={(event) => change(one.key, { cost: event.target.value })} />
-              </div>
-              <Button variant="tertiary" onClick={() => setLines((all) => all.filter(({ key }) => key !== one.key))}>Quitar {one.description}</Button>
-            </div></li>
-          ))}
-        </ul>}
-        <Button variant="secondary" onClick={() => setStep('add')}>Agregar costo</Button>
-      </section>
-      {price_cents > 0 && lines.length > 0 && (
-        <section className="cc-card cc-section" aria-labelledby="result" aria-live="polite">
-          <h2 id="result">Tu margen sobre venta</h2>
-          <p className="cc-row"><strong className="cc-amount">{marginOf(result.margin_bp)}</strong><Badge {...goal}>{goal.label}</Badge></p>
-          <dl className="cc-facts">
-            <div><dt>Precio</dt><dd>{money(price_cents)}</dd></div>
-            <div><dt>Costo</dt><dd>{money(result.cost_cents)}</dd></div>
-            <div className="cc-facts__total"><dt>{result.profit_cents < 0 ? 'Pierdes' : 'Ganas'}</dt><dd>{money(Math.abs(result.profit_cents))}</dd></div>
-          </dl>
-          <p>{result.reaches_target ? 'Alcanzas el margen que buscas.' : `Para ${target} % cobra al menos ${money(result.suggested_price_cents)}, o baja tu costo a ${money(result.max_cost_cents)}.`}</p>
-        </section>
-      )}
       {isTried && missing && <Alert tone="error">{missing}</Alert>}
-      <Button onClick={() => { setIsTried(true); if (!missing) setStep('save'); }}>Guardar</Button>
+      {/* The result goes first on a phone, and to the right on a desktop. */}
+      <div className="cc-company">
+        {price_cents > 0 && lines.length > 0 && (
+          <section className="cc-card cc-section" aria-labelledby="result" aria-live="polite">
+            <h2 id="result">Tu margen sobre venta</h2>
+            <p className="cc-row"><strong className="cc-amount">{marginOf(result.margin_bp)}</strong><Badge {...goal}>{goal.label}</Badge></p>
+            <dl className="cc-facts">
+              <div><dt>Precio</dt><dd>{money(price_cents)}</dd></div>
+              <div><dt>Costo</dt><dd>{money(result.cost_cents)}</dd></div>
+              <div className="cc-facts__total"><dt>{result.profit_cents < 0 ? 'Pierdes' : 'Ganas'}</dt><dd>{money(Math.abs(result.profit_cents))}</dd></div>
+            </dl>
+            <p>{result.reaches_target ? 'Alcanzas el margen que buscas.' : `Para ${target} % cobra al menos ${money(result.suggested_price_cents)}, o baja tu costo a ${money(result.max_cost_cents)}.`}</p>
+          </section>
+        )}
+        <div className="cc-company__main">
+          <div className="cc-pair">
+            <TextField label="Precio de venta" inputMode="decimal" autoComplete="off" hint="Sin IVA." value={price} onChange={(event) => setPrice(event.target.value)} />
+            <TextField label="Margen que buscas, %" inputMode="decimal" autoComplete="off" value={target} onChange={(event) => setTarget(event.target.value)} />
+          </div>
+          <section className="cc-card cc-section" aria-labelledby="costs">
+            <h2 id="costs">Tus costos</h2>
+            {lines.length === 0 && <p className="cc-note">Agrega lo que te cuesta: mano de obra, materiales, fletes.</p>}
+            {lines.length > 0 && <ul className="cc-divided">
+              {lines.map((one) => (
+                <li key={one.key}><div role="group" aria-label={one.description}>
+                  <p className="cc-row"><strong>{one.description}</strong><span className="cc-amount">{money(Number(lineTotal(costOf(one))))}</span></p>
+                  <div className="cc-pair">
+                    <TextField label={`Cantidad, ${one.unit}`} inputMode="decimal" autoComplete="off" value={one.quantity} onChange={(event) => change(one.key, { quantity: event.target.value })} />
+                    <TextField label="Costo" inputMode="decimal" autoComplete="off" value={one.cost} onChange={(event) => change(one.key, { cost: event.target.value })} />
+                  </div>
+                  <Button variant="tertiary" onClick={() => setLines((all) => all.filter(({ key }) => key !== one.key))}>Quitar {one.description}</Button>
+                </div></li>
+              ))}
+            </ul>}
+            <Button variant="secondary" onClick={() => setStep('add')}>Agregar costo</Button>
+          </section>
+        </div>
+      </div>
       {step === 'add' && <AddCost onClose={() => setStep(undefined)} onAdd={(line) => { setLines((all) => [...all, line]); setStep(undefined); }} />}
       {step === 'save' && (
         <Save

@@ -57,3 +57,28 @@ test('a resident sees where it is and its meter, without costs', async ({ page }
   await expect(page.getByText('2,500 h')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Costo por hora' })).toHaveCount(0);
 });
+
+test('a desktop also says what was reported', async ({ page, isMobile }) => {
+  await open(page, '/equipos');
+  await expect(page.getByText(/^Camioneta Ford F-150: Fuga de agua\. Reportada .+ por Luis Hernández\.$/)).toBeVisible({ visible: !isMobile });
+});
+
+test('the shortcuts of a machine are above its history, and a failure is reported from below on a phone', async ({ page, isMobile }) => {
+  await open(page, '/equipos/q1', 'admin');
+  await expect(page.getByRole('link', { name: 'Diésel' })).toHaveAttribute('href', '/equipos/uso?equipo=q1&registro=combustible');
+  await expect(page.getByRole('link', { name: 'Servicio', exact: true })).toHaveAttribute('href', '/equipos/q1/servicio');
+  await expect(page.getByRole('button', { name: 'Asignar', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Uso', exact: true })).toHaveCount(isMobile ? 1 : 0);
+  await expect(page.getByRole('link', { name: 'Reportar falla' })).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('link', { name: 'Reportar falla' })).toHaveCount(isMobile ? 1 : 0);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a resident registers use and fuel, but does not service or assign', async ({ page }) => {
+  await open(page, '/equipos/q1', 'resident');
+  await expect(page.getByRole('link', { name: 'Diésel' })).toBeVisible();
+  await open(page, '/equipos/q2', 'resident');
+  await expect(page.getByRole('link', { name: 'Combustible' })).toBeVisible(); // a truck can use gasoline
+  await expect(page.getByRole('link', { name: 'Servicio', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Asignar', exact: true })).toHaveCount(0);
+});

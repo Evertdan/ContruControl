@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { ExportList } from '@/components/files/export-list';
 import { Screen } from '@/components/navigation/screen';
+import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { LoadMore } from '@/components/ui/load-more';
@@ -11,6 +12,7 @@ import { DataTable } from '@/components/ui/table';
 import { useList } from '@/components/use-list';
 import { compare } from '@/core/simulator/domain/compare';
 import { money } from '../../finanzas/movement-status';
+import { useConvert } from '../[id]/quote';
 import { goalOf, type Listed, marginOf } from '../simulation';
 
 /** The most that an export admits. */
@@ -45,6 +47,7 @@ export function Compare() {
 
 function Result({ some, onBack }: { some: Listed[]; onBack: () => void }) {
   const winner = compare(some);
+  const { busy, problem, convert } = useConvert();
   const sorted = some.toSorted((one, other) => other.margin_bp - one.margin_bp);
   return (
     <>
@@ -63,10 +66,11 @@ function Result({ some, onBack }: { some: Listed[]; onBack: () => void }) {
         />
         <p>{winner ? `${winner.best.name} deja ${winner.points} ${winner.points === 1 ? 'punto' : 'puntos'} más de margen que la siguiente.` : 'Las mejores dejan el mismo margen.'}</p>
       </section>
+      {problem && <Alert tone="error">{problem.message}</Alert>}
       <div className="cc-row">
         <Button variant="secondary" onClick={onBack}>Elegir otras</Button>
         <ExportList type="simulations" title="Comparación de simulaciones" filters={{ ids: some.map(({ id }) => id).join(',') }} />
-        {winner && <Link className="cc-btn cc-btn--primary" href={`/simulador/${winner.best.id}`}>Ver {winner.best.name}</Link>}
+        {winner && <Button busy={busy} onClick={() => void convert(winner.best)}>Cotizar {winner.best.name}</Button>}
       </div>
     </>
   );

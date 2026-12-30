@@ -82,3 +82,18 @@ test('it is deleted after asking, and only the office uses it', async ({ page })
   await open(page, '/simulador', 'accountant');
   await expect(page.getByText('No tienes acceso a esta sección')).toBeVisible();
 });
+
+test('its actions are beside the title of a desktop and below on a phone, where the margin comes first', async ({ page, isMobile }) => {
+  await open(page, '/simulador/s1');
+  const result = page.getByRole('region', { name: 'Tu margen sobre venta' });
+  await expect(result).toBeVisible();
+  const [top, price] = [(await result.boundingBox())!, (await page.getByLabel('Precio de venta').boundingBox())!];
+  if (isMobile) expect(top.y).toBeLessThan(price.y);
+  else expect(top.x).toBeGreaterThan(price.x);
+  const actions = page.locator(isMobile ? '.cc-footer' : '.cc-shell__title');
+  for (const name of ['Guardar', isMobile ? 'Cotizar' : 'Convertir en cotización']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
+    await expect(actions.getByRole('button', { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('link', { name: 'Comparar' })).toHaveCount(isMobile ? 0 : 1);
+});

@@ -1,8 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { momentName } from '@/components/offline/describe';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
+import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
@@ -65,6 +67,13 @@ export function Fleet() {
               ]}
             />
           </section>
+          <div className="cc-only-desktop">
+            {rows.map(({ id, name, failures: [failure] }) => failure && (
+              <Alert key={id} tone={failure.severity === 'critical' ? 'error' : 'warning'}>
+                {name}: {failure.description.replace(/\.$/, '')}. Reportada {momentName(failure.reported_at, new Date())}{failure.reported_by && ` por ${failure.reported_by}`}.
+              </Alert>
+            ))}
+          </div>
           <LoadMore {...next} />
         </>
       )}
