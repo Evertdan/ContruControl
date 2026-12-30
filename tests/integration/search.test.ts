@@ -50,6 +50,7 @@ test('it finds clients, projects, quotes and suppliers by text, folio or phone',
     clients: { data: [{ id: garcia, name: 'Familia García', phone: '7715550101' }], has_more: false },
     quotes: { data: [{ id: expect.any(String), folio: 'COT-2026-0025', project_name: 'Casa residencial', client_name: 'Familia García', status: 'accepted', total_cents: 116 }], has_more: false },
     suppliers: { data: [{ id: expect.any(String), name: 'Materiales Garcia', phone: '7715550199', city: 'Pachuca' }], has_more: false },
+    estimates: { data: [], has_more: false }, orders: { data: [], has_more: false },
   });
   const byFolio = (await search('2026-0025')).body;
   expect([byFolio.quotes.data.length, byFolio.clients.data.length, byFolio.projects.data.length]).toEqual([1, 0, 0]);
@@ -65,17 +66,17 @@ test('each role finds only what it can see', async () => {
   await quote(garcia, 'COT-2026-0025');
   await add('suppliers', { name: 'Materiales García' });
   const count = async () => Object.entries((await search('garcía')).body).map(([kind, { data }]: [string, any]) => `${kind} ${data.length}`); // eslint-disable-line @typescript-eslint/no-explicit-any
-  expect(await count()).toEqual(['projects 2', 'clients 1', 'quotes 1', 'suppliers 1']);
+  expect(await count()).toEqual(['projects 2', 'clients 1', 'quotes 1', 'suppliers 1', 'estimates 0', 'orders 0']);
   await as('accountant', []);
-  expect(await count()).toEqual(['projects 2', 'clients 1', 'quotes 1', 'suppliers 1']);
+  expect(await count()).toEqual(['projects 2', 'clients 1', 'quotes 1', 'suppliers 1', 'estimates 0', 'orders 0']);
   await as('manager');
-  expect(await count()).toEqual(['projects 1', 'clients 1', 'quotes 1', 'suppliers 1']);
+  expect(await count()).toEqual(['projects 1', 'clients 1', 'quotes 1', 'suppliers 1', 'estimates 0', 'orders 0']);
   await as('resident');
-  expect(await count()).toEqual(['projects 1', 'clients 0', 'quotes 0', 'suppliers 1']);
+  expect(await count()).toEqual(['projects 1', 'clients 0', 'quotes 0', 'suppliers 1', 'estimates 0', 'orders 0']);
   const [mine, other] = [company, await createCompany(db)];
   company = other;
   await as('admin');
-  expect(await count()).toEqual(['projects 0', 'clients 0', 'quotes 0', 'suppliers 0']);
+  expect(await count()).toEqual(['projects 0', 'clients 0', 'quotes 0', 'suppliers 0', 'estimates 0', 'orders 0']);
   company = mine;
 });
 
@@ -88,4 +89,21 @@ test('it says when there are more, and signs of a pattern are only text', async 
   expect((await search('%%')).body.clients.data).toEqual([]);
   for (const q of ['', ' a ', 'a'.repeat(101)]) expect((await search(q)).body.error.fields).toHaveProperty('q');
   expect((await search('a\u0000b')).body.error.fields).toHaveProperty('q');
+});
+
+test('it finds estimates and orders by folio, and hides what the resident cannot see', async () => {
+  const garcia = await client('Familia García');
+  const theirs = await project('Casa García', garcia);
+  const estimate = (project_id: string, folio: string) => add('estimates', { project_id, folio, status: 'sent', issue_date: '2026-01-17', due_date: '2026-01-24', tax_rate: '0.16', subtotal_cents: 100, tax_cents: 16, total_cents: 116 });
+  const mine = await estimate(company.project, 'EST-2026-0003');
+  await estimate(theirs, 'EST-2026-0004');
+  const supplier_id = await add('suppliers', { name: 'Aceros del norte' });
+  const [place] = await run(sql`select id from inventory_locations where project_id = ${company.project}`);
+  const order = await add('purchase_orders', { supplier_id, location_id: place!.id, project_id: company.project, folio: 'PED-2026-0007', status: 'approved', subtotal_cents: 100, tax_cents: 16, total_cents: 116, tax_rate: '0.16' });
+  expect((await search('est-2026')).body.estimates.data).toHaveLength(2);
+  expect((await search('0007')).body.orders.data).toEqual([expect.objectContaining({ id: order, folio: 'PED-2026-0007', supplier: 'Aceros del norte', status: 'approved', total_cents: 116 })]);
+  await as('resident');
+  const { data } = (await search('est-2026')).body.estimates;
+  expect(data).toEqual([expect.objectContaining({ id: mine, folio: 'EST-2026-0003' })]);
+  expect(data[0]).not.toHaveProperty('total_cents');
 });

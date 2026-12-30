@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { ModuleMenu } from '@/components/navigation/module-menu';
@@ -19,6 +20,7 @@ export function Menu() {
   }, [store, state]);
   return (
     <Screen title="Más" subtitle={`${organization.name} · ${roleNames[organization.role]}`}>
+      <Link className="cc-btn cc-btn--secondary cc-only-phone" href="/buscar">Buscar en todo</Link>
       <ModuleMenu role={organization.role} pending={pending} />
     </Screen>
   );
