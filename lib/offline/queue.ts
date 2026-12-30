@@ -2,6 +2,7 @@ import type { Refusal, Result } from '@/core/sync/domain/protocol';
 import { dec, decimalText } from '../../core/shared/money.ts';
 import { keepEvent, type as machine } from './equipment.ts';
 import { keepMove, type as move } from './inventory.ts';
+import { keepClosing, keepExpense, keepList, keepLog, keepNote, keepOrder } from './keep.ts';
 import { addPhotos, movePhotos, ownerOf, type Photo, type Prepared } from './photos.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
@@ -114,9 +115,18 @@ export const saveResults = (store: LocalStore, results: Result[]) =>
       if (!one) continue;
       if (result.status === 'applied') {
         await request(stores('outbox').delete(one.place));
-        if (one.type === 'reception.create') await countReceived(stores, one);
-        if (one.type === move) await keepMove(stores, one);
-        if (one.type === machine) await keepEvent(stores, one);
+        // The server already has it: a record that this phone cannot read does not hold the queue.
+        try {
+          if (one.type === 'reception.create') await countReceived(stores, one);
+          if (one.type === move) await keepMove(stores, one);
+          if (one.type === machine) await keepEvent(stores, one);
+          if (one.type === 'attendance.upsert') await keepList(stores, one);
+          if (one.type === 'daily_log.upsert') await keepLog(stores, one, result.record);
+          if (one.type === closing) await keepClosing(stores, result.record);
+          if (one.type === 'daily_log.note') await keepNote(stores, one, result.record);
+          if (one.type === 'transaction.create') await keepExpense(stores, one, store.account.userId);
+          if (one.type === 'purchase_order.upsert') await keepOrder(stores, one, result.record);
+        } catch { /* The download brings it. If the phone could not write, the whole transaction ends anyway. */ }
         if (one.type === 'daily_log.upsert' && result.record.id !== one.payload.id) {
           await movePhotos(stores, one.payload.id, result.record.id);
           for (const close of await all(stores)) if (close.type === closing && close.payload.id === one.payload.id) await request(stores('outbox').put({ ...close, payload: { ...close.payload, id: result.record.id } }));

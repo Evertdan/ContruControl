@@ -103,8 +103,8 @@ async function apply(tx: Transaction, { organizationId, userId }: AuthContext, l
   return (await findLog(tx, { id: log.id }))!;
 }
 
-/** Saves a capture. The second daily log of the same project and day joins the first one. */
-export async function saveLog(person: AuthContext, input: unknown, db: Database = database(), deviceId?: string): Promise<{ record: SavedLog; created: boolean }> {
+/** Saves a capture. The second daily log of the same project and day joins the first one. `isSeen` is false when it had something that this person had not seen. */
+export async function saveLog(person: AuthContext, input: unknown, db: Database = database(), deviceId?: string): Promise<{ record: SavedLog; created: boolean; isSeen: boolean }> {
   authorize(person, 'daily_log.create');
   const { id, project_id, type, log_date, ...asked } = readFields(captured, input, invalid);
   authorizeProject(person, 'daily_log.create', project_id);
@@ -114,7 +114,7 @@ export async function saveLog(person: AuthContext, input: unknown, db: Database 
     const before = (await findLog(tx, { id }, true)) ?? (type === 'daily' ? await findLog(tx, { projectId: project_id, date: log_date }, true) : undefined);
     if (before) {
       if (before.project_id !== project_id || before.log_date !== log_date || before.type !== type) throw taken();
-      return { record: await apply(tx, person, before, asked, { deviceId }), created: false };
+      return { record: await apply(tx, person, before, asked, { deviceId }), created: false, isSeen: asked.version === before.version };
     }
     const { today, stopped } = await companyDays(tx, person.organizationId, project.status_changed_at);
     if (log_date > today) throw new AppError('VALIDATION_FAILED', invalid, { log_date: 'La fecha no puede ser futura.' });
@@ -122,7 +122,7 @@ export async function saveLog(person: AuthContext, input: unknown, db: Database 
     if (!asked.weather) throw new AppError('VALIDATION_FAILED', invalid, { weather: 'Elige el clima.' });
     const fields = { project_id, type, log_date, weather: asked.weather, workers_present: asked.workers_present ?? (await countPresent(tx, project_id, log_date)) };
     if (!(await insertLog(tx, person, id, fields))) throw taken();
-    return { record: await apply(tx, person, (await findLog(tx, { id }))!, { ...asked, version: 1 }, { isNew: true }), created: true };
+    return { record: await apply(tx, person, (await findLog(tx, { id }))!, { ...asked, version: 1 }, { isNew: true }), created: true, isSeen: true };
   });
 }
 

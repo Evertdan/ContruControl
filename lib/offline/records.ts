@@ -1,4 +1,5 @@
 import type { Download, RecordChange } from '@/core/sync/domain/protocol';
+import { standInDay } from './keep.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
 type Kept = { type: string; id: string; project: string; record: object };
@@ -7,6 +8,11 @@ const projectOf = ({ type, id, record }: Extract<RecordChange, { operation: 'ups
 
 async function apply(stores: Stores, changes: RecordChange[]) {
   for (const change of changes) {
+    // The day that this phone kept for itself leaves when the real one arrives.
+    if (change.type === 'attendance' && change.operation === 'upsert') {
+      const { project_id, work_date, employee_id } = change.record as { project_id: string; work_date: string; employee_id: string };
+      await request(stores('records').delete(['attendance', standInDay(project_id, work_date, employee_id)]));
+    }
     if (change.operation === 'delete') await request(stores('records').delete([change.type, change.id]));
     else await request(stores('records').put({ type: change.type, id: change.id, project: projectOf(change), record: change.record } satisfies Kept));
   }

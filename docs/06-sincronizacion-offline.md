@@ -64,7 +64,7 @@ Se descarga lo de los proyectos asignados: últimos 60 días de registros operat
 
 | Resultado | Significado | El teléfono |
 | --- | --- | --- |
-| `applied` | Guardado, ahora o en un intento anterior | Quita la operación de la cola |
+| `applied` | Guardado, ahora o en un intento anterior | Quita la operación de la cola y deja el cambio en `records` hasta que la descarga lo reemplaza |
 | `conflict` | Otra persona cambió el registro | Muestra ambas versiones |
 | `rejected` | Incumple una regla o permiso | Conserva la captura, muestra el motivo y permite corregir |
 | `blocked` | Depende de una operación rechazada | Espera a que se corrija |
