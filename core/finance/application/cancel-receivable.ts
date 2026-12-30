@@ -5,7 +5,7 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { findProject } from '@/db/projects';
-import { cancelAccount, cancelPayment, findReceivable, paymentsOf, updateBalance, wasCancelledBy } from '@/db/receivables';
+import { cancelAccount, cancelPayment, findReceivable, isAdvanceTaken, paymentsOf, updateBalance, wasCancelledBy } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields, text } from '@/lib/server/fields';
 import { reachReceivable } from './collect';
@@ -36,6 +36,7 @@ export async function cancelReceivable(person: AuthContext, id: string, input: u
     if (!['advance', 'asset_rental', 'other'].includes(account.source_type)) throw new AppError('INVALID_TRANSITION', 'Esta cuenta viene de otro documento. Cancélala desde ahí.');
     if (account.paid_cents > 0) throw new AppError('INVALID_TRANSITION', 'Esta cuenta tiene cobros. Cancélalos primero.', undefined, account);
     if (account.version !== asked.version) throw new AppError('VERSION_CONFLICT', 'Alguien cambió esta cuenta. Revisa los datos actuales.', undefined, account);
+    if (account.source_type === 'advance' && account.project_id && (await isAdvanceTaken(tx, account.project_id, account.id))) throw new AppError('INVALID_TRANSITION', 'Una estimación ya descontó este anticipo. Cancela primero la estimación.', undefined, account);
     await cancelAccount(tx, account.id);
     await recordChange(tx, {
       organizationId, userId, projectId: account.project_id ?? undefined, action: 'income.update', entityType: 'receivable', entityId: account.id,
