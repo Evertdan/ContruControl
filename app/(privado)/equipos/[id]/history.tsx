@@ -33,7 +33,7 @@ export function History({ equipment }: { equipment: Equipment }) {
   return (
     <section className="cc-card cc-section" aria-labelledby="history">
       <h2 id="history">Historial</h2>
-      {spent !== undefined && <p>Gasto de este mes: <strong>{money(spent)}</strong> en combustible, servicios y reparaciones aprobados.</p>}
+      {spent !== undefined && <div className="cc-only-phone"><p>Gasto de este mes: <strong>{money(spent)}</strong> en combustible, servicios y reparaciones aprobados.</p></div>}
       <SelectField label="Mostrar" value={type} onChange={(event) => setType(event.target.value)}>
         <option value="">Todo</option>
         {Object.entries(types).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

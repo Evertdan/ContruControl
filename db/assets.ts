@@ -49,7 +49,7 @@ export async function firstEvent(tx: Transaction, assetId: string): Promise<Asse
 }
 
 export type AssetFilter = { projectIds?: string[] | undefined; id?: string; location_id?: string | undefined; status?: AssetStatus | undefined; late?: boolean; q: string };
-export type ListedAsset = Omit<Asset, 'archived_at'> & { location: string | null; location_kind: 'warehouse' | 'project' | null; responsible: string | null; /** The day of its last change. */ since: string; rental: ShownRental | null };
+export type ListedAsset = Omit<Asset, 'archived_at'> & { /** The first of its photos that is ready. */ photo_id: string | null; location: string | null; location_kind: 'warehouse' | 'project' | null; responsible: string | null; /** The day of its last change. */ since: string; rental: ShownRental | null };
 /** The rental that is open now. */
 export type ShownRental = RentalFields & { id: string; is_late: boolean; receivable_id: string; total_cents: number; pending_cents: number };
 /** A retired one is only there when it is asked for. `projectIds` limits the projects, not the warehouses. */
@@ -57,7 +57,8 @@ export async function listAssets(tx: Transaction, { after, limit }: Page, { proj
   const found = [sql`a.name`, sql`a.code`, sql`a.serial_number`].map((column) => sql`position(${plain(sql`${q}::text`)} in ${plain(sql`coalesce(${column}, '')`)}) > 0`);
   const { rows } = await tx.execute<ListedAsset>(sql`
     select a.id, a.code, a.name, a.serial_number, a.value_cents::float8 as value_cents, a.status, a.location_id, a.responsible_employee_id, a.version, coalesce(p.name, l.name) as location, l.kind as location_kind, w.name as responsible,
-      (coalesce((select max(created_at) from asset_events where asset_id = a.id), a.created_at) at time zone o.timezone)::date::text as since, r.shown as rental
+      (coalesce((select max(created_at) from asset_events where asset_id = a.id), a.created_at) at time zone o.timezone)::date::text as since, r.shown as rental,
+      (select f.id from file_links k join files f on f.id = k.file_id where k.entity_type = 'asset' and k.entity_id = a.id and f.status = 'ready' order by f.created_at, f.id limit 1) as photo_id
     from assets a join organizations o on o.id = a.organization_id left join inventory_locations l on l.id = a.location_id left join projects p on p.id = l.project_id left join employees w on w.id = a.responsible_employee_id
       left join lateral (select r.expected_return_on < (now() at time zone o.timezone)::date as is_late, json_build_object('id', r.id, 'renter_name', r.renter_name, 'rate_period', r.rate_period, 'rate_cents', r.rate_cents, 'starts_on', r.starts_on, 'expected_return_on', r.expected_return_on,
         'is_late', r.expected_return_on < (now() at time zone o.timezone)::date, 'receivable_id', c.id, 'total_cents', c.total_cents, 'pending_cents', case c.status when 'cancelled' then 0 else c.total_cents - c.paid_cents end) as shown

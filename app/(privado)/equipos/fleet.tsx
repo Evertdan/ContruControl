@@ -13,6 +13,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList, useSettled } from '@/components/use-list';
 import { permissions } from '@/core/shared/permissions';
+import { Thumb } from '../inventario/photos';
 import { type Equipment, meterOf, perHour, placeOf, states, type Status } from './equipment';
 
 const shown: { status: Status | ''; label: string }[] = [{ status: '', label: 'Todos' }, { status: 'active', label: 'Operando' }, { status: 'failure', label: 'Con falla' }, { status: 'maintenance', label: 'En mantenimiento' }, { status: 'inactive', label: 'Inactivos' }, { status: 'in_transit', label: 'En tránsito' }];
@@ -44,6 +45,7 @@ export function Fleet() {
             {rows.map((one) => (
               <li key={one.id}>
                 <Link href={`/equipos/${one.id}`}>
+                  <Thumb icon="machine" />
                   <span>
                     <strong>{one.name}</strong>
                     <span className="cc-note cc-block">{[placeOf(one), meterOf(one.meter_value, one), one.failures[0]?.description].filter(Boolean).join(' · ')}</span>
@@ -58,7 +60,7 @@ export function Fleet() {
             <DataTable
               caption="Maquinaria y vehículos" rows={rows} rowKey={({ id }) => id} empty={null}
               columns={[
-                { key: 'name', header: 'Equipo', cell: ({ id, name }) => <Link href={`/equipos/${id}`}>{name}</Link> },
+                { key: 'name', header: 'Equipo', cell: ({ id, name }) => <span className="cc-named"><Thumb icon="machine" /><Link href={`/equipos/${id}`}>{name}</Link></span> },
                 { key: 'place', header: 'Está en', cell: placeOf },
                 { key: 'meter', header: 'Contador', numeric: true, cell: (one) => meterOf(one.meter_value, one) },
                 { key: 'service', header: 'Próximo servicio', numeric: true, cell: (one) => meterOf(one.next_maintenance_meter, one) },

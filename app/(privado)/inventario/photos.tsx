@@ -4,9 +4,16 @@ import { PickPhotos } from '@/components/files/pick-photos';
 import { useUpload } from '@/components/files/use-upload';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Icon, type IconName } from '@/components/ui/icon';
 import type { Prepared } from '@/lib/offline/photos';
 
 export type Photo = { id: string; status: 'pending' | 'ready' | 'failed' };
+
+/** What a list shows beside a name: the small copy of its photo, or an icon without one. */
+export function Thumb({ photo, icon }: { photo?: string | null | undefined; icon: IconName }) {
+  // eslint-disable-next-line @next/next/no-img-element -- a private file, already small
+  return photo ? <img className="cc-thumb" src={`/api/files/${photo}?size=thumbnail`} alt="" loading="lazy" /> : <span className="cc-thumb"><Icon name={icon} /></span>;
+}
 
 export function PhotoList({ photos, label }: { photos: Photo[]; label: string }) {
   const ready = photos.filter(({ status }) => status === 'ready');
