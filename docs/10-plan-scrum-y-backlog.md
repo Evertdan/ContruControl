@@ -4,7 +4,7 @@ Versión del 27 de diciembre de 2026. Los PRs, pantallas, rutas y reglas de cada
 
 ## Resumen
 
-El plan entrega ContruControl en 4 releases y 15 sprints de dos semanas: 82 historias y 324 puntos. El primer release útil es el cotizador, al cierre del Sprint 4.
+El plan entrega ContruControl en 4 releases y 15 sprints de dos semanas: 82 historias y 324 puntos. Después se agregaron [seis historias](#historias-agregadas-el-30-de-diciembre-de-2026), todavía sin puntos. El primer release útil es el cotizador, al cierre del Sprint 4.
 
 - **Orden:** cotizar, controlar la obra, cobrar, abastecer. Sigue los dolores que declara Roberto, el usuario de prioridad alta.
 - **Capacidad supuesta:** un desarrollador de tiempo completo con unos 20 puntos por sprint. Es una hipótesis: se recalibra con la velocidad real de los Sprints 1 y 2.
@@ -290,7 +290,7 @@ Los puntos usan la escala 1, 2, 3, 5, 8. La columna Ref. indica el documento de 
 | CC-805 | Como PO quiero probar un día completo en obra | 3 | Nueva | Un residente captura gastos, lista y bitácora en modo avión. Al reconectar, cero pérdidas y cero duplicados. Se prueba en Android y iPhone |
 | CC-806 | Como usuario quiero buscar en todo desde un solo lugar | 3 | 02 | Busca por texto o folio en clientes, obras, cotizaciones y proveedores. Devuelve solo lo que el rol puede ver. Sin resultados, lo dice y sugiere qué hacer |
 
-La tarifa de hora extra es un dato capturado por la empresa. Un contador debe validar la regla contra la Ley Federal del Trabajo antes de CC-802.
+La regla de la hora extra cambió: se paga al menos al doble y después al triple. Se construye en CC-807, según la [decisión 0004](decisiones/0004-reglas-del-product-owner.md).
 
 ## Backlog: R3 Cobra y compra
 
@@ -356,6 +356,19 @@ La tarifa de hora extra es un dato capturado por la empresa. Un contador debe va
 | CC-1404 | Como residente quiero que sea rápida y legible al sol | 3 | Nueva | Se usa bien en un Android económico y con red lenta. El contraste cumple WCAG AA. Las acciones principales funcionan con guantes |
 | CC-1405 | Como dueño quiero llevarme mis datos o cerrar mi cuenta | 3 | Nueva | Exporta datos y archivos. El cierre se confirma y tiene plazo de recuperación. Hay aviso de privacidad vigente |
 | CC-1406 | Como Product Owner quiero validar el producto con uso diario | 2 | Nueva | Una constructora lo usa a diario durante dos semanas sin fallas críticas abiertas. Se cumple la lista de seguridad de la guía 07 |
+
+### Historias agregadas el 30 de diciembre de 2026
+
+Salen de la [decisión 0004](decisiones/0004-reglas-del-product-owner.md). Las primeras cuatro van antes de la prueba de uso diario (CC-1406); CC-1008, antes de cobrar al primer cliente.
+
+| ID | Historia | Criterios de aceptación |
+| --- | --- | --- |
+| CC-807 | Pagar la prenómina conforme a la ley | Los cinco casos de la decisión 0004 dan su total exacto. José pasa a $5,600 |
+| CC-905 | Cobrar cada obra con su tipo de IVA | Cada obra es de 16 % o exenta. Una estimación de $37,000 con anticipo de $11,100 da $30,044 |
+| CC-606 | Cargar a la obra el IVA que no se recupera | Sin factura, en obra exenta o con un pago no permitido, la obra recibe el total |
+| CC-1007 | Registrar la retención de ISR con un cobro | Una factura de $11,600 con retención de 1.25 % queda pagada con $11,475 |
+| CC-1106 | Que nadie baje un precio para evitar la autorización | Solo un gerente o un Admin baja un precio. Quien corrige un pedido por encima del límite no lo autoriza |
+| CC-1008 | Facturar cada cobro de la suscripción | Cada cobro genera su CFDI en las siguientes 24 horas. Falta elegir el proveedor autorizado |
 
 ### Después del lanzamiento
 
