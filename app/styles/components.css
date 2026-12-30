@@ -647,3 +647,18 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-sources li { position: relative; }
 .cc-sources label { cursor: pointer; }
 .cc-sources label > svg { color: var(--cc-text-muted); }
+/* A purchase order: its options go over the dark card of a phone, and a material is one row there. */
+.cc-order { position: relative; display: grid; gap: var(--cc-space-3); }
+.cc-order .cc-money > div { display: block; }
+.cc-order dd :is(strong:not(.cc-amount), small) { display: block; }
+.cc-order dd { font-weight: 400; }
+.cc-order dd strong { font-weight: 700; }
+@media (max-width: 1023px) {
+  .cc-order dt { color: inherit; }
+  .cc-order dd strong:not(.cc-amount) { display: inline; }
+  .cc-order dd :is(strong, small).cc-view__wide, .cc-order .cc-money > div.cc-view__wide { display: none; }
+  .cc-order .cc-amount { display: block; font-size: 2rem; }
+  .cc-order > .cc-btn--icon { position: absolute; inset: 2rem var(--cc-space-3) auto auto; color: inherit; }
+  .cc-lines .cc-table tr { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--cc-space-3); }
+  .cc-lines .cc-table td::before, .cc-lines .cc-table td:not(:first-child, :last-child) { display: none; }
+}

@@ -13,7 +13,7 @@ import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { canDo, type Order } from '../order';
 
-type Step = 'submit' | 'approve' | 'reopen' | 'reject' | 'cancel';
+export type Step = 'submit' | 'approve' | 'reopen' | 'reject' | 'cancel';
 const asks = {
   submit: { title: '¿Enviar el pedido?', confirm: 'Enviar', detail: 'Toma su folio. Si pasa tu límite, espera autorización antes de compartirse.' },
   approve: { title: '¿Autorizar este pedido?', confirm: 'Autorizar', detail: 'Ya se podrá compartir con el proveedor y recibir.' },
@@ -24,21 +24,22 @@ const reasons = {
   cancel: { title: 'Cancelar pedido', confirm: 'Cancelar pedido', detail: ({ status, project_id, subtotal_cents }: Order) => (status === 'approved' ? `${project_id ? `Se liberan ${money(subtotal_cents)} del presupuesto. ` : ''}Avisa al proveedor: no le llega ningún mensaje automático.` : 'No se puede deshacer.') },
 };
 
+// Once it is approved, only whoever approves orders changes it.
+const canChange = (member: Parameters<typeof canDo>[0], order: Order) => canDo(member, 'order.update', order) && (order.status !== 'approved' || (order.receptions.length === 0 && Boolean(permissions['order.approve'][member.organization.role])));
+export const canCancel = (member: Parameters<typeof canDo>[0], order: Order) => ['draft', 'pending_approval', 'approved'].includes(order.status) && canChange(member, order);
+
 /** What this person can do now with the order. The server checks each one again. */
-export function Decide({ order, onChange }: { order: Order; onChange: () => void }) {
+export function Decide({ order, onChange, step, setStep }: { order: Order; onChange: () => void; /** A phone asks to cancel from its options. */ step?: Step; setStep: (step?: Step) => void }) {
   const member = useMember();
   const { syncNow } = useOffline();
   const { busy, problem, send } = useSend();
-  const [step, setStep] = useState<Step>();
   const [reason, setReason] = useState('');
   const [isMissing, setIsMissing] = useState(false);
-  const { id, version, status, created_by, submitted_by, required_approver, items, receptions } = order;
+  const { id, version, status, created_by, submitted_by, required_approver, items } = order;
   const { role } = member.organization;
   const isMine = [created_by, submitted_by].includes(member.userId);
   const canApprove = status === 'pending_approval' && canDo(member, 'order.approve', order) && (role === 'admin' || (!isMine && required_approver !== 'admin'));
-  const isUntouched = receptions.length === 0;
-  // Once it is approved, only whoever approves orders changes it.
-  const canChange = canDo(member, 'order.update', order) && (status !== 'approved' || (isUntouched && Boolean(permissions['order.approve'][role])));
+  const isChangeable = canChange(member, order);
   const close = () => { setStep(undefined); setReason(''); setIsMissing(false); };
   async function run(chosen: Step) {
     const why = reason.trim();
@@ -51,17 +52,17 @@ export function Decide({ order, onChange }: { order: Order; onChange: () => void
   }
   const ask = step && step in asks ? (step as keyof typeof asks) : undefined;
   const why = step && step in reasons ? (step as keyof typeof reasons) : undefined;
-  if (!canApprove && !canChange) return null;
+  if (!canApprove && !isChangeable) return null;
   return (
     <>
       {problem && !why && <Alert tone="error" action={['VERSION_CONFLICT', 'INVALID_TRANSITION'].includes(problem.code ?? '') ? <Button variant="tertiary" onClick={onChange}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
       <div className="cc-row">
         {canApprove && <Button onClick={() => setStep('approve')}>Autorizar</Button>}
         {canApprove && <Button variant="secondary" onClick={() => setStep('reject')}>Rechazar</Button>}
-        {canChange && status === 'draft' && items.length > 0 && <Button onClick={() => setStep('submit')}>Enviar pedido</Button>}
-        {canChange && status === 'draft' && <Link className="cc-btn cc-btn--secondary" href={`/pedidos/nuevo?id=${id}`}>Editar</Link>}
-        {canChange && ['rejected', 'approved'].includes(status) && <Button variant="secondary" onClick={() => setStep('reopen')}>{status === 'rejected' ? 'Corregir' : 'Editar'}</Button>}
-        {canChange && ['draft', 'pending_approval', 'approved'].includes(status) && <Button variant="tertiary" onClick={() => setStep('cancel')}>Cancelar pedido</Button>}
+        {isChangeable && status === 'draft' && items.length > 0 && <Button onClick={() => setStep('submit')}>Enviar pedido</Button>}
+        {isChangeable && status === 'draft' && <Link className="cc-btn cc-btn--secondary" href={`/pedidos/nuevo?id=${id}`}>Editar</Link>}
+        {isChangeable && ['rejected', 'approved'].includes(status) && <Button variant="secondary" onClick={() => setStep('reopen')}>{status === 'rejected' ? 'Corregir' : 'Editar'}</Button>}
+        {canCancel(member, order) && <Button variant="tertiary" className="cc-only-desktop" onClick={() => setStep('cancel')}>Cancelar pedido</Button>}
       </div>
       <ConfirmDialog open={Boolean(ask)} title={ask ? asks[ask].title : ''} confirm={ask ? asks[ask].confirm : ''} danger={false} busy={busy} onConfirm={() => { if (ask) void run(ask); }} onClose={close}>
         <p>{ask && asks[ask].detail}</p>
