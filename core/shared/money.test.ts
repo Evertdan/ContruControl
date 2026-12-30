@@ -92,3 +92,7 @@ test('template: fixed part, surface and levels', () => {
 test('a decimal comes back as it was written', () => {
   for (const value of ['0', '100', '0.5', '12.0001', '50']) expect(m.decimalText(m.dec(value))).toBe(value);
 });
+test('an amount as it is written, and nothing when its commas do not group thousands', () => {
+  expect(['1,150.50', '$1,250', '12,500,000', '0.5', '0', '0125'].map(m.centsOf)).toEqual([1_150_50, 1_250_00, 12_500_000_00, 50, 0, 125_00]);
+  expect(['0,125', '012,500', '0,000', '12,50', '2,5', '1,2,3', ''].map(m.centsOf)).toEqual(Array(7).fill(undefined));
+});

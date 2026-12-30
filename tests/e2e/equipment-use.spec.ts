@@ -75,3 +75,30 @@ test('the shortcut of the fuel opens its form', async ({ page }) => {
   await expect(page.getByLabel('Combustible')).toBeChecked();
   await expect(page.getByRole('button', { name: 'Guardar combustible' })).toBeVisible();
 });
+
+test('«2,5» liters are two and a half, and the server answers for what cannot be read', async ({ page }) => {
+  const phone = await open(page, `${digger}&registro=combustible`);
+  await page.getByLabel('¿Cuánto pagaste?').fill('70');
+  await page.getByLabel('Litros').fill('1,2,3');
+  await page.getByLabel('Contador').fill('2,502.5');
+  await page.getByRole('button', { name: 'Guardar combustible' }).click();
+  await expect(page.getByText('Combustible registrado')).toBeVisible();
+  await page.goto(`/equipos/uso?equipo=${digger}&registro=combustible`);
+  await page.getByLabel('¿Cuánto pagaste?').fill('70');
+  await page.getByLabel('Litros').fill('2,5');
+  await page.getByRole('button', { name: 'Guardar combustible' }).click();
+  await expect(page.getByText('Combustible registrado')).toBeVisible();
+  expect(phone.events).toMatchObject([{ liters: '1,2,3', meter_value: '2502.5' }, { liters: '2.5', meter_value: '' }]);
+});
+
+test('without a project the use is charged to none', async ({ page }) => {
+  const phone = await open(page, digger);
+  await page.getByLabel('Contador final').fill('2502,5');
+  await expect(page.getByText('Cargo a la obra: $625.00')).toBeVisible();
+  await page.getByLabel('Obra', { exact: true }).selectOption('Sin obra');
+  await expect(page.getByText('2.5 h × $250.00 = $625.00. Sin obra, no se carga a ninguna.')).toBeVisible();
+  await expect(page.getByText('Cargo a la obra')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Guardar uso' }).click();
+  await expect(page.getByText('La ficha del equipo ya se actualizó.')).toBeVisible();
+  expect(phone.sent).toMatchObject([{ meter_value: '2502.5', project_id: null }]);
+});

@@ -44,6 +44,7 @@ test('a percentage becomes the quantity that is saved, and all that is left is t
   expect(percentOf('1', '3')).toBe('33.33');
   expect(quantityOf('80', { quantity: '1', pending_quantity: '1' })).toBe('0.8');
   expect(quantityOf('12,5', { quantity: '33.33', pending_quantity: '33.33' })).toBe('4.1663');
+  expect(quantityOf('0,5', { quantity: '100', pending_quantity: '100' })).toBe('0.5');
   expect(quantityOf('66.67', { quantity: '3', pending_quantity: '2' })).toBe('2');
-  for (const wrong of ['', '0', '-1', '66.68', '101', 'todo', '1.234']) expect(quantityOf(wrong, { quantity: '3', pending_quantity: '2' }), wrong).toBeUndefined();
+  for (const wrong of ['', '0', '-1', '66.68', '101', 'todo', '1.234', '1,2,3', '1,250', ',5']) expect(quantityOf(wrong, { quantity: '3', pending_quantity: '2' }), wrong).toBeUndefined();
 });

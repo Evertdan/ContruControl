@@ -64,6 +64,13 @@ test('uses the categories that the project has and explains each wrong row', asy
   expect((await lineNames()).sort()).toEqual(['Losas', 'Muros']);
 });
 
+test('a decimal comma is read, and a quantity that cannot be read is a wrong row', async () => {
+  const quantities = ['0,125', '2,5', '1,250', '012,500', '1,2,3', '12,5000'];
+  const { body } = await upload([titles, ...quantities.map((quantity, i) => `Muros,Dala ${i},m,"${quantity}",10,12`), 'Muros,Losa,m,1,"0,125",12'].join('\n'));
+  expect((await saved()).map(({ quantity }: { quantity: string }) => quantity)).toEqual(['0.125', '2.5', '1250']);
+  expect(body.problems.map(({ row }: { row: number }) => row)).toEqual([5, 6, 7, 8]);
+});
+
 test('a project has up to 200 categories', async () => {
   const { body } = await upload([titles, ...Array.from({ length: 201 }, (_, i) => `Partida ${i},Castillo,m,1,10,12`), 'Partida 0,Dala,m,1,10,12'].join('\n'));
   expect([body.imported, body.new_categories.length, body.problems]).toEqual([201, 200, [{ row: 202, name: 'Castillo', problem: 'Una obra puede tener hasta 200 partidas' }]]);

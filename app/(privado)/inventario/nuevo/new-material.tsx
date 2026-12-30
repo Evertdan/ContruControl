@@ -8,6 +8,7 @@ import { SelectField, TextField } from '@/components/ui/field';
 import { StatePanel } from '@/components/ui/states';
 import { useSend } from '@/components/use-send';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { useOwnPlaces } from '../own-places';
 import { AddPhotos } from '../photos';
 
@@ -40,7 +41,7 @@ function Form({ onSaved }: { onSaved: (one: { id: string; name: string }) => voi
     const cents = cost ? centsOf(cost) : 0;
     setWrong(cents === undefined ? 'Escribe el costo con números.' : undefined);
     if (cents === undefined) return;
-    const start = place ? { location_id: place, quantity: quantity || '0', unit_cost_cents: cents, minimum_quantity: minimum || null } : null;
+    const start = place ? { location_id: place, quantity: numberText(quantity ?? '') || '0', unit_cost_cents: cents, minimum_quantity: numberText(minimum ?? '') || null } : null;
     if (await send('POST', '/api/materials', { id, name, unit, category, start })) onSaved({ id, name: name! });
   }
   const { fields = {} } = problem ?? {};

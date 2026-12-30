@@ -8,6 +8,7 @@ import { TextAreaField, TextField } from '@/components/ui/field';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
+import { numberText } from '@/core/shared/number';
 import { ConceptPicker, type Picked } from './concept-picker';
 
 const amounts = [['fixed_quantity', 'Cantidad fija'], ['per_m2', 'Por m² de obra'], ['per_level', 'Por nivel']] as const;
@@ -30,7 +31,7 @@ function TemplateForm({ template, onReload }: { template?: Template; onReload?: 
     event.preventDefault();
     if (busy) return;
     const { name, description } = Object.fromEntries(new FormData(event.currentTarget));
-    const rules = items.map(({ concept_id, fixed_quantity, per_m2, per_level }) => ({ concept_id, fixed_quantity: fixed_quantity.trim() || '0', per_m2: per_m2.trim() || '0', per_level: per_level.trim() || '0' }));
+    const rules = items.map(({ concept_id, fixed_quantity, per_m2, per_level }) => ({ concept_id, fixed_quantity: numberText(fixed_quantity.trim()) || '0', per_m2: numberText(per_m2.trim()) || '0', per_level: numberText(per_level.trim()) || '0' }));
     const saved = template
       ? await send<Template>('PATCH', `/api/quote-templates/${template.id}`, { name, description, items: rules, version: template.version })
       : await send<Template>('POST', '/api/quote-templates', { name, description, items: rules, id: newId });

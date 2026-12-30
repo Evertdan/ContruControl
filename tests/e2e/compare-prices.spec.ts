@@ -32,6 +32,8 @@ test('the cheapest comes first, with what is saved in what will be bought', asyn
   await expect(page.getByText('Más barato', { exact: true })).toHaveCount(1);
   await page.getByLabel('¿Cuánto vas a comprar?').fill('50');
   await expect(page.getByText('$6.00 por bulto: $300.00 en 50. No incluye flete.')).toBeVisible();
+  await page.getByLabel('¿Cuánto vas a comprar?').fill('2,5');
+  await expect(page.getByText('$15.00 en 2.5.')).toBeVisible();
   expect(await violations(page)).toEqual([]);
   if (isMobile) return;
   await expect(page.getByText('No vende')).toBeVisible();

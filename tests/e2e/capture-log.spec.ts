@@ -62,8 +62,11 @@ test('a day is captured without a signal, with the people of the list', async ({
   await expect(page.getByText('60 % · Segundo nivel · Avanzó')).toBeVisible();
   await page.getByRole('button', { name: 'Agregar material' }).click();
   await sheet.getByRole('textbox', { name: 'Material' }).fill('Cemento');
-  await sheet.getByLabel('Cantidad').fill('12,5');
   await sheet.getByLabel('Unidad').fill('bulto');
+  await sheet.getByLabel('Cantidad').fill('12,5000');
+  await sheet.getByRole('button', { name: 'Agregar' }).click();
+  await expect(sheet.getByText('Escribe una cantidad mayor a cero.')).toBeVisible();
+  await sheet.getByLabel('Cantidad').fill('12,5');
   await sheet.getByRole('button', { name: 'Agregar' }).click();
   await page.getByRole('button', { name: 'Agregar incidente' }).click();
   await sheet.getByLabel('Tipo de incidente').selectOption('delay');

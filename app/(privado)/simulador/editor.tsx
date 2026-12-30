@@ -7,6 +7,7 @@ import { TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { toPercent, toRate } from '@/core/shared/percent';
 import { lineTotal, simulate } from '@/core/simulator/domain/simulate';
 import { money } from '../finanzas/movement-status';
@@ -14,7 +15,7 @@ import { goalOf, marginOf, type WholeSimulation } from './simulation';
 
 type Line = { key: string; description: string; unit: string; quantity: string; cost: string };
 const amount = /^\d{1,10}(\.\d{1,4})?$/;
-const clean = (text: string) => text.trim().replaceAll(',', '');
+const clean = (text: string) => numberText(text.trim());
 const pesos = (cents: number) => (cents / 100).toFixed(2);
 /** What is not written yet counts as zero while it is simulated; saving asks for it. */
 const costOf = ({ quantity, cost }: Line) => ({ quantity: amount.test(clean(quantity)) ? clean(quantity) : '0', unit_cost_cents: centsOf(cost) ?? 0 });
@@ -28,12 +29,12 @@ export function Editor({ ref, simulation, onSaved, onReload }: Props & { ref?: R
   const [target, setTarget] = useState(toPercent(simulation?.target_margin ?? '0.25'));
   const [lines, setLines] = useState<Line[]>(() => (simulation?.items ?? []).map(({ description, unit, quantity, unit_cost_cents }, place) => ({ key: String(place), description, unit, quantity, cost: pesos(unit_cost_cents) })));
   const [step, setStep] = useState<'add' | 'save'>();
-  const rate = toRate(target);
+  const rate = toRate(clean(target));
   const isTarget = /^0(\.\d{1,6})?$/.test(rate);
   const price_cents = centsOf(price) ?? 0;
   const result = simulate(lines.map(costOf), price_cents, isTarget ? rate : '0');
   const change = (key: string, part: Partial<Line>) => setLines((all) => all.map((one) => (one.key === key ? { ...one, ...part } : one)));
-  const missing = price_cents <= 0 ? 'Escribe el precio de venta.' : !isTarget ? 'Escribe un margen menor a 100 %.' : lines.length === 0 ? 'Agrega al menos un costo.' : lines.some((one) => Number(costOf(one).quantity) === 0) ? 'Escribe la cantidad de cada costo.' : undefined;
+  const missing = price_cents <= 0 ? 'Escribe el precio de venta.' : !isTarget ? 'Escribe un margen menor a 100 %.' : lines.length === 0 ? 'Agrega al menos un costo.' : lines.some((one) => Number(costOf(one).quantity) === 0) ? 'Escribe la cantidad de cada costo.' : lines.some(({ cost }) => centsOf(cost) === undefined) ? 'Escribe cada costo con números.' : undefined;
   const [isTried, setIsTried] = useState(false);
   const goal = goalOf({ margin_bp: result.margin_bp, target_margin: isTarget ? rate : '0' }, result.reaches_target);
   const written = JSON.stringify([price, target, lines]);
@@ -78,7 +79,7 @@ export function Editor({ ref, simulation, onSaved, onReload }: Props & { ref?: R
                   <p className="cc-row"><strong>{one.description}</strong><span className="cc-amount">{money(Number(lineTotal(costOf(one))))}</span></p>
                   <div className="cc-pair">
                     <TextField label={`Cantidad, ${one.unit}`} inputMode="decimal" autoComplete="off" value={one.quantity} onChange={(event) => change(one.key, { quantity: event.target.value })} />
-                    <TextField label="Costo" inputMode="decimal" autoComplete="off" value={one.cost} onChange={(event) => change(one.key, { cost: event.target.value })} />
+                    <TextField label="Costo" inputMode="decimal" autoComplete="off" value={one.cost} error={centsOf(one.cost) === undefined ? 'Escribe el costo.' : undefined} onChange={(event) => change(one.key, { cost: event.target.value })} />
                   </div>
                   <Button variant="tertiary" onClick={() => setLines((all) => all.filter(({ key }) => key !== one.key))}>Quitar {one.description}</Button>
                 </div></li>

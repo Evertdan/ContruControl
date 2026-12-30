@@ -51,7 +51,7 @@ test('the week shows who has no list, and a day is corrected with its reason', a
   const dialog = page.getByRole('dialog', { name: 'Corregir asistencia' });
   await expect(dialog.getByText('Sáb 24 · sin lista')).toBeVisible();
   await expect(dialog.getByLabel('Motivo')).toHaveCount(0);
-  await dialog.getByLabel('Horas extra').fill('1.5');
+  await dialog.getByLabel('Horas extra').fill('1,5');
   expect(await violations(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await expect(dialog).toHaveCount(0);

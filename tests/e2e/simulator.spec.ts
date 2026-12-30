@@ -97,3 +97,23 @@ test('its actions are beside the title of a desktop and below on a phone, where 
   }
   await expect(page.getByRole('link', { name: 'Comparar' })).toHaveCount(isMobile ? 0 : 1);
 });
+
+test('«2,5» is two and a half, and a cost that cannot be read is not saved as zero', async ({ page }) => {
+  const server = await open(page, '/simulador/s1');
+  const labor = page.getByRole('group', { name: 'Mano de obra' });
+  await labor.getByLabel('Cantidad, jornal').fill('2,5');
+  await expect(labor.getByText('$1,000.00')).toBeVisible();
+  for (const wrong of ['', 'abc', '1,2']) {
+    await labor.getByLabel('Costo').fill(wrong);
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(labor.getByText('Escribe el costo.')).toBeVisible();
+    await expect(page.getByText('Escribe cada costo con números.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Guardar simulación' })).toHaveCount(0);
+  }
+  expect(await violations(page)).toEqual([]);
+  await labor.getByLabel('Costo').fill('0');
+  await expect(labor.getByText('Escribe el costo.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Guardar simulación' }).getByRole('button', { name: 'Guardar' }).click();
+  await expect.poll(() => server.sent[0]?.body?.items).toEqual([{ ...items[0], quantity: '2.5', unit_cost_cents: 0 }, ...items.slice(1)]);
+});

@@ -6,13 +6,14 @@ import { SelectField, TextField } from '@/components/ui/field';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { centsOf, hourlyCost } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { type Equipment, perHour } from './equipment';
 
 type Operator = { id: string; name: string; daily_wage_cents?: number; work_hours: string };
 type Said = Record<'name' | 'monthly_cost' | 'monthly_hours' | 'fuel_liters_per_hour' | 'fuel_price' | 'maintenance_interval' | 'meter_value' | 'operator_employee_id' | 'project_id', string>;
 const pesos = (cents: number | undefined) => (cents === undefined ? '' : (cents / 100).toFixed(2));
-/** What is written as a number, without its commas. Empty when it is not one. */
-const plainNumber = (text: string) => { const clean = text.replaceAll(',', '').trim(); return /^\d+(\.\d{1,6})?$/.test(clean) ? clean : ''; };
+/** What is written as a number. Empty when it is not one. */
+const plainNumber = (text: string) => { const clean = numberText(text).trim(); return /^\d+(\.\d{1,6})?$/.test(clean) ? clean : ''; };
 
 /** The projects that are active. */
 export function ProjectField(props: Omit<ComponentProps<typeof SelectField>, 'children'>) {
@@ -54,11 +55,11 @@ export function EquipmentForm({ equipment, onDone, onReload }: { equipment?: Equ
     setWrong(missing);
     if (Object.keys(missing).length > 0) return;
     const body = {
-      name: said.name, kind: chosenKind, ownership, monthly_cost_cents, fuel_price_cents, monthly_hours: said.monthly_hours.replaceAll(',', '') || '0', fuel_liters_per_hour: said.fuel_liters_per_hour.replaceAll(',', '') || '0',
-      maintenance_interval: said.maintenance_interval.replaceAll(',', ''), operator_employee_id: said.operator_employee_id || null,
+      name: said.name, kind: chosenKind, ownership, monthly_cost_cents, fuel_price_cents, monthly_hours: numberText(said.monthly_hours) || '0', fuel_liters_per_hour: numberText(said.fuel_liters_per_hour) || '0',
+      maintenance_interval: numberText(said.maintenance_interval), operator_employee_id: said.operator_employee_id || null,
     };
     const id = equipment?.id ?? newId;
-    if (await (equipment ? send('PATCH', `/api/equipment/${id}`, { ...body, version: equipment.version }) : send('POST', '/api/equipment', { ...body, id, meter_unit: unit, meter_value: said.meter_value.replaceAll(',', ''), project_id: said.project_id || null }))) onDone(id);
+    if (await (equipment ? send('PATCH', `/api/equipment/${id}`, { ...body, version: equipment.version }) : send('POST', '/api/equipment', { ...body, id, meter_unit: unit, meter_value: numberText(said.meter_value), project_id: said.project_id || null }))) onDone(id);
   }
   const choice = <Value extends string>(legend: string, name: string, chosen: Value, choose: (value: Value) => void, options: [Value, string][]) => (
     <fieldset className="cc-choices">

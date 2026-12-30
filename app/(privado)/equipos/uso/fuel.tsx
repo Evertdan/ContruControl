@@ -9,6 +9,7 @@ import { StatePanel } from '@/components/ui/states';
 import { useSend } from '@/components/use-send';
 import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import type { Machine } from '../capture';
 import { meterOf } from '../equipment';
 import { PaymentFields } from '../payment-fields';
@@ -32,7 +33,7 @@ export function Fuel({ machine }: { machine: Machine }) {
     setWrong(total_cents ? undefined : 'Escribe cuánto pagaste.');
     if (!total_cents) return;
     const body = {
-      id, type: 'fuel', liters: said.liters?.replaceAll(',', ''), total_cents, payment_method: said.payment_method, has_invoice: Boolean(said.has_invoice), meter_value: said.meter_value?.replaceAll(',', ''),
+      id, type: 'fuel', liters: numberText(said.liters ?? ''), total_cents, payment_method: said.payment_method, has_invoice: Boolean(said.has_invoice), meter_value: numberText(said.meter_value ?? ''),
       occurred_on: said.occurred_on, project_id: projectId || null, budget_category_id: lineId || null,
     };
     if (await send('POST', `/api/equipment/${machine.id}/events`, body)) setIsDone(true);

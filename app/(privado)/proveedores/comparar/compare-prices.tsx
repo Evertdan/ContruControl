@@ -9,6 +9,7 @@ import { useMember } from '@/components/navigation/member';
 import { useAskedId } from '@/components/use-asked-id';
 import { useLoad } from '@/components/use-load';
 import { mul } from '@/core/shared/money';
+import { numberText } from '@/core/shared/number';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { History, type Price } from '../producto/[id]/history';
@@ -54,7 +55,7 @@ function Offers({ id }: { id: string }) {
   if (!material) return <LoadProblem status={status} title="No pudimos comparar este material" onRetry={reload} />;
   const { unit, offers: [cheapest, next, ...others] } = material;
   if (!cheapest) return <Message title="Nadie lo vende todavía" detail="Agrégalo en los precios de un proveedor y lígalo a este material." />;
-  const amount = quantity.trim().replaceAll(',', '');
+  const amount = numberText(quantity.trim());
   const isAmount = /^\d{1,9}(\.\d{1,4})?$/.test(amount) && Number(amount) > 0;
   return (
     <>

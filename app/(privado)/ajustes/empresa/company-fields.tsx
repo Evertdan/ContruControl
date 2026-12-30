@@ -4,6 +4,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextAreaField, TextField } from '@/components/ui/field';
 import { useSend } from '@/components/use-send';
+import { numberText } from '@/core/shared/number';
 import { toPercent, toRate } from '@/core/shared/percent';
 import { DocumentPreview } from './document-preview';
 
@@ -23,7 +24,7 @@ export function CompanyFields({ id, company, canEdit, onEdit, onReload, onDone }
     // Every field travels, so the limits that have their own screen go as they are.
     const { logo_file_id: _, ...current } = company;
     const days = written.quote_validity_days!.trim();
-    const body = { ...current, ...written, tax_rate: toRate(written.tax_rate!), progress_gap_alert: toRate(written.progress_gap_alert!), quote_validity_days: days ? Number(days) : null };
+    const body = { ...current, ...written, tax_rate: toRate(numberText(written.tax_rate!)), progress_gap_alert: toRate(numberText(written.progress_gap_alert!)), quote_validity_days: days ? Number(days) : null };
     if (await send('PATCH', '/api/settings/organization', body)) onDone();
   }
   const text = (name: keyof Texts | 'name') => ({ name, defaultValue: company[name] ?? '', error: errors[name] });

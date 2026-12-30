@@ -27,9 +27,9 @@ test('a material is added with what there is, its cost, its minimum and a photo'
   server.problem = { code: 'VALIDATION_FAILED', message: 'Revisa los datos del material.', fields: { unit: 'Escribe la unidad.' } };
   await page.getByLabel('Material', { exact: true }).fill('Cemento gris 50 kg');
   await page.getByLabel('Está en').selectOption('Casa García');
-  await page.getByLabel('Cantidad').fill('12');
+  await page.getByLabel('Cantidad').fill('12,5');
   await page.getByLabel('Costo unitario').fill('185');
-  await page.getByLabel('Mínimo').fill('30');
+  await page.getByLabel('Mínimo').fill('2,5');
   await page.getByRole('button', { name: 'Guardar material' }).click();
   await expect(page.getByText('Escribe la unidad.')).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -38,7 +38,7 @@ test('a material is added with what there is, its cost, its minimum and a photo'
   await page.getByRole('button', { name: 'Guardar material' }).click();
   await expect(page.getByText('Material guardado')).toBeVisible();
   const { body } = server.sent.at(-1)!;
-  expect(body).toEqual({ id: expect.any(String), name: 'Cemento gris 50 kg', unit: 'bultos', category: '', start: { location_id: garcia, quantity: '12', unit_cost_cents: 185_00, minimum_quantity: '30' } });
+  expect(body).toEqual({ id: expect.any(String), name: 'Cemento gris 50 kg', unit: 'bultos', category: '', start: { location_id: garcia, quantity: '12.5', unit_cost_cents: 185_00, minimum_quantity: '2.5' } });
   const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   await page.locator('input[type=file]').last().setInputFiles({ name: 'cemento.png', mimeType: 'image/png', buffer: pixel });
   await page.getByRole('button', { name: 'Subir fotos' }).click();

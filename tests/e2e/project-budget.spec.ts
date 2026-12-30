@@ -140,7 +140,7 @@ test('concepts are added, edited and removed, and a file is reviewed before impo
   await page.getByLabel('Partida', { exact: true }).selectOption('Cimentación');
   await page.getByLabel('Concepto', { exact: true }).fill('Excavación');
   await page.getByLabel('Unidad').fill('m³');
-  await page.getByLabel('Cantidad').fill('40.5');
+  await page.getByLabel('Cantidad').fill('40,5');
   await page.getByLabel('Costo unitario').fill('200');
   await page.getByLabel('Precio unitario').fill('250.00');
   expect(await violations(page)).toEqual([]);

@@ -35,7 +35,7 @@ test('a machine is added, and its cost of an hour is calculated while it is writ
   await page.getByLabel('Horas al mes').fill('0.1234567');
   await expect(page.getByText('Sin datos')).toBeVisible();
   await page.getByLabel('Horas al mes').fill('160');
-  await page.getByLabel('Litros por hora').fill('7');
+  await page.getByLabel('Litros por hora').fill('7,0');
   await page.getByLabel('Precio por litro').fill('25');
   await page.getByLabel('Operador').selectOption('Luis Hernández');
   await page.getByLabel('Está en').selectOption('Casa García');
@@ -45,7 +45,7 @@ test('a machine is added, and its cost of an hour is calculated while it is writ
   await expect(page).toHaveURL(/\/equipos\/[0-9a-f-]{36}$/);
   expect(server.sent[0]!.body).toEqual({
     id: expect.any(String), name: 'Retroexcavadora', kind: 'machinery', ownership: 'owned', meter_unit: 'hours', meter_value: '2500', maintenance_interval: '500', monthly_cost_cents: 40_000_00, monthly_hours: '160',
-    fuel_liters_per_hour: '7', fuel_price_cents: 25_00, operator_employee_id: 'e1', project_id: 'p1',
+    fuel_liters_per_hour: '7.0', fuel_price_cents: 25_00, operator_employee_id: 'e1', project_id: 'p1',
   });
 });
 

@@ -1,4 +1,5 @@
 import { dec, estimate, partialLine } from '../../shared/money.ts';
+import { numberText } from '../../shared/number.ts';
 
 /** A concept of the budget with what the other estimates of the project already took from it. */
 export type BudgetedItem = { id: string; name: string; unit: string; category: string; quantity: string; unit_price_cents: number; total_price_cents: number; taken: { quantity: string; total: string }[] };
@@ -60,7 +61,7 @@ export const percentOf = (quantity: string, whole: string): string => plain(((de
  * its percentage was rounded. Without a quantity when it is not a percentage, is nothing or is more than what is left.
  */
 export function quantityOf(percent: string, { quantity, pending_quantity: left }: Whole): string | undefined {
-  const typed = percent.trim().replace(',', '.');
+  const typed = numberText(percent.trim());
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(typed)) return undefined;
   if (dec(typed) === dec(percentOf(left, quantity))) return left;
   const asked = ((dec(quantity) * dec(typed) + 5_000_000_000n) / 10_000_000_000n) * 100n;

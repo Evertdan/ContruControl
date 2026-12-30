@@ -157,7 +157,7 @@ test('a project is created once with its client, its advance and its people', as
   await page.getByLabel('Contrato sin IVA').fill('480,000.00');
   await page.getByLabel('Inicio').fill('2026-02-09');
   await page.getByLabel('Días').fill('90');
-  await page.getByLabel('Anticipo %').fill('30');
+  await page.getByLabel('Anticipo %').fill('12,5');
   await page.getByLabel('Gerente').selectOption('María Pérez');
   await page.getByLabel('Residente').selectOption('Luis Hernández');
   await expect(page.getByRole('button', { name: 'Crear obra' }).filter({ visible: true })).toHaveCount(1);
@@ -168,7 +168,7 @@ test('a project is created once with its client, its advance and its people', as
   expect(await violations(page)).toEqual([]);
   await save();
   await expect(page).toHaveURL(`/proyectos/${sent[0]!.id}`);
-  expect(sent[1]).toEqual({ id: sent[0]!.id, client_id: client.id, name: 'Casa Ortega', location: 'Pachuca, Hidalgo', start_date: '2026-02-09', execution_days: 90, contract_cents: 480_000_00, advance_rate: '0.3', payment_terms: '', description: '', members: [maria.id, luis.id] });
+  expect(sent[1]).toEqual({ id: sent[0]!.id, client_id: client.id, name: 'Casa Ortega', location: 'Pachuca, Hidalgo', start_date: '2026-02-09', execution_days: 90, contract_cents: 480_000_00, advance_rate: '0.125', payment_terms: '', description: '', members: [maria.id, luis.id] });
 
   await page.goto(`/proyectos/nuevo?cliente=${client.id}`);
   await expect(page.getByRole('button', { name: 'Cambiar cliente' })).toBeVisible();

@@ -72,11 +72,13 @@ test('a new worker keeps their category, wage and overtime, and an error says wh
   await page.getByLabel('Sueldo por día').fill('350.50');
   await page.getByLabel('Paga horas extra').check();
   await page.getByLabel('Pago por hora extra').fill('45');
+  await page.getByLabel('Horas de jornada').fill('8,5');
+  await page.getByLabel('Horas de comida').fill('0,5');
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
   await save();
   await page.waitForURL('**/personal');
   expect(sent[0]).toMatchObject({ daily_wage_cents: null, pays_overtime: false, project_ids: [] });
-  expect(sent[1]).toEqual({ id: sent[0]!.id, name: 'Hugo Ramírez', kind: 'site', category: 'Yesero', work_hours: '8', lunch_hours: '1', phone: '', daily_wage_cents: 350_50, pays_overtime: true, overtime_rate_cents: 45_00, project_ids: [garcia.id] });
+  expect(sent[1]).toEqual({ id: sent[0]!.id, name: 'Hugo Ramírez', kind: 'site', category: 'Yesero', work_hours: '8.5', lunch_hours: '0.5', phone: '', daily_wage_cents: 350_50, pays_overtime: true, overtime_rate_cents: 45_00, project_ids: [garcia.id] });
 });
 
 /** The record of one worker that changes with what is sent. */

@@ -7,7 +7,7 @@ const digger = {
 };
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
-async function open(page: Page, path: string, status = 'active') {
+async function open(page: Page, path: string, status = 'active', more = {}) {
   const server = { sent: [] as { path: string; body: Record<string, unknown> }[], problem: undefined as object | undefined };
   await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'manager', project_ids: ['p1'], limits: {} } } }));
@@ -15,7 +15,7 @@ async function open(page: Page, path: string, status = 'active') {
   await page.route(/\/api\/equipment/, (route) => {
     const request = route.request();
     if (request.method() === 'GET' && request.url().includes('/events')) return route.fulfill({ json: { data: [], next_cursor: null } });
-    if (request.method() === 'GET') return route.fulfill({ json: { ...digger, status } });
+    if (request.method() === 'GET') return route.fulfill({ json: { ...digger, status, ...more } });
     server.sent.push({ path: new URL(request.url()).pathname.replace('/api/equipment/q1/', ''), body: request.postDataJSON() });
     if (server.problem) return route.fulfill({ status: 409, json: { error: server.problem } });
     return route.fulfill({ status: 201, json: { ...digger, expense: { id: 't1', folio: 'GAS-2026-0010', status: 'approved' } } });
@@ -64,4 +64,15 @@ test('a service says when the next one is due, and leaves its expense', async ({
   await page.getByRole('button', { name: 'Guardar servicio' }).click();
   await expect(page.getByText('Su costo quedó como el gasto GAS-2026-0010.')).toBeVisible();
   expect(server.sent).toEqual([{ path: 'events', body: { id: expect.any(String), type: 'maintenance', service_type: 'preventive', description: 'Cambio de aceite y filtros', meter_value: '3000', next_meter: '', occurred_on: '2026-01-27', total_cents: 3_500_00, payment_method: 'cash', has_invoice: true } }]);
+});
+
+test('the next service of a vehicle is in kilometers, also with a decimal comma', async ({ page }) => {
+  const server = await open(page, '/equipos/q1/servicio', 'active', { meter_unit: 'km' });
+  await page.getByLabel('Contador').fill('3000,5');
+  await expect(page.getByText('Vacío: 3,500.5 km.')).toBeVisible();
+  await expect(page.getByLabel(/a las/)).toHaveCount(0);
+  await page.getByLabel('Siguiente servicio a los').fill('3,400');
+  await page.getByLabel('Qué se hizo').fill('Cambio de aceite');
+  await page.getByRole('button', { name: 'Guardar servicio' }).click();
+  await expect.poll(() => server.sent[0]?.body).toMatchObject({ meter_value: '3000.5', next_meter: '3400' });
 });
