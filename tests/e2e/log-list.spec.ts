@@ -3,8 +3,10 @@ import { expect, type Page, test } from '@playwright/test';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const norte = { ...garcia, id: '30000000-0000-4000-8000-000000000002', name: 'Bodega Norte' };
-const log = (last: number, log_date: string, more = {}) => ({ id: `60000000-0000-4000-8000-00000000000${last}`, type: 'daily', log_date, weather: 'rainy', workers_present: 6, status: 'closed', activities: ['Instalación eléctrica'], incidents: ['Falla en bomba'], photos: 2, ...more });
-const logs = [log(1, '2026-01-26'), log(2, '2026-01-25', { status: 'draft', type: 'visit', activities: [], incidents: [], photos: 0 })];
+const log = (last: number, log_date: string, more = {}) => ({ id: `60000000-0000-4000-8000-00000000000${last}`, type: 'daily', log_date, weather: 'rainy', workers_present: 6, status: 'closed', activities: ['Instalación eléctrica'], incidents: ['Falla en bomba'], photos: 2, photo_id: null as string | null, ...more });
+const logs = [log(1, '2026-01-26', { photo_id: '80000000-0000-4000-8000-000000000001' }), log(2, '2026-01-25', { status: 'draft', type: 'visit', activities: [], incidents: [], photos: 0 })];
+/** A phone names a day in its row; a desktop, in the link of its table. */
+const dayOf = (page: Page, isMobile: boolean, date: number) => page.getByRole('link', { name: isMobile ? new RegExp(`^${date} ene · `) : `${date} ene 2026` });
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path = '/bitacoras') {
@@ -21,16 +23,17 @@ async function open(page: Page, path = '/bitacoras') {
     const data = query.get('project_id') === garcia.id ? logs.filter(({ log_date }) => log_date >= (query.get('from') ?? '') && log_date <= (query.get('to') ?? '9')) : [];
     return route.fulfill({ json: { data, next_cursor: null, is_today_missing: query.get('project_id') === garcia.id } });
   });
+  await page.route('**/api/files/*', (route) => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="5" height="4"/>' }));
   await page.goto(path);
   return server;
 }
 
-test('the days of a project are listed, and a date is chosen in the calendar', async ({ page }) => {
+test('the days of a project are listed, and a date is chosen in the calendar', async ({ page, isMobile }) => {
   await open(page);
-  await expect(page.getByText('Instalación eléctrica. Falla en bomba')).toBeVisible();
+  await expect(page.getByText(isMobile ? 'Instalación eléctrica. Falla en bomba. 6 personas, 2 fotos.' : 'Instalación eléctrica. Falla en bomba').filter({ visible: true })).toBeVisible();
   await expect(page.getByText('Falta la bitácora de hoy.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Escribir la de hoy' })).toHaveCount(1);
-  await expect(page.getByText('Visita')).toBeVisible();
+  await expect(page.getByText('Visita').filter({ visible: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Elegir fecha' }).click();
   const sheet = page.getByRole('dialog');
@@ -43,27 +46,36 @@ test('the days of a project are listed, and a date is chosen in the calendar', a
   await expect(sheet.getByText('diciembre de 2025')).toBeVisible();
   await sheet.getByRole('button', { name: 'Mes siguiente' }).click();
   await sheet.getByRole('button', { name: '25 ene 2026, con bitácora' }).click();
-  await expect(page.getByRole('link', { name: '25 ene 2026' })).toBeVisible();
-  await expect(page.getByRole('link', { name: '26 ene 2026' })).toHaveCount(0);
+  await expect(dayOf(page, isMobile, 25)).toBeVisible();
+  await expect(dayOf(page, isMobile, 26)).toHaveCount(0);
   await page.getByRole('button', { name: 'Ver todas' }).click();
-  await expect(page.getByRole('link', { name: '26 ene 2026' })).toBeVisible();
+  await expect(dayOf(page, isMobile, 26)).toBeVisible();
   await page.getByLabel('Obra').selectOption(norte.id);
   await expect(page.getByText('Esta obra aún no tiene bitácoras')).toBeVisible();
 });
 
-test('without a signal, the ones of this phone are read, and an open one goes on', async ({ page }) => {
+test('without a signal, the ones of this phone are read, and an open one goes on', async ({ page, isMobile }) => {
   const server = await open(page);
-  await expect(page.getByRole('link', { name: '26 ene 2026' })).toBeVisible();
+  await expect(dayOf(page, isMobile, 26)).toBeVisible();
   server.isOffline = true;
   await page.reload();
   await expect(page.getByText('Son las bitácoras que guardó este dispositivo.')).toBeVisible();
-  await expect(page.getByText('Colado de cadenas')).toBeVisible();
-  await expect(page.getByRole('link', { name: '24 ene 2026' })).toHaveAttribute('href', /nueva\?id=/);
+  await expect(page.getByText(/Colado de cadenas/).filter({ visible: true })).toBeVisible();
+  await expect(dayOf(page, isMobile, 24)).toHaveAttribute('href', /nueva\?id=/);
 });
 
-test('a project has its own logs in a tab', async ({ page }) => {
+test('a project has its own logs in a tab', async ({ page, isMobile }) => {
   await open(page, `/proyectos/${garcia.id}/bitacora`);
   await expect(page.getByRole('navigation', { name: 'Secciones de la obra' }).getByRole('link', { name: 'Bitácora' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('link', { name: '26 ene 2026' })).toBeVisible();
   await expect(page.getByLabel('Obra', { exact: true })).toHaveCount(0);
+  if (isMobile) await expect(dayOf(page, isMobile, 26)).toBeVisible();
+  else {
+    await expect(page.getByRole('heading', { name: '26 ene 2026 · Lluvia' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ver bitácora del 26 ene 2026' })).toHaveText('Ver bitácora');
+    await expect(page.locator('img[src$="000000000001?size=thumbnail"]')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Todas las bitácoras' })).toHaveAttribute('href', '/bitacoras');
+    await page.getByRole('button', { name: 'Cambiar estado' }).click();
+    await expect(page.getByRole('dialog', { name: 'Cambiar estado' })).toBeVisible();
+  }
+  expect(await violations(page)).toEqual([]);
 });
