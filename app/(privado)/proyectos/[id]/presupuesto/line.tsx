@@ -29,9 +29,9 @@ export function LineBadge({ status }: Pick<Line, 'status'>) {
   return <Badge tone={tone} icon={icon}>{label}</Badge>;
 }
 
-export function LineAmounts({ line }: { line: Amounts }) {
-  const facts = [['Presupuesto', line.budget_cents], ['Ejercido', line.spent_cents], ['Comprometido', line.committed_cents], ['Disponible', line.available_cents]] as const;
-  return <dl className="cc-facts">{facts.map(([label, cents]) => <div key={label}><dt>{label}</dt><dd className={cents < 0 ? 'cc-negative' : undefined}>{money(cents)}</dd></div>)}</dl>;
+export function LineAmounts({ line, isDetail }: { line: Amounts; /** The screen of one line: what is left stands out. */ isDetail?: boolean }) {
+  const facts = [[isDetail ? 'Presupuestado' : 'Presupuesto', line.budget_cents], ['Ejercido', line.spent_cents], ['Comprometido', line.committed_cents], ['Disponible', line.available_cents]] as const;
+  return <dl className="cc-facts">{facts.map(([label, cents]) => <div key={label} className={isDetail && label === 'Disponible' ? 'cc-facts__total' : undefined}><dt>{label}</dt><dd className={cents < 0 ? 'cc-negative' : undefined}>{money(cents)}</dd></div>)}</dl>;
 }
 
 /** What was used of it, also what is ordered. */

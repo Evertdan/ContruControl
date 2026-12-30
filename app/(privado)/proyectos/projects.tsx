@@ -42,7 +42,7 @@ export function Projects() {
     <Screen title="Obras" subtitle={first && summary(first.counts)} needs="project.read" action={add}>
       <div className="cc-row">
         <TextField label="Buscar obra o cliente" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
-        <Filters filter={filter} seesMoney={seesMoney} onChange={setFilter} />
+        <Filters filter={filter} seesMoney={seesMoney} counts={first?.counts} q={q} onChange={setFilter} />
       </div>
       <div className="cc-pills" role="group" aria-label="Estado">
         {states.slice(0, 4).map(([value, label]) => <button key={value} type="button" className="cc-pill" aria-pressed={value === filter.status} onClick={() => setFilter({ ...filter, status: value })}>{label}</button>)}

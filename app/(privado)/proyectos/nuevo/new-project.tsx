@@ -50,24 +50,27 @@ function ProjectForm({ from }: { from: Client | undefined }) {
   const actions = <><Link className="cc-btn cc-btn--secondary" href="/proyectos">Cancelar</Link><Button type="submit" form="project" busy={busy}><Icon name="check" />Crear obra</Button></>;
   return (
     <Screen title="Nueva obra" back="/proyectos" needs="project.create" action={actions} footer={<Button type="submit" form="project" busy={busy}>Crear obra</Button>}>
-      <Alert tone="info">Si vienes de una cotización aceptada, conviértela y no captures dos veces.</Alert>
       {problem && <Alert tone="error">{problem.fields.members ?? problem.message}</Alert>}
-      {client ? (
-        <div className="cc-card">
-          <div className="cc-split"><p>Cliente<strong className="cc-block">{client.name}</strong></p><Button variant="tertiary" onClick={() => setClient(undefined)}>Cambiar cliente</Button></div>
-          {problem?.fields.client_id && <p className="cc-field__error">{problem.fields.client_id}</p>}
-        </div>
-      ) : <section className="cc-card cc-section" aria-label="Cliente"><ClientStep client={undefined} {...(problem?.fields.client_id && { error: problem.fields.client_id })} onChange={setClient} /></section>}
-      <form id="project" className="cc-form" onSubmit={submit} noValidate>
-        <WorkFields fields={problem?.fields}>
-          <div className="cc-row">
-            <TextField label="Contrato sin IVA" inputMode="decimal" name="contract" error={problem?.fields.contract_cents} />
-            <TextField label="Anticipo %" inputMode="decimal" name="advance" defaultValue="0" hint="Si hay anticipo, creamos su cuenta por cobrar." error={problem?.fields.advance_rate} />
+      <section className="cc-desktop-card cc-section" aria-labelledby="data">
+        <h2 id="data" className="cc-only-desktop">Datos</h2>
+        {client ? (
+          <div className="cc-card">
+            <div className="cc-split"><p>Cliente<strong className="cc-block">{client.name}</strong></p><Button variant="tertiary" onClick={() => setClient(undefined)}>Cambiar cliente</Button></div>
+            {problem?.fields.client_id && <p className="cc-field__error">{problem.fields.client_id}</p>}
           </div>
-          <div className="cc-row">{people('manager', 'Gerente', 'manager')}{people('resident', 'Residente', 'resident')}</div>
-          {team.status !== undefined && !team.data && <p className="cc-note">No pudimos cargar a tu equipo. Puedes asignarlo después.</p>}
-        </WorkFields>
-      </form>
+        ) : <section className="cc-card cc-section" aria-label="Cliente"><ClientStep client={undefined} {...(problem?.fields.client_id && { error: problem.fields.client_id })} onChange={setClient} /></section>}
+        <form id="project" className="cc-form" onSubmit={submit} noValidate>
+          <WorkFields fields={problem?.fields}>
+            <div className="cc-row">
+              <TextField label="Contrato sin IVA" inputMode="decimal" name="contract" error={problem?.fields.contract_cents} />
+              <TextField label="Anticipo %" inputMode="decimal" name="advance" defaultValue="0" hint="Si hay anticipo, creamos su cuenta por cobrar." error={problem?.fields.advance_rate} />
+            </div>
+            <div className="cc-row">{people('manager', 'Gerente', 'manager')}{people('resident', 'Residente', 'resident')}</div>
+            {team.status !== undefined && !team.data && <p className="cc-note">No pudimos cargar a tu equipo. Puedes asignarlo después.</p>}
+          </WorkFields>
+        </form>
+      </section>
+      <Alert tone="info">Si vienes de una cotización aceptada, conviértela y no captures dos veces.</Alert>
     </Screen>
   );
 }
