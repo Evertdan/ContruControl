@@ -67,9 +67,11 @@ export function Help() {
   const found = guides.filter(({ props }) => plain(`${props.title} ${props.detail} ${wordsOf(props.children)} ${props.words ?? ''}`).includes(plain(asked.trim())));
   return (
     <Screen title="Ayuda" back="/menu">
-      <TextField label="¿Qué necesitas?" type="search" autoComplete="off" value={asked} onChange={(event) => setAsked(event.target.value)} />
-      <h2>Empieza aquí</h2>
-      {found.length > 0 ? <div className="cc-help">{found}</div> : <div role="status"><Message title="No encontramos ese tema" detail="Escribe otra palabra." /></div>}
+      <div className="cc-search">
+        <TextField label="¿Qué necesitas?" placeholder="¿Qué necesitas?" type="search" autoComplete="off" value={asked} onChange={(event) => setAsked(event.target.value)} />
+      </div>
+      <div className="cc-help-drawing" />
+      {found.length > 0 ? <section className="cc-card cc-help"><h2>Empieza aquí</h2>{found}</section> : <div role="status"><Message title="No encontramos ese tema" detail="Escribe otra palabra." /></div>}
     </Screen>
   );
 }
@@ -77,7 +79,7 @@ export function Help() {
 /** `words`: what a part that is drawn apart says, to find it too. */
 function Guide({ icon, title, detail, children }: { icon: IconName; title: string; detail: string; words?: string; children: ReactNode }) {
   return (
-    <details className="cc-card">
+    <details>
       <summary><span className="cc-list__icon cc-tone--neutral"><Icon name={icon} size={24} /></span><span><strong>{title}</strong><span className="cc-note cc-block">{detail}</span></span></summary>
       <div className="cc-stack">{children}</div>
     </details>
