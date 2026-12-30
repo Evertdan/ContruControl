@@ -80,7 +80,7 @@ function Correction({ expense, method, projects, onReload }: Props) {
       {expense.decision_reason && <Alert tone="error">Motivo: {expense.decision_reason}</Alert>}
       {problem && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' && <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button>}>{problem.message}</Alert>}
       {isFull && <Alert tone="error">No pudimos guardar el comprobante en este dispositivo. Libera espacio e intenta de nuevo.</Alert>}
-      <ExpenseFields draft={draft} errors={{ ...fields, ...(fields?.total_cents && { total: fields.total_cents }), ...errors }} today={today} projects={projects} needsProject={needsProject} onChange={(part) => { setDraft((one) => ({ ...one, ...part })); setErrors({}); }} />
+      <ExpenseFields isCorrection draft={draft} errors={{ ...fields, ...(fields?.total_cents && { total: fields.total_cents }), ...errors }} today={today} projects={projects} needsProject={needsProject} onChange={(part) => { setDraft((one) => ({ ...one, ...part })); setErrors({}); }} />
       {expense.files.length > 0 && <p className="cc-note">Ya tiene {expense.files.length === 1 ? 'un comprobante' : `${expense.files.length} comprobantes`}. Se conservan los anteriores.</p>}
       <Receipts files={files} disabled={busy} onChange={setFiles} />
       <p className="cc-note">Vuelve a esperar autorización, aunque el importe sea menor.</p>

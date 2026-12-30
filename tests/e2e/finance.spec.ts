@@ -17,18 +17,25 @@ async function open(page: Page, role: string) {
   const asked: string[] = [];
   await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'yo', profile: { name: 'Roberto' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p'] } } }));
-  await page.route('**/api/finance/summary?**', (route) => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: summary }); });
+  await page.route('**/api/finance/summary?**', (route) => {
+    const { search, searchParams } = new URL(route.request().url());
+    asked.push(search);
+    return route.fulfill({ json: { ...summary, current: { ...flow, ...Object.fromEntries(searchParams) } } });
+  });
   await page.route('**/api/transactions?**', (route) => route.fulfill({ json: { data: [listed], next_cursor: null } }));
   await page.goto('/finanzas');
   return asked;
 }
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
-test('the panel shows the flow of the month, what is owed and the latest movements', async ({ page }) => {
+test('the panel shows the flow of the month, what is owed and the latest movements', async ({ page, isMobile }) => {
   const asked = await open(page, 'admin');
   await expect(page.getByText('$173,000.00', { exact: true })).toBeVisible();
   await expect(page.getByText('Enero 2026, todas las obras').filter({ visible: true })).toBeVisible();
-  for (const text of ['Cobrado $485,000.00 en 4 cobros, menos gastado $312,000.00 en 1 gasto.', 'Periodo anterior: -$20,000.00', '$85,000.00 ya vencidos', 'Lo más próximo vence el 31 ene 2026.']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  const shown = isMobile ? ['Cobrado $485,000.00 menos gastado $312,000.00', 'El flujo no es utilidad: incluye anticipos de trabajo por hacer.'] : ['Cobrado', '$485,000.00', '4 cobros', 'Gastado', '$312,000.00', '1 gasto', 'No es utilidad: incluye anticipos'];
+  for (const text of [...shown, 'Periodo anterior: -$20,000.00', '$85,000.00 ya vencidos', 'Lo más próximo vence el 31 ene 2026.']) await expect(page.getByText(text, { exact: true }).filter({ visible: true })).toBeVisible();
+  for (const name of ['Flujo del mes', 'Movimientos']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver cuentas' })).toHaveCount(2);
   await expect(page.getByRole('link', { name: 'Renta de retroexcavadora' }).filter({ visible: true })).toHaveAttribute('href', `/finanzas/${listed.id}`);
   expect(asked).toEqual(['?from=2026-01-01&to=2026-01-31']);
   expect(await violations(page)).toEqual([]);
@@ -43,6 +50,7 @@ test('another period is chosen', async ({ page }) => {
   await expect(page.getByText('Diciembre 2025, tus obras').filter({ visible: true })).toBeVisible();
   await choose('Este año');
   await apply();
+  await expect(page.getByRole('heading', { name: 'Flujo del periodo' })).toBeVisible();
   await expect(page.getByText('2026, tus obras', { exact: true }).filter({ visible: true })).toBeVisible();
   await choose('Otro');
   await page.getByLabel('Desde').fill('2026-02-10');

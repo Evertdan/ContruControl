@@ -12,11 +12,11 @@ type Budget = { id: string; categories: { id: string; name: string }[] };
 const stopped = { active: '', suspended: ' (suspendida)', completed: ' (terminada)', cancelled: ' (cancelada)' };
 
 type Props = {
-  draft: ExpenseDraft; errors: Partial<Record<keyof ExpenseDraft, string>>; today: string; projects: Project[]; needsProject: boolean; /** Who will have to approve it. */ notice?: string | false;
+  draft: ExpenseDraft; errors: Partial<Record<keyof ExpenseDraft, string>>; today: string; projects: Project[]; needsProject: boolean; /** Who will have to approve it. */ notice?: string | false; /** A corrected one always waits, also for an Admin. */ isCorrection?: boolean;
   onChange: (part: Partial<ExpenseDraft>) => void;
 };
 /** The data of an expense, to capture it or to correct it. */
-export function ExpenseFields({ draft, errors, today, projects, needsProject, notice, onChange: change }: Props) {
+export function ExpenseFields({ draft, errors, today, projects, needsProject, notice, isCorrection, onChange: change }: Props) {
   const { organization: { role } } = useMember();
   const [company] = useRecords<{ tax_rate: string }>('company') ?? [];
   const budgets = useRecords<Budget>('budget');
@@ -29,7 +29,7 @@ export function ExpenseFields({ draft, errors, today, projects, needsProject, no
     <>
       <TextField label="¿Cuánto pagaste?" inputMode="decimal" autoComplete="off" hint="El total, con IVA." {...text('total')} />
       {notice && <Alert tone="warning">{notice}</Alert>}
-      {role === 'admin' && <Alert tone="info">Como administrador, queda aprobado al guardar.</Alert>}
+      {role === 'admin' && !isCorrection && <Alert tone="info">Como administrador, queda aprobado al guardar.</Alert>}
       <fieldset className="cc-choices" aria-describedby={errors.category && 'no-category'}>
         <legend>Categoría</legend>
         <div className="cc-options">

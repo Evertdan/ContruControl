@@ -6,7 +6,7 @@ import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
+import { LoadingList, LoadProblem, Message, StatePanel } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { expenseCategories, incomeCategories, paymentMethods } from '@/core/finance/domain/expense';
 import { formatDay } from '@/core/shared/dates';
@@ -14,6 +14,7 @@ import { permissions } from '@/core/shared/permissions';
 import { money, type Movement, MovementBadge } from '../movement-status';
 import { canAskCorrection, canDecide, correctionOf, Impact, RequestCorrection, useDecision } from './decide';
 import { CancelMovement } from './cancel-movement';
+import { MovementOptions } from './movement-options';
 
 export type Receipt = { id: string; name: string; type: string; status: string };
 export type Detail = Movement & { files: Receipt[]; names: Record<'project' | 'supplier' | 'author' | 'decider', string | null>; budget_line?: { name: string; budget_cents: number; spent_cents: number } | null };
@@ -29,15 +30,21 @@ export function MovementDetail({ id }: { id: string }) {
   const [isCancelling, setIsCancelling] = useState(false);
   const [isAsking, setIsAsking] = useState(false);
   const [notice, setNotice] = useState<string>();
+  const [isApproved, setIsApproved] = useState(false);
+  const [hasOptions, setHasOptions] = useState(false);
   const refresh = () => { setIsAsking(false); reload(); };
-  const done = (text: string) => { setNotice(text); refresh(); };
+  const done = (text: string, isApproval = false) => { setNotice(text); setIsApproved(isApproval); refresh(); };
   const { buttons, panel } = useDecision(data, { onDone: done, onReload: refresh });
   const decides = data && canDecide(data, { userId, role });
   const isMissing = status === 404 || status === 422;
   const isWaiting = data?.status === 'pending';
   const asker = isWaiting && data.type === 'expense' && data.names.author && `Lo pide ${data.names.author}`;
-  const ask = data && isOwn(data) && canAskCorrection(data, role, limits.manager_approve_limit_cents) && <Button variant="secondary" onClick={() => { setNotice(undefined); setIsAsking(true); }}>Pedir corrección</Button>;
-  const cancel = data?.status === 'approved' && isOwn(data) && permissions[`${data.type}.update`][role] && <Button variant="secondary" onClick={() => setIsCancelling(true)}><Icon name="close" />Cancelar {data.type === 'expense' ? 'gasto' : 'ingreso'}</Button>;
+  const mayAsk = Boolean(data && isOwn(data) && canAskCorrection(data, role, limits.manager_approve_limit_cents));
+  const mayCancel = Boolean(data?.status === 'approved' && isOwn(data) && permissions[`${data.type}.update`][role]);
+  const askCorrection = () => { setNotice(undefined); setIsApproved(false); setIsAsking(true); };
+  const receipt = data?.files.find((file) => file.status === 'ready');
+  const ask = mayAsk && <Button variant="secondary" onClick={askCorrection}>Pedir corrección</Button>;
+  const cancel = data && mayCancel && <Button variant="secondary" onClick={() => setIsCancelling(true)}><Icon name="close" />Cancelar {data.type === 'expense' ? 'gasto' : 'ingreso'}</Button>;
   return (
     <Screen title={data?.description ?? 'Movimiento'} subtitle={data && [asker, data.names.project, formatDay(data.occurred_on)].filter(Boolean).join(' · ')} back="/finanzas" needs="expense.read" footer={decides && buttons} action={(ask || cancel) && <>{ask}{cancel}</>}>
       {status === undefined && !data && <LoadingList label="Cargando el movimiento" />}
@@ -45,20 +52,41 @@ export function MovementDetail({ id }: { id: string }) {
       {status !== undefined && !isMissing && !data && <LoadProblem status={status} title="No pudimos cargar el movimiento" onRetry={reload} />}
       {data && (
         <>
-          {notice && <Alert tone="success">{notice}</Alert>}
+          {isApproved ? (
+            <StatePanel icon="check" tone="success" title="Gasto autorizado" detail={data.names.project ? `Se cargó a ${data.names.project}.` : 'Ya cuenta en los gastos.'}>
+              <Link className="cc-btn cc-btn--primary" href="/finanzas">Volver a Finanzas</Link>
+              {data.project_id && <Link className="cc-btn cc-btn--secondary" href={`/proyectos/${data.project_id}`}>Ver la obra</Link>}
+            </StatePanel>
+          ) : notice && <Alert tone="success">{notice}</Alert>}
           {data.status === 'pending' && data.required_approver && <Alert tone="warning">{data.required_approver === 'admin' ? 'Solo un administrador puede autorizarlo.' : 'Lo autoriza el gerente de la obra o un administrador.'}</Alert>}
           {panel}
           {decides && <div className="cc-only-desktop"><div className="cc-row">{buttons}</div></div>}
           {data.decision_reason && <Alert tone={data.status === 'rejected' ? 'error' : 'info'}>Motivo: {data.decision_reason}</Alert>}
           {correctionOf(data, { userId, role }) && <Link className={`cc-btn cc-btn--${data.status === 'rejected' ? 'primary' : 'secondary'}`} href={`/finanzas/${id}/corregir`}>{data.status === 'rejected' ? 'Corregir y reenviar' : 'Editar gasto'}</Link>}
+          {!isWaiting && (
+            <div className="cc-only-phone">
+              <section className="cc-card cc-hero cc-section" aria-label="Importe">
+                <div className="cc-split">
+                  <strong className="cc-flow__total">{money(data.total_cents)}</strong>
+                  {(receipt || mayAsk || mayCancel) && <Button variant="icon" aria-label="Más opciones" aria-haspopup="dialog" onClick={() => setHasOptions(true)}><Icon name="menu" size={24} /></Button>}
+                </div>
+                {data.tax_cents > 0 && <p className="cc-note">Subtotal <span>{money(data.subtotal_cents)}</span> · IVA <span>{money(data.tax_cents)}</span></p>}
+                <p><MovementBadge {...data} /></p>
+              </section>
+            </div>
+          )}
+          {hasOptions && (
+            <MovementOptions movement={data} receipt={receipt} onClose={() => setHasOptions(false)}
+              onAsk={mayAsk ? () => { setHasOptions(false); askCorrection(); } : undefined} onCancel={mayCancel ? () => { setHasOptions(false); setIsCancelling(true); } : undefined} />
+          )}
           {/* A phone reads what waits for approval before its receipt. */}
           <div className="cc-company">
-            {isWaiting && <div className="cc-stack"><Amounts movement={data} /><Impact movement={data} /></div>}
+            {isWaiting ? <div className="cc-stack"><Amounts movement={data} /><Impact movement={data} /></div>
+              : <div className="cc-stack"><div className="cc-only-desktop"><Amounts movement={data} /></div><Facts movement={data} /></div>}
             <div className="cc-company__main"><Receipts id={id} files={data.files} /></div>
-            {isWaiting ? <Facts movement={data} /> : <div className="cc-stack"><Amounts movement={data} /><Facts movement={data} /></div>}
+            {isWaiting && <Facts movement={data} />}
           </div>
           {data.status === 'approved' && !isOwn(data) && <p className="cc-note">Este movimiento viene de otro registro. Para corregirlo, cancela ese cobro o pago.</p>}
-          {ask && <div className="cc-only-phone">{ask}</div>}
           {isAsking && <RequestCorrection movement={data} onClose={() => setIsAsking(false)} onDone={done} onReload={refresh} />}
           {cancel && (
             <div className="cc-only-phone">

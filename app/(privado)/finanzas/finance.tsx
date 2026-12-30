@@ -22,6 +22,7 @@ import { ChoosePeriod, periodTitle } from './period';
 type Flow = Period & Record<'cash_in_cents' | 'cash_in_count' | 'cash_out_cents' | 'cash_out_count' | 'flow_cents', number>;
 type Owed = { total_cents: number; overdue_cents: number; next_due_date: string | null };
 type Summary = { current: Flow; previous: Flow; receivable: Owed; payable: Owed };
+const isMonth = ({ from, to }: Period) => monthPeriod(from).from === from && monthPeriod(from).to === to;
 
 const count = (total: number, one: string, many: string) => `${total} ${total === 1 ? one : many}`;
 
@@ -61,13 +62,18 @@ function Panel() {
 function Flow({ summary: { current, previous } }: { summary: Summary }) {
   return (
     <>
-      <section className="cc-flow" aria-labelledby="flow">
-        <h2 id="flow">Flujo del periodo</h2>
-        <strong className="cc-flow__total">{money(current.flow_cents)}</strong>
-        <p>Cobrado {money(current.cash_in_cents)} en {count(current.cash_in_count, 'cobro', 'cobros')}, menos gastado {money(current.cash_out_cents)} en {count(current.cash_out_count, 'gasto', 'gastos')}.</p>
-        <p>Periodo anterior: {money(previous.flow_cents)}</p>
+      <section className="cc-card cc-figures cc-figures__main" aria-labelledby="flow">
+        <div>
+          <h2 id="flow" className="cc-note">{isMonth(current) ? 'Flujo del mes' : 'Flujo del periodo'}</h2>
+          <strong className="cc-flow__total">{money(current.flow_cents)}</strong>
+          <p className="cc-note cc-only-desktop">No es utilidad: incluye anticipos</p>
+          <p className="cc-note cc-only-phone">Cobrado {money(current.cash_in_cents)} menos gastado {money(current.cash_out_cents)}</p>
+          <p className="cc-note">Periodo anterior: {money(previous.flow_cents)}</p>
+        </div>
+        <div className="cc-only-desktop"><p className="cc-note">Cobrado</p><strong className="cc-amount">{money(current.cash_in_cents)}</strong><p className="cc-note">{count(current.cash_in_count, 'cobro', 'cobros')}</p></div>
+        <div className="cc-only-desktop"><p className="cc-note">Gastado</p><strong className="cc-amount">{money(current.cash_out_cents)}</strong><p className="cc-note">{count(current.cash_out_count, 'gasto', 'gastos')}</p></div>
       </section>
-      <p className="cc-note">El flujo no es utilidad: incluye anticipos de trabajo por hacer.</p>
+      <p className="cc-note cc-only-phone">El flujo no es utilidad: incluye anticipos de trabajo por hacer.</p>
     </>
   );
 }
@@ -89,7 +95,7 @@ function Owes({ id, title, owed, href }: { id: string; title: string; owed: Owed
       <strong className="cc-amount">{money(owed.total_cents)}</strong>
       {owed.overdue_cents > 0 && <Alert tone="error">{money(owed.overdue_cents)} ya vencidos</Alert>}
       {owed.next_due_date && <p className="cc-note">Lo más próximo vence el {formatDay(owed.next_due_date)}.</p>}
-      {href && <Link href={href}>Ver las cuentas</Link>}
+      {href && <Link className="cc-btn cc-btn--secondary" href={href}>Ver cuentas</Link>}
     </section>
   );
 }
@@ -101,7 +107,7 @@ function Latest() {
   return (
     <section className="cc-section" aria-labelledby="latest">
       <div className="cc-split">
-        <h2 id="latest">Últimos movimientos</h2>
+        <h2 id="latest">Movimientos</h2>
         <div className="cc-row">
           <div className="cc-only-desktop"><Filters filter={filter} seesIncome onChange={setFilter} /></div>
           <Link href="/finanzas/movimientos">Ver todos</Link>
@@ -112,7 +118,7 @@ function Latest() {
       {rows?.length === 0 && (Object.values(filter).some(Boolean)
         ? <Message title="Ningún movimiento coincide" detail="Cambia los filtros." />
         : <Message title="Aún no hay movimientos" detail="Registra el primer gasto, o el cobro de un anticipo." />)}
-      {rows && rows.length > 0 && <MovementList rows={rows} caption="Últimos movimientos" />}
+      {rows && rows.length > 0 && <MovementList rows={rows} caption="Movimientos" />}
     </section>
   );
 }

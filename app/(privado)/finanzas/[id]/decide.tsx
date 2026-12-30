@@ -33,7 +33,7 @@ export function Impact({ movement: { budget_line: line, subtotal_cents } }: { mo
 }
 
 const reasons = ['Precio alto', 'Falta comprobante', 'No corresponde', 'Otro'];
-type Props = { onDone: (notice: string) => void; onReload: () => void };
+type Props = { onDone: (notice: string, isApproval?: boolean) => void; onReload: () => void };
 /** The buttons go at the bottom of a phone and beside the title of a desktop, so they come apart from the panel. */
 export function useDecision(movement: Detail | undefined, { onDone, onReload }: Props) {
   const { busy, problem, send, forget } = useSend();
@@ -46,7 +46,7 @@ export function useDecision(movement: Detail | undefined, { onDone, onReload }: 
   async function decide(answer: { decision: 'approved' } | { decision: 'rejected'; reason: string }) {
     if (!(await send('POST', `/api/transactions/${id}/decide`, { version, ...answer }))) return;
     setIsRejecting(false);
-    onDone(answer.decision === 'approved' ? `Gasto autorizado.${names.project ? ` Se cargó a ${names.project}.` : ''}` : `Rechazamos el gasto. ${who} verá el motivo y podrá corregirlo.`);
+    onDone(answer.decision === 'approved' ? `Gasto autorizado.${names.project ? ` Se cargó a ${names.project}.` : ''}` : `Rechazamos el gasto. ${who} verá el motivo y podrá corregirlo.`, answer.decision === 'approved');
   }
   const reason = [kind !== 'Otro' && kind, note.trim()].filter(Boolean).join(': ');
   const isOld = problem?.code === 'VERSION_CONFLICT' || problem?.code === 'INVALID_TRANSITION';
