@@ -16,7 +16,8 @@ export type Simulation = {
 export function simulate(costs: Cost[], price: number, target: string): Simulation {
   const cost = costs.reduce((total, one) => total + lineTotal(one), 0n);
   const suggested = priceForMargin(cost, target);
-  const margin = Number(marginBp(BigInt(price), cost));
+  // Without a price there is no sale to take a margin over: it is still being written.
+  const margin = price === 0 ? 0 : Number(marginBp(BigInt(price), cost));
   return {
     cost_cents: Number(cost), profit_cents: price - Number(cost), margin_bp: margin, level: levelOf(margin),
     // With the exact amounts: a rounded margin could say that it is reached when it is not.

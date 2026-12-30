@@ -18,6 +18,11 @@ test('a price below the cost can be simulated, with a negative margin', () => {
   expect(simulate([{ quantity: '1', unit_cost_cents: 5_000_00 }], 4_240_00, '0.25')).toMatchObject({ profit_cents: -760_00, margin_bp: -1792, level: 'danger' });
 });
 
+test('while the price is not written there is no margin, and nothing breaks', () => {
+  expect(simulate([], 0, '0.25')).toMatchObject({ cost_cents: 0, margin_bp: 0 });
+  expect(simulate(grill, 0, '0.25')).toMatchObject({ margin_bp: 0, reaches_target: false, suggested_price_cents: 5_653_34 });
+});
+
 test('each range of margin has its level', () => {
   const level = (cost: number) => simulate([{ quantity: '1', unit_cost_cents: cost }], 10_000, '0').level;
   expect([9_001, 9_000, 8_501, 8_500, 7_500, 7_499].map(level)).toEqual(['danger', 'caution', 'caution', 'good', 'good', 'excellent']);
