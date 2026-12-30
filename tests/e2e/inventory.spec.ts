@@ -16,13 +16,13 @@ const movements = [
 ];
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
-async function open(page: Page, path: string, { isCostHidden = false, isEmpty = false } = {}) {
+async function open(page: Page, path: string, { isCostHidden = false, isEmpty = false, items = stock, cursor = null as string | null } = {}) {
   const asked: string[] = [];
-  const shown = stock.map(({ value_cents, ...one }) => ({ ...one, ...(!isCostHidden && { value_cents }) }));
+  const shown = items.map(({ value_cents, ...one }) => ({ ...one, ...(!isCostHidden && { value_cents }) }));
   const totals = [{ location_id: central, name: 'Bodega central', value_cents: 7_400_00 }, { location_id: garcia, name: 'Casa García', value_cents: 3_620_00 }].map(({ value_cents, ...one }) => ({ ...one, ...(!isCostHidden && { value_cents }) }));
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: isCostHidden ? 'resident' : 'manager', project_ids: ['p1'], limits: {} } } }));
   await page.route('**/api/inventory/locations?*', (route) => route.fulfill({ json: { data: places, next_cursor: null } }));
-  await page.route('**/api/inventory/stock?*', (route) => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: { data: isEmpty ? [] : shown, next_cursor: null, places: isEmpty ? [] : totals } }); });
+  await page.route('**/api/inventory/stock?*', (route) => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: { data: isEmpty ? [] : shown, next_cursor: cursor, places: isEmpty ? [] : totals } }); });
   await page.route('**/api/inventory/movements?*', (route) => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: { data: movements, next_cursor: null } }); });
   await page.goto(path);
   return asked;
@@ -42,6 +42,22 @@ test('each material says how much there is and which is running out', async ({ p
   await expect(page.getByText('$3,620.00')).toBeVisible();
   await page.getByRole('button', { name: 'Por acabarse' }).click();
   await expect.poll(() => asked.at(-1)).toBe(`?location_id=${garcia}&low=true`);
+});
+
+test('with more pages or a search it claims no total', async ({ page }) => {
+  const low = (id: string, name: string) => ({ ...stock[0]!, id, name });
+  const bare = { ...stock[1]!, id: 'm3', name: 'Yeso', quantity: '-3', places: [level(garcia, 'Casa García', '-3', null, 'negative')] };
+  const unused = { ...stock[1]!, id: 'm4', name: 'Arena', quantity: '0', places: [] };
+  await open(page, '/inventario', { items: [low('m1', 'Cemento gris 50 kg'), low('m5', 'Cal'), bare, unused], cursor: 'mas' });
+  await expect(page.getByText('Al menos 2 materiales están en el mínimo o por debajo.')).toBeVisible();
+  await expect(page.getByText('Sin existencias').filter({ visible: true })).toHaveCount(1);
+  await expect(page.getByText('$11,020.00')).toBeVisible();
+  await page.getByLabel('Buscar material').fill('ce');
+  await expect(page.getByText('Valor al último costo')).toHaveCount(0);
+  await page.getByLabel('Buscar material').fill('');
+  await expect(page.getByText('$11,020.00')).toBeVisible();
+  await page.getByRole('button', { name: 'Por acabarse' }).click();
+  await expect(page.getByText('Valor al último costo')).toHaveCount(0);
 });
 
 test('who does not see costs does not see what it is worth', async ({ page }) => {

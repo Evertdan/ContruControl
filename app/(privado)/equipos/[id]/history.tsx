@@ -13,15 +13,15 @@ import { type Equipment, meterOf } from '../equipment';
 type EventType = 'usage' | 'fuel' | 'failure' | 'maintenance' | 'assignment';
 /** What it cost only comes for who sees costs. */
 type Line = {
-  id: string; type: EventType; occurred_on: string; until_on: string | null; author: string | null; project: string | null; hours: string | null; liters: string | null; meter_value: string | null; description: string | null;
+  id: string; type: EventType; occurred_on: string; until_on: string | null; author: string | null; project: string | null; is_elsewhere: boolean; hours: string | null; liters: string | null; meter_value: string | null; description: string | null;
   resolution: string | null; photo_count: number; cost_cents?: number; expense?: { id: string; folio: string; status: string } | null;
 };
 const types: Record<EventType, string> = { usage: 'Uso', fuel: 'Combustible', failure: 'Falla', maintenance: 'Servicio', assignment: 'Asignación' };
 const waits: Record<string, string> = { pending: 'por aprobar', rejected: 'rechazado', cancelled: 'cancelado' };
-const said = ({ type, hours, liters, description, resolution, project, until_on }: Line): string => {
+const said = ({ type, hours, liters, description, resolution, project, is_elsewhere, until_on }: Line): string => {
   if (type === 'usage') return [`${hours} h`, project].filter(Boolean).join(' · ');
   if (type === 'fuel') return [`${liters} L`, project].filter(Boolean).join(' · ');
-  if (type === 'assignment') return [project ?? 'Sin obra', until_on && `hasta el ${formatDay(until_on)}`].filter(Boolean).join(' · ');
+  if (type === 'assignment') return [project ?? (is_elsewhere ? 'Otra obra' : 'Sin obra'), until_on && `hasta el ${formatDay(until_on)}`].filter(Boolean).join(' · ');
   return [description, type === 'failure' && (resolution ? `Reparada: ${resolution}` : 'Sin resolver')].filter(Boolean).join(' · ');
 };
 

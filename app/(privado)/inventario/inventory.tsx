@@ -29,11 +29,14 @@ export function Inventory() {
   const { status, rows, first, reload, next } = useList<Stock, undefined, Totals>('/api/inventory/stock', { q, location_id: place, low: low ? 'true' : '' });
   const counted = first?.places.filter(({ location_id }) => !place || location_id === place) ?? [];
   const value = counted.length > 0 && counted.every(({ value_cents }) => value_cents !== undefined) ? counted.reduce((sum, { value_cents = 0 }) => sum + value_cents, 0) : undefined;
-  const short = rows?.filter((one) => statusOf(one.places) !== 'enough') ?? [];
+  // Only against a minimum: a negative one without it has its own badge.
+  const short = rows?.filter((one) => one.places.some((at) => at.minimum_quantity !== null && at.status !== 'enough')) ?? [];
+  // With more pages or a search, what is here is not all of them.
+  const isPartial = next.isLeft || Boolean(q);
   return (
     <Screen title="Inventario" subtitle={place ? places.find(({ id }) => id === place)?.name : 'Todas las ubicaciones'} needs="inventory.read" action={rows && <MoveLinks part="title" />}>
       <Sections />
-      {!low && short.length > 0 && <Alert tone="warning">{short.length === 1 ? `${short[0]!.name} está en el mínimo o por debajo.` : `${short.length} materiales están en el mínimo o por debajo.`}</Alert>}
+      {!low && short.length > 0 && <Alert tone="warning">{short.length === 1 ? `${short[0]!.name} está en el mínimo o por debajo.` : `${isPartial ? 'Al menos ' : ''}${short.length} materiales están en el mínimo o por debajo.`}</Alert>}
       <TextField label="Buscar material" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
       <SelectField label="Ubicación" value={place} onChange={(event) => setPlace(event.target.value)}>
         <option value="">Todas</option>
@@ -45,7 +48,7 @@ export function Inventory() {
       </div>
       {rows && <div className="cc-only-phone"><MoveLinks /></div>}
       {rows && <div className="cc-only-desktop"><MoveLinks part="use" /></div>}
-      {value !== undefined && <p>Valor al último costo: <strong>{money(value)}</strong></p>}
+      {value !== undefined && !q && !low && <p>Valor al último costo: <strong>{money(value)}</strong></p>}
       {status === undefined && <LoadingList label="Cargando el inventario" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar el inventario" onRetry={reload} />}
       {rows?.length === 0 && (q || place || low ? <Message title="Ningún material coincide" detail="Prueba con otra búsqueda o elige otra ubicación." /> : <Message title="Aún no hay materiales" detail="Agrega el primero, o recibe un pedido: su material aparece aquí." />)}

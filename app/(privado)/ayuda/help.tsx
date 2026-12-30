@@ -23,16 +23,19 @@ const wordsOf = (node: ReactNode): string => {
 export function Help() {
   const { organization: { role, limits } } = useMember();
   const [asked, setAsked] = useState('');
+  const canQuote = Boolean(permissions['quote.create'][role]);
+  const drafts = canQuote ? 'Borradores de cotización y de pedido.' : permissions['order.create'][role] && 'Borradores de pedido.';
   const guides = [
     <Guide key="quote" icon="file" title="Crear una cotización" detail="4 pasos">
-      <ol>
+      {!canQuote && <p>Las cotizaciones las crea el Admin o el Gerente.</p>}
+      {canQuote && <ol>
         <li>Toca «Cotizar» y elige el cliente. Si es nuevo, agrégalo ahí mismo.</li>
         <li>Elige una plantilla o agrega conceptos de tu catálogo, con su cantidad.</li>
         <li>Ajusta tu utilidad, el anticipo y los días que vale el precio.</li>
         <li>Revisa cómo la verá tu cliente y compártela por WhatsApp o con su enlace.</li>
-      </ol>
+      </ol>}
       <p>Tu cliente nunca ve tus costos ni tu utilidad.</p>
-      {permissions['quote.create'][role] && <Link className="cc-btn cc-btn--secondary" href="/cotizaciones/nueva">Cotizar ahora</Link>}
+      {canQuote && <Link className="cc-btn cc-btn--secondary" href="/cotizaciones/nueva">Cotizar ahora</Link>}
     </Guide>,
     <Guide key="offline" icon="cloud" title="Trabajar sin conexión" detail="Qué se guarda y cuándo se sube">
       <p>Sin señal puedes capturar:</p>
@@ -40,13 +43,13 @@ export function Help() {
         <li>Gastos con sus fotos, pase de lista y bitácora.</li>
         <li>Material que recibes, usas o trasladas.</li>
         <li>Uso y fallas de equipo.</li>
-        <li>Borradores de cotización y de pedido.</li>
+        {drafts && <li>{drafts}</li>}
       </ul>
       <p>Se guarda en tu teléfono y se sube solo cuando vuelve la señal y abres la app. No borres los datos del navegador mientras haya algo pendiente.</p>
       <p>Autorizar, enviar, firmar, cerrar la prenómina y cambiar permisos necesitan conexión.</p>
       <Link className="cc-btn cc-btn--secondary" href="/pendientes">Ver lo que falta subir</Link>
     </Guide>,
-    <Guide key="team" icon="people" title="Invitar a tu equipo" detail="Roles y permisos">
+    <Guide key="team" icon="people" title="Invitar a tu equipo" detail="Roles y permisos" words={`Qué puede hacer cada rol ${Object.values(roleNames).join(' ')}`}>
       <p>El Admin invita desde Ajustes, Equipo. Elige el rol y, si es Gerente o Residente, sus obras. Tú eres {roleNames[role]}.</p>
       <RoleTable limit={limits.manager_approve_limit_cents} />
       {permissions['team.manage'][role] && <Link className="cc-btn cc-btn--secondary" href="/ajustes/equipo">Ir a mi equipo</Link>}
@@ -61,7 +64,7 @@ export function Help() {
       {permissions['organization.update'][role] && <Link className="cc-btn cc-btn--secondary" href="/ajustes/limites">Cambiar los límites</Link>}
     </Guide>,
   ];
-  const found = guides.filter(({ props }) => plain(`${props.title} ${props.detail} ${wordsOf(props.children)}`).includes(plain(asked.trim())));
+  const found = guides.filter(({ props }) => plain(`${props.title} ${props.detail} ${wordsOf(props.children)} ${props.words ?? ''}`).includes(plain(asked.trim())));
   return (
     <Screen title="Ayuda" back="/menu">
       <TextField label="¿Qué necesitas?" type="search" autoComplete="off" value={asked} onChange={(event) => setAsked(event.target.value)} />
@@ -71,7 +74,8 @@ export function Help() {
   );
 }
 
-function Guide({ icon, title, detail, children }: { icon: IconName; title: string; detail: string; children: ReactNode }) {
+/** `words`: what a part that is drawn apart says, to find it too. */
+function Guide({ icon, title, detail, children }: { icon: IconName; title: string; detail: string; words?: string; children: ReactNode }) {
   return (
     <details className="cc-card">
       <summary><span className="cc-list__icon cc-tone--neutral"><Icon name={icon} size={24} /></span><span><strong>{title}</strong><span className="cc-note cc-block">{detail}</span></span></summary>

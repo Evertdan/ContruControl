@@ -120,7 +120,7 @@ const harmless: Action[] = ['simulator.use', 'profile.update', 'organization.exp
 const isBlocked = ({ readOnlySince }: Pick<Person, 'readOnlySince'>, action: Action) => readOnlySince !== undefined && !action.includes('.read') && !harmless.includes(action);
 /** Refuses any change of a company whose plan ended. */
 export function refuseReadOnly({ readOnlySince }: Pick<Person, 'readOnlySince'>): void {
-  if (readOnlySince) throw new AppError('SUBSCRIPTION_READ_ONLY', 'Tu plan terminó. Puedes consultar y exportar; para capturar, contrata un plan.');
+  if (readOnlySince) throw new AppError('SUBSCRIPTION_READ_ONLY', 'Tu plan terminó. Puedes consultar y exportar; para capturar se necesita un plan activo, y todavía no se puede contratar desde la app.');
 }
 /** The person as they were when they captured something: what was captured before the plan ended is accepted. */
 export const asOf = <One extends Person>(person: One, capturedAt: string | null | undefined): One =>

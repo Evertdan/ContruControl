@@ -29,6 +29,12 @@ test('from a supplier only theirs are shown', async ({ page }) => {
   expect(asked).toEqual([`?view=pending&supplier_id=${supplier}`]);
 });
 
+test('a supplier with nothing to pay is not the whole company', async ({ page }) => {
+  await open(page, '/finanzas/pagar?proveedor=a0000000-0000-4000-8000-000000000009', 'accountant', []);
+  await expect(page.getByText('No le debes nada a este proveedor')).toBeVisible();
+  await expect(page.getByText('No debes nada', { exact: true })).toHaveCount(0);
+});
+
 test('with nothing to pay it says so, and a manager does not see it', async ({ page }) => {
   await open(page, '/finanzas/pagar', 'accountant', []);
   await expect(page.getByText('No debes nada')).toBeVisible();

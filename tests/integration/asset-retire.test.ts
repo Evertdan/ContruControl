@@ -66,7 +66,7 @@ test('a piece is retired with its reason, leaves the list and keeps its history'
   expect(body).toMatchObject({ status: 'retired', location: null, responsible: null });
   expect(body.history.map(({ type, from, retire_reason, notes, responsible }: Record<string, string>) => [type, from, retire_reason, notes, responsible])).toEqual([['retired', 'Casa de prueba', 'breakage', 'Se rompió el mango', 'Ana Ruiz'], ['created', null, null, null, null]]);
   expect([await names(''), await names('?status=retired')]).toEqual([[], ['Revolvedora 1 saco']]);
-  expect(await run(sql`select project_id, summary from audit_log where summary like 'Dio de baja%'`)).toEqual([{ project_id: company.project, summary: 'Dio de baja HER-0001 Revolvedora 1 saco por rotura.' }]);
+  expect(await run(sql`select project_id, summary from audit_log where summary like 'Dio de baja%'`)).toEqual([{ project_id: company.project, summary: 'Dio de baja HER-0001 Revolvedora 1 saco por daño.' }]);
   expect((await retire(piece, { id, responsible_employee_id: gone })).status).toBe(200);
   expect((await retire(piece, { id, responsible_employee_id: gone, retire_reason: 'theft' })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
   for (const next of [{ type: 'transfer', to_location_id: site }, { type: 'repair', notes: 'Otra vez' }, { type: 'retire', retire_reason: 'theft' }]) expect((await change(piece, next)).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Esta herramienta ya se dio de baja.' });

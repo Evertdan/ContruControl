@@ -100,3 +100,14 @@ test('each role sees the history of what it reaches, and only who sees costs kno
   await as('accountant');
   expect((await history(id)).body.data[1].cost_cents).toBe(3_500_00);
 });
+
+test('a place that someone does not reach is said without its name', async () => {
+  const hidden = randomUUID();
+  await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${hidden}, organization_id, 'user', client_id, 'Obra reservada', location, contract_cents, tax_rate, start_date, execution_days from projects where id = ${company.project}`);
+  const { body: { id } } = await create({ project_id: hidden });
+  expect((await register(id, { type: 'assignment', version: 1, project_id: company.project, occurred_on: '2026-01-26' })).status).toBeLessThan(300);
+  await as('resident');
+  const { body } = await history(id);
+  expect(body.data.map(({ project, is_elsewhere }: Record<string, unknown>) => `${project} ${is_elsewhere}`).sort()).toEqual(['Casa de prueba false', 'null true']);
+  expect([JSON.stringify(body).includes('Obra reservada'), JSON.stringify(body).includes(hidden)]).toEqual([false, false]);
+});
