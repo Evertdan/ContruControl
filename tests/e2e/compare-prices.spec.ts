@@ -38,8 +38,51 @@ test('the cheapest comes first, with what is saved in what will be bought', asyn
   if (isMobile) return;
   await expect(page.getByText('No vende')).toBeVisible();
   await page.getByRole('button', { name: 'Grava 3/4, m³' }).click();
-  await expect(page.getByLabel('Material', { exact: true })).toHaveValue('m2');
+  await expect(page.getByRole('heading', { name: 'Grava 3/4, m³' })).toBeVisible();
   await expect(page.getByText('Más barato', { exact: true })).toHaveCount(0);
+});
+
+test('the header names the material on a phone and the freight on a desktop', async ({ page, isMobile }) => {
+  await open(page, '/proveedores/comparar');
+  const header = isMobile ? page.locator('header') : page.locator('main .cc-shell__title');
+  await expect(header.getByText(isMobile ? 'Cemento gris' : 'Precios sin flete', { exact: true })).toBeVisible();
+});
+
+test('the order to the cheapest is at the foot of a phone and beside the title of a desktop', async ({ page, isMobile }) => {
+  await open(page, '/proveedores/comparar');
+  const place = isMobile ? page.getByRole('region', { name: 'Acción principal' }) : page.locator('main .cc-shell__title');
+  await expect(place.getByRole('link', { name: isMobile ? 'Pedir al más barato' : 'Hacer pedido' })).toHaveAttribute('href', /producto=p1$/);
+});
+
+test('a role that does not order has no button to order', async ({ page }) => {
+  await open(page, '/proveedores/comparar', { role: 'accountant' });
+  await expect(page.getByRole('list', { name: /Quién lo vende/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Pedir al más barato|Hacer pedido/ })).toHaveCount(0);
+});
+
+test('each offer has its picture, the difference is a notice and the history has bars', async ({ page }) => {
+  await open(page, '/proveedores/comparar');
+  await expect(page.getByRole('list', { name: /Quién lo vende/ }).locator('a > svg')).toHaveCount(2);
+  await expect(page.getByRole('status').filter({ hasText: '$6.00 por bulto' })).toBeVisible();
+  const history = page.getByRole('region', { name: 'Precio en Ferretería López' });
+  await expect(history.getByRole('listitem')).toContainText(['$185.00', '$175.00']);
+  await expect(history.getByRole('listitem').first()).toContainText('Subió $10.00 · Ana López');
+  // The dearest fills its bar and the others are a part of it; the price is always written.
+  await expect(history.locator('progress').first()).toHaveAttribute('value', '18500');
+  await expect(history.locator('progress').last()).toHaveAttribute('value', '17500');
+  await expect(history.locator('progress').last()).toHaveAttribute('max', '18500');
+});
+
+test('a desktop finds a material in the table by its name', async ({ page, isMobile }) => {
+  await open(page, '/proveedores/comparar');
+  const search = page.getByRole('searchbox', { name: 'Buscar material' });
+  if (isMobile) return expect(search).toBeHidden();
+  await expect(page.getByLabel('Material', { exact: true })).toBeHidden();
+  await search.fill('GRÁVA');
+  await expect(page.getByRole('button', { name: 'Grava 3/4, m³' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cemento gris, bulto' })).toHaveCount(0);
+  await search.fill('yeso');
+  await expect(page.getByText('Ningún material coincide')).toBeVisible();
 });
 
 test('without prices tied to a material it says what to do', async ({ page }) => {
