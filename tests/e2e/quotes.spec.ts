@@ -229,6 +229,8 @@ test('it is shared with its PDF, and is sent only when the person says so', asyn
   await dialog.getByRole('button', { name: 'Sí, ya la envié' }).click();
   await expect(page.getByRole('heading', { name: 'Cotización enviada' })).toBeVisible();
   await expect(page.getByText('Vence el 26 feb 2026')).toBeVisible();
+  const amount = (await page.locator('.cc-panel .cc-amount').boundingBox())!;
+  expect(amount.y + amount.height).toBeLessThanOrEqual((await page.getByRole('link', { name: 'Ver lo que recibe el cliente' }).boundingBox())!.y);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -265,6 +267,9 @@ test('an accepted quote becomes a project, with its place and manager', async ({
   await expect(page.getByLabel('Ubicación')).toHaveValue('Tulancingo, Hidalgo');
   await page.getByLabel('Ubicación').fill('');
   expect(await violations(page)).toEqual([]);
+  // An empty date has no width of its own on Android.
+  const widths = await Promise.all(['Inicio', 'Días'].map(async (name) => (await page.getByLabel(name).boundingBox())!.width));
+  expect(widths[0]! / widths[1]!).toBeGreaterThan(0.95);
   await page.getByLabel('Inicio').fill('2026-02-09');
   await page.getByLabel('Días').fill('60');
   await page.getByLabel('Gerente').selectOption('María Pérez');

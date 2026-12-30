@@ -37,6 +37,15 @@ test('the accounts tell apart what is late and what is due soon', async ({ page 
   await expect(page.getByText('Ninguna cuenta coincide')).toBeVisible();
 });
 
+test('a project opens its own accounts, and from there all of them', async ({ page }) => {
+  const asked = await open(page, '/finanzas/cobro?obra=p1');
+  await expect(page.getByText('Solo de Casa García.')).toBeVisible();
+  expect(asked.every((one) => one.get('project_id') === 'p1')).toBe(true);
+  await page.getByRole('link', { name: 'Ver todas las obras' }).click();
+  await expect(page.getByText('Solo de Casa García.')).toHaveCount(0);
+  await expect.poll(() => asked.at(-1)!.has('project_id')).toBe(false);
+});
+
 test('without accounts it says where they come from', async ({ page }) => {
   await open(page, '/finanzas/cobro', []);
   await expect(page.getByText('Nadie te debe')).toBeVisible();

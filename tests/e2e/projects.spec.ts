@@ -202,6 +202,7 @@ test('finishing a project says what is missing and asks why, and only an admin r
   await page.getByRole('radio', { name: 'Terminar' }).check();
   for (const text of ['Ejecutado al 38%', 'Falta el 62% por ejecutar', 'Por cobrar $30,044.00', 'No pudimos revisar todo lo que falta.']) await expect(page.getByText(text)).toBeVisible();
   expect(await violations(page)).toEqual([]);
+  await expect(page.getByRole('link', { name: /Por cobrar/ })).toHaveAttribute('href', `/finanzas/cobro?obra=${garcia.id}`);
   await page.getByRole('button', { name: 'Terminar obra' }).click();
   await expect(page.getByText('Escribe el motivo.')).toBeVisible();
   await page.getByLabel('Motivo').fill('Se entregó');

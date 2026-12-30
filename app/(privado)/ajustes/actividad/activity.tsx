@@ -26,7 +26,7 @@ export function Activity({ who: asked }: { who: string }) {
   const works = useList<{ id: string; name: string }>('/api/projects', { limit: '100' });
   const team = useLoad<{ items: Person[] }>(seesTeam ? '/api/settings/team' : '/api/me');
   const [timezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
-  const clock = new Intl.DateTimeFormat('es-MX', { timeZone: timezone, hour: 'numeric', minute: '2-digit' });
+  const clock = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit' });
   const today = todayIn(timezone, new Date());
   const people = ((seesTeam && team.data?.items) || []).filter((one) => one.user_id && one.user_id !== userId);
   const days = new Map<string, Event[]>();

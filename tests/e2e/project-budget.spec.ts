@@ -17,8 +17,9 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze
 test('the budget shows what was spent and ordered by line, and opens the latest costs of one', async ({ page, isMobile }) => {
   await enter(page);
   const latest = [
-    { id: 'a', source_type: 'transaction', description: 'Renta de retroexcavadora', occurred_on: '2026-01-26', amount_cents: 24_350_00, status: 'pending' },
-    { id: 'b', source_type: 'transaction', description: null, occurred_on: '2026-01-17', amount_cents: 17_500_00, status: 'approved' },
+    { id: 'a', source_type: 'transaction', transaction_id: 'a', description: 'Renta de retroexcavadora', occurred_on: '2026-01-26', amount_cents: 24_350_00, status: 'pending' },
+    { id: 'b', source_type: 'transaction', transaction_id: 'paid', description: 'Colado', occurred_on: '2026-01-18', amount_cents: 500_00, status: 'approved' },
+    { id: 'c', source_type: 'payroll_item', transaction_id: null, description: null, occurred_on: '2026-01-17', amount_cents: 17_500_00, status: 'approved' },
   ];
   await page.route('**/api/projects/*/budget-report*', (route) => route.fulfill({ json: route.request().url().includes('line=') ? { project: report.project, line: foundations, latest } : report }));
   await page.goto(`/proyectos/${id}/presupuesto`);
@@ -31,7 +32,8 @@ test('the budget shows what was spent and ordered by line, and opens the latest 
   await expect(page.getByText('Excede su presupuesto por $3,500.00.')).toBeVisible();
   await expect(page.getByText(/por autorizar/)).toBeVisible();
   await expect(page.getByText('Costo de la obra')).toBeVisible();
-  // Only a pending one travels with the id of its movement.
+  // An expense opens its movement, also once it is spent.
+  await expect(page.getByRole('link', { name: 'Colado' })).toHaveAttribute('href', '/finanzas/paid');
   await expect(page.getByRole('link', { name: 'Renta de retroexcavadora' })).toHaveAttribute('href', '/finanzas/a');
   await expect(page.getByRole('link', { name: 'Costo de la obra' })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
