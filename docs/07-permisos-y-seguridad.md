@@ -85,7 +85,13 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
 
 ## Sesiones
 
-- Correo y contraseña, con el correo verificado por código. Google y MFA quedan para después.
+- Correo y contraseña, con el correo verificado por código. Google queda para después.
+- La verificación en dos pasos es opcional para todos y se recomienda al Admin. Usa una aplicación de códigos y diez códigos de recuperación, que se muestran una vez.
+  - Con ella activa, la contraseña sola no abre ninguna sesión. Cambiarla por correo tampoco: al entrar se pide el código.
+  - Cada código funciona una vez. Cinco equivocados piden otra vez la contraseña y diez seguidos bloquean el segundo paso 15 minutos.
+  - Encenderla o apagarla no cierra sesiones. Apagarla y crear códigos nuevos piden la contraseña.
+  - Quien pierde el teléfono y sus códigos no puede entrar: falta decidir cómo se le ayuda.
+  - Una forma nueva de abrir sesión, como Google, debe pedir el segundo paso por su cuenta: la librería solo lo hace con la contraseña.
 - Sesión de 7 días en el teléfono. La vigencia no concede acceso: la membresía se revisa en cada petición.
 - Cambiar contraseña o revocar cierra las demás sesiones.
 

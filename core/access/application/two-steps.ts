@@ -62,6 +62,12 @@ export async function stopTwoSteps(identity: Identity | null, input: unknown, he
   await turnOff(database(), userId);
 }
 
+/** The ones of before stop working. */
+export async function renewRecoveryCodes(identity: Identity | null, input: unknown, headers: Headers) {
+  const { body } = confirmed(identity, input);
+  return { recovery_codes: (await auth().api.generateBackupCodes({ body, headers }).catch(refuse)).backupCodes };
+}
+
 const again = () => new AppError('VALIDATION_FAILED', 'Este paso venció. Escribe tu contraseña otra vez.');
 function refuseEntry(error: unknown): never {
   const code = codeOf(error) ?? '';

@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST } from '@/app/api/auth/[action]/route';
 import { GET as readMe } from '@/app/api/me/route';
+import { POST as renewCodes } from '@/app/api/settings/security/two-steps/recovery-codes/route';
 import { DELETE as stopSteps, GET as readSteps, POST as startSteps, PUT as confirmSteps } from '@/app/api/settings/security/two-steps/route';
 import { DELETE as closeOne } from '@/app/api/settings/security/sessions/[id]/route';
 import { GET as listOpen } from '@/app/api/settings/security/sessions/route';
@@ -322,8 +323,8 @@ test('five wrong codes ask for the password again, and ten lock the second step 
   expect((await call('second-step', { code: await shown(key) }, { cookies })).status).toBe(200);
 });
 
-test('a recovery code opens once', async () => {
-  const { recovery_codes: [first] } = await protect();
+test('a recovery code opens once, and new ones replace the others', async () => {
+  const { recovery_codes: [first, second] } = await protect();
   const use = async (recovery_code: string) => {
     const cookies = new Map<string, string>();
     await enter(cookies);
@@ -331,6 +332,9 @@ test('a recovery code opens once', async () => {
   };
   expect([await use(` ${first!.toUpperCase().replace('-', ' ')}`), await use(first!)]).toEqual([200, 422]);
   expect(await isOn()).toEqual({ is_on: true, recovery_codes: 9 });
+  expect((await ask(renewCodes, { body: { password: 'No es 1' } })).status).toBe(422);
+  const { recovery_codes } = (await ask(renewCodes, { body: { password } })).body;
+  expect([recovery_codes.length, await use(second!), await use(recovery_codes[0])]).toEqual([10, 422, 200]);
 });
 
 test('turning them off needs the password, and only touches that person', async () => {
@@ -340,7 +344,8 @@ test('turning them off needs the password, and only touches that person', async 
   const before = await who();
   expect((await ask(stopSteps, { body: { password } })).status).toBe(204);
   expect([await who(), await isOn(), await enter(new Map())]).toEqual([before, { is_on: false, recovery_codes: 0 }, 'home']);
-  for (const handler of [readSteps, startSteps, confirmSteps, stopSteps]) expect((await ask(handler, { cookies: new Map(), ...(handler !== readSteps && { body: { password, code: '123456' } }) })).status).toBe(401);
+  expect((await ask(renewCodes, { body: { password } })).status).toBe(409);
+  for (const handler of [readSteps, startSteps, confirmSteps, stopSteps, renewCodes]) expect((await ask(handler, { cookies: new Map(), ...(handler !== readSteps && { body: { password, code: '123456' } }) })).status).toBe(401);
 });
 
 test('a code of the email does not skip the second step', async () => {

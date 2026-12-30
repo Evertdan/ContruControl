@@ -8,6 +8,7 @@ test('a person edits their data and their photo', async ({ page, isMobile }) => 
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: own.name }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [], limits: {} } } }));
   let isWrong = true;
   await page.route('**/api/settings/security/sessions', (route) => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/settings/security/two-steps', (route) => route.fulfill({ json: { is_on: false, recovery_codes: 0 } }));
   await page.route('**/api/settings/profile', (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: own });
     if (isWrong) return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos marcados.', fields: { phone: 'Escribe los 10 dígitos del teléfono.' } } } });
@@ -55,6 +56,7 @@ test('a person draws the signature, cleans it, saves it and deletes it', async (
   const sent: Buffer[] = [];
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: own.name }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'manager', project_ids: [], limits: {} } } }));
   await page.route('**/api/settings/security/sessions', (route) => route.fulfill({ json: { items: [] } }));
+  await page.route('**/api/settings/security/two-steps', (route) => route.fulfill({ json: { is_on: false, recovery_codes: 0 } }));
   await page.route('**/api/settings/profile', (route) => route.fulfill({ json: own }));
   await page.route('**/api/settings/profile/signature*', (route) => {
     const method = route.request().method();
