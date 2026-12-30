@@ -23,7 +23,7 @@ const details = { description: text(500).min(3, 'Escribe al menos 3 letras.'), d
 const common = { id: uuid, ...details, total_cents: z.int('Escribe cuánto te deben.').positive('Escribe un monto mayor a cero.').max(100_000_000_000_00, 'Revisa el monto: es demasiado grande.') };
 /** An advance is always of a project, and its client owes it. The rest may be of anybody. */
 const newAccount = z.discriminatedUnion('source_type', [
-  z.strictObject({ ...common, source_type: z.literal('advance'), project_id: uuid }),
+  z.strictObject({ ...common, source_type: z.literal('advance'), project_id: z.uuid('Elige la obra.').toLowerCase() }),
   z.strictObject({ ...common, source_type: z.literal('other'), project_id: optional(uuid).default(null), client_id: optional(uuid).default(null), debtor_name: optional(text(200)).default(null), has_invoice: z.boolean('Indica si lleva factura.') }),
 ], 'Elige si es un anticipo u otra cuenta.');
 const edition = z.strictObject({ version: z.int().positive(), ...details });

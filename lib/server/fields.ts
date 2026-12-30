@@ -1,10 +1,17 @@
 import { z } from 'zod';
 import { AppError } from '@/core/shared/errors';
 
-/** The input with its final format, or an error that says what to do in each field. */
+// What a rule says when it has no text of its own. The library answers in English, and people read these messages.
+z.config({ localeError: ({ input }) => (input === undefined || input === null || input === '' ? 'Falta este dato.' : 'Revisa este dato.') });
+
+/** The input with its final format, or an error that says what to do in each field: its first problem. */
 export function readFields<T extends z.ZodType>(schema: T, input: unknown, message: string): z.infer<T> {
   const parsed = schema.safeParse(input);
-  if (!parsed.success) throw new AppError('VALIDATION_FAILED', message, Object.fromEntries(parsed.error.issues.map(({ path, message: help }) => [path.join('.'), help])));
+  if (!parsed.success) {
+    const fields: Record<string, string> = {};
+    for (const { path, message: help } of parsed.error.issues) fields[path.join('.')] ??= help;
+    throw new AppError('VALIDATION_FAILED', message, fields);
+  }
   return parsed.data;
 }
 
