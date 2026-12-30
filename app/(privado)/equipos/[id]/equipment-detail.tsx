@@ -1,15 +1,19 @@
 'use client';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { momentName } from '@/components/offline/describe';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
+import { permissions } from '@/core/shared/permissions';
 import { PhotoList } from '../../inventario/photos';
 import { canWork, type Equipment, type Failure, failureTypes, type HourlyCost, meterOf, ownershipOf, perHour, placeOf, serviceOf, states } from '../equipment';
+import { Manage } from './manage';
 
 /** What a machine costs, when its service is due and what is wrong with it. */
 export function EquipmentDetail({ id }: { id: string }) {
+  const canManage = Boolean(permissions['equipment.write'][useMember().organization.role]);
   const { status, data: one, reload } = useLoad<Equipment>(`/api/equipment/${id}`);
   const service = one && serviceOf(one);
   return (
@@ -31,6 +35,7 @@ export function EquipmentDetail({ id }: { id: string }) {
             <p className={service.isDue ? 'cc-field__error' : 'cc-note'}>{service.text}</p>
           </section>
           {one.hourly_cost && <Cost cost={one.hourly_cost} />}
+          {canManage && <Manage equipment={one} onChange={reload} />}
         </>
       )}
     </Screen>
