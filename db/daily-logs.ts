@@ -62,6 +62,12 @@ export async function countPresent(tx: Transaction, projectId: string, date: str
   return rows[0]!.count;
 }
 
+/** The open logs that still said what the list did now say what it does. A number that somebody wrote stays. */
+export async function followList(tx: Transaction, { projectId, date }: { projectId: string; date: string }, before: number): Promise<void> {
+  const present = await countPresent(tx, projectId, date);
+  if (present !== before) await tx.execute(sql`update daily_logs set workers_present = ${present} where project_id = ${projectId} and log_date = ${date} and status = 'draft' and workers_present = ${before}`);
+}
+
 export async function namesOf(tx: Transaction, table: 'employees' | 'materials', ids: string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
   const { rows } = await tx.execute<{ id: string; name: string }>(sql`select id, name from ${sql.identifier(table)} where id = any(${sql.param(ids)}::uuid[])`);

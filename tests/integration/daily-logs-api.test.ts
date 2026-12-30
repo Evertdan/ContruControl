@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET as READ, PATCH } from '@/app/api/daily-logs/[id]/route';
+import { PUT as SAVE_LIST } from '@/app/api/attendance/route';
 import { POST } from '@/app/api/daily-logs/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -56,6 +57,22 @@ test('a log keeps every kind of entry and takes its people from the list of the 
   expect([again.status, again.body]).toEqual([200, body]);
   expect(await run(sql`select summary from audit_log where entity_type = 'daily_log'`)).toEqual([{ summary: 'Abrió la bitácora del 27 ene 2026. Registros: agregó 5.' }]);
   expect(JSON.stringify(body)).not.toContain('43210');
+});
+
+test('an open log follows the list of its day until somebody writes another number or it is closed', async () => {
+  await run(sql`insert into employee_projects (id, organization_id, created_by, employee_id, project_id, created_at) values (${randomUUID()}, ${company.id}, 'user', ${ana}, ${company.project}, '2026-01-05')`);
+  let version: number | null = null;
+  const list = async (day_fraction: string) => { const answer = await answerOf(await SAVE_LIST(new Request('https://app.test/', json({ project_id: company.project, date: '2026-01-27', reason: version ? 'Llegó tarde' : null, entries: [{ employee_id: ana, version, day_fraction }] })))); expect(answer.status).toBe(200); version = answer.body.employees[0].saved.version; };
+  const people = async (id: string) => (await read(id)).body.workers_present;
+  const [{ body: first }, { body: written }] = [await save(capture()), await save(capture({ type: 'incident', workers_present: 7 }))];
+  expect(await people(first.id)).toBe(0);
+  await list('1');
+  expect([await people(first.id), await people(written.id)]).toEqual([1, 7]);
+  await list('0');
+  expect(await people(first.id)).toBe(0);
+  await run(sql`update daily_logs set status = 'closed', closed_at = now(), closed_by = 'user' where id = ${first.id}`);
+  await list('0.5');
+  expect(await people(first.id)).toBe(0);
 });
 
 test('two people who capture the same day keep all their entries, also at the same time', async () => {
