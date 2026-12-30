@@ -33,11 +33,16 @@ test('the estimates say what is left to sign and to collect', async ({ page }) =
   await expect.poll(() => asked.at(-1)!.get('q')).toBe('norte');
 });
 
-test('a project has its own, and a resident sees them without amounts', async ({ page }) => {
+test('a project has its own, and a resident sees them without amounts', async ({ page, isMobile }) => {
   const asked = await open(page, '/proyectos/p1/estimaciones', { role: 'resident', rows: all.map(({ total_cents: _, ...rest }) => rest) });
   await expect(page.getByRole('navigation', { name: 'Secciones de la obra' }).getByRole('link', { name: 'Estimaciones' })).toHaveAttribute('aria-current', 'page');
   await expect(seen(page, 'EST-2026-0003')).toBeVisible();
   expect(asked[0]!.get('project_id')).toBe('p1');
   await expect(page.getByText(/\$/)).toHaveCount(0);
+  if (isMobile) {
+    const [row, first, last] = await Promise.all(['a', 'a > .cc-list__icon', 'a > svg:last-child'].map((part) => page.getByRole('list', { name: 'Estimaciones' }).locator(part).first().boundingBox()));
+    expect(first!.x - row!.x, 'the icon opens the row').toBeLessThan(24);
+    expect(row!.x + row!.width - last!.x - last!.width, 'the arrow closes it').toBeLessThan(24);
+  }
   await expect(page.getByRole('link', { name: 'Nueva estimación' })).toHaveAttribute('href', '/estimaciones/nueva?obra=p1');
 });

@@ -14,9 +14,9 @@ type Listed = { id: string; folio: string | null; status: EstimateStatus; projec
 type Counts = Record<EstimateStatus, number>;
 const filters: [EstimateStatus | '', string][] = [['', 'Todas'], ['draft', 'Borradores'], ['sent', 'Por firmar'], ['approved', 'Por cobrar'], ['paid', 'Pagadas'], ['rejected', 'Rechazadas'], ['cancelled', 'Canceladas']];
 
-function State({ status, is_overdue }: Listed) {
-  if (is_overdue) return <Badge tone="error" icon="warning">Vencida</Badge>;
-  const { tone, icon, label } = statuses[status];
+const stateOf = ({ status, is_overdue }: Listed) => (is_overdue ? { tone: 'error', icon: 'warning', label: 'Vencida' } as const : statuses[status]);
+function State(one: Listed) {
+  const { tone, icon, label } = stateOf(one);
   return <Badge tone={tone} icon={icon}>{label}</Badge>;
 }
 const folio = (one: Listed) => one.folio ?? 'Sin folio';
@@ -50,6 +50,7 @@ export function EstimateList({ q = '', projectId = '' }: { q?: string; projectId
             {rows.map((one) => (
               <li key={one.id}>
                 <Link href={`/estimaciones/${one.id}`}>
+                  <span className={`cc-list__icon cc-tone--${stateOf(one).tone}`}><Icon name="receipt" size={24} /></span>
                   <span><strong>{folio(one)}</strong><span className="cc-note cc-block">{[!projectId && one.project_name, due(one) ?? formatDay(one.issue_date)].filter(Boolean).join(' · ')}</span><State {...one} /></span>
                   {one.total_cents !== undefined && <strong>{money(one.total_cents)}</strong>}
                   <Icon name="chevron" />
