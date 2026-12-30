@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
-import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { permissions } from '@/core/shared/permissions';
 import { ImportConcepts } from '@/components/import-concepts';
@@ -12,7 +11,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ProjectTabs } from '../project-tabs';
 import { ItemForm } from './item-form';
-import { type Amounts, type Line, LineAmounts, LineBadge, money, pathOf, type Report, Used } from './line';
+import { BudgetTable, LineAmounts, LineBadge, money, pathOf, type Report, Used } from './line';
 
 /** The budget of a project against what was spent and ordered, by line and without VAT. */
 export function Budget({ id }: { id: string }) {
@@ -26,7 +25,6 @@ export function Budget({ id }: { id: string }) {
     reload();
   }
   const { status, data, reload } = useLoad<Report>(`/api/projects/${id}/budget-report`);
-  const amount = (key: keyof Amounts, header: string) => ({ key, header, numeric: true, total: money(data?.totals[key] ?? 0), cell: (one: Line) => <span className={one[key] < 0 ? 'cc-negative' : undefined}>{money(one[key])}</span> });
   // «Sin partida» is always there, also when nothing was planned or spent.
   const isEmpty = data?.lines.every((one) => one.id === null && one.spent_cents === 0 && one.committed_cents === 0);
   return (
@@ -59,14 +57,7 @@ export function Budget({ id }: { id: string }) {
             ))}
           </ul>
           <section className="cc-card cc-only-desktop">
-            <DataTable
-              caption="Presupuesto por partida" rows={data.lines} rowKey={(one) => one.id ?? 'none'} empty={null}
-              columns={[
-                { key: 'name', header: 'Partida', total: 'Total', cell: (one) => <Link href={pathOf(id, one)}>{one.name}</Link> },
-                amount('budget_cents', 'Presupuestado'), amount('spent_cents', 'Ejercido'), amount('committed_cents', 'Comprometido'), amount('available_cents', 'Disponible'),
-                { key: 'status', header: 'Estado', cell: (one) => <LineBadge status={one.status} /> },
-              ]}
-            />
+            <BudgetTable id={id} data={data} />
           </section>
         </>
       )}

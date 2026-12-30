@@ -5,6 +5,7 @@ import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { formatMxn } from '@/core/shared/money';
 import { StatusBadge } from '../project-status';
+import { BudgetTable, type Report } from './presupuesto/line';
 
 type Money = {
   is_out_of_step: boolean; physical_progress: string | null; financial_progress: string; pending_expenses: { count: number; total_cents: number }; cash: { in_cents: number; out_cents: number; flow_cents: number };
@@ -17,35 +18,48 @@ const ahead = ({ physical_progress: done, financial_progress: collected }: Money
 /** How the project goes and its money. Profit, cost and flow are different things, so each one has its name. */
 export function Summary({ id }: { id: string }) {
   const { status, data, reload } = useLoad<Money>(`/api/projects/${id}/summary`);
+  const budget = useLoad<Report>(`/api/projects/${id}/budget-report`).data;
+  // «Sin partida» is always there, also when nothing was planned or spent.
+  const hasLines = budget?.lines.some((one) => one.id !== null || one.spent_cents !== 0 || one.committed_cents !== 0);
   if (status === undefined) return <LoadingList label="Cargando el dinero de la obra" />;
   if (!data) return <LoadProblem status={status} title="No pudimos cargar el dinero de la obra" onRetry={reload} />;
   const points = ahead(data);
   const facts = (rows: [string, number][]) => rows.map(([label, cents]) => <div key={label}><dt>{label}</dt><dd>{money(cents)}</dd></div>);
   return (
-    <div className="cc-grid">
-      <section className="cc-card cc-section" aria-labelledby="progress">
-        <h2 id="progress">Avance</h2>
-        {data.is_out_of_step && <p><StatusBadge status="active" isOutOfStep /></p>}
-        <Progress label="Ejecutado" tone="done" value={data.physical_progress} />
-        <Progress label="Cobrado" tone="collected" value={data.financial_progress} />
-        {points > 0 && <Alert tone="warning">Cobraste {points} {points === 1 ? 'punto' : 'puntos'} más de lo ejecutado. Ese dinero aún no es utilidad.</Alert>}
-        {data.is_out_of_step && points < 0 && <Alert tone="warning">Ejecutaste {-points} puntos más de lo cobrado. Revisa qué falta por estimar o cobrar.</Alert>}
-      </section>
-      <section className="cc-card cc-section" aria-labelledby="money">
-        <h2 id="money">Dinero, sin IVA</h2>
-        <dl className="cc-facts">
-          {facts([['Contrato', data.contract_cents], ['Costo presupuestado', data.budget_cents], ['Ejercido', data.spent_cents], ['Comprometido', data.committed_cents], ['Disponible', data.available_cents]])}
-          <div className="cc-facts__total"><dt>Utilidad estimada</dt><dd>{money(data.estimated_profit_cents)}</dd></div>
-        </dl>
-      </section>
-      <section className="cc-card cc-section" aria-labelledby="cash">
-        <h2 id="cash">Flujo de efectivo, con IVA</h2>
-        <dl className="cc-facts">
-          {facts([['Entró', data.cash.in_cents], ['Salió', data.cash.out_cents]])}
-          <div className="cc-facts__total"><dt>Flujo</dt><dd>{money(data.cash.flow_cents)}</dd></div>
-        </dl>
-        {data.pending_expenses.count > 0 && <p className="cc-note">{data.pending_expenses.count === 1 ? 'Hay 1 gasto' : `Hay ${data.pending_expenses.count} gastos`} por autorizar: {money(data.pending_expenses.total_cents)}. Todavía no se suman.</p>}
-      </section>
-    </div>
+    <>
+      <div className="cc-grid">
+        <section className="cc-card cc-section" aria-labelledby="progress">
+          <h2 id="progress">Avance</h2>
+          {data.is_out_of_step && <p><StatusBadge status="active" isOutOfStep /></p>}
+          <Progress label="Ejecutado" tone="done" value={data.physical_progress} />
+          <Progress label="Cobrado" tone="collected" value={data.financial_progress} />
+          {points > 0 && <Alert tone="warning">Cobraste {points} {points === 1 ? 'punto' : 'puntos'} más de lo ejecutado. Ese dinero aún no es utilidad.</Alert>}
+          {data.is_out_of_step && points < 0 && <Alert tone="warning">Ejecutaste {-points} puntos más de lo cobrado. Revisa qué falta por estimar o cobrar.</Alert>}
+        </section>
+        <section className="cc-card cc-section" aria-labelledby="money">
+          <h2 id="money">Dinero, sin IVA</h2>
+          <dl className="cc-facts">
+            {facts([['Contrato', data.contract_cents], ['Costo presupuestado', data.budget_cents], ['Ejercido', data.spent_cents], ['Comprometido', data.committed_cents], ['Disponible', data.available_cents]])}
+            <div className="cc-facts__total"><dt>Utilidad estimada</dt><dd>{money(data.estimated_profit_cents)}</dd></div>
+          </dl>
+        </section>
+        <section className="cc-card cc-section" aria-labelledby="cash">
+          <h2 id="cash">Flujo de efectivo, con IVA</h2>
+          <dl className="cc-facts">
+            {facts([['Entró', data.cash.in_cents], ['Salió', data.cash.out_cents]])}
+            <div className="cc-facts__total"><dt>Flujo</dt><dd>{money(data.cash.flow_cents)}</dd></div>
+          </dl>
+          {data.pending_expenses.count > 0 && <p className="cc-note">{data.pending_expenses.count === 1 ? 'Hay 1 gasto' : `Hay ${data.pending_expenses.count} gastos`} por autorizar: {money(data.pending_expenses.total_cents)}. Todavía no se suman.</p>}
+        </section>
+      </div>
+      {budget && hasLines && (
+        <div className="cc-only-desktop">
+          <section className="cc-card">
+            <p className="cc-note">Importes en MXN, sin IVA</p>
+            <BudgetTable id={id} data={budget} />
+          </section>
+        </div>
+      )}
+    </>
   );
 }
