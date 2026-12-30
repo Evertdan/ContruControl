@@ -58,12 +58,14 @@ test('each active project says what it would leave, and going over the budget lo
   expect(await result()).toEqual({ id: company.project, name: 'Casa de prueba', contract_cents: 531_250_00, cost_cents: 425_000_00, estimated_profit_cents: 106_250_00, margin: '0.2000' });
   await run(sql`insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id) values (${randomUUID()}, ${company.id}, 'user', ${company.project}, ${category}, 'materials', '2026-01-10', 45000000, 'transaction', ${randomUUID()})`);
   expect(await result()).toMatchObject({ cost_cents: 450_000_00, estimated_profit_cents: 81_250_00 });
-  const [supplier, order, product, place] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const [supplier, order, product, place, line, reception] = Array.from({ length: 6 }, () => randomUUID()) as [string, string, string, string, string, string];
   await run(sql`insert into suppliers (id, organization_id, created_by, name) values (${supplier}, ${company.id}, 'user', 'Materiales')`);
   await run(sql`insert into products (id, organization_id, created_by, supplier_id, name, unit, current_price_cents) values (${product}, ${company.id}, 'user', ${supplier}, 'Cemento', 'saco', 100000)`);
   await run(sql`insert into inventory_locations (id, organization_id, created_by, name, kind) values (${place}, ${company.id}, 'user', 'Bodega', 'warehouse')`);
   await run(sql`insert into purchase_orders (id, organization_id, created_by, supplier_id, project_id, location_id, status) values (${order}, ${company.id}, 'user', ${supplier}, ${company.project}, ${place}, 'partial')`);
-  await run(sql`insert into purchase_order_items (id, organization_id, created_by, order_id, product_id, product_name, unit, quantity, received_quantity, unit_price_cents, total_cents) values (${randomUUID()}, ${company.id}, 'user', ${order}, ${product}, 'Cemento', 'saco', 10, 4, 100000, 1000000)`);
+  await run(sql`insert into purchase_order_items (id, organization_id, created_by, order_id, product_id, product_name, unit, quantity, received_quantity, unit_price_cents, total_cents) values (${line}, ${company.id}, 'user', ${order}, ${product}, 'Cemento', 'saco', 10, 4, 100000, 1000000)`);
+  await run(sql`insert into receptions (id, organization_id, created_by, order_id, received_at, received_by) values (${reception}, ${company.id}, 'user', ${order}, now(), 'user')`);
+  await run(sql`insert into reception_items (id, organization_id, created_by, reception_id, order_item_id, ok_quantity, total_cents) values (${randomUUID()}, ${company.id}, 'user', ${reception}, ${line}, 4, 400000)`);
   expect(await result()).toMatchObject({ cost_cents: 456_000_00 });
   await run(sql`update projects set status = 'suspended' where id = ${company.project}`);
   expect(await result()).toBeUndefined();

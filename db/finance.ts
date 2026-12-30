@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { committed, isCommitted } from './orders';
 import type { Transaction } from './tenant';
 
 export type ProjectMoney = {
@@ -18,8 +19,8 @@ export async function projectMoney(tx: Transaction, projectId: string): Promise<
     select p.contract_cents::float8 as contract_cents, money.*,
       ((select coalesce(sum(total_cost_cents), 0) from budget_items where project_id = p.id) + (select coalesce(sum(adjustment_cents), 0) from budget_categories where project_id = p.id))::float8 as budget_cents,
       (select coalesce(sum(amount), 0) from spent)::float8 as spent_cents,
-      (select coalesce(sum(round((i.quantity - i.received_quantity) * i.unit_price_cents)), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
-        where o.project_id = p.id and o.status in ('approved', 'partial') and i.quantity > i.received_quantity)::float8 as committed_cents,
+      (select coalesce(sum(${committed}), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
+        where o.project_id = p.id and ${isCommitted})::float8 as committed_cents,
       (select coalesce(json_agg(json_build_object('category', category, 'amount_cents', amount) order by amount desc, category), '[]') from spent where amount <> 0) as spent_by_category
     from projects p, money where p.id = ${projectId}`);
   return rows[0]!;

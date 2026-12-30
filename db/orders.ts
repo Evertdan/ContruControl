@@ -7,6 +7,10 @@ import { letterhead } from './quotes';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
+/** What a line `i` of an order `o` still commits, without VAT: its total less what each delivery already registered, so that both always add up to the order. */
+export const committed = sql`(i.total_cents - (select coalesce(sum(r.total_cents), 0) from reception_items r where r.order_item_id = i.id))`;
+export const isCommitted = sql`o.status in ('approved', 'partial') and i.quantity > i.received_quantity`;
+
 export type OrderFields = {
   supplier_id: string; project_id: string | null; location_id: string; required_date: string | null; notes: string | null;
   tax_rate: string; subtotal_cents: number; tax_cents: number; total_cents: number;

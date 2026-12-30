@@ -47,7 +47,10 @@ const order = async (status: string, quantity: string, received: string, price: 
   const supplier = await add('suppliers', { name: 'Ferretería' });
   const [product, location] = [await add('products', { supplier_id: supplier, name: 'Cemento', unit: 'bulto', current_price_cents: price }), await add('inventory_locations', { name: 'Bodega', kind: 'warehouse' })];
   const id = await add('purchase_orders', { supplier_id: supplier, project_id: company.project, location_id: location, status });
-  await add('purchase_order_items', { order_id: id, product_id: product, product_name: 'Cemento', unit: 'bulto', quantity, unit_price_cents: price, total_cents: 0, received_quantity: received });
+  const item = await add('purchase_order_items', { order_id: id, product_id: product, product_name: 'Cemento', unit: 'bulto', quantity, unit_price_cents: price, total_cents: Math.round(Number(quantity) * price), received_quantity: received });
+  if (received === '0') return;
+  const reception_id = await add('receptions', { order_id: id, received_at: '2026-01-18T16:00:00Z', received_by: 'user' });
+  await add('reception_items', { reception_id, order_item_id: item, ok_quantity: received, total_cents: Math.round(Number(received) * price) });
 };
 
 test('flow, cost and estimated profit are apart, and an advance is not profit', async () => {

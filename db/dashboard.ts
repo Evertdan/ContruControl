@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { listDay } from './attendance';
+import { committed, isCommitted } from './orders';
 import { collectedOfContract, outOfStep, progressText } from './progress';
 import type { Transaction } from './tenant';
 import { ownSources } from './transactions';
@@ -65,8 +66,8 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
       from budget_categories b join projects p on p.id = b.project_id cross join lateral (select
         b.adjustment_cents + (select coalesce(sum(total_cost_cents), 0) from budget_items i where i.budget_category_id = b.id) as planned,
         (select coalesce(sum(amount_cents), 0) from cost_entries c where c.budget_category_id = b.id) as spent,
-        (select coalesce(sum(round((i.quantity - i.received_quantity) * i.unit_price_cents)), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
-          where i.budget_category_id = b.id and o.status in ('approved', 'partial') and i.quantity > i.received_quantity) as ordered) s
+        (select coalesce(sum(${committed}), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
+          where i.budget_category_id = b.id and ${isCommitted}) as ordered) s
       where p.status = 'active' and s.spent + s.ordered > s.planned ${within(sql`b.project_id`, budget)}`,
     // From 10:00, Monday to Saturday, and only where there is somebody to list.
     attendance && sql`select 'attendance', 'critical', p.id, p.id, p.name, null::bigint, today

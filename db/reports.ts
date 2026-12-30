@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Letterhead } from '@/lib/server/pdf';
+import { committed, isCommitted } from './orders';
 import { letterhead } from './quotes';
 import type { Transaction } from './tenant';
 
@@ -23,8 +24,8 @@ export async function projectResults(tx: Transaction, reach: Reach, anyStatus = 
     select p.id, p.name, p.contract_cents::float8 as contract_cents,
       ((select coalesce(sum(total_cost_cents), 0) from budget_items where project_id = p.id) + (select coalesce(sum(adjustment_cents), 0) from budget_categories where project_id = p.id))::float8 as budget_cents,
       (select coalesce(sum(amount_cents), 0) from cost_entries where project_id = p.id)::float8 as spent_cents,
-      (select coalesce(sum(round((i.quantity - i.received_quantity) * i.unit_price_cents)), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
-        where o.project_id = p.id and o.status in ('approved', 'partial') and i.quantity > i.received_quantity)::float8 as committed_cents
+      (select coalesce(sum(${committed}), 0) from purchase_order_items i join purchase_orders o on o.id = i.order_id
+        where o.project_id = p.id and ${isCommitted})::float8 as committed_cents
     from projects p where ${anyStatus ? sql`true` : sql`p.status = 'active'`} ${within(reach, sql`p.id`)} order by p.name, p.id`);
   return rows;
 }

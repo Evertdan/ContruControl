@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
+import { committed, isCommitted } from './orders';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
@@ -83,8 +84,8 @@ export type LineMoney = { id: string | null; name: string; budget_cents: number;
 export async function linesMoney(tx: Transaction, projectId: string): Promise<LineMoney[]> {
   const { rows } = await tx.execute<LineMoney>(sql`
     with spent as (select budget_category_id as line, sum(amount_cents) as cents from cost_entries where project_id = ${projectId} group by 1),
-      ordered as (select i.budget_category_id as line, sum(round((i.quantity - i.received_quantity) * i.unit_price_cents)) as cents from purchase_order_items i join purchase_orders o on o.id = i.order_id
-        where o.project_id = ${projectId} and o.status in ('approved', 'partial') and i.quantity > i.received_quantity group by 1),
+      ordered as (select i.budget_category_id as line, sum(${committed}) as cents from purchase_order_items i join purchase_orders o on o.id = i.order_id
+        where o.project_id = ${projectId} and ${isCommitted} group by 1),
       lines as (select id, name, created_at, position, adjustment_cents + (select coalesce(sum(total_cost_cents), 0) from budget_items i where i.budget_category_id = c.id) as planned from budget_categories c where project_id = ${projectId}
         union all select null, 'Sin partida', null, null, 0)
     select l.id, l.name, l.planned::float8 as budget_cents, coalesce(s.cents, 0)::float8 as spent_cents, coalesce(o.cents, 0)::float8 as committed_cents

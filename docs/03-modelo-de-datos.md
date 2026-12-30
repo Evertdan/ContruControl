@@ -1098,6 +1098,7 @@ CREATE INDEX product_prices_by_product ON product_prices (product_id, created_at
 CREATE INDEX purchase_order_items_by_order ON purchase_order_items (order_id);
 CREATE INDEX purchase_order_items_by_category ON purchase_order_items (budget_category_id) WHERE budget_category_id IS NOT NULL;
 CREATE INDEX receptions_by_order ON receptions (order_id);
+CREATE INDEX reception_items_by_line ON reception_items (order_item_id);
 CREATE INDEX stock_movements_by_material ON stock_movements (material_id, created_at DESC);
 CREATE INDEX equipment_events_by_equipment ON equipment_events (equipment_id, occurred_on DESC);
 
