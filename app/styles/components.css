@@ -192,9 +192,9 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-choice input { flex: none; width: 22px; height: 22px; accent-color: var(--cc-brand-graphite); }
 /* Three short options in one row, without their circle: the border says which one. */
 .cc-options.cc-options--three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.cc-options--three .cc-choice { justify-content: center; }
-.cc-options--three .cc-choice input { width: 1px; height: 1px; }
-.cc-options--three .cc-choice:has(:focus-visible) { outline: 3px solid var(--cc-focus); outline-offset: 2px; }
+.cc-options--three .cc-choice, .cc-pay__methods .cc-choice { justify-content: center; }
+.cc-options--three .cc-choice input, .cc-pay__methods .cc-choice input { width: 1px; height: 1px; }
+.cc-options--three .cc-choice:has(:focus-visible), .cc-pay__methods .cc-choice:has(:focus-visible) { outline: 3px solid var(--cc-focus); outline-offset: 2px; }
 .cc-btn.cc-desktop-action { justify-self: end; }
 @media (max-width: 1023px) { .cc-btn.cc-desktop-action { display: none; } }
 
@@ -706,3 +706,15 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-purchase > .cc-alert { grid-column: 1 / -1; }
 }
 @media (min-width: 1024px) { .cc-purchase__fields { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cc-purchase__fields > :first-child { grid-column: auto; } }
+
+/* Paying a supplier: two methods per row on a phone; on a desktop, the narrow panel of the design as a page. */
+.cc-options.cc-pay__methods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cc-pay__methods .cc-choice { gap: 0; font-weight: 600; text-align: center; }
+.cc-pay__methods .cc-choice input { opacity: 0; margin: 0; } /* the border says which one */
+.cc-pay__when { display: grid; gap: var(--cc-space-4); align-items: start; }
+@media (min-width: 1024px) {
+  .cc-form.cc-pay { max-width: 30rem; }
+  .cc-pay__when { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* The amount over its action, so the date and the method keep the rest of a narrow row. */
+.cc-paid__end { display: grid; flex: none; justify-items: end; }

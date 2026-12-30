@@ -63,7 +63,7 @@ function Paid({ payment: { transaction_id, paid_on, amount_cents, payment_method
         <p className="cc-note">{paymentMethods[payment_method]}</p>
         {cancelled_at && <p><Badge tone="neutral" icon="close">Cancelado</Badge> {cancel_reason}</p>}
       </div>
-      <div>
+      <div className="cc-paid__end">
         <strong>{money(amount_cents)}</strong>
         {onCancel && <Button variant="tertiary" aria-label={`Cancelar el pago del ${formatDay(paid_on)}`} onClick={onCancel}>Cancelar</Button>}
       </div>
