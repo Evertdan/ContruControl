@@ -5,14 +5,16 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { fileServices } from '@/core/files/application/files';
 import { formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
-import { authorizeProject } from '@/core/shared/permissions';
+import { authorizeProject, permissions } from '@/core/shared/permissions';
+import { findFile } from '@/db/files';
+import { listPhotos } from '@/db/photos';
 import { progressOf } from '@/db/progress';
 import { findProject } from '@/db/projects';
 import { categoryStates, clientBalances, hasMore, incomeOfClient, printedProjects, projectResults, reportCompany, type Reach } from '@/db/reports';
 import { addTaskOnce, type Tasks } from '@/db/tasks';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
-import { money, readLogo } from '@/lib/server/pdf';
+import { money, readLogo, readPhotos } from '@/lib/server/pdf';
 import { expenseCategories, incomeCategories } from '../domain/expense';
 import { monthPeriod, type Period } from '../domain/period';
 import { periodName } from '../domain/period-name';
@@ -29,7 +31,7 @@ const input = z.discriminatedUnion('kind', [
 /** What was asked, with what the person who asked can see: the task has nobody to ask again. */
 export type ReportAsk =
   | { kind: 'flow'; period: Period | null; reach: Reach }
-  | { kind: 'project'; project_id: string; note: string; with_collected: boolean; with_costs: boolean }
+  | { kind: 'project'; project_id: string; note: string; with_collected: boolean; with_costs: boolean; with_photos: boolean }
   | { kind: 'client'; client_id: string; note: string; reach: Reach };
 type Content = Omit<Report, 'company' | 'date'>;
 
@@ -52,16 +54,17 @@ async function flowReport(tx: Transaction, ask: Extract<ReportAsk, { kind: 'flow
 const states = { done: 'Terminada', started: 'En proceso', waiting: 'Por iniciar' };
 const rate = (value: string | number) => `${Math.floor(Math.round(Number(value) * 1e6) / 1e4)} %`; // down, so it never says that something is finished before it is
 /** How a project goes. The money and the costs only go in if they were asked for. */
-async function projectReport(tx: Transaction, { project_id, note, with_collected, with_costs }: Extract<ReportAsk, { kind: 'project' }>): Promise<Content> {
+async function projectReport(tx: Transaction, { project_id, note, with_collected, with_costs, with_photos }: Extract<ReportAsk, { kind: 'project' }>): Promise<Content> {
   const project = await findProject(tx, project_id);
   const { physical_progress } = (await progressOf(tx, [project_id])).get(project_id)!;
   const parts = await categoryStates(tx, project_id);
-  let collected = '';
+  const bars = physical_progress === null ? [] : [{ text: `Avance ejecutado: ${rate(physical_progress)}`, value: Number(physical_progress) }];
   const sections: Section[] = parts.length ? [{ columns: ['Partida', 'Estado'], rows: parts.map(({ name, state }) => [name, states[state]]) }] : [];
   if (with_collected) {
     const own = (await printedProjects(tx, project.client_id, { project_id }))[0]!;
     sections.push({ title: 'Cobros con IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', money(own.contract_cents)], ['Cobrado', money(own.collected_cents)]] });
-    collected = `Cobrado del contrato: ${rate(own.collected_cents / own.contract_cents)}`;
+    const share = own.collected_cents / own.contract_cents;
+    bars.push({ text: `Cobrado del contrato: ${rate(share)}`, value: share });
   }
   if (with_costs) {
     const [result] = await projectResults(tx, { project_id }, true);
@@ -69,8 +72,8 @@ async function projectReport(tx: Transaction, { project_id, note, with_collected
     const profit = estimatedProfit(result!);
     sections.push({ title: 'Costos y utilidad sin IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', contract_cents], ['Presupuesto', budget_cents], ['Ejercido', spent_cents], ['Comprometido', committed_cents], ['Utilidad estimada', profit]].map(([name, cents]) => [name as string, cents === null ? 'Sin presupuesto' : money(cents as number)]) });
   }
-  const progress = [physical_progress === null ? '' : `Avance ejecutado: ${rate(physical_progress)}`, collected].filter(Boolean).join(' · ');
-  return { title: 'Reporte de avance', about: project.name, ...(with_costs && { tag: 'Solo para uso interno' }), sections, notes: [progress, note].filter(Boolean) };
+  const photos = with_photos ? (await listPhotos(tx, { limit: 2 }, { project_id })).slice(0, 2).map(({ id }) => id) : [];
+  return { title: 'Reporte de avance', about: project.name, ...(with_costs && { tag: 'Solo para uso interno' }), sections, bars, photos, notes: note ? [note] : [] };
 }
 
 /** What a client agreed, paid and owes. It has no costs and no profit, and there is no way to ask for them. */
@@ -105,7 +108,7 @@ function readAsk(person: AuthContext, asked: unknown): ReportAsk {
     authorizeProject(person, 'project.read', fields.project_id);
     if (fields.with_collected) authorizeProject(person, 'income.read', fields.project_id);
     if (fields.with_costs) authorizeProject(person, 'project.read_costs', fields.project_id);
-    return fields;
+    return { ...fields, with_photos: permissions['daily_log.read'][person.role] !== undefined };
   }
   const { kind, project_id, ...dates } = fields;
   const reach = moneyReach(person, project_id);
@@ -126,6 +129,11 @@ export async function getReport(person: AuthContext, asked: unknown, { db, stora
 
 /** Reads everything again. If something changed since it was asked, whoever waits asks for the new one. */
 export async function makeReport({ organizationId, ask }: Tasks['report.pdf'], { db, storage } = fileServices()): Promise<void> {
-  const report = await withOrganization(db, organizationId, (tx) => build(tx, organizationId, ask as ReportAsk));
-  await storage.write(keyOf(organizationId, report), await drawReport(report, await readLogo(report.company, storage)), 'application/pdf');
+  const { report, files } = await withOrganization(db, organizationId, async (tx) => {
+    const built = await build(tx, organizationId, ask as ReportAsk);
+    const found = [];
+    for (const photo of built.photos ?? []) found.push((await findFile(tx, photo))!);
+    return { report: built, files: found };
+  });
+  await storage.write(keyOf(organizationId, report), await drawReport(report, await readLogo(report.company, storage), await readPhotos(files, storage)), 'application/pdf');
 }

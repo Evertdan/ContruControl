@@ -42,6 +42,17 @@ export async function readLogo({ logo_key: key }: Letterhead, storage: Storage):
   return (await sharp(bytes).resize(600, 240, { fit: 'inside', withoutEnlargement: true }).png().toBuffer().catch((error) => void reportError(error))) ?? undefined;
 }
 
+/** The photos, reduced to what the paper needs. */
+export async function readPhotos(files: { storageKey: string; size: number }[], storage: Storage): Promise<Buffer[]> {
+  const photos: Buffer[] = [];
+  for (const { storageKey, size } of files) {
+    const bytes = await storage.read(storageKey, size);
+    if (!bytes) throw new Error('The file of a photo is not there');
+    photos.push(await sharp(bytes).resize(1000, 700, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 78 }).toBuffer());
+  }
+  return photos;
+}
+
 export function drawCompany(doc: PDFKit.PDFDocument, company: Letterhead, logo?: Buffer): { top: number; end: number } {
   beams(doc, company.color);
   const top = 72;
@@ -64,6 +75,17 @@ export function drawFooters(doc: PDFKit.PDFDocument, company: Letterhead) {
 
 type Pdf = ReturnType<typeof startPdf>;
 type Column = { title: string; x: number; width: number; align: 'left' | 'right' };
+/** Two in each line, whole: cutting one could hide what it proves. */
+export function drawPhotos({ doc, room }: Pdf, photos: Buffer[]) {
+  const [side, tall] = [(width - 10) / 2, 170];
+  for (let i = 0; i < photos.length; i += 2) {
+    room(tall + 12);
+    const y = doc.y + 12;
+    photos.slice(i, i + 2).forEach((photo, place) => doc.image(photo, margin + place * (side + 10), y, { fit: [side, tall], align: 'center', valign: 'center' }));
+    doc.y = y + tall;
+  }
+}
+
 export const money = (cents: number) => formatMxn(BigInt(cents));
 export const percent = (rate: string) => `${Number((Number(rate) * 100).toFixed(4))} %`;
 /** A number cut in two lines reads as another one: it gets smaller instead. */
