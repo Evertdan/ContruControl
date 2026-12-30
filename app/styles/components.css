@@ -376,6 +376,8 @@ textarea.cc-control { height: auto; resize: vertical; }
   .cc-table th, .cc-table td { padding: var(--cc-space-3); text-align: start; border-top: 1px solid var(--cc-border); font-size: 0.875rem; }
   .cc-table [data-numeric='true'] { text-align: end; }
   .cc-table td::before { content: none; }
+  /* By itself a bar asks for 10em, and a table with two of them leaves the screen. */
+  .cc-table .cc-progress progress { width: 4rem; }
 }
 /* With this room, no amount nor word of a table is split. Zoomed in, the page is narrower than this and long words break again. */
 @media (min-width: 1200px) {

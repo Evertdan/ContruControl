@@ -74,7 +74,11 @@ test('a report has the flow and the result of each project', async () => {
   const january = { from: '2026-01-01', to: '2026-01-31' };
   expect((await lines('flow', january)).join('\n')).toContain('Qué se cobró\nCategoría,Importe con IVA\nAnticipo,200000.00\n\nEn qué se gastó');
   const text = await pdf('flow', january);
-  for (const part of ['Flujo de enero 2026', 'Casa de prueba $531,250.00 $0.00 $531,250.00 100', 'incluye $200,000.00 de anticipos', 'Flujo $200,000.00']) expect(text).toContain(part);
+  for (const part of ['Flujo de enero 2026', 'Casa de prueba $531,250.00', 'incluye $200,000.00 de anticipos', 'Flujo $200,000.00']) expect(text).toContain(part);
+  // Without a budget the cost, the profit and the margin stay empty.
+  expect(await lines('flow', january)).toContain('Casa de prueba,531250.00,,,');
+  await run(sql`insert into budget_categories (id, organization_id, created_by, project_id, name, adjustment_cents) values (${randomUUID()}, ${company.id}, 'user', ${company.project}, 'Obra', 42500000)`);
+  expect(await lines('flow', january)).toContain('Casa de prueba,531250.00,425000.00,106250.00,20');
   expect(await lines('client_balances')).toContain('Cliente ficticio,1,616250.00,200000.00,0.00');
 });
 

@@ -21,7 +21,7 @@ export function ActiveProjects({ projects: { count, latest } }: { projects: Home
               <>
                 <Progress label="Ejecutado" tone="done" value={money.physical_progress} />
                 <Progress label="Cobrado" tone="collected" value={money.financial_progress} />
-                <p className="cc-note">Utilidad estimada: {formatMxn(BigInt(money.estimated_profit_cents))}</p>
+                <p className="cc-note">Utilidad estimada: {money.estimated_profit_cents === null ? 'Sin presupuesto' : formatMxn(BigInt(money.estimated_profit_cents))}</p>
               </>
             )}
           </li>

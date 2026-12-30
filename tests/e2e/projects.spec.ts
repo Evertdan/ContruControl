@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', client_name: 'Familia García', location: 'Pachuca', status: 'active', is_out_of_step: true, physical_progress: '0.38', financial_progress: '0.5', contract_cents: 531_250_00, estimated_profit_cents: 106_250_00 };
-const nave = { ...garcia, id: '30000000-0000-4000-8000-000000000002', name: 'Nave Sur', client_name: 'Logística del Norte', location: 'Tula', status: 'suspended', is_out_of_step: false, physical_progress: null, financial_progress: '1.2', contract_cents: 640_000_00, estimated_profit_cents: 96_000_00 };
+const nave = { ...garcia, id: '30000000-0000-4000-8000-000000000002', name: 'Nave Sur', client_name: 'Remodelaciones del Norte', location: 'Tula', status: 'suspended', is_out_of_step: false, physical_progress: null, financial_progress: '1.2', contract_cents: 640_000_00, estimated_profit_cents: null };
 const counts = { active: 3, suspended: 1, completed: 0, cancelled: 0 };
 
 async function enter(page: Page, role = 'manager') {
@@ -26,8 +26,10 @@ test('the list shows how each project goes, and is searched, filtered and sorted
   await expect(seen(page, '38%')).toBeVisible();
   await expect(seen(page, '120%')).toBeVisible();
   await expect(seen(page, 'Desfasada')).toBeVisible();
-  await expect(page.getByText(/Sin presupuesto/).filter({ visible: true })).toBeVisible();
+  // The progress of the project without a budget, and on desktop its estimated profit too.
+  await expect(page.getByText(/Sin presupuesto/).filter({ visible: true })).toHaveCount(isMobile ? 1 : 2);
   if (!isMobile) await expect(seen(page, '$106,250.00')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(await violations(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Suspendidas' }).click();
@@ -116,6 +118,15 @@ test('a project shows its progress and money, and its people are changed', async
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('.cc-facts dd', { hasText: 'Luis Hernández' })).toBeVisible();
   expect(sent).toEqual([{ version: 3, members: [luis.id] }, { version: 4, members: [luis.id] }]);
+});
+
+test('a project without a budget says so in place of the estimated profit', async ({ page }) => {
+  await enter(page);
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: detail }));
+  await page.route(`**/api/projects/${garcia.id}/summary`, (route) => route.fulfill({ json: { ...money, is_out_of_step: false, physical_progress: null, budget_cents: 0, estimated_profit_cents: null } }));
+  await page.route(`**/api/projects/${garcia.id}/members`, (route) => route.fulfill({ json: { version: 3, members: [maria] } }));
+  await page.goto(`/proyectos/${garcia.id}`);
+  await expect(page.locator('.cc-facts__total', { hasText: 'Utilidad estimada' })).toContainText('Sin presupuesto');
 });
 
 test('a resident sees the project without money, and one of somebody else is not found', async ({ page }) => {

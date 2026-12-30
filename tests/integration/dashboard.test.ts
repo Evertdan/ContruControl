@@ -96,7 +96,7 @@ test('it shows the three active projects with the latest activity, and what each
   const { projects } = (await ask()).body;
   expect(projects.count).toBe(4);
   expect(projects.latest.map(({ name }: { name: string }) => name)).toEqual(['Oficinas', 'Remodelación', 'Bodega Norte']);
-  expect(projects.latest[0].money).toEqual({ contract_cents: 10_000_00, collected_cents: 5_000_00, budget_cents: 0, spent_cents: 0, committed_cents: 0, estimated_profit_cents: 10_000_00, physical_progress: null, financial_progress: '0.5', is_out_of_step: false });
+  expect(projects.latest[0].money).toEqual({ contract_cents: 10_000_00, collected_cents: 5_000_00, budget_cents: 0, spent_cents: 0, committed_cents: 0, estimated_profit_cents: null, physical_progress: null, financial_progress: '0.5', is_out_of_step: false });
   const one = (await ask(`project_id=${ids[0]}`)).body;
   expect([one.projects.count, one.money.current.cash_in_cents]).toEqual([1, 0]);
 });

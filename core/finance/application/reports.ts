@@ -45,7 +45,7 @@ export async function getFlowReport(person: AuthContext, query: URLSearchParams,
     const flow = await readFlow(tx, period ?? monthPeriod((await companyDays(tx, person.organizationId, null)).today), reach);
     const projects = (await projectResults(tx, reach)).map((one) => {
       const profit = estimatedProfit(one);
-      return { id: one.id, name: one.name, contract_cents: one.contract_cents, cost_cents: one.contract_cents - profit, estimated_profit_cents: profit, margin: (profit / one.contract_cents).toFixed(4) };
+      return { id: one.id, name: one.name, contract_cents: one.contract_cents, cost_cents: profit === null ? null : one.contract_cents - profit, estimated_profit_cents: profit, margin: profit === null ? null : (profit / one.contract_cents).toFixed(4) };
     });
     return { ...flow, projects };
   });

@@ -114,7 +114,7 @@ test('the list is searched, filtered, sorted and read page by page', async () =>
   expect((await search()).body.counts).toEqual({ active: 2, suspended: 1, completed: 1, cancelled: 0 });
   expect(await names('')).toEqual(['Barda', 'Nave Sur', 'Bodega Núñez', 'Casa de prueba']);
   expect(await names('?order=value')).toEqual(['Nave Sur', 'Barda', 'Bodega Núñez', 'Casa de prueba']);
-  expect((await search('?q=barda')).body.data[0]).toMatchObject({ physical_progress: null, financial_progress: '0', estimated_profit_cents: 500 });
+  expect((await search('?q=barda')).body.data[0]).toMatchObject({ physical_progress: null, financial_progress: '0', estimated_profit_cents: null });
   expect(await names('?q=nunez')).toEqual(['Bodega Núñez']);
   expect(await names('?q=ORTEGA&status=suspended')).toEqual(['Nave Sur']);
   expect(await names(`?client_id=${client}&status=active`)).toEqual(['Bodega Núñez']);

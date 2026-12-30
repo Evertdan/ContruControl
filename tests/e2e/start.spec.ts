@@ -7,7 +7,7 @@ const flow = (more = {}) => ({ from: '2026-01-01', to: '2026-01-31', cash_in_cen
 const home = {
   user_id: ana, organization_id: one, generated_at: '2026-01-28T17:32:00Z', today: '2026-01-28',
   money: { current: flow(), previous: flow({ flow_cents: 200_000_00 }), receivable: { total_cents: 175_044_00, overdue_cents: 0, next_due_date: '2026-01-30' }, payable: { total_cents: 0, overdue_cents: 0, next_due_date: null } },
-  projects: { count: 5, latest: [{ id: 'p1', name: 'Casa García', client_name: 'Familia García', money: { estimated_profit_cents: 106_250_00, physical_progress: '0.38', financial_progress: '0.5', is_out_of_step: true } }] },
+  projects: { count: 5, latest: [{ id: 'p1', name: 'Casa García', client_name: 'Familia García', money: { estimated_profit_cents: 106_250_00, physical_progress: '0.38', financial_progress: '0.5', is_out_of_step: true } }, { id: 'p2', name: 'Nave Sur', client_name: 'Logística del Norte', money: { estimated_profit_cents: null, physical_progress: null, financial_progress: '0.2', is_out_of_step: false } }] },
   people: { site: 23, office: 4, payroll_to_pay_cents: 12_500_00 }, equipment: { available: 3, in_use: 8, in_transit: 0, rented: 0, in_repair: 1 },
   attention: { count: 12, items: [matter('receivable', 'critical', { amount_cents: 30_044_00, date: '2026-01-30' }), matter('budget', 'critical', { title: 'Cimentación', amount_cents: 3_500_00 }), matter('approval', 'warning', { title: 'Renta de retroexcavadora', amount_cents: 24_350_00 })] },
 };
@@ -38,6 +38,8 @@ test('the start says how the money goes, what cannot wait and how the projects a
   await expect(attention.getByText('Y 9 más.')).toBeVisible();
   const projects = page.getByRole('region', { name: 'Obras activas' });
   await expect(projects.getByText('Desfasada')).toBeVisible();
+  await expect(projects.getByText('Utilidad estimada: $106,250.00')).toBeVisible();
+  await expect(projects.getByText('Utilidad estimada: Sin presupuesto')).toBeVisible();
   await expect(projects.getByRole('link', { name: 'Ver las 5' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Personal' }).getByText('$12,500.00')).toBeVisible();
   expect(await violations(page)).toEqual([]);

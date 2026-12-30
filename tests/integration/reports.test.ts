@@ -69,6 +69,11 @@ test('each active project says what it would leave, and going over the budget lo
   expect(await result()).toBeUndefined();
 });
 
+test('a project without a budget has no estimated cost, profit nor margin', async () => {
+  const { body } = await flow();
+  expect(body.projects.find((one: { id: string }) => one.id === company.project)).toEqual({ id: company.project, name: 'Casa de prueba', contract_cents: 531_250_00, cost_cents: null, estimated_profit_cents: null, margin: null });
+});
+
 test('each client says what was agreed, paid and is still owed', async () => {
   const account = async (total: number, paid: number, status: string, { project = company.project as string | null, client = true } = {}) => {
     const [id, payment] = [randomUUID(), randomUUID()];

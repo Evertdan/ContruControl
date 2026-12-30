@@ -16,7 +16,7 @@ import { Filters, noFilter, states } from './filters';
 import { type ProjectStatus, StatusBadge } from './project-status';
 
 /** A resident does not receive how much was done nor any amount. */
-type Listed = { id: string; name: string; client_name: string; location: string; status: ProjectStatus; physical_progress?: string | null; financial_progress?: string; is_out_of_step?: boolean; contract_cents?: number; estimated_profit_cents?: number };
+type Listed = { id: string; name: string; client_name: string; location: string; status: ProjectStatus; physical_progress?: string | null; financial_progress?: string; is_out_of_step?: boolean; contract_cents?: number; estimated_profit_cents?: number | null };
 type Counts = Record<ProjectStatus, number>;
 
 const money = (cents = 0) => formatMxn(BigInt(cents));
@@ -35,7 +35,7 @@ export function Projects() {
     { key: 'done', header: 'Ejecutado', cell: (one) => <Progress label="Ejecutado" isLabelHidden tone="done" value={one.physical_progress ?? null} /> },
     { key: 'collected', header: 'Cobrado', cell: (one) => <Progress label="Cobrado" isLabelHidden tone="collected" value={one.financial_progress ?? '0'} /> },
     { key: 'contract', header: 'Contrato sin IVA', numeric: true, cell: (one) => money(one.contract_cents) },
-    { key: 'profit', header: 'Utilidad est.', numeric: true, cell: (one) => money(one.estimated_profit_cents) },
+    { key: 'profit', header: 'Utilidad est.', numeric: true, cell: (one) => (one.estimated_profit_cents === null ? 'Sin presupuesto' : money(one.estimated_profit_cents)) },
   ];
   const add = canCreate && <Link className="cc-btn cc-btn--primary" href="/proyectos/nuevo"><Icon name="add" />Nueva obra</Link>;
   return (

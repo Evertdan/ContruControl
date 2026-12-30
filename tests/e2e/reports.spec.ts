@@ -5,7 +5,7 @@ const report = {
   from: '2026-01-01', to: '2026-01-31', cash_in_cents: 485_000_00, cash_out_cents: 312_000_00, flow_cents: 173_000_00, advances_cents: 200_000_00,
   collected: [{ category: 'estimate', total_cents: 280_000_00 }, { category: 'advance', total_cents: 200_000_00 }, { category: 'other', total_cents: 5_000_00 }],
   spent: [{ category: 'materials', total_cents: 165_000_00 }, { category: 'labor', total_cents: 147_000_00 }],
-  projects: [{ id: 'p1', name: 'Casa García', contract_cents: 531_250_00, cost_cents: 425_000_00, estimated_profit_cents: 106_250_00, margin: '0.2000' }],
+  projects: [{ id: 'p1', name: 'Casa García', contract_cents: 531_250_00, cost_cents: 425_000_00, estimated_profit_cents: 106_250_00, margin: '0.2000' }, { id: 'p2', name: 'Nave Sur', contract_cents: 640_000_00, cost_cents: null, estimated_profit_cents: null, margin: null }],
 };
 
 async function open(page: Page, path: string, role = 'accountant') {
@@ -33,6 +33,9 @@ test('the flow says where the money came from and went, and never calls it profi
   await expect(page.getByText(/Incluye \$200,000.00 de anticipos/)).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Materiales' })).toHaveAttribute('aria-valuetext', '53%');
   await expect(page.getByText('20.0%').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('$106,250.00').filter({ visible: true })).toBeVisible();
+  // Cost, profit and margin of the project without a budget.
+  await expect(page.getByText('Sin presupuesto', { exact: true }).filter({ visible: true })).toHaveCount(3);
   await expect(page.getByRole('columnheader', { name: 'Contrato sin IVA' })).toHaveCount(1);
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
