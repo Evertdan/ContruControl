@@ -16,16 +16,22 @@ async function addSupplier(page: Page) {
   }
 }
 
+const isWide = (page: Page) => page.viewportSize()!.width >= 1024;
+
 /** Opens the form of a delivery from its order. What is still missing comes written. */
 async function openDelivery(page: Page, order: string, missing: Record<string, string>) {
   await page.goto(order);
-  await seen(page, 'link', 'Registrar entrega').click();
-  await page.waitForURL('**/pedidos/recibir?**');
-  for (const [name, quantity] of Object.entries(missing)) await expect(page.getByRole('region', { name }).getByLabel('En buen estado')).toHaveValue(quantity);
+  if (isWide(page)) await seen(page, 'button', 'Registrar entrega').click();
+  else {
+    await seen(page, 'link', 'Registrar entrega').click();
+    await page.waitForURL('**/pedidos/recibir?**');
+  }
+  // A desktop fills a panel over the order, where each field names its material.
+  for (const [name, quantity] of Object.entries(missing)) await expect(page.getByRole('region', { name }).getByLabel(isWide(page) ? `${name}, llegó` : 'En buen estado')).toHaveValue(quantity);
 }
 
 async function confirmDelivery(page: Page) {
-  await page.getByRole('button', { name: 'Confirmar entrega' }).click();
+  await page.getByRole('button', { name: isWide(page) ? 'Registrar' : 'Confirmar entrega', exact: true }).click();
   await expect(page.getByText('El inventario ya se actualizó.')).toBeVisible();
 }
 
@@ -87,9 +93,10 @@ test('order, authorization, a short delivery, the rest, inventory and payment', 
 
   // A part arrives, and some of it damaged.
   await openDelivery(resident, order, { 'Cemento gris': '75', Arena: '12.5' });
-  await resident.getByRole('region', { name: 'Cemento gris' }).getByLabel('En buen estado').fill('40');
+  if (isWide(resident)) await resident.getByText('Con daños').click();
+  await resident.getByRole('region', { name: 'Cemento gris' }).getByLabel('buen estado').fill('40');
   const sand = resident.getByRole('region', { name: 'Arena' });
-  await sand.getByLabel('En buen estado').fill('7.8');
+  await sand.getByLabel('buen estado').fill('7.8');
   await sand.getByLabel('Dañado').fill('1.2');
   await expect(sand.getByText('Falta 4.7 m³.')).toBeVisible();
   await confirmDelivery(resident);
@@ -108,7 +115,7 @@ test('order, authorization, a short delivery, the rest, inventory and payment', 
   await confirmDelivery(resident);
   await resident.goto(order);
   await expectText(resident, 'Recibido');
-  await expect(resident.getByRole('link', { name: 'Registrar entrega' })).toHaveCount(0);
+  await expect(resident.getByRole(isWide(resident) ? 'button' : 'link', { name: 'Registrar entrega' })).toHaveCount(0);
   await expectStock(resident, { 'Cemento gris': '75 bulto', Arena: '12.5 m³' });
   await resident.context().close();
   await page.goto('/finanzas/pagar');
