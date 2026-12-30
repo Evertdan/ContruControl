@@ -11,6 +11,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList, useSettled } from '@/components/use-list';
 import { money } from '../finanzas/movement-status';
+import { MoveLinks } from './move-links';
 import { usePlaces } from './places';
 import { Sections } from './sections';
 import { levels, type PlaceLevel, statusOf, type Stock } from './stock';
@@ -42,6 +43,7 @@ export function Inventory() {
         <button type="button" className="cc-pill" aria-pressed={!low} onClick={() => setLow(false)}>Todos</button>
         <button type="button" className="cc-pill" aria-pressed={low} onClick={() => setLow(true)}>Por acabarse</button>
       </div>
+      {rows && rows.length > 0 && <MoveLinks />}
       {value !== undefined && <p>Valor al último costo: <strong>{money(value)}</strong></p>}
       {status === undefined && <LoadingList label="Cargando el inventario" />}
       {status !== undefined && !rows && <LoadProblem status={status} title="No pudimos cargar el inventario" onRetry={reload} />}

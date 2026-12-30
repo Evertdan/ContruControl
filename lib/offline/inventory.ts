@@ -6,20 +6,22 @@ type Common = { material_id: string; quantity: string; occurred_on: string; budg
 /** What can be registered without a signal. A count needs it: it compares with what the server says. */
 export type Move = Common & ({ type: 'transfer'; from_location_id: string; to_location_id: string; carried_by: string } | { type: 'consumption'; location_id: string; notes?: string | null });
 type Level = { location_id: string; quantity: string; minimum_quantity: string | null };
-type Material = { id: string; name: string; unit: string; category: string | null; places: Level[] };
+type Material = { id: string; name: string; unit: string; category: string | null; archived_at?: string | null; places: Level[] };
 type Captured = Queued & { payload: Move & { id: string } };
 
 const scale = 10_000;
 /** Four decimals, like the server. Unlike money, a stock can go below zero. */
 const toUnits = (text: string) => { if (!/^-?\d{1,14}(\.\d{1,4})?$/.test(text)) throw new Error('INVALID_DECIMAL'); return Math.round(Number(text) * scale); };
-const plus = (text: string, change: string, sign: 1 | -1) => String((toUnits(text) + sign * toUnits(change)) / scale);
+export const stockAfter = (text: string, change: string, sign: 1 | -1) => String((toUnits(text) + sign * toUnits(change)) / scale);
+
+export const isLess = (text: string, than: string) => toUnits(text) < toUnits(than);
 
 /** The stock of a material after one more movement. */
 function after(material: Material, move: Move): Material {
   if (material.id !== move.material_id) return material;
   const [from, to] = move.type === 'transfer' ? [move.from_location_id, move.to_location_id] : [move.location_id, undefined];
   const missing = [from, to].filter((id): id is string => id !== undefined && !material.places.some((one) => one.location_id === id)).map((location_id): Level => ({ location_id, quantity: '0', minimum_quantity: null }));
-  const places = [...material.places, ...missing].map((one) => (one.location_id === from ? { ...one, quantity: plus(one.quantity, move.quantity, -1) } : one.location_id === to ? { ...one, quantity: plus(one.quantity, move.quantity, 1) } : one));
+  const places = [...material.places, ...missing].map((one) => (one.location_id === from ? { ...one, quantity: stockAfter(one.quantity, move.quantity, -1) } : one.location_id === to ? { ...one, quantity: stockAfter(one.quantity, move.quantity, 1) } : one));
   return { ...material, places };
 }
 
@@ -35,13 +37,13 @@ export async function readMaterials(store: LocalStore): Promise<{ materials: Mat
   return { waiting, materials: saved.map((one) => pending.reduce((so, { payload }) => after(so, payload), one)) };
 }
 
-/** Saves a movement in the phone. It says the day when it happened and not the one of the signal. */
+/** Saves a movement in the phone, and answers what waits to be sent. It says the day when it happened and not the one of the signal. */
 export async function captureMove(store: LocalStore, move: Move): Promise<string> {
   // The form already says it to the person; here it would stop the whole list.
   if (toUnits(move.quantity) <= 0) throw new Error('A movement moves something');
-  const id = crypto.randomUUID();
-  await store.write(['outbox'], (stores) => request(stores('outbox').add({ id: crypto.randomUUID(), type, created_at: new Date().toISOString(), depends_on: [], payload: { ...move, id }, state: 'pending' } satisfies Omit<Captured, 'place'>)));
-  return id;
+  const [operation, id] = [crypto.randomUUID(), crypto.randomUUID()];
+  await store.write(['outbox'], (stores) => request(stores('outbox').add({ id: operation, type, created_at: new Date().toISOString(), depends_on: [], payload: { ...move, id }, state: 'pending' } satisfies Omit<Captured, 'place'>)));
+  return operation;
 }
 
 /** Until the stock comes down again, the phone knows that this already moved. */
