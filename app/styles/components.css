@@ -780,3 +780,20 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-options--two .cc-choice input { width: 1px; height: 1px; opacity: 0; }
 .cc-material .cc-list .cc-links { border-top: 0; }
 .cc-options--two .cc-choice:has(:focus-visible) { outline: 3px solid var(--cc-focus); outline-offset: 2px; }
+
+/* The price comparison: the cheapest has a green picture, and the history of its price has bars. */
+.cc-compare a > span:nth-child(2) { justify-items: start; overflow-wrap: anywhere; }
+.cc-compare [data-best] > svg:first-child { background: var(--cc-success-bg); color: var(--cc-success-text); }
+.cc-compare__history { display: grid; gap: var(--cc-space-3); margin: 0; padding: 0; list-style: none; }
+.cc-compare__history li { display: grid; gap: 0.375rem; font-variant-numeric: tabular-nums; }
+.cc-compare__history p:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--cc-space-3); }
+.cc-compare__search, .cc-compare__save > .cc-field { max-width: 26rem; }
+.cc-compare__search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cc-card.cc-compare__table { padding: 0; overflow: hidden; }
+.cc-compare__table > .cc-note { padding: var(--cc-space-3) var(--cc-space-4); }
+.cc-compare__table .cc-table caption { padding: var(--cc-space-4) var(--cc-space-5); font-size: 1.125rem; }
+.cc-compare__table .cc-table thead { background: var(--cc-surface-subtle); }
+.cc-compare__table .cc-table :is(th, td) { padding-inline: var(--cc-space-4); vertical-align: middle; }
+.cc-compare__table .cc-btn--tertiary { justify-content: flex-start; padding-inline: 0; color: var(--cc-text); text-align: start; }
+.cc-compare__table .cc-btn--tertiary[aria-current] { text-decoration: underline; }
+@media (min-width: 1024px) { .cc-compare__table .cc-table th:first-child { width: 28%; } }
