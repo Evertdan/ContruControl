@@ -11,7 +11,7 @@ import { linkPhoto } from '@/db/files';
 import { notify } from '@/db/notifications';
 import { orderItems, type Order } from '@/db/orders';
 import { findProject } from '@/db/projects';
-import { chargedOf, chargeReception, findReception, insertReception, isOfTeam, receptionsOf, saveOrderStatus, stockReception, taxOwed, unstocked, type ReceivedItem, type Reception } from '@/db/receptions';
+import { chargedOf, chargeReception, findReception, insertReception, isOfTeam, receptionsOf, owedOf, saveOrderStatus, stockReception, unstocked, type ReceivedItem, type Reception } from '@/db/receptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
 import { changed, log } from './approve-order';
@@ -79,7 +79,7 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
       if (missing < 0n) over[`items.${index}.ok_quantity`] = pending > 0n ? `Solo ${lacking(decimalText(pending), line.unit)}.` : 'Este material ya se recibió completo.';
       // Nobody asked for the excess: it is not owed until somebody reviews it.
       const due = partialLine(dec(one.ok_quantity) > pending ? decimalText(pending) : one.ok_quantity, BigInt(line.unit_price_cents), { quantity: line.quantity, total: BigInt(line.total_cents) }, [{ quantity: decimalText(dec(line.quantity) - pending), total: charged.get(line.id) ?? 0n }]);
-      return { ...one, id: crypto.randomUUID(), missing_quantity: decimalText(missing > 0n ? missing : 0n), total_cents: Number(due) };
+      return { ...one, id: crypto.randomUUID(), missing_quantity: decimalText(missing > 0n ? missing : 0n), excess_quantity: decimalText(dec(one.ok_quantity) > pending ? dec(one.ok_quantity) - pending : 0n), total_cents: Number(due) };
     });
     const isOver = Object.keys(over).length > 0;
     if (!asked.accepts_excess) {
@@ -91,8 +91,8 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
     if (!(await insertReception(tx, person, { id: asked.id, order_id: id, received_at, received_by, notes, needs_review, items }))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esa entrega ya se guardó con otros datos.');
     await stockReception(tx, person, asked.id);
     const subtotal = items.reduce((sum, one) => sum + BigInt(one.total_cents), 0n);
-    const soFar = [...charged.values()].reduce((sum, one) => sum + one, subtotal);
-    await chargeReception(tx, person, asked.id, { subtotal, tax: mul(soFar, order.tax_rate) - (await taxOwed(tx, id)) });
+    const owed = await owedOf(tx, id);
+    await chargeReception(tx, person, asked.id, { subtotal, tax: mul(owed.subtotal + subtotal, order.tax_rate) - owed.tax });
     const isComplete = (await orderItems(tx, id)).every((line) => dec(line.received_quantity) >= dec(line.quantity));
     const status = order.status === 'closed' ? 'closed' : isComplete ? 'received' : 'partial';
     const status_reason = status === order.status ? order.status_reason : null;

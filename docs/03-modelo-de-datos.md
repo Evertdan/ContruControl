@@ -877,10 +877,20 @@ CREATE TABLE reception_items (LIKE _base INCLUDING ALL,
   -- Lo que se debe por este renglón, sin IVA.
   total_cents bigint NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
   reason text,
+  -- Lo que pasó de lo pedido y qué se decidió. No entra en total_cents: si se debe, vale cantidad por precio del pedido.
+  excess_quantity numeric(14,4) NOT NULL DEFAULT 0 CHECK (excess_quantity >= 0),
+  excess_decision text CHECK (excess_decision IN ('duplicate','arrived','returned')),
+  excess_decision_id uuid,
+  excess_decided_by text,
+  excess_decided_at timestamptz,
+  CHECK (excess_quantity <= ok_quantity),
+  CHECK (num_nulls(excess_decision, excess_decision_id, excess_decided_by, excess_decided_at) IN (0, 4)),
+  CHECK (excess_decision IS NULL OR excess_quantity > 0),
   UNIQUE (reception_id, order_item_id),
   FOREIGN KEY (organization_id, reception_id) REFERENCES receptions(organization_id, id),
   FOREIGN KEY (organization_id, order_item_id) REFERENCES purchase_order_items(organization_id, id)
 );
+CREATE UNIQUE INDEX reception_items_excess_decision ON reception_items (organization_id, excess_decision_id);
 
 CREATE TABLE payables (LIKE _base INCLUDING ALL,
   supplier_id uuid NOT NULL,
@@ -1378,7 +1388,7 @@ La base protege la integridad de cada fila. Estas reglas cruzan tablas y se vali
 - La amortización acumulada no supera el anticipo **cobrado**, sin IVA. Se bloquea el proyecto.
 - La suma de pagos vigentes coincide con `paid_cents`. Se bloquea la cuenta.
 - Una asistencia con `payroll_item_id` no se edita ni se paga otra vez. Se bloquean las asistencias del periodo.
-- La cantidad recibida se actualiza bloqueando el renglón del pedido. Si excede lo pedido, se guarda con `needs_review = true`.
+- La cantidad recibida se actualiza bloqueando el renglón del pedido. Si excede lo pedido, se guarda con `needs_review = true` y `excess_quantity` dice cuánto pasó en cada renglón.
 - Al completar la cantidad presupuestada de un concepto, su importe es lo que resta del renglón; al completar todos, la estimación suma `projects.rounding_cents`. Así, estimar 100 % iguala el presupuesto aprobado.
 - La partida de un renglón de pedido pertenece a la obra del pedido.
 - Al ligar un archivo se consulta el registro destino dentro de la misma transacción. RLS oculta los de otra empresa y la liga se rechaza con `404`.
