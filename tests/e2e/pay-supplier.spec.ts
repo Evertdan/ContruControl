@@ -97,12 +97,14 @@ test('it says when the VAT of a payment becomes a cost of the project', async ({
   await expect(lost).toBeVisible();
   await expect(asked).toBeHidden();
   expect(await violations(page)).toEqual([]);
-  for (const tax_kind of ['exempt', null]) {
-    Object.assign(server.account, { tax_kind });
-    await page.reload();
-    await expect(page.getByRole('group', { name: '¿Tienes la factura?' })).toBeVisible();
-    await expect(asked).toHaveCount(0);
-  }
+  Object.assign(server.account, { tax_kind: 'exempt' });
+  await page.reload();
+  await expect(page.getByRole('group', { name: '¿Tienes la factura?' })).toBeVisible();
+  await expect(page.getByText('no se recupera')).toHaveCount(0);
+  // A warehouse is of no project: its material costs more.
+  Object.assign(server.account, { tax_kind: null, project_id: null, project_name: null });
+  await page.reload();
+  await expect(page.getByText('Sin factura, el IVA de este pago no se recupera y sube el costo del material en bodega.')).toBeVisible();
 });
 
 const methods = ['Transferencia', 'Efectivo', 'Cheque', 'Tarjeta de débito', 'Tarjeta de crédito'];

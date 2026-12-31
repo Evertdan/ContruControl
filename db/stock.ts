@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
-import type { Value } from '@/core/shared/material-value';
+import type { Charge, Value } from '@/core/shared/material-value';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
-import { isVoided } from './orders';
+import { charged, isVoided } from './orders';
 import type { PlaceFields } from './places';
 import type { Transaction } from './tenant';
 
@@ -111,6 +111,25 @@ export async function differenceOf(tx: Transaction, materialId: string, location
     select trim_scale(abs(d))::text as quantity, d > 0 as is_more from (select ${counted}::numeric - coalesce((select quantity from material_stock where material_id = ${materialId} and location_id = ${locationId}), 0) as d) one where d <> 0`);
   return rows[0];
 }
+/**
+ * What a project was charged for a material and what it already got back, as it was saved and in that order. The project and the material are locked.
+ * What is used or counted there changes nothing: it was charged when it came. A voided delivery does not count.
+ */
+export async function chargesOf(tx: Transaction, materialId: string, locationId: string, projectId: string): Promise<Charge[]> {
+  const entered = (source: string, ids: Column) => sql`coalesce((select sum(e.amount_cents) from cost_entries e where e.source_type = ${source} and e.source_id in (${ids}) and e.project_id = ${projectId}), 0)`;
+  const { rows } = await tx.execute<Charge>(sql`
+    with moved as (
+      select s.created_at, s.id, r.ok_quantity - case when r.excess_decision = 'arrived' then 0 else r.excess_quantity end as quantity, ${charged} as subtotal, ${entered('reception_item', sql`r.id, r.excess_decision_id`)} as total
+      from stock_movements s join reception_items r on r.id = s.reception_item_id join purchase_order_items i on i.id = r.order_item_id where s.material_id = ${materialId} and s.to_location_id = ${locationId} and not ${isVoided(sql`r.reception_id`)}
+      union all select s.created_at, s.id, s.quantity, coalesce(s.subtotal_cents, c.cents), c.cents from stock_movements s cross join lateral (
+        -- What was already in the costs of the project has no entry of its own.
+        select case when s.is_in_costs then coalesce(s.total_cents, round(s.unit_cost_cents * s.quantity)) else ${entered('stock_movement', sql`s.id`)} end as cents) c
+      where s.material_id = ${materialId} and s.to_location_id = ${locationId} and s.reception_item_id is null and (s.type = 'transfer' or c.cents > 0)
+      union all select s.created_at, s.id, -s.quantity, -coalesce(s.subtotal_cents, -c.cents), c.cents from stock_movements s cross join lateral (select ${entered('stock_movement', sql`s.id`)} as cents) c
+      where s.material_id = ${materialId} and s.from_location_id = ${locationId} and s.type = 'transfer')
+    select trim_scale(quantity)::text as quantity, subtotal::bigint::text as subtotal, total::bigint::text as total from moved order by created_at, id`);
+  return rows;
+}
 /** What a project is charged for the material that comes from outside, or gets back for the one that leaves. */
 export async function chargeMovement(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, movementId: string, { project_id, budget_category_id, cents, day }: { project_id: string; budget_category_id: string | null; cents: bigint; day: string }): Promise<void> {
   if (cents === 0n) return;
@@ -157,3 +176,5 @@ export async function refreshCosts(tx: Transaction, delivery: string | Column, i
       where s.material_id in (${some}) and not ${isVoided(sql`r.id`)} order by s.material_id, r.received_at desc, r.created_at desc, o.position desc, o.id) n
     where m.id = n.material_id and ${isNew ? sql`(m.last_total_cents is not null or n.reception_id = ${reception})` : sql`m.last_total_cents is not null`}`);
 }
+/** When a payment of a delivery to a warehouse, already locked, loses its VAT or stops losing it. */
+export const refreshPaidCosts = (tx: Transaction, payableId: string): Promise<void> => refreshCosts(tx, sql`(select reception_id from payables where id = ${payableId})`);

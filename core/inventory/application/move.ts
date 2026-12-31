@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
-import { chargedTo, valueOf } from '@/core/shared/material-value';
+import { chargedTo, givenBack, valueOf } from '@/core/shared/material-value';
 import { measure } from '@/core/shared/measure';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -11,7 +11,7 @@ import { lastCostOf, materials, type Material } from '@/db/materials';
 import type { Place } from '@/db/places';
 import { findProject, type SavedProject } from '@/db/projects';
 import { findRecord, findRecords } from '@/db/records';
-import { chargeMovement, changeMaterial, differenceOf, findMovement, insertMovement, type NewMovement } from '@/db/stock';
+import { chargesOf, chargeMovement, changeMaterial, differenceOf, findMovement, insertMovement, type NewMovement } from '@/db/stock';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
@@ -62,7 +62,7 @@ const summaryOf = (asked: Asked, { quantity: count }: NewMovement, { name, unit 
 /**
  * Moves, uses or counts material. It is saved even if the stock ends below zero: the material already moved, and
  * the manager is told. A project pays for what comes to it from outside, once: using it there costs nothing more.
- * An exempt project also pays its VAT.
+ * An exempt project also pays its VAT, and gets back what it was charged when the material leaves.
  */
 export async function moveMaterial(person: AuthContext, input: unknown, db: Database = database()) {
   authorize(person, 'inventory.move');
@@ -102,8 +102,9 @@ export async function moveMaterial(person: AuthContext, input: unknown, db: Data
     const { subtotal, total } = await lastCostOf(tx, material.id);
     const last = { subtotal, total: total ?? subtotal };
     const giver = from.project_id ? projects.get(from.project_id) : undefined;
-    const value = valueOf(last, saved.quantity);
-    if (!(await insertMovement(tx, person, saved, material.last_cost_cents, to && total !== null ? value : undefined))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese movimiento ya se guardó con otros datos.');
+    const isBack = to && giver?.tax_kind === 'exempt';
+    const value = isBack ? givenBack(await chargesOf(tx, material.id, from.id, giver.id), saved.quantity, last) : valueOf(last, saved.quantity);
+    if (!(await insertMovement(tx, person, saved, material.last_cost_cents, to && (isBack || total !== null) ? value : undefined))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese movimiento ya se guardó con otros datos.');
     if (to) {
       if (giver) await chargeMovement(tx, person, asked.id, { project_id: giver.id, budget_category_id: origin ?? (to.project_id ? null : category), cents: -chargedTo(giver.tax_kind, value), day });
       if (target) await chargeMovement(tx, person, asked.id, { project_id: target.id, budget_category_id: category, cents: chargedTo(target.tax_kind, value), day });

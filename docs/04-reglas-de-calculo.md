@@ -180,6 +180,7 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Costo en obra exenta | $1,160 con factura y transferencia | Carga $1,160 |
 | Costo sin factura | $1,160 | Carga $1,160 |
 | Bodega a obra exenta | 10 bultos de $185 más IVA | Carga $2,146; a una General, $1,850 |
+| Sale de una obra exenta | Se le cargaron $2,146 | Se le devuelven $2,146; la que recibe carga $2,146 si es exenta o $1,850 si es General |
 | Costo pagado en efectivo | $3,480 con factura | Carga $3,480; con $2,000 exactos cargaría $1,724.14 |
 | Combustible en efectivo | $580 con factura | Carga $580 |
 | Pago a proveedor en efectivo | Cuenta de $2,320 con factura; $1,000 en efectivo y $1,320 por transferencia | Al recibir carga $2,000; el pago en efectivo suma $137.93 |
@@ -252,7 +253,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - El movimiento conserva su subtotal y su IVA; lo que cambia es el costo de la obra. Un gasto por autorizar muestra lo que costará. Cancelar devuelve exactamente lo que se cargó, y lo registrado antes de esta regla no cambia.
 - Lo que se recibe de un pedido se carga sin IVA en una obra General. Al registrar cada pago al proveedor se suma el IVA **de ese pago** si no se recupera: no hay factura, o se pagó en efectivo y el total de la cuenta pasa de $2,000. Se carga con la fecha del pago y se reparte entre las partidas en proporción al costo de esa entrega, redondeando lo acumulado.
 - El límite de $2,000 se mide con el total que tiene la cuenta al registrar el pago, aunque se pague en partes. Cada entrega tiene su cuenta. Lo que se sume después a la cuenta no cambia los pagos ya registrados.
-- En una obra Exenta el pago no suma nada, porque la entrega ya cargó su IVA. Una cuenta de bodega tampoco le suma a ninguna obra. Cancelar el pago devuelve lo que sumó, y los pagos registrados antes de esta regla no cambian.
+- En una obra Exenta el pago no suma nada, porque la entrega ya cargó su IVA. Una cuenta de bodega tampoco le suma a ninguna obra: el IVA que no se recupera sube el costo de su material. Cancelar el pago devuelve lo que sumó, y los pagos registrados antes de esta regla no cambian.
 - Un pago parcial se separa en proporción a su cuenta con `splitPayment`. El último se lleva la diferencia, así que la suma siempre coincide.
 - El ISR que retiene el cliente se captura en pesos junto con el cobro; la app no lo calcula. Lo recibido más lo retenido se separa con `splitPayment` y la retención se resta del subtotal, así que el IVA queda completo.
 - La retención baja el saldo y deja pagada la cuenta, pero no es ingreso: no suma a lo cobrado ni al flujo, y se muestra aparte. Lo recibido más lo retenido no supera el saldo.
@@ -276,8 +277,10 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Una entrega anulada por estar registrada dos veces no cuenta: ni en lo recibido, ni en lo que se debe, ni en lo comprometido. Su costo se compensa con un `reversal` por renglón. Lo que llega después se cobra como si nunca se hubiera registrado.
 - Lo que estaba de más en otra entrega y, al anular, cabe **entero** en su renglón se debe y se carga como material pedido, sin límite del gerente: el pedido ya estaba autorizado. Una entrega se toma solo si cabe todo lo que tiene por decidir, y primero la que llegó antes. Si algo no cabe, toda espera respuesta; si llegó, se carga completo y solo lo que pasa del pedido cuenta para el límite.
 - El material guarda el IVA de su última compra. Al trasladarlo, una obra **Exenta** carga el total y una General, el subtotal. Si su costo se registró antes de esta regla, no se sabe su IVA: se carga sin él, y nada de lo anterior cambia.
+- Al pagar una entrega de bodega sin poder recuperar su IVA, ese IVA pasa a ser costo del material para cualquier obra, desde ese momento: precio + IVA por unidad × (IVA perdido en los pagos vigentes ÷ IVA de la cuenta). Cancelar el pago lo recalcula. Lo que ya salió de la bodega no cambia, ni un costo que otra entrega ya reemplazó. Una entrega anulada no cuenta para el último costo.
+- **Límite conocido:** si el material llegó directo a una obra General y al pagarlo se perdió su IVA, la obra lo carga, pero al sacar ese material se le devuelve el último costo sin ese IVA.
 - Al escribir a mano el costo de la existencia inicial se pregunta «¿El costo unitario incluye IVA?». Con «sí», una obra Exenta carga lo escrito y una General le quita el IVA; con «no», la Exenta le suma el IVA con la tasa de la empresa.
-- Lo que sale de una obra se le devuelve al último costo, en negativo; a una Exenta, con su IVA.
+- Lo que sale de una obra General se le devuelve al último costo, en negativo. A una **Exenta** se le devuelve lo que se le cargó: primero lo último que llegó, porque se supone que usó antes lo más antiguo. Al salir todo queda en cero, y nunca se devuelve más de lo que sigue cargado. Contarlo no cambia ese saldo. La obra que lo recibe carga ese total si también es exenta, o su subtotal si cobra IVA. Lo que nunca se le cargó, como lo que aparece en un conteo, va al último costo.
 - La partida de donde sale es opcional: se sugiere la última donde se cargó ese material en esa obra. Sin ella queda en «Sin partida».
 - Al capturar la existencia inicial en una obra se pregunta «¿Este material ya está en los gastos de la obra?». Si ya está, no se cobra otra vez; si no, se carga cantidad × costo unitario en «Sin partida», con IVA o sin él según la obra, y el costo no puede ser cero. En una bodega no se pregunta.
 

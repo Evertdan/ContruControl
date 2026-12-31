@@ -12,6 +12,7 @@ import { cancelOutgoing, cancelPayableAccount, chargePaidVat, hadInvoice, outgoi
 import { findProject } from '@/db/projects';
 import { wasCancelledBy } from '@/db/receivables';
 import { createRecord, findRecords } from '@/db/records';
+import { refreshPaidCosts } from '@/db/stock';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields, text } from '@/lib/server/fields';
@@ -37,7 +38,7 @@ async function lockPayable(tx: Transaction, id: string): Promise<Payable> {
 }
 const nameOf = ({ order_folio, supplier }: Payable) => (order_folio ? `${order_folio} de ${supplier}` : supplier);
 
-/** Saves what was paid to a supplier, all or a part. It is money that goes out: the project was charged when the material arrived, and now only for the VAT that is not recovered. */
+/** Saves what was paid to a supplier, all or a part. It is money that goes out: the project was charged when the material arrived, and now only for the VAT that is not recovered. In a warehouse, that VAT is a cost of the material. */
 export async function payPayable(person: AuthContext, id: string, input: unknown, db: Database = database()) {
   authorize(person, 'order.pay');
   const asked = readFields(newPayment, input, invalid);
@@ -61,16 +62,20 @@ export async function payPayable(person: AuthContext, id: string, input: unknown
     const { subtotal, tax } = splitPayment(BigInt(asked.amount_cents), { subtotal: BigInt(account.subtotal_cents), total: BigInt(account.total_cents) }, await validPayments(tx, account.id));
     const money = { subtotal_cents: Number(subtotal), tax_cents: Number(tax) };
     const author = { organizationId, userId, ...(project_id && { projectId: project_id }) };
-    await createRecord(tx, outgoing, author, asked.id, { payable_id: account.id, paid_on: asked.paid_on, amount_cents: asked.amount_cents, payment_method: asked.payment_method, ...money }, `Registró un pago de ${nameOf(account)}.`);
     const has_invoice = asked.has_invoice ?? true;
+    // The limit of cash is measured with the whole account. A warehouse is of no project: what it stores recovers its VAT unless it is lost here.
+    const isLost = !recoversVat({ tax_kind: account.tax_kind ?? 'general', has_invoice, payment_method: asked.payment_method, total_cents: account.total_cents });
+    const lost_tax_cents = !project_id && isLost ? money.tax_cents : 0;
+    await createRecord(tx, outgoing, author, asked.id, { payable_id: account.id, paid_on: asked.paid_on, amount_cents: asked.amount_cents, payment_method: asked.payment_method, ...money, lost_tax_cents }, `Registró un pago de ${nameOf(account)}.`);
+    if (lost_tax_cents) await refreshPaidCosts(tx, account.id);
     const transaction_id = crypto.randomUUID();
     const folio = await nextFolio(tx, organizationId, 'transaction', today);
     await createRecord(tx, payments, author, transaction_id, {
       type: 'expense', folio, project_id, budget_category_id: null, category: 'materials', description: `Pago de ${nameOf(account)}`, occurred_on: asked.paid_on, ...money, total_cents: asked.amount_cents,
       payment_method: asked.payment_method, has_invoice, status: 'approved', required_approver: null, decision_reason: null, decided_by: null, source_type: 'payable_payment', source_id: asked.id,
     }, `Registró la salida ${folio}: pago de ${nameOf(account)}.`);
-    // An exempt project was already charged the VAT with the delivery. The limit of cash is measured with the whole account.
-    if (account.tax_kind && account.tax_kind !== 'exempt' && !recoversVat({ tax_kind: account.tax_kind, has_invoice, payment_method: asked.payment_method, total_cents: account.total_cents })) {
+    // An exempt project was already charged the VAT with the delivery.
+    if (account.tax_kind === 'general' && isLost) {
       await chargePaidVat(tx, author, account, { transaction_id, paid_on: asked.paid_on, tax_cents: money.tax_cents });
     }
     await updateOwed(tx, account.id);
@@ -117,6 +122,7 @@ export async function cancelPayablePayment(person: AuthContext, id: string, paym
     }
     if (payment.version !== asked.version) throw new AppError('VERSION_CONFLICT', outgoing.messages.changed, undefined, seen);
     await cancelOutgoing(tx, { organizationId, userId }, payment.id, asked.reason);
+    if (!account.project_id) await refreshPaidCosts(tx, account.id);
     await updateOwed(tx, account.id);
     await recordChange(tx, {
       organizationId, userId, projectId: account.project_id ?? undefined, action: 'order.pay', entityType: 'payable', entityId: account.id,

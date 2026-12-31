@@ -52,8 +52,9 @@ function Form({ account, onDone, onReload }: { account: WholePayable; onDone: (d
   const [hasInvoice, setHasInvoice] = useState<boolean>();
   const [files, setFiles] = useState<Prepared[]>([]);
   const [wrong, setWrong] = useState<{ amount?: string | undefined; invoice?: string | undefined }>({});
-  // The server decides it with the same rule. An exempt project already has its VAT, and a warehouse is no project.
-  const addsVat = account.tax_kind === 'general' && account.tax_cents > 0;
+  // The server decides it with the same rule. An exempt project already has its VAT, and in a warehouse it is the material that costs more.
+  const addsVat = account.tax_kind !== 'exempt' && account.tax_cents > 0;
+  const effect = account.project_id ? 'se suma al costo' : 'sube el costo del material en bodega';
   const isLost = !recoversVat({ tax_kind: 'general', has_invoice: true, payment_method: method, total_cents: account.total_cents });
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -103,7 +104,7 @@ function Form({ account, onDone, onReload }: { account: WholePayable; onDone: (d
       <fieldset className="cc-choices" aria-describedby={[wrong.invoice && 'no-invoice', addsVat && 'invoice-effect'].filter(Boolean).join(' ') || undefined}>
         <legend>¿Tienes la factura?</legend>
         <div className="cc-options cc-pay__methods">{([[true, 'Sí'], [false, 'No']] as const).map(([value, label]) => <label key={label} className="cc-choice"><input type="radio" name="has_invoice" checked={hasInvoice === value} onChange={() => { setHasInvoice(value); setWrong({ ...wrong, invoice: undefined }); }} />{label}</label>)}</div>
-        {addsVat && <p id="invoice-effect" className="cc-note">{isLost ? 'Cuenta de más de $2,000 en efectivo: el IVA no se recupera y se suma al costo.' : 'Sin factura, el IVA de este pago no se recupera y se suma al costo.'}</p>}
+        {addsVat && <p id="invoice-effect" className="cc-note">{isLost ? 'Cuenta de más de $2,000 en efectivo: el IVA' : 'Sin factura, el IVA de este pago'} no se recupera y {effect}.</p>}
         {wrong.invoice && <p id="no-invoice" className="cc-field__error" role="alert">{wrong.invoice}</p>}
       </fieldset>
       <Receipts files={files} disabled={busy} onChange={setFiles} />

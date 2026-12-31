@@ -20,3 +20,45 @@ export function writtenCost(cents: number, isTaxIncluded: boolean, taxRate: stri
     ? { subtotal: decimalText(divRound(cost * one * one, one + dec(taxRate))), total: String(cost) }
     : { subtotal: String(cost), total: decimalText(cost * (one + dec(taxRate))) };
 }
+
+/** What a project was charged for some material when it came or, in negative, what it got back when it left. */
+export type Charge = { quantity: string; subtotal: string; total: string };
+type Lot = { units: bigint } & Value;
+const unitsOf = (quantity: string): bigint => (quantity.startsWith('-') ? -dec(quantity.slice(1)) : dec(quantity));
+
+/** The older material is used first, so what leaves is the last that came and is still there. */
+function takeLast(lots: Lot[], units: bigint): Value {
+  const taken = { subtotal: 0n, total: 0n };
+  for (let lot = lots.at(-1); units > 0n && lot; lot = lots.at(-1)) {
+    const some = units < lot.units ? units : lot.units;
+    const part = { subtotal: divRound(lot.subtotal * some, lot.units), total: divRound(lot.total * some, lot.units) };
+    for (const key of ['subtotal', 'total'] as const) { taken[key] += part[key]; lot[key] -= part[key]; }
+    lot.units -= some;
+    units -= some;
+    if (lot.units === 0n) lots.pop();
+  }
+  return taken;
+}
+
+/**
+ * What a project gets back for the material that now leaves it, never more than what it still has charged. The last unit takes all that is left, so nothing stays in the project.
+ * What was never charged, like something that was found in a count, goes at the last cost. The charges come in the order they were saved.
+ */
+export function givenBack(charges: Charge[], quantity: string, last: UnitCost): Value {
+  const lots: Lot[] = [];
+  const left: Lot = { units: 0n, subtotal: 0n, total: 0n };
+  for (const charge of charges) {
+    const one = { units: unitsOf(charge.quantity), subtotal: BigInt(charge.subtotal), total: BigInt(charge.total) };
+    for (const key of ['units', 'subtotal', 'total'] as const) left[key] += one[key];
+    if (one.units > 0n) lots.push(one);
+    else takeLast(lots, -one.units);
+  }
+  const least = (...some: bigint[]) => some.reduce((a, b) => (a < b ? a : b));
+  const atLeastZero = (one: bigint) => (one > 0n ? one : 0n);
+  const [asked, units, total] = [dec(quantity), atLeastZero(left.units), atLeastZero(left.total)];
+  const balance = { subtotal: atLeastZero(least(left.subtotal, total)), total };
+  const some = least(asked, units);
+  const part = some === units ? (units === 0n ? { subtotal: 0n, total: 0n } : balance) : takeLast(lots, some);
+  const rest = valueOf(last, decimalText(asked - some));
+  return { subtotal: least(part.subtotal, balance.subtotal) + rest.subtotal, total: least(part.total, balance.total) + rest.total };
+}

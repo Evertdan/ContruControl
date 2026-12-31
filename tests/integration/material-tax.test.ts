@@ -3,8 +3,11 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { GET as STOCK } from '@/app/api/inventory/stock/route';
 import { POST as MOVE } from '@/app/api/inventory/movements/route';
+import { POST as CANCEL } from '@/app/api/payables/[id]/payments/[paymentId]/cancel/route';
+import { POST as PAY } from '@/app/api/payables/[id]/payments/route';
 import { GET as MATERIAL } from '@/app/api/materials/[id]/route';
 import { POST as CREATE } from '@/app/api/materials/route';
+import { POST as RESOLVE } from '@/app/api/purchase-orders/[id]/excess/route';
 import { POST as RECEIVE } from '@/app/api/purchase-orders/[id]/receptions/route';
 import { getAuthContext } from '@/core/access/application/get-auth-context';
 import { moveCaptured } from '@/core/inventory/application/move';
@@ -49,8 +52,8 @@ async function exemptProject(name: string): Promise<Place> {
   await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_kind, tax_rate, start_date, execution_days) select ${project}, organization_id, 'user', client_id, ${name}, location, 100, 'exempt', 0, start_date, 30 from projects where id = ${company.project}`);
   return { project, place: await placeOf(project) };
 }
-async function ask(route: typeof RECEIVE | typeof MATERIAL, id: string, body?: object) {
-  const answer = await route(new Request('https://app.test/', body && { method: 'POST', body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
+async function ask(route: typeof RECEIVE | typeof MATERIAL | typeof CANCEL, id: string, body?: object, paymentId = '') {
+  const answer = await route(new Request('https://app.test/', body && { method: 'POST', body: JSON.stringify(body) }), { params: Promise.resolve({ id, paymentId }) });
   return { status: answer.status, body: await answer.json() };
 }
 type Bought = { order: string; line: string; account: string };
@@ -60,6 +63,7 @@ async function arrive({ order, line }: Pick<Bought, 'order' | 'line'>, quantity:
   expect(status).toBe(201);
   return { id: body.reception.items[0].id, reception: body.reception.id };
 }
+const resolve = async ({ order }: Bought, item: { id: string }, answer: string) => expect((await ask(RESOLVE, order, { id: randomUUID(), reception_item_id: item.id, answer })).status).toBe(200);
 /** An order that arrives whole. Without a project it goes to the warehouse. */
 async function buy(quantity: string, price: number, { rate = 0.16, to, day = '10', arrives = quantity }: { rate?: number; to?: Place; day?: string; arrives?: string } = {}): Promise<Bought & { item: { id: string } }> {
   const total = Math.round(Number(quantity) * price);
@@ -109,6 +113,50 @@ test('several purchases with other costs and other VAT are charged to the cent',
   expect(await costs(taxed)).toEqual([516_15]);
 });
 
+test('an exempt project gets back what it was charged, and who receives it pays the total or the subtotal', async () => {
+  await buy('10', 185_00);
+  await move(warehouse, exempt.place, '10');
+  await buy('10', 200_00, { day: '11' });
+  await move(exempt.place, warehouse, '2');
+  await move(exempt.place, other.place, '3');
+  await move(exempt.place, taxed.place, '5');
+  expect(await costs(exempt)).toEqual([2_146_00, -429_20, -643_80, -1_073_00]);
+  expect([await costs(other), await costs(taxed)]).toEqual([[643_80], [925_00]]);
+  // A project that charges VAT gets back the last cost, as always, and the exempt one pays the VAT.
+  await move(taxed.place, other.place, '5');
+  expect([await costs(other), await costs(taxed)]).toEqual([[643_80, 1_160_00], [925_00, -1_000_00]]);
+});
+
+test('what an exempt project received from a supplier also comes back whole', async () => {
+  await buy('10', 185_00, { to: exempt });
+  await move(exempt.place, warehouse, '10');
+  expect(await costs(exempt)).toEqual([2_146_00, -2_146_00]);
+});
+
+test('a delivery that is voided does not change what the other one gives back', async () => {
+  const direct = await buy('10', 185_00, { to: exempt });
+  await resolve(direct, await arrive(direct, '10', '10T17'), 'duplicate');
+  await buy('1', 200_00, { day: '11' });
+  await move(exempt.place, taxed.place, '10');
+  expect([(await costs(exempt)).reduce<number>((sum, cents) => sum + Number(cents), 0), await costs(taxed)]).toEqual([0, [1_850_00]]);
+  // In a warehouse nobody is charged, and what stays keeps its VAT.
+  const stored = await buy('4', 100_00, { day: '12' });
+  await resolve(stored, await arrive(stored, '4', '12T17'), 'duplicate');
+  await move(warehouse, other.place, '4');
+  expect(await costs(other)).toEqual([464_00]);
+});
+
+test('what was in the stock before this rule is charged as before, and given back the same', async () => {
+  await run(sql`update materials set last_cost_cents = 18500 where id = ${cement}`);
+  await add('stock_movements', { material_id: cement, type: 'adjustment', to_location_id: warehouse, quantity: '20', occurred_on: '2026-01-02', reason: 'Conteo' });
+  await move(warehouse, exempt.place, '10');
+  expect(await run(sql`select subtotal_cents, total_cents from stock_movements where type = 'transfer'`)).toEqual([{ subtotal_cents: null, total_cents: null }]);
+  await buy('1', 200_00);
+  await move(exempt.place, warehouse, '4');
+  await move(exempt.place, other.place, '6');
+  expect([await costs(exempt), await costs(other)]).toEqual([[1_850_00, -740_00, -1_110_00], [1_110_00]]);
+});
+
 test('the initial stock is charged as the person says that its cost was written', async () => {
   for (const [is_tax_included, total, subtotal] of [[true, 1_000_00, 862_07], [false, 1_160_00, 1_000_00], [null, 1_000_00, 1_000_00]] as const) {
     const more = is_tax_included === null ? {} : { is_tax_included };
@@ -131,6 +179,12 @@ test('the initial stock is charged as the person says that its cost was written'
   expect((await start(none, (await start(none)).id)).status).toBe(200);
 });
 
+test('what was already in the costs of an exempt project leaves with the VAT that its cost had', async () => {
+  const { id } = await start({ location_id: exempt.place, is_in_costs: true, is_tax_included: true });
+  await move(exempt.place, taxed.place, '10', { material_id: id });
+  expect([await costs(exempt), await costs(taxed)]).toEqual([[-1_000_00], [862_07]]);
+});
+
 test('a movement that is sent again, or late from a phone, counts once', async () => {
   await buy('20', 185_00);
   const admin = await getAuthContext(await signIn(company, 'admin'));
@@ -141,4 +195,121 @@ test('a movement that is sent again, or late from a phone, counts once', async (
   await moveCaptured(admin, transfer(other.place, warehouse, '5', { occurred_on: '2026-01-16' }), db);
   await moveCaptured(admin, transfer(warehouse, other.place, '5', { occurred_on: '2026-01-15' }), db);
   expect(await costs(other)).toEqual([-1_073_00, 1_073_00]);
+});
+
+test('two movements at the same time never give back more than was charged', async () => {
+  await buy('3', 33_33);
+  await move(warehouse, exempt.place, '3');
+  await buy('1', 90_00, { day: '11' });
+  const one = transfer(exempt.place, warehouse, '1');
+  expect((await Promise.all([send(one), send(one), send(transfer(exempt.place, other.place, '1')), send(transfer(exempt.place, taxed.place, '1'))])).map(({ status }) => status).sort()).toEqual([200, 201, 201, 201]);
+  expect((await costs(exempt)).reduce<number>((sum, cents) => sum + Number(cents), 0)).toBe(0);
+});
+
+const net = async (one: Place) => (await costs(one)).reduce<number>((sum, cents) => sum + Number(cents), 0);
+
+test('a delivery that is saved late with an earlier day changes nothing that was already given back', async () => {
+  await buy('10', 185_00, { to: exempt, day: '01' });
+  await move(exempt.place, warehouse, '5', { occurred_on: '2026-01-15' });
+  await buy('10', 100_00, { to: exempt, day: '12' });
+  await move(exempt.place, warehouse, '15', { occurred_on: '2026-01-16' });
+  expect(await costs(exempt)).toEqual([2_146_00, -1_073_00, 1_160_00, -2_233_00]);
+});
+
+test('an exempt project that used a delivery gets back the price of the next one', async () => {
+  await buy('10', 185_00, { to: exempt, day: '10' });
+  await send({ id: randomUUID(), type: 'consumption', material_id: cement, location_id: exempt.place, quantity: '10' });
+  await buy('10', 100_00, { to: exempt, day: '12' });
+  await move(exempt.place, warehouse, '10');
+  expect(await costs(exempt)).toEqual([2_146_00, 1_160_00, -1_160_00]);
+});
+
+test('a count that is corrected does not change what is given back', async () => {
+  await buy('10', 185_00, { to: exempt, day: '01' });
+  for (const counted_quantity of ['8', '10']) expect((await send({ id: randomUUID(), type: 'adjustment', material_id: cement, location_id: exempt.place, counted_quantity, reason: 'Conteo' })).status).toBe(201);
+  await buy('1', 100_00, { day: '12' });
+  await move(exempt.place, warehouse, '10');
+  expect(await net(exempt)).toBe(0);
+  // Something that was found, and that nobody paid for, goes at the last cost.
+  await move(exempt.place, warehouse, '1');
+  expect(await net(exempt)).toBe(-116_00);
+});
+
+async function pay(account: string, payment_method: string, more: { amount?: number; has_invoice?: boolean; id?: string } = {}) {
+  const { amount, has_invoice = true, id = randomUUID() } = more;
+  const [{ pending }] = (await run(sql`select (total_cents - paid_cents)::int as pending from payables where id = ${account}`)) as [{ pending: number }];
+  const { status } = await ask(PAY, account, { id, amount_cents: amount ?? pending, paid_on: '2026-01-20', payment_method, has_invoice });
+  return { id, status };
+}
+const cancel = async (account: string, id: string) => expect((await ask(CANCEL, account, { version: 1, reason: 'Rebotó' }, id)).status).toBe(200);
+/** What one more unit costs now to a project that charges VAT and to an exempt one. */
+async function unit() {
+  await move(warehouse, taxed.place, '1');
+  await move(warehouse, other.place, '1');
+  return [(await costs(taxed)).at(-1), (await costs(other)).at(-1)];
+}
+
+test.each([
+  ['in cash', 'cash', true, 214_60], ['without an invoice', 'transfer', false, 214_60], ['by transfer', 'transfer', true, 185_00],
+])('a delivery to the warehouse that is paid %s', async (_, method, has_invoice, expected) => {
+  const { account } = await buy('10', 185_00);
+  const { id, status } = await pay(account, method, { has_invoice });
+  expect([status, (await pay(account, method, { has_invoice, id, amount: 2_146_00 })).status]).toEqual([201, 200]);
+  expect(await unit()).toEqual([expected, 214_60]);
+  expect(await value()).toBe(10 * expected);
+  await cancel(account, id);
+  await cancel(account, id);
+  expect(await unit()).toEqual([185_00, 214_60]);
+  expect(await costs(exempt)).toEqual([]);
+});
+
+test('little cash with an invoice loses nothing, and in parts only the ones in cash of a bigger account', async () => {
+  await pay((await buy('10', 100_00)).account, 'cash');
+  expect(await unit()).toEqual([100_00, 116_00]);
+  const { account } = await buy('1000', 1_55_00, { day: '11' });
+  const half = 89_900_00;
+  const first = await pay(account, 'cash', { amount: half });
+  await pay(account, 'transfer', { amount: half / 2 });
+  expect(await unit()).toEqual([167_40, 179_80]);
+  await pay(account, 'cash');
+  expect(await unit()).toEqual([173_60, 179_80]);
+  await cancel(account, first.id);
+  expect(await unit()).toEqual([161_20, 179_80]);
+});
+
+test('what is confirmed after the payment changes neither the price nor what cancelling gives back', async () => {
+  const bought = await buy('10', 1_000_00, { arrives: '12' });
+  const { id } = await pay(bought.account, 'cash');
+  expect(await unit()).toEqual([1_160_00, 1_160_00]);
+  await resolve(bought, bought.item, 'arrived');
+  // $1,600 of the $1,920 of VAT are lost.
+  expect(await unit()).toEqual([1_133_33, 1_160_00]);
+  await cancel(bought.account, id);
+  expect(await unit()).toEqual([1_000_00, 1_160_00]);
+});
+
+test('a delivery that was registered twice and voided does not hide what the good one lost', async () => {
+  const good = await buy('10', 185_00);
+  await resolve(good, await arrive(good, '10', '12T16'), 'duplicate');
+  const { id } = await pay(good.account, 'cash');
+  expect(await unit()).toEqual([214_60, 214_60]);
+  await cancel(good.account, id);
+  await pay(good.account, 'cash');
+  // Also when it is voided after the payment.
+  await resolve(good, await arrive(good, '10', '13T16'), 'duplicate');
+  expect(await unit()).toEqual([214_60, 214_60]);
+});
+
+test('a payment changes neither a cost that a later delivery left nor one without VAT data', async () => {
+  const first = await buy('20', 185_00);
+  await buy('10', 200_00, { day: '11' });
+  await pay(first.account, 'cash');
+  expect(await unit()).toEqual([200_00, 232_00]);
+  // Delivered straight to a project, the VAT is charged to it and the material keeps its cost.
+  await pay((await buy('20', 100_00, { day: '12', to: taxed })).account, 'cash');
+  expect(await unit()).toEqual([100_00, 116_00]);
+  const old = await buy('20', 150_00, { day: '13' });
+  await run(sql`update materials set last_subtotal_cents = null, last_total_cents = null where id = ${cement}`);
+  await pay(old.account, 'cash');
+  expect(await unit()).toEqual([150_00, 150_00]);
 });
