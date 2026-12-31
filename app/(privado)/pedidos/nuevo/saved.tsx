@@ -18,9 +18,9 @@ export function Saved({ operation, id, isToSend }: { operation: string; id: stri
   const [hasWaited, setHasWaited] = useState(false);
   if (!hasWaited && state === 'waiting' && sync === 'offline') setHasWaited(true);
   async function submit() {
-    // The version is the one of the server: this phone may not have it yet. Sending it twice is the same as once.
-    const order = await send<{ version: number }>('GET', `/api/purchase-orders/${id}`);
-    if (order && (await send('POST', `/api/purchase-orders/${id}/submit`, { version: order.version }))) router.replace(`/pedidos/${id}`);
+    // The version is the one of the server: this phone may not have it yet. If it is not a draft, it was already sent and only the answer was lost.
+    const order = await send<{ version: number; status: string }>('GET', `/api/purchase-orders/${id}`);
+    if (order && (order.status !== 'draft' || (await send('POST', `/api/purchase-orders/${id}/submit`, { version: order.version })))) router.replace(`/pedidos/${id}`);
   }
   const arrive = useEffectEvent(() => { if (isToSend && !hasWaited) void submit(); });
   useEffect(() => { if (state === 'arrived') arrive(); }, [state]);

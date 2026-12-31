@@ -26,7 +26,7 @@ async function open(page: Page, path = '/pedidos/nuevo', { orders = [] as object
   await page.route('**/api/purchase-orders/**', (route) => {
     if (phone.isOffline) return route.abort();
     if (route.request().method() === 'POST') phone.submitted.push(route.request().postDataJSON());
-    return route.fulfill({ json: { id: 'o', version: 4 } });
+    return route.fulfill({ json: { id: 'o', version: 4, status: 'draft' } });
   });
   await page.goto(path);
   return phone;
@@ -71,6 +71,27 @@ test('an order for a project says the part of each material, its total, and is s
   await page.getByRole('button', { name: 'Crear pedido' }).click();
   await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}$/);
   expect(phone.sent.at(-1)!.items).toMatchObject([{ quantity: '50', unit_price_cents: 185_00, budget_category_id: uuid(7, 1) }, { quantity: '5', unit_price_cents: 450_00, budget_category_id: uuid(7, 1) }]);
+  expect(phone.submitted).toEqual([{ version: 4 }]);
+});
+
+test('trying again shows the order when only its answer was lost', async ({ page }) => {
+  const phone = await open(page, `/pedidos/nuevo?obra=${garcia.id}`);
+  let status = 'draft';
+  await page.route('**/api/purchase-orders/**', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { id: 'o', version: status === 'draft' ? 4 : 5, status } });
+    phone.submitted.push(route.request().postDataJSON());
+    // The server refuses to send an order that already has its folio.
+    if (status !== 'draft') return route.fulfill({ status: 409, json: { error: { code: 'INVALID_TRANSITION', message: 'Este pedido ya se envió.' } } });
+    status = 'approved';
+    return route.abort();
+  });
+  await page.getByLabel('Proveedor', { exact: true }).selectOption('Materiales del Centro');
+  await add(page, /Cemento gris/);
+  await page.getByLabel('Cantidad, bulto').fill('50');
+  await page.getByLabel('Partida').selectOption('Obra negra');
+  await page.getByRole('button', { name: 'Crear pedido' }).click();
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}$/);
   expect(phone.submitted).toEqual([{ version: 4 }]);
 });
 
