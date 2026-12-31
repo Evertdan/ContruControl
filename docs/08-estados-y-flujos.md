@@ -162,6 +162,10 @@ stateDiagram-v2
 
 No se puede cerrar si falta la lista de un trabajador activo en algún día laborable (lunes a sábado) desde su asignación a una obra activa del periodo hasta su retiro. Una falta sí cuenta como lista: se registra con fracción 0. La respuesta enumera persona y día.
 
+Tampoco se puede cerrar con días desde 2027 si falta decir si el sueldo de algún trabajador ya incluye el descanso. El borrador se muestra sin sumarlo, y un Admin lo contesta en Ajustes, «Jornada y descanso».
+
+Un periodo no se cancela mientras otro vigente haya pagado una diferencia de horas extra de sus días: se cancela primero ese otro. Si ya tiene recibos firmados o pagados, el ajuste va en el siguiente periodo.
+
 Un error posterior a la firma se corrige con un ajuste en el siguiente periodo: un adelanto si se pagó de más, o una asistencia faltante si se pagó de menos.
 
 ## Bitácora

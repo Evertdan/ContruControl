@@ -7,13 +7,13 @@ import { advances, cancelAdvanceRow, findAdvance, listAdvances, payments, pendin
 import { database, type Database } from '@/db/client';
 import { employees, type Employee, type EmployeeReach } from '@/db/employees';
 import { nextFolio } from '@/db/folios';
-import { unpaidDays } from '@/db/payroll';
 import { createRecord, findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { cancelExpense, companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
-import { payOf } from '../domain/payroll';
+import { needsRestAnswer, payOf } from '../domain/payroll';
+import { owedDays } from './payroll';
 
 const invalid = 'Revisa los datos del adelanto.';
 const uuid = z.uuid().toLowerCase();
@@ -70,6 +70,13 @@ export async function getAdvance(person: AuthContext, id: string, db: Database =
   return withOrganization(db, person.organizationId, (tx) => read(tx, person, id));
 }
 
+/** What the days that nobody has paid are worth, the same as in a payroll. With `needs_rest_answer`, the rest could still be missing. */
+async function earnedBy(tx: Transaction, employeeId: string, reach: EmployeeReach): Promise<{ earned_cents: number; needs_rest_answer?: true }> {
+  const [owed] = (await owedDays(tx, { employeeId, projectIds: reach.assignedOnly ? reach.projectIds : undefined })).values();
+  if (!owed) return { earned_cents: 0 };
+  return { earned_cents: payOf(owed.days, [], undefined, owed.weeks).pay.gross_cents, ...(needsRestAnswer(owed.days, owed.weeks) && { needs_rest_answer: true }) };
+}
+
 /** `pending_cents` is what is still owed in all the pages: the balance of the worker when the list is of one. Then `earned_cents` is what the days that nobody has paid are worth. */
 export async function getAdvances(person: AuthContext, query: URLSearchParams, db: Database = database()) {
   const reach = reachOf(person);
@@ -77,7 +84,7 @@ export async function getAdvances(person: AuthContext, query: URLSearchParams, d
   const filter = readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.');
   return withOrganization(db, person.organizationId, async (tx) => ({
     ...toPage(await listAdvances(tx, page, filter, reach), page, ({ given_on }) => given_on), pending_cents: await pendingAdvances(tx, filter, reach),
-    ...(filter.employee_id && { earned_cents: payOf(await unpaidDays(tx, { employeeId: filter.employee_id, projectIds: reach.assignedOnly ? reach.projectIds : undefined }), []).pay.gross_cents }),
+    ...(filter.employee_id && (await earnedBy(tx, filter.employee_id, reach))),
   }));
 }
 

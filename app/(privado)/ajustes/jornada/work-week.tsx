@@ -53,7 +53,6 @@ function WorkWeekForm({ saved: { limit, next_limit, version, ...saved }, canEdit
     <form id="work-week" onSubmit={submit} noValidate>
       <fieldset className="cc-form cc-fieldset" disabled={!canEdit}>
         <legend className="cc-hidden">Jornada y descanso</legend>
-        <Alert tone="info">La prenómina todavía no usa estos datos.</Alert>
         {problem && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' && <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button>}>{problem.message}</Alert>}
         <section className="cc-card cc-section" aria-labelledby="hours">
           <h2 id="hours">Horas de cada día</h2>
