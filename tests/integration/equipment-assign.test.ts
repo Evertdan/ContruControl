@@ -7,6 +7,7 @@ import { POST as CREATE } from '@/app/api/equipment/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { placesOn } from '@/db/equipment-events';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -52,6 +53,17 @@ test('a machine that goes to another project leaves the one where it was', async
   // Both projects know it: the one that it leaves and the one where it arrives.
   expect((await run(sql`select project_id from change_log where entity_type = 'equipment' order by seq desc limit 2`)).map(({ project_id }) => project_id).sort()).toEqual([company.project, project].sort());
   expect((await assign(id, { version: body.version })).body).toMatchObject({ project_id: null, project: null });
+});
+
+test('one assigned from a day before its last move is there since that day', async () => {
+  const { body: machine } = await create();
+  await run(sql`update equipment_events set occurred_on = '2026-01-20'`);
+  const [first, second] = [await another('Casa García'), await another('Remodelación López')];
+  const { body: moved } = await assign(machine.id, { project_id: first, occurred_on: '2026-01-24' });
+  await assign(machine.id, { project_id: second, occurred_on: '2026-01-22', version: moved.version });
+  const on = async (day: string) => company.run((tx) => placesOn(tx, machine.id, day));
+  // What was said last counts: it was never in the first one, and before that day nothing changes.
+  expect([await on('2026-01-21'), await on('2026-01-22'), await on('2026-01-24'), await on('2026-01-26')]).toEqual([[company.project], [second, company.project], [second], [second]]);
 });
 
 test('two people that assign it at once do not put it in two projects', async () => {
