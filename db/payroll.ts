@@ -73,8 +73,8 @@ export async function lockPayroll(tx: Transaction): Promise<void> {
 
 export type Slip = { full_days: number; half_days: number; overtime_hours: string; gross_cents: number; deductions_cents: number; net_cents: number };
 type Closing = { periodId: string; endsOn: string; employeeId: string; pay: Slip; days: string[]; charges: { project_id: string; budget_category_id: string | null; amount_cents: number }[]; deductions: { id: string; amount_cents: number }[] };
-/** Freezes what a worker is paid: takes the days, discounts the advances and charges the projects. */
-export async function addSlip(tx: Transaction, { organizationId, userId }: Owner, { periodId, endsOn, employeeId, pay, days, charges, deductions }: Closing): Promise<void> {
+/** Freezes what a worker is paid: takes the days, discounts the advances and charges the projects. Answers the id of the receipt. */
+export async function addSlip(tx: Transaction, { organizationId, userId }: Owner, { periodId, endsOn, employeeId, pay, days, charges, deductions }: Closing): Promise<string> {
   const id = crypto.randomUUID();
   await tx.execute(sql`
     insert into payroll_items (id, organization_id, created_by, period_id, employee_id, full_days, half_days, overtime_hours, gross_cents, deductions_cents, net_cents)
@@ -88,6 +88,7 @@ export async function addSlip(tx: Transaction, { organizationId, userId }: Owner
   for (const one of charges) await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
     values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${one.project_id}, ${one.budget_category_id}, 'labor', ${endsOn}, ${one.amount_cents}, 'payroll_item', ${id})`);
+  return id;
 }
 
 export type SavedSlip = { id: string; employee_id: string; name: string; category: string; signed_at: string | null; paid_at: string | null; pay: Slip };
@@ -146,6 +147,23 @@ export async function receiptDays(tx: Transaction, id: string): Promise<ReceiptD
   const { rows } = await tx.execute<ReceiptDay>(sql`
     select a.work_date::text as date, p.name as project_name, trim_scale(a.day_fraction)::text as day_fraction, trim_scale(a.overtime_hours)::text as overtime_hours, a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents
     from attendance a join projects p on p.id = a.project_id where a.payroll_item_id = ${id} order by a.work_date, p.name, a.id`);
+  return rows;
+}
+
+export type SavedLine = { kind: 'full' | 'half' | 'overtime'; quantity: string; rate_cents: number; amount_cents: number };
+/** Keeps the lines of a receipt for good, in this order. */
+export async function addLines(tx: Transaction, { organizationId, userId }: Owner, { id, gross_cents }: { id: string; gross_cents: number }, lines: SavedLine[]): Promise<void> {
+  if (lines.reduce((total, one) => total + one.amount_cents, 0) !== gross_cents) throw new Error('The lines of a receipt do not add up to what was earned.');
+  if (lines.length === 0) return;
+  await tx.execute(sql`
+    insert into payroll_item_lines (id, organization_id, created_by, payroll_item_id, position, kind, quantity, rate_cents, amount_cents)
+    values ${sql.join(lines.map((one, index) => sql`(${crypto.randomUUID()}, ${organizationId}, ${userId}, ${id}, ${index + 1}, ${one.kind}, ${one.quantity}::numeric, ${one.rate_cents}, ${one.amount_cents})`), sql`, `)}`);
+}
+
+/** None for a receipt closed before they were kept, or with only absences. */
+export async function savedLines(tx: Transaction, id: string): Promise<SavedLine[]> {
+  const { rows } = await tx.execute<SavedLine>(sql`
+    select kind, trim_scale(quantity)::text as quantity, rate_cents::float8 as rate_cents, amount_cents::float8 as amount_cents from payroll_item_lines where payroll_item_id = ${id} order by position`);
   return rows;
 }
 

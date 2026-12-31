@@ -65,7 +65,17 @@ test('the newest migration runs on the previous version and keeps its data', { t
     expect(await applied()).toBe(41);
     const companies = async () => (await client.query('select id, name, tax_rate, version, updated_at from organizations order by id')).rows;
     const before = await companies();
+    // Before 0042, a receipt did not keep its lines.
+    await upTo(42);
+    expect(await applied()).toBe(42);
+    const [period, item] = [randomUUID(), randomUUID()];
+    await client.query("insert into payroll_periods (id, organization_id, created_by, starts_on, ends_on, status) values ($2, $1, 'user', '2026-01-05', '2026-01-10', 'closed')", [org, period]);
+    await client.query("insert into payroll_items (id, organization_id, created_by, period_id, employee_id, full_days, half_days, overtime_hours, gross_cents, net_cents) values ($2, $1, 'user', $3, $4, 1, 0, 0, 40000, 40000)", [org, item, period, worker]);
+    const receipts = async () => (await client.query('select * from payroll_items')).rows;
+    const receiptsBefore = await receipts();
     await applyMigrations(url);
+    // Nobody guesses the lines of the receipts of before.
+    expect([await receipts(), (await client.query('select 1 from payroll_item_lines')).rows]).toEqual([receiptsBefore, []]);
     expect(await applied()).toBe(journal.entries.length);
     // Nobody answers for the companies of before, and nothing else of them changes.
     expect(await companies()).toEqual(before);

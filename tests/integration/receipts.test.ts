@@ -12,9 +12,11 @@ import { POST as CANCEL } from '@/app/api/payroll-periods/[id]/cancel/route';
 import { POST as CLOSE } from '@/app/api/payroll-periods/[id]/close/route';
 import { POST } from '@/app/api/payroll-periods/route';
 import { makeReceiptPdf } from '@/core/people/application/receipt-pdf';
+import { receiptLines } from '@/core/people/domain/receipt';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { addLines, receiptDays } from '@/db/payroll';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, reason, signIn } from './fixtures';
 import { startStorage } from './storage';
@@ -154,6 +156,71 @@ test('the receipt of a cancelled period is not signed', async () => {
   expect((await sign(id, await draw())).body.error.code).toBe('INVALID_TRANSITION');
   // Its days are free for another period, so it only keeps the amounts.
   expect((await read(id)).body).toMatchObject({ period_status: 'cancelled', gross_cents: 67_500, days: [], lines: [] });
+});
+
+const linesOf = (id: string) => run(sql`select kind, trim_scale(quantity)::text as quantity, rate_cents::int as rate_cents, amount_cents::int as amount_cents from payroll_item_lines where payroll_item_id = ${id} order by position`);
+
+test('closing keeps the lines of each receipt, the same and in the same order as they were calculated', async () => {
+  // Two wages in one day: their order is the one of the projects, and half cents are rounded by day.
+  await run(sql`delete from attendance where employee_id = ${jose} and work_date = '2026-01-14'`);
+  await work(jose, '2026-01-14', { project: other, fraction: '0.5', wage: 33_333, overtime: '0.25' });
+  await work(jose, '2026-01-14', { fraction: '0.5', wage: 45_001 });
+  await run(sql`update attendance set day_fraction = 0 where employee_id = ${miguel}`);
+  const { body: draft } = await open({ project_id: null });
+  expect(await run(sql`select 1 from payroll_item_lines`)).toEqual([]);
+  const { body: period } = await close(draft.id, { net_cents: draft.net_cents });
+  const [{ id, pay }, { id: absent }] = period.employees;
+  const saved = await linesOf(id);
+  expect(saved).toEqual([
+    { kind: 'full', quantity: '1', rate_cents: 40_000, amount_cents: 40_000 }, { kind: 'half', quantity: '1', rate_cents: 45_001, amount_cents: 22_501 }, { kind: 'half', quantity: '1', rate_cents: 33_333, amount_cents: 16_667 },
+    { kind: 'overtime', quantity: '1.75', rate_cents: 5_000, amount_cents: 8_750 },
+  ]);
+  expect(saved).toEqual(receiptLines(await company.run((tx) => receiptDays(tx, id))));
+  expect((await read(id)).body.lines).toEqual(saved);
+  expect(saved.reduce((total, one) => total + Number(one.amount_cents), 0)).toBe(pay.gross_cents);
+  expect([await linesOf(absent), (await read(absent)).body.lines]).toEqual([[], []]);
+  // Asking for the closing again does not repeat them.
+  expect((await close(draft.id, { net_cents: draft.net_cents })).status).toBe(200);
+  expect(await linesOf(id)).toEqual(saved);
+});
+
+test('a closed receipt and its PDF say the same after the calculation behind them changes', async () => {
+  const [{ id }] = (await closed()).employees;
+  const { body: before } = await read(id);
+  const pdf = async () => (await PDF(new Request('https://app.test/'), at(id))).status;
+  await makeReceiptPdf({ organizationId: company.id, receiptId: id });
+  expect(await pdf()).toBe(200);
+  await run(sql`update attendance set daily_wage_cents = 99_999, overtime_rate_cents = 88_888 where payroll_item_id = ${id}`);
+  expect((await read(id)).body.lines).toEqual(before.lines);
+  expect(before.lines).toHaveLength(3);
+  // With another line it would be another paper, still not drawn.
+  expect(await pdf()).toBe(200);
+});
+
+test('a receipt from before its lines were kept is calculated as always, and nothing is written for it', async () => {
+  const [period, id] = [randomUUID(), randomUUID()];
+  await run(sql`insert into payroll_periods (id, organization_id, created_by, starts_on, ends_on, status) values (${period}, ${company.id}, 'user', '2026-01-13', '2026-01-14', 'closed')`);
+  await run(sql`insert into payroll_items (id, organization_id, created_by, period_id, employee_id, full_days, half_days, overtime_hours, gross_cents, net_cents) values (${id}, ${company.id}, 'user', ${period}, ${jose}, 1, 1, 1.5, 67500, 67500)`);
+  await run(sql`update attendance set payroll_item_id = ${id} where employee_id = ${jose}`);
+  expect((await read(id)).body.lines).toEqual([{ kind: 'full', quantity: '1', rate_cents: 40_000, amount_cents: 40_000 }, { kind: 'half', quantity: '1', rate_cents: 40_000, amount_cents: 20_000 }, { kind: 'overtime', quantity: '1.5', rate_cents: 5_000, amount_cents: 7_500 }]);
+  expect(await linesOf(id)).toEqual([]);
+});
+
+test('the lines never change, also in a cancelled period, and they add up to what was earned', async () => {
+  const { id: period, employees: [{ id }] } = await closed();
+  const saved = await linesOf(id);
+  await cancel(period, 2);
+  expect(await linesOf(id)).toEqual(saved);
+  for (const change of [sql`update payroll_item_lines set amount_cents = 1 where payroll_item_id = ${id}`, sql`delete from payroll_item_lines where payroll_item_id = ${id}`]) expect(await reason(run(change))).toBe('IMMUTABLE_RECORD');
+  // Its days are paid in another period, with lines of its own.
+  const [{ id: again }] = (await closed()).employees;
+  expect([again === id, await linesOf(again), await linesOf(id)]).toEqual([false, saved, saved]);
+  const wrong = company.run((tx) => addLines(tx, { organizationId: company.id, userId: 'user' }, { id, gross_cents: 100 }, [{ kind: 'full', quantity: '1', rate_cents: 100, amount_cents: 99 }]));
+  await expect(wrong).rejects.toThrow('add up');
+  // Nobody else sees them, nor writes in the receipt of another company.
+  const others = await createCompany(db);
+  expect((await others.run((tx) => tx.execute(sql`select 1 from payroll_item_lines`))).rows).toEqual([]);
+  expect(await reason(others.run((tx) => tx.execute(sql`insert into payroll_item_lines (id, organization_id, created_by, payroll_item_id, position, kind, quantity, rate_cents, amount_cents) values (${randomUUID()}, ${others.id}, 'user', ${id}, 99, 'full', 1, 100, 100)`)))).toContain('foreign key');
 });
 
 test('the PDF is drawn again when the receipt is signed, with the signature, and only who reads the payroll gets it', async () => {

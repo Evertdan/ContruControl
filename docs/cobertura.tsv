@@ -675,6 +675,7 @@ tabla	labor_trade_minimums	CC-807	1	planeado	Sueldo mínimo de cada oficio.
 tabla	employee_projects	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	payroll_periods	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	payroll_items	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	payroll_item_lines	CC-807	2	planeado	Renglones de cada recibo, como se calcularon al cerrar.
 tabla	attendance	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	salary_advances	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	salary_advance_deductions	CC-003	3	planeado	Incluida en el esquema de la guía 03.

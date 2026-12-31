@@ -7,16 +7,15 @@ import { findPrintedReceipt, receiptDays } from '@/db/payroll';
 import { addTaskOnce, type Tasks } from '@/db/tasks';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readLogo } from '@/lib/server/pdf';
-import { receiptLines } from '../domain/receipt';
 import { drawReceipt, layout, type PrintedReceipt } from './draw-receipt';
-import { readReceipt } from './receipts';
+import { linesOf, readReceipt } from './receipts';
 
 /** Only what the paper shows, so nothing else draws it again. */
 async function printed(tx: Transaction, id: string): Promise<PrintedReceipt | undefined> {
   const found = await findPrintedReceipt(tx, id);
   if (!found) return undefined;
   const days = await receiptDays(tx, id);
-  return { ...found, lines: receiptLines(days), days: days.map(({ date, project_name, day_fraction, overtime_hours }) => ({ date, project_name, day_fraction, overtime_hours })) };
+  return { ...found, lines: await linesOf(tx, id, days, found.is_cancelled), days: days.map(({ date, project_name, day_fraction, overtime_hours }) => ({ date, project_name, day_fraction, overtime_hours })) };
 }
 const keyOf = (organizationId: string, id: string, receipt: PrintedReceipt) => `receipts/${organizationId}/${id}/${createHash('sha256').update(JSON.stringify([layout, receipt])).digest('hex')}`;
 
