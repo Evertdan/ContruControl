@@ -36,6 +36,23 @@ test('the app opens in airplane mode, complete, with what was captured', async (
   expect([await queue(later), errors]).toEqual([['one'], []]);
 });
 
+test('a new person sees every drawing of the welcome without a signal', async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'allow', storageState: { cookies: [], origins: [] } });
+  const page = await context.newPage();
+  await page.goto('/');
+  await ready(page);
+  await page.close();
+  await context.setOffline(true);
+  const later = await context.newPage();
+  await later.goto('/');
+  for (const [title, next] of [['Tu obra, en el bolsillo', 'Siguiente'], ['Cotiza en 2 minutos', 'Siguiente'], ['Funciona sin señal', '']] as const) {
+    await expect(later.getByRole('heading', { name: title })).toBeVisible();
+    await expect.poll(() => later.locator('main img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    if (next) await later.getByRole('button', { name: next }).click();
+  }
+  await context.close();
+});
+
 test('updating the app keeps the queue and removes the old files', async ({ page, context }) => {
   await page.goto('/');
   await ready(page);
@@ -60,7 +77,7 @@ test('it keeps no answer of the API nor a quote of a client', async ({ page, con
   await page.evaluate(() => fetch('/api/health'));
   await page.goto('/cotizacion/no-existe');
   const kept = await page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (name) => (await (await caches.open(name)).keys()).map(({ url }) => new URL(url).pathname)))).flat());
-  expect(kept.filter((path) => path !== '/' && !/^\/(_next\/static|brand)\//.test(path))).toEqual([]);
+  expect(kept.filter((path) => path !== '/' && !/^\/(_next\/static|brand|ilustraciones)\//.test(path))).toEqual([]);
   await context.setOffline(true);
   await expect(page.goto('/cotizacion/no-existe')).rejects.toThrow('ERR_INTERNET_DISCONNECTED');
 });

@@ -4,6 +4,8 @@
 const version = new URL(self.location.href).searchParams.get('v') ?? 'local';
 const shell = `shell-${version}`;
 const start = '/';
+// The welcome and some private screens name them from their code, where nobody would find them.
+const drawings = ['bodega', 'bomba', 'casa', 'equipo-casco', 'remodelacion'].map((name) => `/ilustraciones/${name}.svg`);
 
 /** Saves a page together with the files that it and its styles name, so both are always of the same version. */
 async function keep(response, page = start) {
@@ -23,7 +25,7 @@ async function keep(response, page = start) {
 self.addEventListener('install', (event) => {
   event.waitUntil(fetch(start, { cache: 'no-store', redirect: 'error' }).then((response) => {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return keep(response);
+    return Promise.all([keep(response), caches.open(shell).then((cache) => cache.addAll(drawings))]);
   }));
 });
 
@@ -60,7 +62,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || origin !== self.location.origin || pathname.startsWith('/api/') || pathname.startsWith('/cotizacion/')) return;
   if (request.mode === 'navigate') event.respondWith(open(event));
   // These files never change under the same name.
-  else if (pathname.startsWith('/_next/static/') || pathname.startsWith('/brand/')) event.respondWith(caches.match(request).then((saved) => saved ?? fetch(request)));
+  else if (pathname.startsWith('/_next/static/') || pathname.startsWith('/brand/') || drawings.includes(pathname)) event.respondWith(caches.match(request).then((saved) => saved ?? fetch(request)));
 });
 
 // A screen says which ones must open without a signal. Each one is downloaded once for each version.
