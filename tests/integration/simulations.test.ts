@@ -109,6 +109,9 @@ test('two or more are compared and exported, for internal use', async () => {
   await save();
   const ask = (format: string, ids: string[]) => EXPORT(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ type: 'simulations', format, filters: { ids: ids.join(',') } }) }));
   expect((await (await ask('csv', [wall, slab])).text()).trim().split('\r\n')).toEqual(['Simulación,Costo,Precio,Ganas,Margen %,Meta %', 'Losa de concreto,9375.00,12500.00,3125.00,25,25', 'Muro de tabique,6396.00,8200.00,1804.00,22,25']);
+  // With the same rounding as the screen: 24.45 % is 24.5 %.
+  const fence = await save({ name: 'Barda', price_cents: 100_00, items: [line('Barda', '1', 'pza', 75_55)] }).then(({ body }) => body.id);
+  expect(await (await ask('csv', [wall, fence])).text()).toContain('Barda,75.55,100.00,24.45,24.5,25');
   expect((await ask('xlsx', [wall, slab])).status).toBe(200);
   expect((await ask('pdf', [wall, slab])).status).toBe(202);
   expect((await ask('csv', [slab])).status).toBe(422);

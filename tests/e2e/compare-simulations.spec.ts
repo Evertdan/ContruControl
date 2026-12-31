@@ -78,3 +78,18 @@ test('a price that is not saved does not become a quote', async ({ page, isMobil
   await expect(page.getByText('Guarda los cambios antes de cotizar.')).toBeInViewport();
   expect(server.sent).toEqual([]);
 });
+
+test('each one is a card with its margin on a phone, and a row with a bar on a desktop', async ({ page, isMobile }) => {
+  await open(page, '/simulador/comparar');
+  await page.getByLabel(/Losa de concreto/).check();
+  await page.getByLabel(/Muro de tabique/).check();
+  await page.getByRole('button', { name: 'Comparar', exact: true }).click();
+  await expect(page.getByRole('table')).toHaveCount(isMobile ? 0 : 1);
+  await expect(page.getByRole('region', { name: 'Losa de concreto' })).toHaveCount(isMobile ? 1 : 0);
+  await expect(page.getByRole('progressbar', { name: 'Margen de Losa de concreto' })).toHaveAttribute('value', '25');
+  const actions = page.locator(isMobile ? '.cc-footer' : '.cc-shell__title');
+  await expect(actions.getByRole('button', { name: 'Exportar' })).toBeVisible();
+  await expect(actions.getByRole('button', { name: 'Cotizar Losa de concreto' })).toBeVisible();
+  await page.getByRole('button', { name: 'Elegir otras' }).click();
+  await expect(page.getByLabel(/Losa de concreto/)).toBeChecked();
+});

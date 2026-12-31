@@ -10,7 +10,7 @@ export function NewSimulation() {
   const editor = useRef<EditorHandle>(null);
   const save = <Button onClick={() => editor.current?.save()}>Guardar</Button>;
   return (
-    <Screen title="Nueva simulación" subtitle="¿Me conviene este precio?" back="/simulador" needs="simulator.use" action={save} footer={<div className="cc-row">{save}</div>}>
+    <Screen title="Nueva simulación" subtitle="¿Me conviene este precio?" back="/simulador" needs="simulator.use" action={save} footer={<div className="cc-row cc-row--fill">{save}</div>}>
       <Editor ref={editor} onSaved={(id) => router.replace(`/simulador/${id}`)} />
     </Screen>
   );

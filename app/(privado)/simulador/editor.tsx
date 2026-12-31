@@ -3,7 +3,8 @@ import { type FormEvent, type Ref, useImperativeHandle, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { TextField } from '@/components/ui/field';
+import { SelectField, TextField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { centsOf } from '@/core/shared/money';
@@ -11,13 +12,13 @@ import { numberText } from '@/core/shared/number';
 import { toPercent, toRate } from '@/core/shared/percent';
 import { lineTotal, simulate } from '@/core/simulator/domain/simulate';
 import { money } from '../finanzas/movement-status';
-import { goalOf, marginOf, type WholeSimulation } from './simulation';
+import { levels, marginOf, type WholeSimulation } from './simulation';
 
 type Line = { key: string; description: string; unit: string; quantity: string; cost: string };
 const amount = /^\d{1,10}(\.\d{1,4})?$/;
 const clean = (text: string) => numberText(text.trim());
 const pesos = (cents: number) => (cents / 100).toFixed(2);
-/** What is not written yet counts as zero while it is simulated; saving asks for it. */
+/** What cannot be read is zero here: the screen then shows no result, and saving asks for it. */
 const costOf = ({ quantity, cost }: Line) => ({ quantity: amount.test(clean(quantity)) ? clean(quantity) : '0', unit_cost_cents: centsOf(cost) ?? 0 });
 
 /** «Guardar» is in the frame of the screen, beside the title or below. */
@@ -36,7 +37,6 @@ export function Editor({ ref, simulation, onSaved, onReload }: Props & { ref?: R
   const change = (key: string, part: Partial<Line>) => setLines((all) => all.map((one) => (one.key === key ? { ...one, ...part } : one)));
   const missing = price_cents <= 0 ? 'Escribe el precio de venta.' : !isTarget ? 'Escribe un margen menor a 100 %.' : lines.length === 0 ? 'Agrega al menos un costo.' : lines.some((one) => Number(costOf(one).quantity) === 0) ? 'Escribe la cantidad de cada costo.' : lines.some(({ cost }) => centsOf(cost) === undefined) ? 'Escribe cada costo con números.' : undefined;
   const [isTried, setIsTried] = useState(false);
-  const goal = goalOf({ margin_bp: result.margin_bp, target_margin: isTarget ? rate : '0' }, result.reaches_target);
   const written = JSON.stringify([price, target, lines]);
   const [saved] = useState(written);
   useImperativeHandle(ref, () => ({
@@ -50,42 +50,56 @@ export function Editor({ ref, simulation, onSaved, onReload }: Props & { ref?: R
   }));
   return (
     <>
-      {isTried && missing && <Alert tone="error">{missing}</Alert>}
       {/* The result goes first on a phone, and to the right on a desktop. */}
       <div className="cc-company">
-        {price_cents > 0 && lines.length > 0 && (
-          <section className="cc-card cc-section" aria-labelledby="result" aria-live="polite">
-            <h2 id="result">Tu margen sobre venta</h2>
-            <p className="cc-row"><strong className="cc-amount">{marginOf(result.margin_bp)}</strong><Badge {...goal}>{goal.label}</Badge></p>
-            <dl className="cc-facts">
-              <div><dt>Precio</dt><dd>{money(price_cents)}</dd></div>
-              <div><dt>Costo</dt><dd>{money(result.cost_cents)}</dd></div>
-              <div className="cc-facts__total"><dt>{result.profit_cents < 0 ? 'Pierdes' : 'Ganas'}</dt><dd>{money(Math.abs(result.profit_cents))}</dd></div>
-            </dl>
-            <p>{result.reaches_target ? 'Alcanzas el margen que buscas.' : `Para ${target} % cobra al menos ${money(result.suggested_price_cents)}, o baja tu costo a ${money(result.max_cost_cents)}.`}</p>
+        {/* A margin with a cost missing would look better than it is: nothing is shown until all of it can be read. */}
+        {missing ? <div><Alert tone={isTried ? 'error' : 'warning'}>{missing}</Alert></div> : (
+          <section className="cc-sim__result" aria-labelledby="result" aria-live="polite">
+            <div className="cc-card cc-hero cc-section">
+              <div>
+                <h2 id="result" className="cc-sim__caption">Tu margen sobre venta</h2>
+                <strong className="cc-sim__margin">{marginOf(result.margin_bp)}</strong>
+                <Badge {...levels[result.level]}>{levels[result.level].label}</Badge>
+              </div>
+              <dl className="cc-facts">
+                <div><dt>Precio</dt><dd>{money(price_cents)}</dd></div>
+                <div><dt>Costo</dt><dd>{money(result.cost_cents)}</dd></div>
+                <div className="cc-sim__profit"><dt>{result.profit_cents < 0 ? 'Pierdes' : 'Ganas'}</dt><dd>{money(Math.abs(result.profit_cents))}</dd></div>
+              </dl>
+            </div>
+            <Alert tone={result.reaches_target ? 'success' : 'warning'}>{result.reaches_target ? 'Alcanzas el margen que buscas.' : `Para ganar ${target} % vende en ${money(result.suggested_price_cents)} o baja tu costo a ${money(result.max_cost_cents)}.`}</Alert>
           </section>
         )}
         <div className="cc-company__main">
-          <div className="cc-pair">
-            <TextField label="Precio de venta" inputMode="decimal" autoComplete="off" hint="Sin IVA." value={price} onChange={(event) => setPrice(event.target.value)} />
-            <TextField label="Margen que buscas, %" inputMode="decimal" autoComplete="off" value={target} onChange={(event) => setTarget(event.target.value)} />
+          <div className="cc-sim__price">
+            <h2 className="cc-only-desktop">Precio</h2>
+            <div className="cc-pair cc-pair--short cc-pair--top">
+              <TextField label="Precio de venta" inputMode="decimal" autoComplete="off" hint="Sin IVA." value={price} onChange={(event) => setPrice(event.target.value)} />
+              <TextField label="Margen que buscas, %" inputMode="decimal" autoComplete="off" value={target} onChange={(event) => setTarget(event.target.value)} />
+            </div>
           </div>
-          <section className="cc-card cc-section" aria-labelledby="costs">
+          <section className="cc-sim__costs" aria-labelledby="costs">
             <h2 id="costs">Tus costos</h2>
-            {lines.length === 0 && <p className="cc-note">Agrega lo que te cuesta: mano de obra, materiales, fletes.</p>}
-            {lines.length > 0 && <ul className="cc-divided">
-              {lines.map((one) => (
-                <li key={one.key}><div role="group" aria-label={one.description}>
-                  <p className="cc-row"><strong>{one.description}</strong><span className="cc-amount">{money(Number(lineTotal(costOf(one))))}</span></p>
-                  <div className="cc-pair">
-                    <TextField label={`Cantidad, ${one.unit}`} inputMode="decimal" autoComplete="off" value={one.quantity} onChange={(event) => change(one.key, { quantity: event.target.value })} />
-                    <TextField label="Costo" inputMode="decimal" autoComplete="off" value={one.cost} error={centsOf(one.cost) === undefined ? 'Escribe el costo.' : undefined} onChange={(event) => change(one.key, { cost: event.target.value })} />
-                  </div>
-                  <Button variant="tertiary" onClick={() => setLines((all) => all.filter(({ key }) => key !== one.key))}>Quitar {one.description}</Button>
-                </div></li>
-              ))}
-            </ul>}
-            <Button variant="secondary" onClick={() => setStep('add')}>Agregar costo</Button>
+            {lines.length === 0 && <p className="cc-note cc-sim__lines">Agrega lo que te cuesta: mano de obra, materiales, fletes.</p>}
+            {lines.length > 0 && <div className="cc-sim__lines">
+              <div className="cc-sim__line cc-sim__head" aria-hidden="true"><span>Concepto</span><span>Cantidad</span><span>Unidad</span><span>Costo</span><span>Importe</span></div>
+              <ul>
+                {lines.map((one) => {
+                  const isRead = amount.test(clean(one.quantity)) && centsOf(one.cost) !== undefined;
+                  return (
+                    <li key={one.key}><div className="cc-card cc-sim__line" role="group" aria-label={one.description}>
+                      <strong>{one.description}</strong>
+                      <TextField label={`Cantidad, ${one.unit}`} inputMode="decimal" autoComplete="off" value={one.quantity} onChange={(event) => change(one.key, { quantity: event.target.value })} />
+                      <span className="cc-sim__unit">{one.unit}</span>
+                      <TextField label="Costo" inputMode="decimal" autoComplete="off" value={one.cost} error={centsOf(one.cost) === undefined ? 'Escribe el costo.' : undefined} onChange={(event) => change(one.key, { cost: event.target.value })} />
+                      <p className="cc-sim__total"><span>Importe</span> <strong>{isRead ? money(Number(lineTotal(costOf(one)))) : '—'}</strong></p>
+                      <Button variant="icon" aria-label={`Quitar ${one.description}`} onClick={() => setLines((all) => all.filter(({ key }) => key !== one.key))}><Icon name="close" /></Button>
+                    </div></li>
+                  );
+                })}
+              </ul>
+            </div>}
+            <Button variant="secondary" className="cc-sim__add" onClick={() => setStep('add')}><Icon name="add" />Agregar costo</Button>
           </section>
         </div>
       </div>
@@ -101,8 +115,11 @@ export function Editor({ ref, simulation, onSaved, onReload }: Props & { ref?: R
 }
 
 const units = ['pza', 'jornal', 'viaje', 'm²', 'm³', 'bulto'];
+const other = 'Otra…';
 function AddCost({ onAdd, onClose }: { onAdd: (line: Line) => void; onClose: () => void }) {
-  const [unit, setUnit] = useState('pza');
+  const [choice, setChoice] = useState('pza');
+  const [written, setWritten] = useState('');
+  const unit = choice === other ? written : choice;
   const [errors, setErrors] = useState<Record<string, string>>({});
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,11 +136,11 @@ function AddCost({ onAdd, onClose }: { onAdd: (line: Line) => void; onClose: () 
     <Sheet open side title="Agregar costo" onClose={onClose}>
       <form className="cc-form" onSubmit={submit} noValidate>
         <TextField label="Concepto" name="description" maxLength={200} autoComplete="off" error={errors.description} />
-        <div className="cc-row" role="group" aria-label="Unidades comunes">{units.map((one) => <button key={one} type="button" className="cc-pill" aria-pressed={unit === one} onClick={() => setUnit(one)}>{one}</button>)}</div>
-        <div className="cc-pair">
-          <TextField label="Unidad" value={unit} maxLength={20} autoComplete="off" error={errors.unit} onChange={(event) => setUnit(event.target.value)} />
+        <div className="cc-pair cc-pair--short cc-pair--top">
           <TextField label="Cantidad" name="quantity" inputMode="decimal" autoComplete="off" error={errors.quantity} />
+          <SelectField label="Unidad" value={choice} onChange={(event) => setChoice(event.target.value)}>{[...units, other].map((one) => <option key={one}>{one}</option>)}</SelectField>
         </div>
+        {choice === other && <TextField label="Otra unidad" value={written} maxLength={20} autoComplete="off" error={errors.unit} onChange={(event) => setWritten(event.target.value)} />}
         <TextField label="Costo unitario" name="cost" inputMode="decimal" autoComplete="off" error={errors.cost} />
         <div className="cc-row"><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button type="submit">Agregar</Button></div>
       </form>
@@ -148,7 +165,7 @@ function Save({ simulation, body, onClose, onSaved, onReload }: Props & { body: 
         {problem && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' && onReload && <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button>}>{Object.values(fields).find((one) => one !== fields.name) ?? problem.message}</Alert>}
         <TextField label="Nombre" name="name" maxLength={200} autoComplete="off" defaultValue={simulation?.name ?? ''} error={fields.name} />
         <TextField label="Nota (opcional)" name="description" maxLength={500} defaultValue={simulation?.description ?? ''} />
-        <p className="cc-note">Podrás compararla con otras. Tu cliente no la ve.</p>
+        <Alert tone="info">Podrás compararla con otras. Tu cliente no la ve.</Alert>
         <div className="cc-row"><Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button><Button type="submit" busy={busy}>Guardar</Button></div>
       </form>
     </Sheet>
