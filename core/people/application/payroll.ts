@@ -17,7 +17,7 @@ import { optional, readFields } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { mondayOf, rulesOn } from '../domain/labor';
 import { needsRestAnswer, payOf, type Pay, type Weeks } from '../domain/payroll';
-import { differenceLines, receiptLinesByLaw, type ReceiptLine } from '../domain/receipt';
+import { differenceLines, type Holidays, holidaysOf, receiptLinesByLaw, type ReceiptLine } from '../domain/receipt';
 
 const invalid = 'Revisa el periodo.';
 const uuid = z.uuid().toLowerCase();
@@ -31,7 +31,7 @@ const cancellation = z.strictObject({ version: z.int().positive() });
 const filters = z.object({ project_id: uuid.optional(), status: z.enum(['draft', 'closed', 'paid', 'cancelled']).optional() });
 
 /** `pay` is missing for whoever has no day in a list. With `missing_days`, the period cannot be closed. Only a closed one has receipts, with an id. */
-export type Payslip = { id: string | null; employee_id: string; name: string; category: string; missing_days: string[]; pay: Pay | Slip | null; signed_at: string | null; paid_at: string | null; /** In a draft, what it adds to days that were already paid. */ differences?: ReceiptLine[] };
+export type Payslip = { id: string | null; employee_id: string; name: string; category: string; missing_days: string[]; pay: Pay | Slip | null; signed_at: string | null; paid_at: string | null; /** In a draft, what it adds to days that were already paid. */ differences?: ReceiptLine[]; /** Only when there are some. */ holidays?: Holidays };
 /** `seen` only comes in a draft: it changes when the pay of anybody does, even if the total stays. With `needs_rest_answer`, nobody said if some wage includes the rest: it is not added, and the period cannot be closed. */
 export type Payroll = Period & { employees: Payslip[]; net_cents: number; seen?: string; needs_rest_answer?: true };
 
@@ -68,7 +68,8 @@ export async function calculate(tx: Transaction, { project_id, starts_on: from, 
     const result = mine ? payOf(mine.days, now, asked.get(id), mine.weeks) : null;
     const pay = result && { ...result.pay, pending_advances_cents: later.reduce((all, one) => all + one.pending_cents, result.pay.pending_advances_cents) };
     const differences = differenceLines(result?.by_law ?? [], project_id);
-    return { ...(differences.length > 0 && { differences }), needs_rest_answer: mine !== undefined && needsRestAnswer(mine.days, mine.weeks), employee_id: id, name, category, missing_days: (missing.get(id) ?? []).map((one) => one.day), pay, days: mine?.days.map((one) => one.id) ?? [], charges: result?.charges ?? [], deductions: result?.deductions ?? [], by_law: result?.by_law ?? [] };
+    const holidays = holidaysOf(result?.by_law ?? []);
+    return { ...(differences.length > 0 && { differences }), ...(holidays && { holidays }), needs_rest_answer: mine !== undefined && needsRestAnswer(mine.days, mine.weeks), employee_id: id, name, category, missing_days: (missing.get(id) ?? []).map((one) => one.day), pay, days: mine?.days.map((one) => one.id) ?? [], charges: result?.charges ?? [], deductions: result?.deductions ?? [], by_law: result?.by_law ?? [] };
   });
   return slips.sort((a, b) => a.name.localeCompare(b.name, 'es') || (a.employee_id < b.employee_id ? -1 : 1));
 }
@@ -78,7 +79,7 @@ const seenOf = (slips: { employee_id: string; pay: Pay | Slip | null }[]) => cre
 export async function read(tx: Transaction, period: Period): Promise<Payroll> {
   const slips = period.status === 'draft' ? await calculate(tx, period) : undefined;
   const employees: Payslip[] = slips
-    ? slips.map(({ employee_id, name, category, missing_days, pay, differences }) => ({ id: null, employee_id, name, category, missing_days, pay, signed_at: null, paid_at: null, ...(differences && { differences }) }))
+    ? slips.map(({ employee_id, name, category, missing_days, pay, differences, holidays }) => ({ id: null, employee_id, name, category, missing_days, pay, signed_at: null, paid_at: null, ...(differences && { differences }), ...(holidays && { holidays }) }))
     : (await readSlips(tx, period.id)).map((slip) => ({ ...slip, missing_days: [] }));
   return { ...period, employees, net_cents: employees.reduce((total, { pay }) => total + (pay?.net_cents ?? 0), 0), ...(slips && { seen: seenOf(employees) }), ...(slips?.some((one) => one.needs_rest_answer) && { needs_rest_answer: true }) };
 }
@@ -193,7 +194,7 @@ export async function cancelPeriod(person: AuthContext, id: string, input: unkno
       if (started || period.status === 'paid') throw new AppError('INVALID_TRANSITION', 'Ya hay recibos firmados o pagados. Haz el ajuste en el siguiente periodo.', undefined, await read(tx, period));
       await lockPayroll(tx);
       // Its days would be paid whole again, and the difference is already in the other receipt.
-      if (await isCorrected(tx, period.id)) throw new AppError('INVALID_TRANSITION', 'Otro periodo ya pagó una diferencia de horas extra de estos días. Cancela primero ese periodo. Si ya tiene recibos firmados o pagados, haz el ajuste en el siguiente.', undefined, await read(tx, period));
+      if (await isCorrected(tx, period.id)) throw new AppError('INVALID_TRANSITION', 'Otro periodo ya pagó una diferencia de estos días. Cancela primero ese periodo. Si ya tiene recibos firmados o pagados, haz el ajuste en el siguiente.', undefined, await read(tx, period));
       await publishDays(tx, period.id);
       await releasePeriod(tx, person, period.id);
     }

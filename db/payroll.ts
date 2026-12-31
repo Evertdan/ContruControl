@@ -38,10 +38,10 @@ export async function listPeriods(tx: Transaction, { after, limit }: Page, { pro
 
 export type Unpaid = {
   id: string; employee_id: string; date: string; name: string; category: string; project_id: string; budget_category_id: string | null;
-  day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number; /** As the worker has it, or else the company. */ includes_rest: boolean | null; zone: 'general' | 'border'; trade: string | null;
+  day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number; is_holiday: boolean; /** As the worker has it, or else the company. */ includes_rest: boolean | null; zone: 'general' | 'border'; trade: string | null;
 };
 const worked = sql`a.id, a.employee_id, a.work_date::text as date, a.project_id, a.budget_category_id, trim_scale(a.day_fraction)::text as day_fraction, trim_scale(a.overtime_hours)::text as overtime_hours,
-  a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents`;
+  a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents, a.is_holiday`;
 type Scope = { projectId?: string | undefined; projectIds?: string[] | undefined; employeeId?: string | undefined; from?: string | undefined; to?: string | undefined };
 /** The days in lists that no period has paid. */
 export async function unpaidDays(tx: Transaction, { projectId, projectIds, employeeId, from, to }: Scope): Promise<Unpaid[]> {
@@ -53,16 +53,16 @@ export async function unpaidDays(tx: Transaction, { projectId, projectIds, emplo
   return rows;
 }
 
-export type WeekDay = Omit<Unpaid, 'name' | 'category' | 'includes_rest' | 'zone' | 'trade'> & { is_paid: boolean; /** What its extra hours got by law, or null if no receipt says it. */ paid_overtime_cents: number | null };
+export type WeekDay = Omit<Unpaid, 'name' | 'category' | 'includes_rest' | 'zone' | 'trade'> & { is_paid: boolean; /** What its extra hours and its worked holiday got by law, or null if no receipt says it. */ paid_overtime_cents: number | null; /** What it got as a day. */ paid_day_cents: number | null };
 /** Every day of these weeks, by date, whoever paid it. Those of one date come in the order in which they were paid. */
 export async function weekDays(tx: Transaction, weeks: { employee_id: string; monday: string }[]): Promise<WeekDay[]> {
   if (weeks.length === 0) return [];
   const { rows } = await tx.execute<WeekDay>(sql`
-    select ${worked}, a.payroll_item_id is not null as is_paid, paid.cents::float8 as paid_overtime_cents
+    select ${worked}, a.payroll_item_id is not null as is_paid, paid.cents::float8 as paid_overtime_cents, paid.day_cents::float8 as paid_day_cents
     from unnest(${sql.param(weeks.map((one) => one.employee_id))}::uuid[], ${sql.param(weeks.map((one) => one.monday))}::date[]) w(employee_id, monday)
     join attendance a on a.employee_id = w.employee_id and a.work_date between w.monday and w.monday + 6
     cross join lateral (
-      select sum(d.double_cents + d.triple_cents + d.difference_cents) as cents, min(d.created_at) as since
+      select sum(d.holiday_cents + d.double_cents + d.triple_cents + d.difference_cents) as cents, sum(d.day_cents) as day_cents, min(d.created_at) as since
       from payroll_item_days d join payroll_items i on i.id = d.payroll_item_id join payroll_periods p on p.id = i.period_id where d.attendance_id = a.id and p.status <> 'cancelled') paid
     order by a.work_date, paid.since nulls first, a.id`);
   return rows;
@@ -108,14 +108,18 @@ export async function addSlip(tx: Transaction, { organizationId, userId }: Owner
   return id;
 }
 
-export type SavedSlip = { id: string; employee_id: string; name: string; category: string; signed_at: string | null; paid_at: string | null; pay: Slip };
+/** From the lines of the receipt: how many were not worked and how many were. */
+type Holidays = { unworked: string; worked: string };
+export type SavedSlip = { holidays?: Holidays; id: string; employee_id: string; name: string; category: string; signed_at: string | null; paid_at: string | null; pay: Slip };
 export async function readSlips(tx: Transaction, periodId: string): Promise<SavedSlip[]> {
   const utc = (column: string) => sql`to_char(${sql.identifier(column)} at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as ${sql.identifier(column)}`;
-  const { rows } = await tx.execute<SavedSlip>(sql`
+  const { rows } = await tx.execute<Omit<SavedSlip, 'holidays'> & { holidays: Holidays | null }>(sql`
     select i.id, i.employee_id, e.name, e.category, ${utc('signed_at')}, ${utc('paid_at')}, json_build_object('full_days', i.full_days, 'half_days', i.half_days, 'overtime_hours', trim_scale(i.overtime_hours)::text,
-      'gross_cents', i.gross_cents, 'deductions_cents', i.deductions_cents, 'net_cents', i.net_cents) as pay
+      'gross_cents', i.gross_cents, 'deductions_cents', i.deductions_cents, 'net_cents', i.net_cents) as pay,
+      (select json_build_object('unworked', trim_scale(coalesce(sum(quantity) filter (where kind = 'holiday'), 0))::text, 'worked', trim_scale(coalesce(sum(quantity) filter (where kind = 'holiday_worked'), 0))::text)
+        from payroll_item_lines where payroll_item_id = i.id and kind in ('holiday', 'holiday_worked') having count(*) > 0) as holidays
     from payroll_items i join employees e on e.id = i.employee_id where i.period_id = ${periodId} order by lower(e.name), e.id`);
-  return rows;
+  return rows.map(({ holidays, ...slip }) => ({ ...slip, ...(holidays && { holidays }) }));
 }
 
 export async function setPeriodStatus(tx: Transaction, id: string, status: PeriodStatus): Promise<void> {
@@ -130,11 +134,11 @@ export async function publishDays(tx: Transaction, periodId: string): Promise<vo
     select organization_id, project_id, 'attendance', id, 'upsert' from attendance where payroll_item_id in ${inPeriod(periodId)} order by id`);
 }
 
-/** Whether another period, still valid, paid a difference of days of this one. */
+/** Whether another period, still valid, paid something that was missing in days of this one. */
 export async function isCorrected(tx: Transaction, id: string): Promise<boolean> {
   const { rows } = await tx.execute(sql`
     select 1 from attendance a join payroll_item_days d on d.attendance_id = a.id join payroll_items i on i.id = d.payroll_item_id join payroll_periods p on p.id = i.period_id
-    where a.payroll_item_id in ${inPeriod(id)} and d.difference_cents > 0 and p.id <> ${id} and p.status <> 'cancelled' limit 1`);
+    where a.payroll_item_id in ${inPeriod(id)} and d.day_cents + d.difference_cents > 0 and p.id <> ${id} and p.status <> 'cancelled' limit 1`);
   return rows.length > 0;
 }
 
@@ -167,15 +171,16 @@ export async function payReceipt(tx: Transaction, { id, period_id }: { id: strin
   return (await tx.execute(sql`select 1 from payroll_items where period_id = ${period_id} and paid_at is null and gross_cents > 0 limit 1`)).rows.length === 0;
 }
 
-export type ReceiptDay = { date: string; project_name: string; day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number };
+export type ReceiptDay = { date: string; project_name: string; day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number; is_holiday?: boolean };
 export async function receiptDays(tx: Transaction, id: string): Promise<ReceiptDay[]> {
-  const { rows } = await tx.execute<ReceiptDay>(sql`
-    select a.work_date::text as date, p.name as project_name, trim_scale(a.day_fraction)::text as day_fraction, trim_scale(a.overtime_hours)::text as overtime_hours, a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents
+  const { rows } = await tx.execute<Omit<ReceiptDay, 'is_holiday'> & { is_holiday: boolean }>(sql`
+    select a.work_date::text as date, p.name as project_name, trim_scale(a.day_fraction)::text as day_fraction, trim_scale(a.overtime_hours)::text as overtime_hours, a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents, a.is_holiday
     from attendance a join projects p on p.id = a.project_id where a.payroll_item_id = ${id} order by a.work_date, p.name, a.id`);
-  return rows;
+  // Only when it is one: with it in the others, every PDF would be drawn again.
+  return rows.map(({ is_holiday, ...day }) => ({ ...day, ...(is_holiday && { is_holiday }) }));
 }
 
-export type SavedLine = { kind: 'full' | 'half' | 'overtime' | 'rest' | 'overtime_double' | 'overtime_triple' | 'overtime_difference'; quantity: string; rate_cents: number; amount_cents: number; date?: string; is_other_project?: true };
+export type SavedLine = { kind: 'full' | 'half' | 'overtime' | 'holiday' | 'holiday_worked' | 'rest' | 'overtime_double' | 'overtime_triple' | 'overtime_difference'; quantity: string; rate_cents: number; amount_cents: number; date?: string; is_other_project?: true };
 /** Keeps the lines of a receipt for good, in this order. */
 export async function addLines(tx: Transaction, { organizationId, userId }: Owner, { id, gross_cents }: { id: string; gross_cents: number }, lines: SavedLine[]): Promise<void> {
   if (lines.reduce((total, one) => total + one.amount_cents, 0) !== gross_cents) throw new Error('The lines of a receipt do not add up to what was earned.');
@@ -185,15 +190,15 @@ export async function addLines(tx: Transaction, { organizationId, userId }: Owne
     values ${sql.join(lines.map((one, index) => sql`(${crypto.randomUUID()}, ${organizationId}, ${userId}, ${id}, ${index + 1}, ${one.kind}, ${one.quantity}::numeric, ${one.rate_cents}, ${one.amount_cents}, ${one.date ?? null}, ${one.is_other_project ?? false})`), sql`, `)}`);
 }
 
-type PaidDay = { id: string; day_cents: number; rest_cents: number; double: { amount_cents: number }; triple: { amount_cents: number }; difference_cents: number };
+type PaidDay = { id: string; day_cents: number; rest_cents: number; holiday: { worked: { amount_cents: number } }; double: { amount_cents: number }; triple: { amount_cents: number }; difference_cents: number };
 /** Keeps what a receipt paid for each day by law. */
 export async function addPaidDays(tx: Transaction, { organizationId, userId }: Owner, id: string, days: PaidDay[]): Promise<void> {
   if (days.length === 0) return;
   // The time of the clock and not of the transaction: one that began before could have waited for another to close.
   await tx.execute(sql`
     with clock as materialized (select clock_timestamp() as now)
-    insert into payroll_item_days (id, organization_id, created_by, created_at, payroll_item_id, attendance_id, day_cents, rest_cents, double_cents, triple_cents, difference_cents)
-    values ${sql.join(days.map((one) => sql`(${crypto.randomUUID()}, ${organizationId}, ${userId}, (select now from clock), ${id}, ${one.id}, ${one.day_cents}, ${one.rest_cents}, ${one.double.amount_cents}, ${one.triple.amount_cents}, ${one.difference_cents})`), sql`, `)}`);
+    insert into payroll_item_days (id, organization_id, created_by, created_at, payroll_item_id, attendance_id, day_cents, rest_cents, holiday_cents, double_cents, triple_cents, difference_cents)
+    values ${sql.join(days.map((one) => sql`(${crypto.randomUUID()}, ${organizationId}, ${userId}, (select now from clock), ${id}, ${one.id}, ${one.day_cents}, ${one.rest_cents}, ${one.holiday.worked.amount_cents}, ${one.double.amount_cents}, ${one.triple.amount_cents}, ${one.difference_cents})`), sql`, `)}`);
 }
 
 /** None for a receipt closed before they were kept, or with only absences. */

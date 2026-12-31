@@ -10,10 +10,10 @@ import { database, type Database } from '@/db/client';
 import { countPresent, followList } from '@/db/daily-logs';
 import { findProject } from '@/db/projects';
 import { findRecords } from '@/db/records';
-import { withOrganization } from '@/db/tenant';
+import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
-import { attendances, dayProblem, type DayFraction, type OtherList } from '../domain/attendance';
+import { attendances, dayProblem, dayText, type DayFraction, firstLawDay, hasLaw, type OtherList } from '../domain/attendance';
 
 const invalid = 'Revisa el pase de lista.';
 const uuid = z.uuid().toLowerCase();
@@ -30,6 +30,8 @@ const entry = z.strictObject({
   overtime_hours: decimal(2, 'Escribe las horas extra.').refine((hours) => Number(hours) <= 16, 'Máximo 16 horas extra.').default('0'),
   entry_time: time, exit_time: time,
   budget_category_id: optional(uuid).default(null),
+  /** An app from before 2027 does not send it: the day stays as it was. */
+  is_holiday: z.boolean().optional(),
 });
 const savedList = z.strictObject({
   ...list,
@@ -38,15 +40,21 @@ const savedList = z.strictObject({
 });
 export type DayList = { project_id: string; date: string; employees: ListedWorker[] };
 
-const fieldsOf = ({ day_fraction, overtime_hours, entry_time, exit_time, budget_category_id }: DayFields): DayFields => ({ day_fraction, overtime_hours, entry_time, exit_time, budget_category_id });
+const fieldsOf = ({ day_fraction, overtime_hours, entry_time, exit_time, budget_category_id, is_holiday }: DayFields): DayFields => ({ day_fraction, overtime_hours, entry_time, exit_time, budget_category_id, is_holiday });
 const isSame = (one: DayFields, other: DayFields) => JSON.stringify(fieldsOf(one)) === JSON.stringify(fieldsOf(other));
+
+/** By law, extra hours are paid to everybody, whatever the worker had before. */
+async function readDay(tx: Transaction, projectId: string, date: string): Promise<DayList> {
+  const employees = (await listDay(tx, { projectId, date })).map((one) => ({ ...one, pays_overtime: one.pays_overtime || hasLaw(date) }));
+  return { project_id: projectId, date, employees };
+}
 
 export async function getDay(person: AuthContext, query: URLSearchParams, db: Database = database()): Promise<DayList> {
   const { project_id, date } = readFields(z.object(list), Object.fromEntries(query), 'Elige la obra y la fecha.');
   authorizeProject(person, 'attendance.read', project_id);
   return withOrganization(db, person.organizationId, async (tx) => {
     await findProject(tx, project_id);
-    return { project_id, date, employees: await listDay(tx, { projectId: project_id, date }) };
+    return readDay(tx, project_id, date);
   });
 }
 
@@ -65,12 +73,15 @@ export async function saveDay(person: AuthContext, input: unknown, db: Database 
     if (date > today) throw new AppError('VALIDATION_FAILED', invalid, { date: 'La fecha no puede ser futura.' });
     if (project.status !== 'active' && (!stopped || date > stopped)) throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. Solo acepta listas hasta el día en que se detuvo.');
     await lockEmployees(tx, entries.map((one) => one.employee_id));
-    const read = async (): Promise<DayList> => ({ project_id: projectId, date, employees: await listDay(tx, { projectId, date }) });
+    const read = () => readDay(tx, projectId, date);
     const before = await read();
     const workers = new Map(before.employees.map((one) => [one.employee_id, one]));
     const missing = entries.find((one) => !workers.has(one.employee_id));
     if (missing) throw new AppError('VALIDATION_FAILED', invalid, { [missing.employee_id]: 'Esta persona no trabajaba en la obra ese día.' });
-    const changed = entries.map((asked) => ({ asked, worker: workers.get(asked.employee_id)!, saved: workers.get(asked.employee_id)!.saved })).filter(({ asked, saved }) => !saved || !isSame(asked, saved));
+    const changed = entries.map((entry) => {
+      const worker = workers.get(entry.employee_id)!;
+      return { asked: { ...entry, is_holiday: entry.is_holiday ?? worker.saved?.is_holiday ?? false }, worker, saved: worker.saved };
+    }).filter(({ asked, saved }) => !saved || !isSame(asked, saved));
 
     const paid = changed.find(({ saved }) => saved?.is_paid);
     if (paid) throw new AppError('ATTENDANCE_ALREADY_PAID', `Ese día de ${paid.worker.name} ya está en una prenómina cerrada. Ajústalo en la siguiente.`, undefined, before);
@@ -80,7 +91,7 @@ export async function saveDay(person: AuthContext, input: unknown, db: Database 
     const isMine = (id: string) => deviceId !== undefined && authors.get(id)?.user_id === userId && authors.get(id)?.device_id === deviceId;
     const others = { ...before, authors: Object.fromEntries(changed.flatMap(({ worker, saved }) => { const author = saved && authors.get(saved.id); return author ? [[worker.employee_id, { name: author.name, at: author.at }]] : []; })) } satisfies OtherList;
     if (stale.some(({ saved }) => !saved || !isMine(saved.id))) throw new AppError('VERSION_CONFLICT', 'Alguien más pasó lista ese día. Compara las dos listas.', undefined, others);
-    const wrong = changed.flatMap(({ asked, worker, saved }) => { const problem = dayProblem(worker.name, asked, worker.elsewhere, worker.pays_overtime || Number(saved?.overtime_hours ?? 0) > 0); return problem ? [{ asked, worker, problem }] : []; });
+    const wrong = changed.flatMap(({ asked, worker, saved }) => { const problem = asked.is_holiday && !hasLaw(date) ? `«Festivo» solo se puede marcar desde el ${formatDay(firstLawDay)}. Quítalo de ${worker.name}.` : dayProblem(worker.name, asked, worker.elsewhere, worker.pays_overtime || Number(saved?.overtime_hours ?? 0) > 0); return problem ? [{ asked, worker, problem }] : []; });
     if (wrong.length > 0) {
       const exceeds = wrong.some(({ asked, worker }) => Number(asked.day_fraction) + Number(worker.elsewhere) > 1);
       throw new AppError(exceeds ? 'ATTENDANCE_EXCEEDS_DAY' : 'VALIDATION_FAILED', wrong[0]!.problem, Object.fromEntries(wrong.map(({ worker, problem }) => [worker.employee_id, problem])));
@@ -99,7 +110,7 @@ export async function saveDay(person: AuthContext, input: unknown, db: Database 
       if (saved) await changeDay(tx, id, day);
       await recordChange(tx, {
         organizationId, userId, projectId, action: 'attendance.write', entityType: 'attendance', entityId: id,
-        summary: `${saved ? 'Corrigió la asistencia' : 'Pasó lista'} de ${worker.name} del ${formatDay(date)}: ${attendances[day.day_fraction]}.${saved && reason ? ` Motivo: ${reason}` : ''}`,
+        summary: `${saved ? 'Corrigió la asistencia' : 'Pasó lista'} de ${worker.name} del ${formatDay(date)}: ${dayText(day)}.${saved && reason ? ` Motivo: ${reason}` : ''}`,
         before: saved ? values(saved) : undefined, after: values(day),
       });
     }

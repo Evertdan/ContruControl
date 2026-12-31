@@ -54,7 +54,7 @@ test('a list is saved once, with the wage of that day and without showing it', a
   const entries = [full(ana, { overtime_hours: '1.50', entry_time: '07:00', exit_time: '17:00' }), full(luis, { day_fraction: '0' })];
   const first = await save(entries);
   expect(first.status).toBe(200);
-  expect(first.body.employees[0].saved).toEqual({ id: expect.any(String), version: 1, is_paid: false, day_fraction: '1', entry_time: '07:00', exit_time: '17:00', overtime_hours: '1.5', budget_category_id: null });
+  expect(first.body.employees[0].saved).toEqual({ id: expect.any(String), version: 1, is_paid: false, day_fraction: '1', entry_time: '07:00', exit_time: '17:00', overtime_hours: '1.5', budget_category_id: null, is_holiday: false });
   expect(JSON.stringify(first.body)).not.toMatch(/cents|wage|rate/);
   expect(await save(entries)).toEqual(first); // the phone lost the answer
   await run(sql`update employees set daily_wage_cents = 45000, overtime_rate_cents = 6000 where id = ${ana}`);

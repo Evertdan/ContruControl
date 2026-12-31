@@ -700,6 +700,7 @@ CREATE TABLE employees (LIKE _base INCLUDING ALL,
   daily_wage_cents bigint NOT NULL CHECK (daily_wage_cents > 0),
   work_hours numeric(4,2) NOT NULL DEFAULT 8,
   lunch_hours numeric(4,2) NOT NULL DEFAULT 1,
+  -- Solo cuenta para listas de antes de 2027. Desde entonces a todos se les pagan horas extra (CC-807).
   pays_overtime boolean NOT NULL DEFAULT false,
   overtime_rate_cents bigint CHECK (overtime_rate_cents >= 0),
   phone text,
@@ -771,7 +772,7 @@ CREATE TABLE payroll_items (LIKE _base INCLUDING ALL,
 CREATE TABLE payroll_item_lines (LIKE _base INCLUDING ALL,
   payroll_item_id uuid NOT NULL,
   position integer NOT NULL CHECK (position > 0),
-  -- full, half y overtime; con las reglas de la ley, también rest, overtime_double, overtime_triple y overtime_difference. Sin lista cerrada: vendrá el festivo.
+  -- full, half y overtime; con las reglas de la ley, también holiday, holiday_worked, rest, overtime_double, overtime_triple y overtime_difference. Sin lista cerrada.
   kind text NOT NULL CHECK (kind ~ '\S'),
   quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
   rate_cents bigint NOT NULL CHECK (rate_cents >= 0),
@@ -796,7 +797,10 @@ CREATE TABLE attendance (LIKE _base INCLUDING ALL,
   daily_wage_cents bigint NOT NULL CHECK (daily_wage_cents >= 0),
   overtime_rate_cents bigint NOT NULL DEFAULT 0 CHECK (overtime_rate_cents >= 0),
   payroll_item_id uuid,
+  -- Sin trabajar se paga el día; trabajado, el día más el doble. Cuenta en todas las obras de esa persona ese día (CC-807).
+  is_holiday boolean NOT NULL DEFAULT false,
   UNIQUE (employee_id, project_id, work_date),
+  CONSTRAINT attendance_holiday_by_law CHECK (NOT is_holiday OR work_date >= '2027-01-01'),
   FOREIGN KEY (organization_id, employee_id) REFERENCES employees(organization_id, id),
   FOREIGN KEY (organization_id, project_id) REFERENCES projects(organization_id, id),
   FOREIGN KEY (organization_id, payroll_item_id) REFERENCES payroll_items(organization_id, id),
@@ -819,12 +823,15 @@ CREATE TRIGGER attendance_day BEFORE INSERT OR UPDATE ON attendance FOR EACH ROW
 CREATE TABLE payroll_item_days (LIKE _base INCLUDING ALL,
   payroll_item_id uuid NOT NULL,
   attendance_id uuid NOT NULL,
+  -- En un día que ya había pagado otro recibo, un festivo que se quedó sin pagar.
   day_cents bigint NOT NULL CHECK (day_cents >= 0),
   rest_cents bigint NOT NULL CHECK (rest_cents >= 0),
   double_cents bigint NOT NULL CHECK (double_cents >= 0),
   triple_cents bigint NOT NULL CHECK (triple_cents >= 0),
-  -- De horas extra que ya había pagado otro recibo.
+  -- De horas extra y festivos trabajados de un día que ya había pagado otro recibo.
   difference_cents bigint NOT NULL CHECK (difference_cents >= 0),
+  -- El doble de lo trabajado en un festivo.
+  holiday_cents bigint NOT NULL DEFAULT 0 CHECK (holiday_cents >= 0),
   UNIQUE (payroll_item_id, attendance_id),
   FOREIGN KEY (organization_id, payroll_item_id) REFERENCES payroll_items(organization_id, id),
   FOREIGN KEY (organization_id, attendance_id) REFERENCES attendance(organization_id, id)

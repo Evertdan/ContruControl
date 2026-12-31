@@ -52,7 +52,7 @@ test('the week shows each day and who is missing from every list', async () => {
   const { body } = await read({ project_id: company.project });
   expect(body.days).toHaveLength(7);
   expect(body.employees[0]).toEqual({ employee_id: ana, name: 'Ana', category: 'Fierrero', missing: ['2026-01-23', '2026-01-24'], days: [
-    { date: '2026-01-21', id: expect.any(String), version: 1, day_fraction: '0', overtime_hours: '0', is_paid: false }, { date: '2026-01-20', id: expect.any(String), version: 1, day_fraction: '1', overtime_hours: '1.5', is_paid: false },
+    { date: '2026-01-21', id: expect.any(String), version: 1, day_fraction: '0', overtime_hours: '0', is_paid: false, is_holiday: false }, { date: '2026-01-20', id: expect.any(String), version: 1, day_fraction: '1', overtime_hours: '1.5', is_paid: false, is_holiday: false },
   ] });
   // Not before being assigned, nor on Sunday.
   expect((await missing()).Luis).toEqual([20, 21, 22, 23, 24]);

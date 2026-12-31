@@ -15,7 +15,7 @@ async function printed(tx: Transaction, id: string): Promise<PrintedReceipt | un
   const found = await findPrintedReceipt(tx, id);
   if (!found) return undefined;
   const days = await receiptDays(tx, id);
-  return { ...found, lines: await linesOf(tx, id, days, found.is_cancelled), days: days.map(({ date, project_name, day_fraction, overtime_hours }) => ({ date, project_name, day_fraction, overtime_hours })) };
+  return { ...found, lines: await linesOf(tx, id, days, found.is_cancelled), days: days.map(({ date, project_name, day_fraction, overtime_hours, is_holiday }) => ({ date, project_name, day_fraction, overtime_hours, ...(is_holiday && { is_holiday }) })) };
 }
 const keyOf = (organizationId: string, id: string, receipt: PrintedReceipt) => `receipts/${organizationId}/${id}/${createHash('sha256').update(JSON.stringify([layout, receipt])).digest('hex')}`;
 

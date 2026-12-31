@@ -33,7 +33,7 @@ export async function getWeek(person: AuthContext, query: URLSearchParams, db: D
     for (const { id, name, category, assigned } of await listCrew(tx, projectId)) if (assigned) workers.set(id, { employee_id: id, name, category });
     const employees = [...workers.values()].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((worker) => {
       const mine = <T extends { employee_id: string }>(all: T[]) => all.filter(({ employee_id }) => employee_id === worker.employee_id);
-      return { ...worker, days: mine(saved).map(({ work_date, id, version, day_fraction, overtime_hours, is_paid }) => ({ date: work_date, id, version, day_fraction, overtime_hours, is_paid })), missing: mine(missing).map(({ day }) => day) };
+      return { ...worker, days: mine(saved).map(({ work_date, id, version, day_fraction, overtime_hours, is_paid, is_holiday }) => ({ date: work_date, id, version, day_fraction, overtime_hours, is_paid, is_holiday })), missing: mine(missing).map(({ day }) => day) };
     });
     return { project_id: projectId, days, employees };
   });
@@ -46,10 +46,12 @@ export async function getWorkerDays(person: AuthContext, query: URLSearchParams,
   const { name, work_hours } = await getEmployee(person, employee_id, db);
   const saved = await withOrganization(db, person.organizationId, (tx) => listPeriod(tx, { employeeId: employee_id, projectIds: everywhere ? undefined : person.projectIds, from, to }));
   const count = (fraction: string) => saved.filter(({ day_fraction }) => day_fraction === fraction).length;
+  const holidays = saved.filter((one) => one.is_holiday);
+  const unworked = holidays.filter(({ day_fraction }) => day_fraction === '0').length;
   return {
     employee_id, name, work_hours, from, to,
     // Hours have at most two decimals, so they are added as hundredths.
-    totals: { full_days: count('1'), half_days: count('0.5'), absences: count('0'), overtime_hours: String(saved.reduce((all, one) => all + Math.round(Number(one.overtime_hours) * 100), 0) / 100) },
-    days: saved.map(({ work_date, project_id, project_name, day_fraction, overtime_hours, entry_time, exit_time }) => ({ date: work_date, project_id, project_name, day_fraction, overtime_hours, entry_time, exit_time })),
+    totals: { full_days: count('1'), half_days: count('0.5'), absences: count('0') - unworked, /** By date: two projects can have the same one. */ holidays: new Set(holidays.map(({ work_date }) => work_date)).size, overtime_hours: String(saved.reduce((all, one) => all + Math.round(Number(one.overtime_hours) * 100), 0) / 100) },
+    days: saved.map(({ work_date, project_id, project_name, day_fraction, overtime_hours, entry_time, exit_time, is_holiday }) => ({ date: work_date, project_id, project_name, day_fraction, overtime_hours, entry_time, exit_time, is_holiday })),
   };
 }

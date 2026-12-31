@@ -337,6 +337,13 @@
       "when": 1798391512103,
       "tag": "0047_advance_loans",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798391513103,
+      "tag": "0048_holidays",
+      "breakpoints": true
     }
   ]
 }

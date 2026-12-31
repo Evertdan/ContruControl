@@ -100,8 +100,14 @@ test('the newest migration runs on the previous version and keeps its data', { t
     await upTo(47);
     expect(await applied()).toBe(47);
     await client.query("insert into salary_advances (id, organization_id, created_by, employee_id, given_on, amount_cents, recovered_cents) values ($2, $1, 'user', $3, '2026-12-30', 50000, 20000)", [org, randomUUID(), worker]);
+    // Before 0048, a list did not have holidays.
+    await upTo(48);
+    expect(await applied()).toBe(48);
+    const lists = async () => (await client.query('select id, version, updated_at, day_fraction, payroll_item_id from attendance')).rows;
+    const listsBefore = await lists();
     await applyMigrations(url);
     expect((await client.query('select is_fuel from products')).rows).toEqual([{ is_fuel: false }]);
+    expect([await lists(), (await client.query('select is_holiday from attendance')).rows]).toEqual([listsBefore, [{ is_holiday: false }]]);
     // Nobody guesses it: it is still deducted whole.
     expect((await client.query('select amount_cents::int as amount, recovered_cents::int as recovered, loan_cents, version from salary_advances')).rows).toEqual([{ amount: 50000, recovered: 20000, loan_cents: null, version: 1 }]);
     expect((await client.query('select (select count(*)::int from payroll_item_days) as days, payroll_item_id from attendance')).rows).toEqual([{ days: 0, payroll_item_id: item }]);
