@@ -303,6 +303,18 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - El descuento de adelantos nunca deja un neto negativo; el saldo pasa al siguiente periodo, del adelanto más antiguo al más reciente.
 - La tarifa de hora extra es la capturada por la empresa. La app no calcula ISR, IMSS ni prestaciones.
 
+### Prenómina conforme a la ley
+
+`core/people/domain/labor.ts` y `labor-advance.ts` ya calculan estas reglas (CC-807), pero la prenómina todavía no las usa: hasta conectarlas rige la sección anterior. Las cantidades de cada año llegan como parámetro con su fecha de inicio; antes de la primera no hay regla.
+
+- **Hora extra:** sueldo por día ÷ 8 × 2 en las primeras horas de la semana (9 en 2027) y × 3 en las demás. La tarifa capturada solo cuenta si es mayor. Se redondea el importe, no la hora.
+- **Semana:** de lunes a domingo, por fecha, con las horas de todas las obras y las ya pagadas. El día que cruza el límite se divide.
+- **Descanso aparte:** lo ganado en días ÷ 6, sin horas extra ni el doble del festivo. Las partes de cada obra suman el total exacto.
+- **Festivo:** sin trabajar, el día. Trabajado, el día más 2 × sueldo × la parte trabajada. Lo no trabajado se paga una vez.
+- **Mínimo con descanso incluido:** mínimo × 7 ÷ 6, hacia arriba: $401.60 da $468.54.
+- **Adelanto:** hasta lo ganado en la semana es pago a cuenta y se descuenta completo; el resto es préstamo.
+- **Préstamo:** cada pago descuenta hasta 30 % × (días + descanso − mínimo de los mismos días), hacia abajo y nunca negativo. La deuda llega a 30 días de sueldo.
+
 ## Validación externa pendiente
 
 Un contador debe confirmar antes de los sprints indicados: hora extra conforme a la Ley Federal del Trabajo (Sprint 8), tipo de IVA de cada obra y su tratamiento en anticipos y amortización (Sprint 9) y acreditamiento de IVA en gastos (Sprint 6).
