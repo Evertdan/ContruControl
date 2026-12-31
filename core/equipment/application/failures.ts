@@ -38,14 +38,15 @@ export async function reachEquipment(tx: Transaction, person: AuthContext, actio
   return one;
 }
 
-/** The project of what happened on a day: where the machine was then, which may not be where it is when a phone gets its signal back. */
-export async function placeOn(tx: Transaction, person: AuthContext, id: string, day: string): Promise<string | null> {
+/** The project of what happened on a day: the one that was `said`, or where the machine was then, which may not be where it is when a phone gets its signal back. */
+export async function placeOn(tx: Transaction, person: AuthContext, id: string, day: string, said?: string | null): Promise<string | null> {
   const { project_id: now } = await reachEquipment(tx, person, 'equipment.use', id, false, day);
   const isWide = authorize(person, 'equipment.use') === 'organization';
   const all = await placesOn(tx, id, day);
   const places = all.filter((one) => isWide || (one && person.projectIds.includes(one)));
   // Its project now must not carry what happened in another one.
   if (all.length && !places.length) throw new AppError('VALIDATION_FAILED', 'Revisa la fecha.', { occurred_on: 'Ese día el equipo no estaba en tu obra.' });
+  if (said !== undefined) return said;
   return places.length === 0 || places.includes(now) ? now : places[0]!;
 }
 

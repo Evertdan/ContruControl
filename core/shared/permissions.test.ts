@@ -84,7 +84,7 @@ const reviewed = `
   order.update                  A a o -
   order.share                   A a a -
   order.approve                 A a - -
-  order.receive                 A - a -
+  order.receive                 A a a -
   order.pay                     A - - A
   payable.read                  A - - A
   payable.cancel                A - - -
@@ -97,7 +97,7 @@ const reviewed = `
   equipment.read                A A a A
   equipment.read_costs          A A - A
   equipment.write               A A - -
-  equipment.use                 A - a -
+  equipment.use                 A a a -
   simulator.use                 A A - -
   simulator.write               A A - -
   profile.update                o o o o

@@ -246,6 +246,21 @@ test('the phone keeps who is in each list and the last lists, without wages', as
   expect(names((await pull({ project_id: other })).body.changes)).toEqual([`attendance ${theirs}`, `budget ${other}`, `crew ${other}`, await placeOf(other), `project ${other}`]);
 });
 
+test('the phone of a manager only keeps the machines of their projects, also when one leaves', async () => {
+  const other = await addProject();
+  const [mine, theirs] = [randomUUID(), randomUUID()];
+  for (const [id, project] of [[mine, company.project], [theirs, other]]) await run(sql`insert into equipment (id, organization_id, created_by, name, kind, ownership, monthly_cost_cents, monthly_hours, maintenance_interval, meter_unit, meter_value, project_id) values (${id}, ${company.id}, 'user', 'Retro', 'machinery', 'owned', 100, 160, 500, 'hours', 0, ${project})`);
+  await as('manager', [company.project]);
+  const { changes, cursor } = await sync(undefined, '2');
+  expect(changes.filter(({ type }) => type === 'equipment').map(({ id }) => id)).toEqual([mine]);
+  const log = (id: string, projectId: string) => company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', projectId, action: 'equipment.write', entityType: 'equipment', entityId: id, summary: 'Cambió.' }));
+  await log(theirs, other);
+  await run(sql`update equipment set project_id = ${other} where id = ${mine}`);
+  await log(mine, company.project);
+  // Nothing is said of the other one, and the phone forgets the one that left.
+  await expect.poll(async () => (await sync(cursor)).changes.filter(({ type }) => type === 'equipment'), { timeout: 15_000 }).toEqual([{ type: 'equipment', id: mine, operation: 'delete' }]);
+});
+
 test('the phone keeps the logs of the last days of its projects', async () => {
   const other = await addProject();
   const write = async (project: string, ago: number) => (await run(sql`insert into daily_logs (id, organization_id, created_by, project_id, log_date, weather, updated_at) values (${randomUUID()}, ${company.id}, 'user', ${project}, current_date - ${ago}::int, 'sunny', now() - ${ago}::int * interval '1 day') returning id`)).rows[0]!.id as string;

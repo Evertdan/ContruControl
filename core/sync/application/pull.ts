@@ -80,7 +80,7 @@ const sources = {
   place: { action: 'inventory.read', table: 'inventory_locations', next: (tx, person, after, limit) => placesAfter(tx, after, limit, projectsOf(person)), read: (tx, person, ids) => readPlaces(tx, ids, projectsOf(person)) },
   material: { action: 'inventory.read', table: 'materials', read: (tx, person, ids) => readKnownMaterials(tx, ids, projectsOf(person)) },
   purchase_order: { action: 'order.read', table: 'purchase_orders', batch: 50, next: (tx, person, after, limit) => ordersAfter(tx, after, limit, operationalDays, projectsOf(person)), read: readOrders },
-  equipment: { action: 'equipment.read', table: 'equipment', next: (tx, person, after, limit) => equipmentAfter(tx, after, limit, projectsOf(person)), read: readFleet },
+  equipment: { action: 'equipment.read', table: 'equipment', next: (tx, person, after, limit) => equipmentAfter(tx, after, limit, projectsOf(person)), read: (tx, person, ids) => readFleet(tx, person, ids, projectsOf(person)) },
 } as const satisfies Record<string, Source>;
 type Type = keyof typeof sources;
 const types = Object.keys(sources) as Type[];

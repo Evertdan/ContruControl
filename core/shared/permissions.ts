@@ -15,8 +15,6 @@ const all = 'organization';
 const everywhere = { admin: all, manager: all, accountant: all } satisfies Rule;
 const office = { admin: all, manager: all } satisfies Rule;
 const site = { admin: all, manager: 'assigned', resident: 'assigned' } satisfies Rule;
-// The guide does not list the manager here; the question is open in issue #9.
-const field = { admin: all, resident: 'assigned' } satisfies Rule;
 const books = { admin: all, accountant: all } satisfies Rule;
 const managed = { admin: all, manager: 'assigned' } satisfies Rule;
 const accounts = { admin: all, manager: 'assigned', accountant: all } satisfies Rule;
@@ -81,7 +79,7 @@ const matrix = {
   'order.update': { ...site, resident: 'own' },
   'order.share': site,
   'order.approve': managed,
-  'order.receive': field,
+  'order.receive': site,
   'order.pay': books,
   'payable.read': books,
   'payable.cancel': { admin: all },
@@ -95,7 +93,7 @@ const matrix = {
   'equipment.read': { ...everywhere, resident: 'assigned' },
   'equipment.read_costs': everywhere,
   'equipment.write': office,
-  'equipment.use': field,
+  'equipment.use': site,
   'simulator.use': office,
   'simulator.write': office,
   'profile.update': { admin: 'own', manager: 'own', resident: 'own', accountant: 'own' },

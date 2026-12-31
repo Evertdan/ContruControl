@@ -9,7 +9,7 @@ Donde el original difiera, manda esto:
 - Una falla leve o media no detiene el equipo; una crítica sí.
 - El uso de un equipo propio carga a la obra solo su costo base; operador y combustible llegan por prenómina y gastos. Uno rentado no carga uso.
 - Con cero horas de uso, el costo por hora muestra "Sin datos".
-- El gerente crea y edita equipos; el contador ve costos.
+- El gerente crea y edita equipos, y en sus obras registra uso y reporta fallas; el contador ve costos.
 
 General: aplican la [matriz de permisos](../07-permisos-y-seguridad.md), el [modelo de datos](../03-modelo-de-datos.md) y el [contrato de API](../05-contrato-api.md) vigentes. Las menciones a "Implementado" no están verificadas contra el código.
 
