@@ -1,0 +1,224 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as PAY } from '@/app/api/payables/[id]/payments/route';
+import { POST as CLOSE } from '@/app/api/purchase-orders/[id]/close/route';
+import { POST as RESOLVE } from '@/app/api/purchase-orders/[id]/excess/route';
+import { POST as RECEIVE } from '@/app/api/purchase-orders/[id]/receptions/route';
+import { GET as READ } from '@/app/api/purchase-orders/[id]/route';
+import type { Role } from '@/core/shared/permissions';
+import { applyMigrations } from '@/db/apply-migrations';
+import { lineCosts } from '@/db/budget';
+import { createDatabase } from '@/db/client';
+import { currentIdentity } from '@/lib/server/session';
+import { createCompany, signIn } from './fixtures';
+
+vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+
+const url = process.env.INTEGRATION_DATABASE_URL!;
+const db = createDatabase(url);
+let company: Awaited<ReturnType<typeof createCompany>>;
+let [order, site, cement, cementLine, gravelLine, me] = ['', '', '', '', '', ''];
+beforeAll(async () => {
+  await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+  vi.stubEnv('DATABASE_URL', url);
+});
+/** 50 bags of cement at $185 and 5 m³ of gravel at $450: $13,340 with VAT. A manager approves up to $20,000. */
+beforeEach(async () => {
+  company = await createCompany(db);
+  site = (await run(sql`select id from inventory_locations where project_id = ${company.project}`))[0]!.id as string;
+  const supplier_id = await add('suppliers', { name: 'Materiales del Centro' });
+  const budget_category_id = await add('budget_categories', { project_id: company.project, name: 'Cimentación' });
+  order = await add('purchase_orders', { supplier_id, project_id: company.project, location_id: site, tax_rate: 0.16, status: 'approved', folio: 'PED-2026-0001', subtotal_cents: 11_500_00, tax_cents: 1_840_00, total_cents: 13_340_00 });
+  const line = async (name: string, unit: string, quantity: number, price: number, position: number) => {
+    const material_id = await add('materials', { name, unit });
+    const product_id = await add('products', { supplier_id, material_id, name, unit, current_price_cents: price });
+    return [material_id, await add('purchase_order_items', { order_id: order, product_id, budget_category_id, product_name: name, unit, quantity, unit_price_cents: price, total_cents: quantity * price, position })] as const;
+  };
+  [cement, cementLine] = await line('Cemento', 'bulto', 50, 185_00, 0);
+  [, gravelLine] = await line('Grava', 'm³', 5, 450_00, 1);
+  await as('manager');
+});
+afterAll(() => db.$client.end());
+
+async function as(role: Role, projects = [company.project]) {
+  const session = await signIn(company, role, projects);
+  me = session.userId;
+  vi.mocked(currentIdentity).mockResolvedValue(session);
+}
+const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
+async function add(table: string, fields: Record<string, unknown>) {
+  const id = randomUUID();
+  const all = Object.entries({ id, organization_id: company.id, created_by: 'user', ...fields });
+  await run(sql`insert into ${sql.identifier(table)} (${sql.join(all.map(([name]) => sql.identifier(name)), sql`, `)}) values (${sql.join(all.map(([, value]) => sql`${value}`), sql`, `)})`);
+  return id;
+}
+async function ask(route: typeof RECEIVE, id: string, body?: object) {
+  const answer = await route(new Request('https://app.test/', body && { method: 'POST', body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
+  return { status: answer.status, body: await answer.json() };
+}
+/** Receives these quantities and answers the lines of that delivery. */
+async function receive(cementCount: string, gravelCount = '0'): Promise<{ id: string; excess_quantity: string }[]> {
+  const items = [{ order_item_id: cementLine, ok_quantity: cementCount }, { order_item_id: gravelLine, ok_quantity: gravelCount }].filter((one) => one.ok_quantity !== '0');
+  const { body } = await ask(RECEIVE, order, { id: randomUUID(), received_at: '2026-01-30T16:00:00.000Z', accepts_excess: true, items });
+  return body.reception.items;
+}
+const resolve = (item: { id: string }, answer: string, id: string = randomUUID()) => ask(RESOLVE, order, { id, reception_item_id: item.id, answer });
+const stock = async () => (await run(sql`select m.name, trim_scale(s.quantity)::text as quantity from material_stock s join materials m on m.id = s.material_id where location_id = ${site} order by m.name`)).map(({ name, quantity }) => [name, quantity]);
+const debts = () => run(sql`select subtotal_cents::int as subtotal, tax_cents::int as tax, (total_cents - paid_cents)::int as pending, status from payables order by created_at, subtotal_cents`);
+const costs = async () => (await run(sql`select amount_cents::int as amount from cost_entries where project_id = ${company.project} and budget_category_id is not null and occurred_on = '2026-01-30' order by created_at, amount_cents`)).map(({ amount }) => amount);
+
+test('what really arrived is owed with its VAT and charged to the project at the price of the order', async () => {
+  const [item] = await receive('60');
+  expect(item).toMatchObject({ excess_quantity: '10', excess_decision: null });
+  const { status, body } = await resolve(item!, 'arrived');
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ status: 'partial', receptions: [{ needs_review: false, items: [{ excess_quantity: '10', excess_decision: 'arrived', excess_decided_by: me }] }] });
+  expect(body.receptions[0].items[0].excess_decided_at).toMatch(/^\d{4}-.*Z$/);
+  expect(await debts()).toEqual([{ subtotal: 11_100_00, tax: 1_776_00, pending: 12_876_00, status: 'open' }]);
+  expect([await costs(), await stock()]).toEqual([[9_250_00, 1_850_00], [['Cemento', '60']]]);
+  const [{ part }] = (await run(sql`select budget_category_id as part from purchase_order_items limit 1`)) as [{ part: string }];
+  expect((await company.run((tx) => lineCosts(tx, company.project, part))).map(({ description }) => description)).toEqual(['Cemento', 'Cemento']);
+  expect(await run(sql`select created_by, project_id, changes->'excess'->>'to' as excess from audit_log where entity_type = 'purchase_order' and action = 'order.approve'`)).toEqual([{ created_by: me, project_id: company.project, excess: 'arrived' }]);
+});
+
+test('an order has several excesses, and what arrives after one that is owed is still counted right', async () => {
+  const [first] = await receive('60');
+  await resolve(first!, 'arrived');
+  const [second, gravel] = await receive('5', '6');
+  expect(await debts()).toEqual([{ subtotal: 11_100_00, tax: 1_776_00, pending: 12_876_00, status: 'open' }, { subtotal: 2_250_00, tax: 360_00, pending: 2_610_00, status: 'open' }]);
+  expect((await resolve(second!, 'returned')).body.receptions.map(({ needs_review }: { needs_review: boolean }) => needs_review).sort()).toEqual([false, true]);
+  expect((await resolve(gravel!, 'duplicate')).body.receptions.map(({ needs_review }: { needs_review: boolean }) => needs_review)).toEqual([false, false]);
+  // Nothing of this delivery was owed yet: its account is created.
+  const [third] = await receive('5');
+  expect(await debts()).toHaveLength(2);
+  await resolve(third!, 'arrived');
+  expect((await debts())[2]).toEqual({ subtotal: 925_00, tax: 148_00, pending: 1_073_00, status: 'open' });
+  expect(await stock()).toEqual([['Cemento', '65'], ['Grava', '5']]);
+});
+
+test.each([['duplicate', 'Entrega registrada dos veces: PED-2026-0001'], ['returned', 'Devuelto al proveedor: PED-2026-0001']])('what is %s leaves the inventory and is not paid', async (answer, reason) => {
+  const [item] = await receive('60');
+  const { body } = await resolve(item!, answer);
+  expect(body.items[0].received_quantity).toBe('50');
+  expect(await stock()).toEqual([['Cemento', '50']]);
+  expect([await debts(), await costs()]).toEqual([[{ subtotal: 9_250_00, tax: 1_480_00, pending: 10_730_00, status: 'open' }], [9_250_00]]);
+  expect(await run(sql`select type, trim_scale(quantity)::text as quantity, reason, created_by from stock_movements where from_location_id = ${site}`)).toEqual([{ type: 'adjustment', quantity: '10', reason, created_by: me }]);
+});
+
+test('only a manager of the project or an Admin decides', async () => {
+  const [item] = await receive('60');
+  for (const [role, projects, status] of [['resident', undefined, 403], ['accountant', undefined, 403], ['manager', [], 404]] as const) {
+    await as(role, projects && [...projects]);
+    expect((await resolve(item!, 'returned')).status).toBe(status);
+  }
+  expect(await stock()).toEqual([['Cemento', '60']]);
+  await as('admin', []);
+  expect((await resolve(item!, 'returned')).status).toBe(200);
+});
+
+test('over the limit of the manager, with what was already added, only an Admin says that it arrived', async () => {
+  const [first] = await receive('70');
+  expect((await resolve(first!, 'arrived')).status).toBe(200); // $17,632
+  const [second] = await receive('12'); // $20,207.20
+  const { status, body } = await resolve(second!, 'arrived');
+  expect([status, body.error.message]).toEqual([403, 'Con este material el pedido pasa del límite del gerente. Lo decide un Admin.']);
+  expect(await debts()).toHaveLength(1);
+  await as('admin');
+  expect((await resolve(second!, 'arrived')).status).toBe(200);
+  const [third] = await receive('1');
+  await as('manager');
+  expect((await resolve(third!, 'returned')).status).toBe(200);
+});
+
+test('a manager does not confirm what arrived over their own order, unless it needs nobody', async () => {
+  const [item] = await receive('60');
+  await run(sql`update purchase_orders set submitted_by = ${me}`);
+  const { status, body } = await resolve(item!, 'arrived');
+  expect([status, body.error.message]).toEqual([403, 'No puedes confirmar material de más en un pedido que hiciste. Lo decide un Admin.']);
+  expect((await debts())[0]).toMatchObject({ subtotal: 9_250_00 });
+  await run(sql`update organizations set auto_approve_limit_cents = 20000_00 where id = ${company.id}`);
+  expect((await resolve(item!, 'arrived')).status).toBe(200);
+});
+
+test('the same request has no second effect, and two people at the same time leave one answer', async () => {
+  const [item, gravel] = await receive('60', '6');
+  const id = randomUUID();
+  const same = await Promise.all([resolve(item!, 'returned', id), resolve(item!, 'returned', id)]);
+  expect(same.map(({ status }) => status)).toEqual([200, 200]);
+  expect(same[1].body).toEqual(same[0].body);
+  expect((await resolve(item!, 'arrived', id)).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect((await resolve(gravel!, 'arrived', id)).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect((await resolve(gravel!, 'arrived', gravel!.id)).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  const both = await Promise.all([resolve(gravel!, 'arrived'), resolve(gravel!, 'returned')]);
+  expect(both.map(({ status }) => status).sort()).toEqual([200, 409]);
+  expect(both.find(({ status }) => status === 409)!.body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Alguien ya decidió qué pasó con este material.' });
+  expect((await run(sql`select 1 from audit_log where action = 'order.approve'`))).toHaveLength(2);
+  expect((await stock())[0]).toEqual(['Cemento', '50']);
+});
+
+test('an account that was paid is owed again only for the excess, and one that was cancelled is not changed', async () => {
+  const [item] = await receive('60');
+  const [account] = (await run(sql`select id from payables`)) as [{ id: string }];
+  await as('admin');
+  await ask(PAY, account.id, { id: randomUUID(), amount_cents: 10_730_00, paid_on: '2026-01-31', payment_method: 'transfer' });
+  expect((await debts())[0]).toMatchObject({ pending: 0, status: 'paid' });
+  await resolve(item!, 'arrived');
+  expect(await debts()).toEqual([{ subtotal: 11_100_00, tax: 1_776_00, pending: 2_146_00, status: 'partial' }]);
+  expect((await ask(PAY, account.id, { id: randomUUID(), amount_cents: 2_146_00, paid_on: '2026-01-31', payment_method: 'transfer' })).body).toMatchObject({ status: 'paid' });
+  expect(await run(sql`select sum(subtotal_cents)::int as subtotal, sum(tax_cents)::int as tax from payable_payments`)).toEqual([{ subtotal: 11_100_00, tax: 1_776_00 }]);
+
+  const [, gravel] = await receive('1', '6');
+  await run(sql`update payables set status = 'cancelled' where paid_cents = 0`);
+  expect((await resolve(gravel!, 'arrived')).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'La cuenta por pagar de esta entrega se canceló. No se le puede sumar material.' });
+  expect(await costs()).toEqual([9_250_00, 1_850_00, 2_250_00]);
+  expect((await resolve(gravel!, 'returned')).status).toBe(200);
+});
+
+test('what was already used or moved leaves the place below zero, where everybody sees it', async () => {
+  const [item] = await receive('60');
+  await add('stock_movements', { material_id: cement, type: 'consumption', from_location_id: site, quantity: 55, occurred_on: '2026-01-31' });
+  expect((await resolve(item!, 'returned')).status).toBe(200);
+  expect(await stock()).toEqual([['Cemento', '-5']]);
+});
+
+test('a product of no material has nothing to take out of the inventory', async () => {
+  await run(sql`update products set material_id = null`);
+  const [item] = await receive('60');
+  expect((await resolve(item!, 'duplicate')).body.items[0].received_quantity).toBe('50');
+  expect(await stock()).toEqual([]);
+});
+
+test('for a warehouse it is owed and charged to no project, and over the direct limit an Admin says so', async () => {
+  const warehouse = await add('inventory_locations', { name: 'Bodega Norte', kind: 'warehouse' });
+  await run(sql`update purchase_order_items set budget_category_id = null`);
+  await run(sql`update purchase_orders set project_id = null, location_id = ${warehouse}`);
+  const [item, gravel] = await receive('60', '6');
+  expect((await resolve(item!, 'arrived')).status).toBe(403);
+  expect((await resolve(gravel!, 'returned')).status).toBe(200);
+  await as('admin');
+  expect((await resolve(item!, 'arrived')).status).toBe(200);
+  expect((await debts()).map(({ subtotal }) => subtotal)).toEqual([13_350_00]);
+  expect(await run(sql`select 1 from cost_entries`)).toEqual([]);
+});
+
+test('a stopped project still pays for what arrived, and a cancelled order does not', async () => {
+  const [item, gravel] = await receive('60', '6');
+  await run(sql`update projects set status = 'suspended'`);
+  expect((await resolve(item!, 'arrived')).status).toBe(200);
+  expect((await costs()).at(-1)).toBe(1_850_00);
+  await run(sql`update purchase_orders set status = 'cancelled'`);
+  expect((await resolve(gravel!, 'arrived')).body.error.message).toBe('Este pedido se canceló. No se le puede sumar material.');
+  expect((await resolve(gravel!, 'returned')).status).toBe(200);
+});
+
+test('what arrived late without passing the order has no excess to decide', async () => {
+  const [first] = await receive('10');
+  expect((await resolve(first!, 'returned')).body.error.message).toBe('En este renglón no llegó material de más.');
+  await ask(CLOSE, order, { version: (await ask(READ as typeof RECEIVE, order)).body.version });
+  const [late] = await receive('10');
+  expect((await resolve(late!, 'returned')).body.error.code).toBe('INVALID_TRANSITION');
+  expect((await resolve({ id: randomUUID() }, 'returned')).status).toBe(404);
+  expect((await resolve(late!, 'lost')).status).toBe(422);
+  expect((await ask(READ as typeof RECEIVE, order)).body.receptions.filter(({ needs_review }: { needs_review: boolean }) => needs_review)).toHaveLength(1);
+});

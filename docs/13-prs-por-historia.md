@@ -2560,6 +2560,7 @@ Depende de: CC-1104. **Riesgo alto.**
 - **Rutas**
   - `POST /api/purchase-orders/:id/close`: Cerrar con faltantes.
   - `POST /api/purchase-orders/:id/receptions`: Recibir.
+  - `POST /api/purchase-orders/:id/excess`: Decidir qué pasó con el material de más.
 - **Estados**
   - Pedido → partial: Recepción parcial.
   - Pedido → received: Recepción total.

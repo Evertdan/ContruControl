@@ -44,6 +44,7 @@ La matriz cambia cuatro permisos frente a los documentos:
 - **Mano de obra y uso de equipo.** Se pueden ligar a una partida; el residente elige la partida por nombre, sin ver su importe.
 - **Pedir corrección de un gasto aprobado.** Admin, o el gerente si el importe está dentro de su límite.
 - **Proyecto nuevo.** Quien lo crea queda asignado.
+- **Material de más.** Lo decide un gerente de la obra o un Admin. Si el nuevo total del pedido pasa del límite del gerente, solo un Admin confirma que sí llegó. También si el gerente hizo el pedido y ese total necesita autorización.
 - **Aprobar.** Nadie aprueba lo propio, excepto el Admin.
 - **Actividad.** Cada quien ve solo eventos de registros que puede consultar.
 

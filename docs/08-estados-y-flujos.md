@@ -100,6 +100,11 @@ stateDiagram-v2
 - Recibir sin aprobación no se permite. Una recepción capturada sin red sobre un pedido que se canceló queda rechazada y visible.
 - El vencimiento es la fecha de recepción más los días de crédito.
 
+**Material de más.** Entra al inventario sin deberse y queda por revisar. Cada renglón se decide una sola vez y no cambia el estado del pedido:
+
+- **Misma entrega registrada dos veces** o **devuelto al proveedor:** sale del inventario con un ajuste y no se paga. Si ya se usó o se trasladó, la existencia queda en negativo y avisa.
+- **Sí llegó:** se suma a la cuenta por pagar de esa entrega y al costo de la obra, aunque esté detenida. Una cuenta pagada vuelve a `partial` con solo lo nuevo pendiente; si se canceló, se rechaza.
+
 ## Estimación
 
 ```mermaid

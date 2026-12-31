@@ -234,6 +234,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 ### Material
 
 - Lo que llega a una obra desde fuera se le carga una vez: al recibir un pedido, a su precio; al trasladarlo, al último costo. Usarlo ahí no carga nada.
+- Lo que llega de más de un pedido no se debe ni se carga hasta que alguien confirma que sí llegó. Entonces se suma cantidad × precio del pedido a la cuenta por pagar de esa entrega, con su IVA, y a la partida del renglón, con la fecha de la entrega.
 - Lo que sale de una obra se le devuelve al último costo, en negativo. La partida de donde sale es opcional: se sugiere la última donde se cargó ese material en esa obra. Sin ella queda en «Sin partida».
 - Al capturar la existencia inicial en una obra se pregunta «¿Este material ya está en los gastos de la obra?». Si ya está, no se cobra otra vez; si no, se carga cantidad × costo unitario en «Sin partida», y el costo no puede ser cero. En una bodega no se pregunta.
 
@@ -257,6 +258,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Un gasto capturado sin red se evalúa al sincronizar, con su fecha de gasto.
 - Nadie aprueba lo que creó, salvo el Admin. Lo que crea un Admin queda aprobado.
 - Lo que crea un gerente y supera el límite directo lo aprueba el Admin.
+- Confirmar material de más compara el nuevo total del pedido, con IVA y con lo ya confirmado, contra el límite del gerente. Si lo pasa, decide un Admin. En un pedido para bodega decide un Admin desde el límite directo.
 - Al guardar queda escrito quién debe autorizar. Cambiar los límites no reevalúa registros anteriores.
 
 ### Prenómina
