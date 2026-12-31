@@ -5,6 +5,7 @@ import { database, type Database } from '@/db/client';
 import { listClients } from '@/db/clients';
 import { listEstimates } from '@/db/estimates';
 import { listOrders } from '@/db/orders';
+import { progressOf } from '@/db/progress';
 import { listProjects } from '@/db/projects';
 import { listQuotes } from '@/db/quotes';
 import { findSuppliers } from '@/db/suppliers';
@@ -28,7 +29,11 @@ export async function searchAll(person: AuthContext, query: URLSearchParams, db:
   const seesMoney = can('project.read_costs');
   // One after the other: they share the connection of the transaction.
   return withOrganization(db, person.organizationId, async (tx) => ({
-    projects: await group(can('project.read'), () => listProjects(tx, page, { projectIds, search, status: 'all', order: 'recent' }), ({ id, name, client_name, status }) => ({ id, name, client_name, status })),
+    projects: await group(can('project.read'), async () => {
+      const rows = await listProjects(tx, page, { projectIds, search, status: 'all', order: 'recent' });
+      const progress = seesMoney ? await progressOf(tx, rows.map(({ id }) => id)) : undefined;
+      return rows.map(({ id, name, client_name, status }) => ({ id, name, client_name, status, ...(progress && { physical_progress: progress.get(id)!.physical_progress }) }));
+    }, (one) => one),
     clients: await group(can('client.read'), () => listClients(tx, page, { search, archived: false, balance: 'all', projects: 'all', order: 'name' }), ({ id, name, phone }) => ({ id, name, phone })),
     quotes: await group(can('quote.read'), () => listQuotes(tx, page, 'all', search), ({ id, folio, project_name, client_name, status, total_cents }) => ({ id, folio, project_name, client_name, status, total_cents })),
     suppliers: await group(can('supplier.read'), () => findSuppliers(tx, search, page.limit), (one) => one),

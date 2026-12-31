@@ -9,6 +9,7 @@ import { LoadingList, LoadProblem, StatePanel } from '@/components/ui/states';
 import { useSettled } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
 import { formatPhone } from '@/core/shared/contact';
+import { toPercent } from '@/core/shared/percent';
 import { type QuoteStatus, StatusBadge as QuoteBadge } from '../cotizaciones/quote-status';
 import { type EstimateStatus, statuses } from '../estimaciones/estimate';
 import { money } from '../finanzas/movement-status';
@@ -19,7 +20,7 @@ import { Badge } from '@/components/ui/badge';
 
 type Group<Row> = { data: (Row & { id: string })[]; has_more: boolean };
 type Found = {
-  projects: Group<{ name: string; client_name: string; status: ProjectStatus }>; clients: Group<{ name: string; phone: string }>; suppliers: Group<{ name: string; phone: string | null; city: string | null }>;
+  projects: Group<{ name: string; client_name: string; status: ProjectStatus; physical_progress?: string | null }>; clients: Group<{ name: string; phone: string }>; suppliers: Group<{ name: string; phone: string | null; city: string | null }>;
   quotes: Group<{ folio: string | null; project_name: string; status: QuoteStatus; total_cents: number }>; estimates: Group<{ folio: string | null; project_name: string; status: EstimateStatus; is_overdue: boolean; total_cents?: number }>;
   orders: Group<{ folio: string | null; supplier: string; place_name: string; status: OrderStatus; total_cents: number }>;
 };
@@ -30,7 +31,7 @@ const isAny = (...groups: { has_more: boolean }[]) => groups.some(({ has_more })
 
 /** The documents go together: a folio does not say which of them it is. */
 const sectionsOf = ({ projects, clients, suppliers, quotes, estimates, orders }: Found): Section[] => [
-  { title: 'Obras', isMore: isAny(projects), lines: projects.data.map(({ id, name, client_name, status }) => ({ type: 'project', id, name, icon: 'site' as const, detail: `Obra · ${client_name}`, badge: <ProjectBadge status={status} /> })) },
+  { title: 'Obras', isMore: isAny(projects), lines: projects.data.map(({ id, name, client_name, status, physical_progress }) => ({ type: 'project', id, name, icon: 'site' as const, detail: `Obra · ${physical_progress ? `${Math.round(Number(toPercent(physical_progress)))}% ejecutado` : client_name}`, badge: <ProjectBadge status={status} /> })) },
   { title: 'Clientes', isMore: isAny(clients), lines: clients.data.map(({ id, name, phone }) => ({ type: 'client', id, name, kind: 'Cliente', detail: formatPhone(phone) })) },
   {
     title: 'Documentos', isMore: isAny(quotes, estimates, orders), lines: [

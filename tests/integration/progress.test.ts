@@ -5,6 +5,7 @@ import { POST as INCOME } from '@/app/api/transactions/route';
 import { GET as DASHBOARD } from '@/app/api/dashboard/route';
 import { GET as SUMMARY } from '@/app/api/projects/[id]/summary/route';
 import { GET as LIST } from '@/app/api/projects/route';
+import { GET as SEARCH } from '@/app/api/search/route';
 import { POST as PAY } from '@/app/api/receivables/[id]/payments/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -47,13 +48,14 @@ async function estimate(status: string, item: string, quantity: number, price: n
 const collected = (category: string, cents: number, status = 'approved') => run(sql`
   insert into transactions (id, organization_id, created_by, type, folio, project_id, category, description, occurred_on, subtotal_cents, tax_cents, total_cents, payment_method, has_invoice, status, decision_reason)
   values (${randomUUID()}, ${company.id}, 'user', 'income', ${randomUUID()}, ${company.project}, ${category}, 'Cobro', '2026-01-21', ${cents}, 0, ${cents}, 'transfer', false, ${status}, ${status === 'cancelled' ? 'Se capturó dos veces' : null})`);
-/** The three places give the same two numbers. */
+/** The three places give the same two numbers, and the search the first one. */
 async function progress() {
   const summary = await (await SUMMARY(new Request('https://app.test/'), { params: Promise.resolve({ id: company.project }) })).json();
   const listed = (await (await LIST(new Request('https://app.test/'))).json()).data[0];
   const start = (await (await DASHBOARD(new Request('https://app.test/'))).json()).projects.latest[0].money;
   const both = [summary, listed, start].map((one) => [one.physical_progress, one.financial_progress, one.is_out_of_step]);
   expect(both).toEqual([both[0], both[0], both[0]]);
+  expect((await (await SEARCH(new Request('https://app.test/?q=prueba'))).json()).projects.data[0].physical_progress).toBe(both[0]![0]);
   return both[0];
 }
 
