@@ -42,9 +42,20 @@ test('an expense is saved without a signal, says who approves it and leaves when
   await expect(page.getByText('Pasa de $2,000. Lo autoriza tu gerente.')).toBeVisible();
   await page.getByRole('radio', { name: 'Renta de maquinaria' }).check();
   await page.getByLabel('Descripción').fill('Renta de revolvedora');
-  await page.getByLabel('Forma de pago').selectOption('Transferencia');
   await page.getByLabel('Partida (opcional)').selectOption('Albañilería');
+  // Over $2,000 in cash the VAT of an invoice is lost, and it says so before saving.
+  const isLost = page.getByText('Más de $2,000 en efectivo: el IVA no se recupera y se suma al costo.');
+  await expect(page.getByLabel('Forma de pago')).toHaveValue('cash');
+  await expect(isLost).toBeHidden();
   await page.getByLabel('¿Tienes factura?').selectOption('Sí, IVA $480.00');
+  await expect(isLost).toBeVisible();
+  await page.getByLabel('¿Cuánto pagaste?').fill('2,000.00');
+  await expect(isLost).toBeHidden();
+  await page.getByLabel('¿Cuánto pagaste?').fill('3,480.00');
+  await expect(isLost).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('Forma de pago').selectOption('Transferencia');
+  await expect(isLost).toBeHidden();
   await save(page);
   await expect(page.getByText('Guardado en este dispositivo')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver pendientes' })).toHaveAttribute('href', '/pendientes');

@@ -130,7 +130,7 @@ function Form({ projectId, slots, draft, estimable, onReload }: { projectId: str
             {now && (now.is_last || now.is_complete) && pending > now.amounts.amortization_cents && <Alert tone="warning">Después de esta estimación quedan {money(pending - now.amounts.amortization_cents)} de anticipo sin descontar. Si no habrá otra, el cliente pagaría de más.</Alert>}
             {pending > 0 && now?.is_last && <p className="cc-note">Es la última estimación: descuenta el anticipo pendiente, {money(now.amounts.amortization_cents)}.</p>}
             {advance && pending > 0 && !now?.is_last && Number(rate !== '0' ? rate : advance.rate) > 0 && (
-              <label className="cc-choice"><span><input type="checkbox" checked={rate !== '0'} onChange={({ target }) => setRate(target.checked ? advance.rate : '0')} /> Descontar anticipo, {toPercent(rate !== '0' ? rate! : advance.rate)}%<span className="cc-note cc-block">Quedan {money(pending)} por amortizar</span></span></label>
+              <label className="cc-choice"><input type="checkbox" checked={rate !== '0'} onChange={({ target }) => setRate(target.checked ? advance.rate : '0')} /><span>Descontar anticipo, {toPercent(rate !== '0' ? rate! : advance.rate)}%<span className="cc-note cc-block">Quedan {money(pending)} por amortizar</span></span></label>
             )}
             <Preview estimable={estimable} lines={lines} rate={rate} />
           </div>

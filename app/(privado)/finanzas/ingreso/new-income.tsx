@@ -65,7 +65,7 @@ export function NewIncome() {
             {Object.entries(paymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </SelectField>
         </div>
-        <label className="cc-choice"><span><input type="checkbox" name="has_invoice" /> Lleva factura</span></label>
+        <label className="cc-choice"><input type="checkbox" name="has_invoice" />Lleva factura</label>
         <Button type="submit" busy={busy}>Guardar ingreso</Button>
       </form>
     </Screen>
