@@ -642,3 +642,21 @@ test('one that only brought damaged material is voided too, and a delivery that 
     expect(answer.status).toBe(404);
   }
 });
+
+test.each([[0, 1], [1, 0]])('what the app accepted by itself does not keep a delivery from being voided: %i before %i', async (...turns) => {
+  const both = [(await receive('30'))[0]!, (await receive('30'))[0]!];
+  for (const turn of turns) expect((await annul(both[turn]!)).status).toBe(200);
+  expect([(await ask(READ as typeof RECEIVE, order)).body.status, await received(), await left(), await budget()]).toEqual(['approved', ['0', '0'], [], [0, 11_500_00]]);
+  expect((await debts()).map((one) => one.status)).toEqual(['cancelled', 'cancelled']);
+});
+
+test('also what was accepted when a repeated delivery was voided', async () => {
+  const [good] = await receive('30');
+  const [twice] = await receive('30');
+  const [late] = await receive('20');
+  await resolve(twice!, 'duplicate');
+  expect((await answers()).at(-1)).toEqual(['20', 'arrived', false]);
+  expect((await annul(late!)).status).toBe(200);
+  expect((await annul(good!)).body.status).toBe('approved');
+  expect([await left(), await budget()]).toEqual([[], [0, 11_500_00]]);
+});

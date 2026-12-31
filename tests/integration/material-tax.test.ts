@@ -147,19 +147,77 @@ test('a delivery that is voided does not change what the other one gives back', 
   expect(await costs(other)).toEqual([464_00]);
 });
 
+const annul = async ({ order }: Pick<Bought, 'order'>, { reception }: { reception: string }) => {
+  const answer = await VOID(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ reason: 'Precio equivocado' }) }), { params: Promise.resolve({ id: order, receptionId: reception }) });
+  expect(answer.status).toBe(200);
+};
+const spent = async (place: Place) => (await costs(place)).reduce<number>((sum, cents) => sum + Number(cents), 0);
+
 test('any delivery that is voided gives back its VAT, and the material costs what the last good one says', async () => {
-  const lost = async ({ order }: Bought, { reception }: { reception: string }) => {
-    const answer = await VOID(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ reason: 'Precio equivocado' }) }), { params: Promise.resolve({ id: order, receptionId: reception }) });
-    expect(answer.status).toBe(200);
-  };
   const direct = await buy('10', 185_00, { to: exempt });
-  await lost(direct, direct.item);
+  await annul(direct, direct.item);
   expect(await costs(exempt)).toEqual([2_146_00, -2_146_00]);
   await buy('10', 200_00, { day: '11' });
   const last = await buy('10', 300_00, { day: '12', rate: 0.08 });
-  await lost(last, last.item);
+  await annul(last, last.item);
   await move(warehouse, other.place, '1');
   expect(await costs(other)).toEqual([232_00]);
+});
+
+test.each(['general', 'exempt'])('a %s project never gives back more than what it is still charged for the material', async (kind) => {
+  const to = kind === 'exempt' ? exempt : taxed;
+  const first = await buy('10', 185_00, { to });
+  const last = await buy('10', 200_00, { to, day: '11' });
+  await move(to.place, warehouse, '10');
+  await Promise.all([annul(last, last.item), annul(last, last.item)]);
+  expect(await spent(to)).toBe(0);
+  expect(await run(sql`select status from payables order by created_at`)).toEqual([{ status: 'open' }, { status: 'cancelled' }]);
+  // What is in the warehouse stays, at the cost of the good delivery.
+  expect([await run(sql`select trim_scale(quantity)::text as quantity from material_stock where location_id = ${warehouse}`), await value()]).toEqual([[{ quantity: '10' }], 1_850_00]);
+  // What was not given back is remembered: what comes and leaves later adds up to nothing.
+  await buy('10', 185_00, { to, day: '12' });
+  await move(to.place, warehouse, '10');
+  expect(await spent(to)).toBe(0);
+  await annul(first, first.item);
+  expect(await spent(to)).toBe(0);
+});
+
+test('two deliveries voided at once after their material left, and one that was used, leave no cost', async () => {
+  const both = [await buy('10', 185_00, { to: exempt }), await buy('10', 200_00, { to: exempt, day: '11' })];
+  await move(exempt.place, warehouse, '10');
+  await Promise.all(both.map((one) => annul(one, one.item)));
+  expect(await spent(exempt)).toBe(0);
+  const used = await buy('10', 185_00, { to: other });
+  await add('stock_movements', { material_id: cement, type: 'consumption', from_location_id: other.place, quantity: 10, occurred_on: '2026-01-12' });
+  await annul(used, used.item);
+  expect(await costs(other)).toEqual([2_146_00, -2_146_00]);
+});
+
+test('a repeated delivery gives back the same way what was charged and already left', async () => {
+  const good = await buy('50', 185_00, { to: exempt, arrives: '30' });
+  const twice = await arrive(good, '30', '10T17');
+  await move(exempt.place, warehouse, '40');
+  await resolve(good, twice, 'duplicate');
+  expect(await spent(exempt)).toBe(0);
+});
+
+test('several lines of one material share what is left to the cent, and its fuel goes back whole', async () => {
+  await buy('1', 100_01, { to: taxed });
+  const diesel = await add('materials', { name: 'Diésel', unit: 'l' });
+  const order = await add('purchase_orders', { supplier_id, project_id: taxed.project, location_id: taxed.place, tax_rate: 0.16, status: 'approved', folio: 'PED-1', subtotal_cents: 833_30, tax_cents: 133_33, total_cents: 966_63 });
+  const items: { order_item_id: string; ok_quantity: string }[] = [];
+  for (const [position, [material_id, quantity, price]] of ([[cement, 3, 33_33], [cement, 7, 33_33], [diesel, 10, 50_00]] as const).entries()) {
+    const product_id = await add('products', { supplier_id, material_id, name: 'Producto', unit: 'pza', current_price_cents: price, is_fuel: material_id === diesel });
+    const budget_category_id = await add('budget_categories', { project_id: taxed.project, name: `Partida ${position}` });
+    items.push({ order_item_id: await add('purchase_order_items', { order_id: order, product_id, budget_category_id, product_name: 'Producto', unit: 'pza', quantity, unit_price_cents: price, total_cents: quantity * price, position }), ok_quantity: String(quantity) });
+  }
+  const { body } = await ask(RECEIVE, order, { id: randomUUID(), received_at: '2026-01-11T16:00:00.000Z', items });
+  const [{ id: account }] = (await run(sql`select id from payables where reception_id = ${body.reception.id}`)) as [{ id: string }];
+  await cancel(account, (await pay(account, 'cash', { amount: 580_00 })).id);
+  await move(taxed.place, warehouse, '10');
+  await annul({ order }, { reception: body.reception.id });
+  expect(await run(sql`select c.name, e.amount_cents::int as cents from cost_entries e join budget_categories c on c.id = e.budget_category_id where e.source_type = 'reversal' and e.source_id in (select id from reception_items) order by c.name`)).toEqual([{ name: 'Partida 0', cents: -30_00 }, { name: 'Partida 1', cents: -70_01 }, { name: 'Partida 2', cents: -500_00 }]);
+  expect(await spent(taxed)).toBe(0);
 });
 
 test('what was in the stock before this rule is charged as before, and given back the same', async () => {

@@ -105,8 +105,8 @@ stateDiagram-v2
 
 **Anular una entrega.** Un gerente de la obra o un Admin anula cualquier entrega con motivo, aunque no pase de lo pedido y aunque la obra esté detenida:
 
-- Sigue en el historial con quién, cuándo y por qué, y conserva sus fotos. Su material sale de lo recibido y del inventario, su cuenta por pagar se cancela con el motivo y su costo se compensa.
-- Se rechaza si su cuenta tiene pagos vigentes, si ya se decidió sobre su material de más o si ya está anulada.
+- Sigue en el historial con quién, cuándo y por qué, y conserva sus fotos. Su material sale de lo recibido y del inventario, su cuenta por pagar se cancela con el motivo y su costo se compensa, hasta lo que la obra todavía tenga cargado de ese material.
+- Se rechaza si su cuenta tiene pagos vigentes, si una persona ya decidió sobre su material de más o si ya está anulada. Lo que la app aceptó sola, porque volvió a caber al anular otra entrega, no lo impide.
 - Si al pedido le vuelve a faltar material, regresa a `partial`; si no le queda ninguna entrega vigente, a `approved`. Uno cerrado sigue cerrado.
 - Un pedido con todas sus entregas anuladas se puede cancelar, pero no editar: el historial usa sus renglones.
 - Lo que ya se usó o se trasladó, y lo que vuelve a caber en el pedido, sigue las reglas del material de más.

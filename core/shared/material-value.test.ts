@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { chargedTo, givenBack, valueOf, writtenCost } from './material-value';
+import { chargedTo, givenBack, takenBack, valueOf, writtenCost } from './material-value';
 
 const last = { subtotal: '20000', total: '23200' };
 type Charged = [quantity: string, subtotal: number, total: number];
@@ -41,4 +41,11 @@ test('what leaves is the last that came: the older was used first', () => {
 test('what was not charged goes at the last cost', () => {
   expect(back(['10', 1_850_00, 2_146_00], '12')).toEqual([2_250_00, 2_610_00]);
   expect(back(['0', 0, 0], '1')).toEqual([200_00, 232_00]);
+});
+
+test('a voided delivery takes back what it charged, or what the project still has, to the cent and never below zero', () => {
+  const charges = (...totals: number[]) => totals.map((total) => ({ quantity: '1', subtotal: '0', total: String(total) }));
+  expect(takenBack(charges(500, 100, 200), [100n, 200n])).toEqual([100n, 200n]);
+  expect(takenBack(charges(100, 300, -300), [100n, 100n, 100n])).toEqual([33n, 34n, 33n]);
+  expect(takenBack(charges(300, -400), [100n, 200n])).toEqual([0n, 0n]);
 });

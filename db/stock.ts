@@ -113,14 +113,17 @@ export async function differenceOf(tx: Transaction, materialId: string, location
 }
 /**
  * What a project was charged for a material and what it already got back, as it was saved and in that order. The project and the material are locked.
- * What is used or counted there changes nothing: it was charged when it came. A voided delivery does not count.
+ * What is used or counted there changes nothing: it was charged when it came. Of a voided delivery only counts what it could not take back.
  */
 export async function chargesOf(tx: Transaction, materialId: string, locationId: string, projectId: string): Promise<Charge[]> {
   const entered = (source: string, ids: Column) => sql`coalesce((select sum(e.amount_cents) from cost_entries e where e.source_type = ${source} and e.source_id in (${ids}) and e.project_id = ${projectId}), 0)`;
   const { rows } = await tx.execute<Charge>(sql`
     with moved as (
-      select s.created_at, s.id, r.ok_quantity - case when r.excess_decision = 'arrived' then 0 else r.excess_quantity end as quantity, ${charged} as subtotal, ${entered('reception_item', sql`r.id, r.excess_decision_id`)} as total
-      from stock_movements s join reception_items r on r.id = s.reception_item_id join purchase_order_items i on i.id = r.order_item_id where s.material_id = ${materialId} and s.to_location_id = ${locationId} and not ${isVoided(sql`r.reception_id`)}
+      select s.created_at, s.id, case when v.is_voided then 0 else r.ok_quantity - case when r.excess_decision = 'arrived' then 0 else r.excess_quantity end end as quantity,
+        case when v.is_voided then coalesce(round(${charged} * (v.total + v.back) / nullif(v.total, 0)), 0) else ${charged} end as subtotal, v.total + v.back as total
+      from stock_movements s join reception_items r on r.id = s.reception_item_id join purchase_order_items i on i.id = r.order_item_id
+        cross join lateral (select ${isVoided(sql`r.reception_id`)} as is_voided, ${entered('reception_item', sql`r.id, r.excess_decision_id`)} as total, ${entered('reversal', sql`r.id, r.excess_decision_id`)} as back) v
+      where s.material_id = ${materialId} and s.to_location_id = ${locationId}
       union all select s.created_at, s.id, s.quantity, coalesce(s.subtotal_cents, c.cents), c.cents from stock_movements s cross join lateral (
         -- What was already in the costs of the project has no entry of its own.
         select case when s.is_in_costs then coalesce(s.total_cents, round(s.unit_cost_cents * s.quantity)) else ${entered('stock_movement', sql`s.id`)} end as cents) c
