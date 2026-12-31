@@ -8,9 +8,8 @@ import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { useAskedId } from '@/components/use-asked-id';
 import { readMaterials } from '@/lib/offline/inventory';
 import { type Known, type Kind, MoveForm } from './move-form';
+import { useIsWide } from './place-picker';
 import type { Place } from './stock';
-
-const titles: Record<Kind, string> = { consumption: 'Usar material', transfer: 'Trasladar material' };
 
 /** What was used or changed place, with and without a signal: it is saved in the phone and leaves from there. */
 export function Move({ kind }: { kind: Kind }) {
@@ -19,6 +18,8 @@ export function Move({ kind }: { kind: Kind }) {
   const places = useRecords<Place & { archived_at: string | null }>('place');
   const [materials, setMaterials] = useState<Known[]>();
   const [saved, setSaved] = useState<string>();
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const isWide = useIsWide();
   useEffect(() => {
     if (store) readMaterials(store).then((read) => setMaterials(read.materials), () => setMaterials([]));
   }, [store, state]);
@@ -26,14 +27,15 @@ export function Move({ kind }: { kind: Kind }) {
   const isReady = asked !== undefined && materials && places && (isDownloaded || (materials.length > 0 && places.length > 0));
   const open = places?.filter((one) => !one.archived_at && (kind === 'transfer' || one.kind === 'project')) ?? [];
   const known = materials?.filter(({ archived_at }) => !archived_at) ?? [];
+  const back = asked ? `/inventario/${asked}` : '/inventario';
   return (
-    <Screen title={titles[kind]} back={asked ? `/inventario/${asked}` : '/inventario'} needs="inventory.move">
+    <Screen title={kind === 'consumption' ? 'Usar material' : isWide ? 'Trasladar material' : 'Trasladar'} back={back} needs="inventory.move" footer={<div className="cc-slot" ref={setFooter} />}>
       {isUnavailable ? <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />
         : saved ? <Saved id={saved} kind={kind} />
         : !isReady ? <LoadingList label="Preparando el inventario" />
         : known.length === 0 ? <Message title="Aún no hay materiales" detail="Los que recibas de un pedido aparecen aquí." />
         : open.length < (kind === 'transfer' ? 2 : 1) ? <Message title={kind === 'transfer' ? 'Falta a dónde llevarlo' : 'No tienes obras activas'} detail={kind === 'transfer' ? 'Para trasladar hacen falta dos lugares: bodegas u obras.' : 'El material se usa en una obra.'} />
-        : <MoveForm kind={kind} materials={known} places={open} materialId={asked!} onSaved={setSaved} />}
+        : <MoveForm kind={kind} materials={known} places={open} materialId={asked!} onSaved={setSaved} isWide={isWide} footer={footer} back={back} />}
     </Screen>
   );
 }

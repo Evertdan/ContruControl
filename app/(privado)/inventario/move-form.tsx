@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useOffline, useRecords } from '@/components/offline/sync';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -15,11 +16,11 @@ import type { Place } from './stock';
 
 export type Kind = 'consumption' | 'transfer';
 export type Known = Awaited<ReturnType<typeof readMaterials>>['materials'][number];
-type Props = { kind: Kind; materials: Known[]; places: Place[]; /** The one it was opened from, or nothing. */ materialId: string; onSaved: (operation: string) => void };
+type Props = { kind: Kind; materials: Known[]; places: Place[]; /** The one it was opened from, or nothing. */ materialId: string; onSaved: (operation: string) => void; isWide: boolean; /** Where a phone keeps the actions. */ footer: HTMLElement | null; back: string };
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'es-MX');
 const amount = /^\d{1,10}(\.\d{1,4})?$/;
 
-export function MoveForm({ kind, materials, places, materialId, onSaved }: Props) {
+export function MoveForm({ kind, materials, places, materialId, onSaved, isWide, footer, back }: Props) {
   const { store, syncNow } = useOffline();
   const budgets = useRecords<{ id: string; categories: { id: string; name: string }[] }>('budget');
   const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
@@ -42,6 +43,14 @@ export function MoveForm({ kind, materials, places, materialId, onSaved }: Props
   const minimum = levelOf(from)?.minimum_quantity;
   // The same limit as the list: reaching the minimum is already low.
   const isLow = left !== undefined && Boolean(minimum) && !isLess(minimum!, left);
+  const isShort = left !== undefined && (left.startsWith('-') || isLow);
+  const arrives = left !== undefined && isTransfer && to && to !== from ? stockAfter(thereIs(to), quantity, 1) : undefined;
+  const atLeast = levelOf(to)?.minimum_quantity;
+  const unit = material?.unit;
+  const short = isLow ? (isLess(left!, minimum!) ? `menos que el mínimo de ${minimum}` : 'justo el mínimo') : '';
+  // A phone says how much there is in the choice itself; a desktop and a use, under the quantity.
+  const isInChoice = isTransfer && !isWide;
+  const there = material && from && !isInChoice ? `Hay ${thereIs(from)} en ${nameOf(from)}.` : undefined;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -66,35 +75,56 @@ export function MoveForm({ kind, materials, places, materialId, onSaved }: Props
       setIsBusy(false);
     }
   }
-  const options = [...places].sort(byName).map(({ id, name }) => <option key={id} value={id}>{name}</option>);
+  const options = (withStock: boolean) => [...places].sort(byName).map(({ id, name }) => <option key={id} value={id}>{withStock && material ? `${name}, hay ${thereIs(id)}` : name}</option>);
+  const send = <Button type="submit" form="move" busy={isBusy}>{!isTransfer ? 'Registrar' : isWide ? 'Trasladar' : 'Registrar traslado'}</Button>;
+  const cancel = <Link className="cc-btn cc-btn--secondary" href={back}>Cancelar</Link>;
+  const source = <SelectField label={!isTransfer ? 'Obra' : isWide ? 'Sale de' : 'De'} value={from} error={errors.from} onChange={(event) => setFrom(event.target.value)}><option value="">Elige uno</option>{options(isInChoice)}</SelectField>;
   return (
     <>
-      <form className="cc-form" onSubmit={submit} noValidate>
+      <form id="move" className="cc-form cc-move" onSubmit={submit} noValidate>
         {hasFailed && <Alert tone="error">No pudimos guardarlo en este dispositivo. Libera espacio e intenta de nuevo.</Alert>}
-        <SelectField label="Material" value={chosen} error={errors.material} onChange={(event) => setChosen(event.target.value)}>
+        <SelectField label={isInChoice ? 'Qué se mueve' : 'Material'} value={chosen} error={errors.material} onChange={(event) => setChosen(event.target.value)}>
           <option value="">Elige uno</option>
           {[...materials].sort(byName).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </SelectField>
-        <SelectField label={isTransfer ? 'De' : 'Obra'} value={from} error={errors.from} hint={material && from ? `Hay ${thereIs(from)} ${material.unit}.` : undefined} onChange={(event) => setFrom(event.target.value)}><option value="">Elige uno</option>{options}</SelectField>
-        {isTransfer && <SelectField label="A" value={to} error={errors.to} hint={material && to ? `Hay ${thereIs(to)} ${material.unit}.` : undefined} onChange={(event) => setTo(event.target.value)}><option value="">Elige uno</option>{options}</SelectField>}
-        <TextField label={material ? `Cantidad (${material.unit})` : 'Cantidad'} inputMode="decimal" autoComplete="off" value={text} error={errors.quantity} onChange={(event) => setText(event.target.value)} />
+        {isTransfer ? (
+          <div className="cc-move__ends">
+            {source}
+            <SelectField label={isWide ? 'Llega a' : 'A'} value={to} error={errors.to} onChange={(event) => setTo(event.target.value)}><option value="">Elige uno</option>{options(false)}</SelectField>
+          </div>
+        ) : places.length > 1 && source}
+        <TextField label={material ? `Cantidad, ${unit}` : 'Cantidad'} inputMode="decimal" autoComplete="off" value={text} error={errors.quantity} hint={there} onChange={(event) => setText(event.target.value)} />
         {categories.length > 0 && (
-          <SelectField key={isTransfer ? to : from} label="Partida (opcional)" name="budget_category_id" defaultValue="">
+          <SelectField key={isTransfer ? to : from} label="Partida" name="budget_category_id" defaultValue="">
             <option value="">Sin partida</option>
             {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </SelectField>
         )}
         {isTransfer ? <TextField label="Quién lo lleva" name="carried_by" maxLength={200} autoComplete="off" error={errors.carried_by} /> : <TextField label="Nota (opcional)" name="notes" maxLength={500} />}
         <TextField label="Fecha" type="date" name="occurred_on" max={today} defaultValue={today} error={errors.occurred_on} />
-        {left !== undefined && (
-          <Alert tone={left.startsWith('-') || isLow ? 'warning' : 'info'}>
-            {left.startsWith('-') ? `${nameOf(from)} quedaría con ${left} ${material!.unit}. Puedes guardarlo; después revisa qué falta registrar.`
-              : isLow ? `${nameOf(from)} queda con ${left} ${material!.unit}, ${isLess(left, minimum!) ? `menos que el mínimo de ${minimum}` : 'justo el mínimo'}.` : `${nameOf(from)} queda con ${left} ${material!.unit}.`}
-            {isTransfer && to && to !== from && ` ${nameOf(to)} queda con ${stockAfter(thereIs(to), quantity, 1)} ${material!.unit}.`}
+        {isShort && (
+          <Alert tone="warning">
+            {left.startsWith('-') ? `${nameOf(from)} quedaría con ${left} ${unit}. Puedes guardarlo; después revisa qué falta registrar.`
+              : isTransfer ? `${nameOf(from)} queda con ${left} ${unit}, ${short}.` : `Quedarán ${left} ${unit}, ${short}.`}
+            {isWide && arrives !== undefined && ` ${nameOf(to)} quedará con ${arrives} ${unit}.`}
           </Alert>
         )}
-        <Button type="submit" busy={isBusy}>{isTransfer ? 'Registrar traslado' : 'Registrar uso'}</Button>
+        {!isTransfer && left !== undefined && !isShort && <Alert tone="info">Quedarán {left} {unit}.</Alert>}
+        {isWide && !isShort && arrives !== undefined && (
+          atLeast && isLess(atLeast, arrives) ? <Alert tone="success">{nameOf(to)} quedará con {arrives} {unit}, arriba del mínimo de {atLeast}.</Alert>
+            : <Alert tone="info">{nameOf(to)} quedará con {arrives} {unit}.</Alert>
+        )}
+        {isInChoice && left !== undefined && (
+          <div role="status">
+            <dl className="cc-card cc-facts">
+              <div><dt>{nameOf(from)} queda con</dt><dd>{left} {unit}</dd></div>
+              {arrives !== undefined && <div><dt>{nameOf(to)} queda con</dt><dd>{arrives} {unit}</dd></div>}
+            </dl>
+          </div>
+        )}
+        <div className="cc-only-desktop"><div className="cc-row cc-row--fill">{cancel}{send}</div></div>
       </form>
+      {footer && createPortal(isTransfer ? send : <div className="cc-row cc-row--fill">{cancel}{send}</div>, footer)}
       {isTransfer && from && <ToolsThere key={from} from={from} name={nameOf(from)!} />}
     </>
   );

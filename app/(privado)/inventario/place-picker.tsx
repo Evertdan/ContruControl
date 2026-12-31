@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
@@ -8,6 +8,15 @@ import type { Place } from './stock';
 
 /** More places than this do not read well as pills beside the search. */
 const mostPills = 4;
+const wide = () => matchMedia('(min-width: 1024px)');
+const onResize = (changed: () => void) => {
+  const query = wide();
+  query.addEventListener('change', changed);
+  return () => query.removeEventListener('change', changed);
+};
+/** Where a phone and a desktop are designed with other words or other parts. */
+export const useIsWide = () => useSyncExternalStore(onResize, () => wide().matches, () => false);
+
 type Props = { places: Place[]; value: string; isWide: boolean; onChange: (id: string) => void };
 
 /** Which place is looked at: pills or a select on a desktop, a pin that opens a sheet on a phone. */
