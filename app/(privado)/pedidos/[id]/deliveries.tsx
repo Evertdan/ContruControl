@@ -43,7 +43,7 @@ function Delivery({ order, reception, now, onChange }: { order: Order; reception
       {voided && <p><strong>Anulada: se registró dos veces</strong><span className="cc-note cc-block">{voided.excess_decider ?? 'Alguien que ya no está'}{voided.excess_decided_at && ` · ${momentName(voided.excess_decided_at, now)}`}</span></p>}
       {needs_review && !voided && <Alert tone="warning">Por revisar: llegó más de lo que faltaba, o después de cerrar el pedido.</Alert>}
       <dl className="cc-facts">{items.map((one) => <div key={one.id}><dt>{one.product_name}{one.reason && <span className="cc-note cc-block">{one.reason}</span>}</dt><dd>{said(one)}</dd></div>)}</dl>
-      {over.length > 0 && <ul className="cc-choices" aria-label="Material de más">{over.map((one) => <Excess key={one.id} order={order} reception={reception} item={one} now={now} onChange={onChange} />)}</ul>}
+      {over.length > 0 && <ul className="cc-choices" aria-label="Material que pasó de lo pedido al llegar">{over.map((one) => <Excess key={one.id} order={order} reception={reception} item={one} now={now} onChange={onChange} />)}</ul>}
       {notes && <p>{notes}</p>}
       {files.length > 0 && (
         <ul className="cc-files">

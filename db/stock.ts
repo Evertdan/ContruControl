@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
+import { isVoided } from './orders';
 import type { PlaceFields } from './places';
 import type { Transaction } from './tenant';
 
@@ -125,7 +126,7 @@ export async function readKnownMaterials(tx: Transaction, ids: string[], project
     select m.id, m.name, m.unit, m.category, m.archived_at, coalesce(json_agg(json_build_object('location_id', v.location_id, 'quantity', trim_scale(v.quantity)::text, 'minimum_quantity', trim_scale(v.minimum_quantity)::text, 'budget_category_id', c.line) order by v.location_id) filter (where v.location_id is not null), '[]') as places
     from materials m left join v on v.material_id = m.id left join lateral (
       select e.budget_category_id as line from stock_movements s join cost_entries e on e.source_type = case when s.reception_item_id is null then 'stock_movement' else 'reception_item' end and e.source_id = coalesce(s.reception_item_id, s.id)
-      where s.material_id = m.id and s.to_location_id = v.location_id and e.amount_cents > 0 and e.budget_category_id is not null order by e.occurred_on desc, e.created_at desc limit 1) c on v.kind = 'project'
+      where s.material_id = m.id and s.to_location_id = v.location_id and not exists (select 1 from reception_items x where x.id = s.reception_item_id and ${isVoided(sql`x.reception_id`)}) and e.amount_cents > 0 and e.budget_category_id is not null order by e.occurred_on desc, e.created_at desc limit 1) c on v.kind = 'project'
     where m.id = any(${sql.param(ids)}::uuid[]) group by m.id`);
   return rows;
 }

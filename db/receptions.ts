@@ -124,6 +124,11 @@ export async function findExcess(tx: Transaction, orderId: string, itemId: strin
   return (await tx.execute<Excess>(sql`${excesses} where r.order_id = ${orderId} and i.id = ${itemId}`)).rows[0];
 }
 
+/** What still waits for an answer in the deliveries of an order, the first to arrive first. */
+export async function waitingExcesses(tx: Transaction, orderId: string): Promise<Excess[]> {
+  return (await tx.execute<Excess>(sql`${excesses} where r.order_id = ${orderId} and i.excess_quantity > 0 and i.excess_decision is null and not ${isVoided(sql`r.id`)} order by r.received_at, r.created_at, r.id, o.position, i.id`)).rows;
+}
+
 /** Every line of a delivery, with its materials locked in the same order as everywhere. */
 export async function linesOfReception(tx: Transaction, id: string): Promise<Excess[]> {
   await tx.execute(sql`select 1 from materials where id in (select s.material_id from stock_movements s join reception_items i on i.id = s.reception_item_id where i.reception_id = ${id}) order by id for update`);
@@ -138,6 +143,11 @@ export async function hasOtherDelivery(tx: Transaction, { order_item_id, recepti
 /** Also the id of a line: the costs of both are told apart by it. */
 export async function isExcessIdTaken(tx: Transaction, id: string): Promise<boolean> {
   return (await tx.execute(sql`select 1 from reception_items where excess_decision_id = ${id} or id = ${id} limit 1`)).rows.length > 0;
+}
+
+/** Before any material, when more than one account of the order can change. */
+export async function lockAccounts(tx: Transaction, orderId: string): Promise<void> {
+  await tx.execute(sql`select 1 from payables where reception_id in (select id from receptions where order_id = ${orderId}) order by id for update`);
 }
 
 /** Locked, so no payment changes it meanwhile. */

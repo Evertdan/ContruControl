@@ -1,4 +1,5 @@
 import type { Member } from '@/components/navigation/member';
+import { dec, decimalText } from '@/core/shared/money';
 import { type Action, permissions, reaches } from '@/core/shared/permissions';
 import type { OrderStatus } from './order-status';
 
@@ -19,6 +20,16 @@ export type Order = {
 
 /** What says that a delivery was registered twice: it stays in the history and counts for nothing. */
 export const voidedBy = ({ items }: Reception) => items.find((one) => one.excess_decision === 'duplicate');
+
+/** How much of what came over the order fits in it, because another delivery was voided. What was confirmed later does not take its place. */
+export function fitting({ items, receptions }: Order, item: Reception['items'][number]): string {
+  const { quantity } = items.find((one) => one.id === item.order_item_id) ?? { quantity: '0' };
+  const isBefore = ({ excess_decided_at }: Reception['items'][number]) => !item.excess_decided_at || String(excess_decided_at) < item.excess_decided_at;
+  const taken = receptions.filter((one) => !voidedBy(one)).flatMap((one) => one.items).filter((one) => one.order_item_id === item.order_item_id)
+    .reduce((sum, one) => sum + dec(one.ok_quantity) - (one.id !== item.id && one.excess_decision === 'arrived' && isBefore(one) ? 0n : dec(one.excess_quantity)), 0n);
+  const [left, over] = [dec(quantity) - taken, dec(item.excess_quantity)];
+  return left <= 0n ? '0' : decimalText(left < over ? left : over);
+}
 
 /** The same rule as the server: the order of a warehouse is of everybody who has the permission. */
 export function canDo({ userId, organization: { role, project_ids } }: Pick<Member, 'userId' | 'organization'>, action: Action, { project_id, created_by }: Pick<Order, 'project_id' | 'created_by'>): boolean {

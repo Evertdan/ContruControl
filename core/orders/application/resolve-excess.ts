@@ -9,8 +9,9 @@ import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { orderItems, type Order } from '@/db/orders';
 import { findOrganization } from '@/db/organizations';
+import { findPayable } from '@/db/payables';
 import { findProject } from '@/db/projects';
-import { accountOfReception, chargedOf, chargeExcess, findExcess, hasOtherDelivery, isExcessIdTaken, linesOfReception, owedOf, oweReception, receptionsOf, removeExcess, reverseReception, saveExcessDecision, saveOrderStatus, type Excess } from '@/db/receptions';
+import { accountOfReception, chargedOf, chargeExcess, findExcess, hasOtherDelivery, isExcessIdTaken, linesOfReception, lockAccounts, owedOf, oweReception, receptionsOf, removeExcess, reverseReception, saveExcessDecision, saveOrderStatus, waitingExcesses, type Excess } from '@/db/receptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
@@ -46,7 +47,7 @@ export async function resolveExcess(person: AuthContext, id: string, input: unkn
     if (asked.answer === 'arrived') await owe(tx, person, order, excess, asked.id);
     else {
       const isDuplicate = asked.answer === 'duplicate';
-      const lines = isDuplicate ? await giveBack(tx, person, excess) : [{ ...excess, ok_quantity: excess.quantity }];
+      const lines = isDuplicate ? await giveBack(tx, person, order, excess) : [{ ...excess, ok_quantity: excess.quantity }];
       const { today } = await companyDays(tx, organizationId, null);
       const reason = `${isDuplicate ? 'Entrega registrada dos veces' : 'Devuelto al proveedor'}: ${order.folio}`;
       for (const line of lines) {
@@ -56,6 +57,7 @@ export async function resolveExcess(person: AuthContext, id: string, input: unkn
       if (isDuplicate) what = `una entrega registrada dos veces: ${lines.map((line) => `${measure(line.ok_quantity, line.unit)} de ${line.product_name}`).join(', ')}`;
     }
     await saveExcessDecision(tx, excess, { id: asked.id, answer: asked.answer, userId });
+    if (asked.answer === 'duplicate') what += await takeWhatFits(tx, person, order);
     const isShort = (await orderItems(tx, id)).some((line) => dec(line.received_quantity) < dec(line.quantity));
     // Always, so whoever has the order open finds out.
     await saveOrderStatus(tx, id, order.status === 'received' && isShort ? 'partial' : order.status, order.status_reason);
@@ -66,15 +68,48 @@ export async function resolveExcess(person: AuthContext, id: string, input: unkn
 }
 
 /** What a delivery owed and charged stops counting, if it can be voided whole. Answers its lines, whose material still has to leave. */
-async function giveBack(tx: Transaction, person: AuthContext, excess: Excess): Promise<Excess[]> {
+async function giveBack(tx: Transaction, person: AuthContext, order: Order, excess: Excess): Promise<Excess[]> {
   const refuse = (message: string) => new AppError('INVALID_TRANSITION', message);
+  await lockAccounts(tx, order.id);
   const account = await accountOfReception(tx, excess.reception_id);
   const lines = await linesOfReception(tx, excess.reception_id);
   if (lines.some(({ decision }) => decision)) throw refuse('Ya se decidió sobre otro material de esta entrega. No se puede anular completa.');
   if (!(await hasOtherDelivery(tx, excess))) throw refuse('No hay otra entrega de este material que pueda estar repetida.');
   if (account && account.paid_cents > 0) throw refuse('Esta entrega ya tiene pagos. Cancélalos primero en su cuenta por pagar.');
-  await reverseReception(tx, person, excess.reception_id, account?.status === 'cancelled' ? undefined : account?.id);
+  const owed = account && account.status !== 'cancelled' ? await findPayable(tx, account.id) : undefined;
+  await reverseReception(tx, person, excess.reception_id, owed?.id);
+  if (owed) {
+    // The same entry as when somebody cancels it by hand.
+    await recordChange(tx, {
+      organizationId: person.organizationId, userId: person.userId, projectId: owed.project_id ?? undefined, action: 'payable.cancel', entityType: 'payable', entityId: owed.id,
+      summary: `Canceló la cuenta por pagar de ${owed.order_folio} de ${owed.supplier}.`, before: { status: owed.status, reason: null }, after: { status: 'cancelled', reason: 'Entrega registrada dos veces' },
+    });
+  }
   return lines.filter(({ ok_quantity }) => ok_quantity !== '0');
+}
+
+/**
+ * After voiding, what was over the order may fit entirely in it: it was already authorized, so nobody has to answer.
+ * A delivery is taken whole or not at all: if one of its lines does not fit, or its account was cancelled by hand, all of it still waits, and can still be voided. Answers what to say of it.
+ */
+async function takeWhatFits(tx: Transaction, person: AuthContext, order: Order): Promise<string> {
+  const lines = await orderItems(tx, order.id);
+  const taken: string[] = [];
+  const waiting = await waitingExcesses(tx, order.id);
+  for (const receptionId of new Set(waiting.map(({ reception_id }) => reception_id))) {
+    const charged = await chargedOf(tx, order.id);
+    // Each line of a delivery is another line of the order.
+    const some = waiting.filter(({ reception_id }) => reception_id === receptionId).map((one) => ({ one, line: lines.find(({ id }) => id === one.order_item_id)! }));
+    if (some.some(({ one, line }) => dec(charged.get(line.id)?.quantity ?? '0') + dec(one.quantity) > dec(line.quantity))) continue;
+    if ((await accountOfReception(tx, receptionId))?.status === 'cancelled') continue;
+    for (const { one, line } of some) {
+      const id = crypto.randomUUID();
+      await charge(tx, person, order, one, id, chargeOf(line, charged.get(line.id), dec(one.quantity)));
+      await saveExcessDecision(tx, one, { id, answer: 'arrived', userId: person.userId });
+      taken.push(`${measure(one.quantity, one.unit)} de ${one.product_name}`);
+    }
+  }
+  return taken.length > 0 ? `. Ahora cabe en el pedido y se debe: ${taken.join(', ')}` : '';
 }
 
 /** Adds it to the account of its delivery and to the cost of the project, at the price that was frozen in the order. */
@@ -96,7 +131,10 @@ async function owe(tx: Transaction, person: AuthContext, order: Order, excess: E
   if (order.status === 'cancelled') throw new AppError('INVALID_TRANSITION', 'Este pedido se canceló. No se le puede sumar material.');
   const account = await accountOfReception(tx, excess.reception_id);
   if (account?.status === 'cancelled') throw new AppError('INVALID_TRANSITION', 'La cuenta por pagar de esta entrega se canceló. No se le puede sumar material.');
-  const owed = await owedOf(tx, order.id);
-  await oweReception(tx, person, excess.reception_id, { subtotal: cents, tax: taxOf(owed, cents, order.tax_rate) });
+  await charge(tx, person, order, excess, decisionId, cents);
+}
+
+async function charge(tx: Transaction, person: AuthContext, order: Order, excess: Excess, decisionId: string, cents: bigint): Promise<void> {
+  await oweReception(tx, person, excess.reception_id, { subtotal: cents, tax: taxOf(await owedOf(tx, order.id), cents, order.tax_rate) });
   await chargeExcess(tx, person, excess.id, decisionId, cents);
 }
