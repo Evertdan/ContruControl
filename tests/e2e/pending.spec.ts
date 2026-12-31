@@ -61,6 +61,25 @@ test('losing the signal with a screen open is said over it, until it comes back'
   await expect(band).toHaveCount(0);
 });
 
+test('opening without an answer and then uploading takes the notice away', async ({ page }) => {
+  const phone = await open(page);
+  const band = page.getByRole('status').filter({ hasText: 'Sin conexión. Tus capturas se guardan aquí.' });
+  let isCut = true;
+  // The device never loses its network: it is the server that does not answer.
+  await page.route('**/api/me', (route) => (isCut ? route.abort() : route.fallback()));
+  // Opening tries to upload by itself: until that fails, it could still take the place of the button.
+  const failed = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/api/sync/push'));
+  await page.reload();
+  await page.evaluate(() => Object.defineProperty(document, 'visibilityState', { get: () => 'hidden' }));
+  await expect(band).toBeVisible();
+  await failed;
+  isCut = false;
+  phone.isOffline = false;
+  await page.getByRole('button', { name: 'Subir ahora' }).click();
+  await expect(page.getByText('Todo está al día')).toBeVisible();
+  await expect(band).toHaveCount(0);
+});
+
 test('what the server refused says why, is sent again or is discarded after asking', async ({ page }) => {
   const phone = await open(page);
   Object.assign(phone, { isOffline: false, answer: refused });
