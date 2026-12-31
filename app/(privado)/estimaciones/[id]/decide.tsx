@@ -31,10 +31,10 @@ export function CollectLink({ estimate: { status, receivable_id }, isShort = fal
 }
 
 /** The next steps of an estimate, for who runs the project. The server checks each one again. */
-export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: () => void }) {
+export function Decide({ estimate, isCancelling, onAsked, onChange }: { estimate: Estimate; /** It was opened to cancel it. */ isCancelling: boolean; onAsked: () => void; onChange: () => void }) {
   const { userId, organization } = useMember();
   const { busy, problem, send } = useSend();
-  const [step, setStep] = useState<Step>();
+  const [step, setStep] = useState<Step | undefined>(isCancelling && estimate.status !== 'cancelled' ? 'cancel' : undefined);
   const [reason, setReason] = useState('');
   const [isMissing, setIsMissing] = useState(false);
   // Until the new state arrives, these steps are those of the old one.
@@ -44,7 +44,7 @@ export function Decide({ estimate, onChange }: { estimate: Estimate; onChange: (
   const canManage = Boolean(permissions['estimate.send'][organization.role]);
   const canEdit = status === 'draft' && reaches(person, 'estimate.update', { projectId: project_id, createdBy: created_by });
   const isSigned = signatures.length === 2 || Boolean(signed_pdf_file_id);
-  const close = () => { setStep(undefined); setReason(''); setIsMissing(false); };
+  const close = () => { if (isCancelling) onAsked(); setStep(undefined); setReason(''); setIsMissing(false); };
   async function run(chosen: Step) {
     const why = reason.trim();
     if (chosen in reasons && why.length < 3) return setIsMissing(true);

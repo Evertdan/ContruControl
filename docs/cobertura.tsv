@@ -789,6 +789,7 @@ ruta	POST /api/transactions/:id/request-correction	CC-603	2	planeado	Pedir corre
 ruta	POST /api/transactions/:id/cancel	CC-604	2	planeado	Cancelar con motivo.
 ruta	GET /api/dashboard	CC-804	1	planeado	Resumen por rol.
 ruta	CRUD /api/receivables	CC-1001	1	planeado	Cuentas por cobrar.
+ruta	GET /api/receivables/:id	CC-905	2	planeado	Una cuenta con su aviso de anticipo tardío.
 ruta	POST /api/receivables/:id/cancel	CC-1001	2	planeado	Cancelación.
 ruta	POST /api/receivables/:id/payments	CC-1001	2	planeado	Cobro.
 ruta	POST /api/receivables/:id/payments/:payment_id/cancel	CC-1001	2	planeado	Cancelar cobro.

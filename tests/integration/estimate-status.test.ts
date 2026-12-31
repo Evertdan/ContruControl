@@ -9,7 +9,8 @@ import { POST as SEND } from '@/app/api/estimates/[id]/send/route';
 import { POST as SIGN } from '@/app/api/estimates/[id]/signatures/route';
 import { GET as LIST, POST } from '@/app/api/estimates/route';
 import { POST as PAY } from '@/app/api/receivables/[id]/payments/route';
-import { cancelReceivable } from '@/core/finance/application/cancel-receivable';
+import { cancelCollection, cancelReceivable } from '@/core/finance/application/cancel-receivable';
+import { getReceivable } from '@/core/finance/application/receivables';
 import { getAuthContext } from '@/core/access/application/get-auth-context';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -45,7 +46,7 @@ const as = async (role: Role, projects = [company.project]) => {
 };
 const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
 type Route = (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>;
-const ask = async (route: Route, id: string, body: object, method = 'POST') => { const answer = await route(new Request('https://app.test/', { method, body: JSON.stringify(body) }), { params: Promise.resolve({ id }) }); return { status: answer.status, body: await answer.json() }; };
+const ask = async (route: Route, id: string, body: object, method = 'POST') => { const answer = await route(new Request('https://app.test/', { method, ...(method !== 'GET' && { body: JSON.stringify(body) }) }), { params: Promise.resolve({ id }) }); return { status: answer.status, body: await answer.json() }; };
 const create = async (quantity = '40') => (await ask(POST, '', { id: randomUUID(), project_id: company.project, issue_date: '2026-01-22', due_date: '2026-01-29', items: [{ budget_item_id: item, quantity }] })).body as { id: string; version: number };
 const sent = async () => { const { id, version } = await create(); return (await ask(SEND, id, { version })).body as { id: string; version: number; folio: string }; };
 async function sign(id: string, party: string) {
@@ -265,4 +266,73 @@ test('the last one is not sent without the advance that was collected after it w
   const saved = await ask(PATCH, id, { version, issue_date: '2026-01-22', due_date: '2026-01-29', items: [{ budget_item_id: item, quantity: '100' }] }, 'PATCH');
   expect(saved.body).toMatchObject({ amortization_cents: 3_000_00, total_cents: 8_120_00 });
   expect((await ask(SEND, id, { version: saved.body.version })).status).toBe(200);
+});
+
+/** An advance that the client owes, seen as the Admin sees it. Without VAT it is `net`. */
+async function advanceOf(net = 3_000_00) {
+  const advance = randomUUID();
+  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${advance}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', ${net}, ${net * 0.16}, ${net * 1.16})`);
+  const admin = await getAuthContext(await signIn(company, 'admin'));
+  const account = () => getReceivable(admin, advance, db);
+  return { advance, admin, account, late: async () => (await account()).late_advance };
+}
+
+test('an advance collected after the last estimate says that the client would pay too much, and which estimate to cancel', async () => {
+  const { advance, late } = await advanceOf();
+  // While something is left to estimate, or the last one is a draft, the advance can still be returned.
+  const part = await create('40');
+  await ask(SEND, part.id, { version: part.version });
+  expect(await late()).toBeNull();
+  const { id, version } = await create('60');
+  expect(await late()).toBeNull();
+  const { folio, version: last } = (await ask(SEND, id, { version })).body;
+  expect(await late()).toEqual({ estimate_id: id, folio, collected_cents: 0, obstacle: null });
+  // It does not stop the payment, and what was collected without being returned is known.
+  expect((await ask(PAY, advance, payment(3_480_00))).status).toBe(201);
+  expect(await late()).toEqual({ estimate_id: id, folio, collected_cents: 3_000_00, obstacle: null });
+  // Once cancelled, the one that takes its place returns it.
+  expect((await ask(CANCEL, id, { version: last, reason: 'Se cobró un anticipo después' })).status).toBe(200);
+  expect(await late()).toBeNull();
+  const again = await create('60');
+  expect((await ask(READ, again.id, {}, 'GET')).body).toMatchObject({ amortization_cents: 3_000_00 });
+  await ask(SEND, again.id, { version: again.version });
+  expect(await late()).toBeNull();
+});
+
+test('a last estimate with payments, or of a project that ended, is not offered to be cancelled', async () => {
+  const { late } = await advanceOf();
+  const { id } = await create('100');
+  await run(sql`update estimates set status = 'approved', folio = 'EST-2026-0009' where id = ${id}`);
+  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, source_id, description, due_date, subtotal_cents, tax_cents, total_cents, paid_cents, status) values (${randomUUID()}, ${company.id}, 'user', 'Cliente', ${company.project}, 'estimate', ${id}, 'Estimación', '2026-01-29', 1000000, 160000, 1160000, 100, 'partial')`);
+  expect(await late()).toMatchObject({ estimate_id: id, obstacle: 'payments' });
+  await run(sql`update receivables set paid_cents = 0, status = 'open' where source_id = ${id}`);
+  expect(await late()).toMatchObject({ obstacle: null });
+  // Of a project that takes no more estimates, cancelling it would lose what it charges.
+  await run(sql`update projects set status = 'completed' where id = ${company.project}`);
+  expect(await late()).toMatchObject({ obstacle: 'project' });
+});
+
+test('an advance that was returned and has to be collected again, because its payment did not arrive, is not late', async () => {
+  const { advance, admin, account } = await advanceOf();
+  expect((await ask(PAY, advance, payment(3_480_00))).status).toBe(201);
+  const { id, version } = await create('100');
+  expect((await ask(READ, id, {}, 'GET')).body).toMatchObject({ amortization_cents: 3_000_00 });
+  await ask(SEND, id, { version });
+  expect((await account()).late_advance).toBeNull();
+  const [first] = (await account()).payments;
+  await cancelCollection(admin, advance, first!.id, { version: first!.version, reason: 'El cheque no tuvo fondos' }, db);
+  expect(await account()).toMatchObject({ pending_cents: 3_480_00, late_advance: null });
+  // In parts that do not divide evenly either.
+  for (const cents of [1_000_01, 2_479_99]) {
+    expect((await ask(PAY, advance, payment(cents))).status).toBe(201);
+    expect((await account()).late_advance).toBeNull();
+  }
+});
+
+test('a last estimate that already returns all that it is worth is not offered to be cancelled', async () => {
+  const { advance, late } = await advanceOf(11_000_00);
+  expect((await ask(PAY, advance, payment(11_600_00))).status).toBe(201);
+  const { id, version } = await create('100');
+  expect((await ask(SEND, id, { version })).body).toMatchObject({ amortization_cents: 10_000_00, total_cents: 0 });
+  expect(await late()).toMatchObject({ estimate_id: id, collected_cents: 0, obstacle: 'full' });
 });

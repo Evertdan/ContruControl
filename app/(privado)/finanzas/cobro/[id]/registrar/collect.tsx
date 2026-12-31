@@ -17,6 +17,7 @@ import { centsOf } from '@/core/shared/money';
 import { attach, type Prepared } from '@/lib/offline/photos';
 import { money } from '../../../movement-status';
 import type { Account, WholeAccount } from '../../account';
+import { LateAdvanceNotice } from '../../late-advance';
 
 type Done = { payment: { id: string; amount_cents: number; withheld_cents: number }; receivable: Account; /** The money came in, but its receipt did not stay. */ lostFiles: boolean };
 
@@ -26,12 +27,12 @@ export function Collect({ id }: { id: string }) {
   const [done, setDone] = useState<Done>();
   return (
     <Screen title="Registrar cobro" subtitle={account && `${account.description} · ${account.debtor_name}`} back={`/finanzas/cobro/${id}`} needs="income.create">
-      {done ? <Registered id={id} done={done} /> : (
+      {done ? <Registered id={id} done={done} late={account?.late_advance} /> : (
         <>
           {status === undefined && !account && <LoadingList label="Cargando la cuenta" />}
           {status === 404 && <Message title="No encontramos esta cuenta" detail="Vuelve a la lista para elegir otra." />}
           {status !== undefined && status !== 404 && !account && <LoadProblem status={status} title="No pudimos cargar la cuenta" onRetry={reload} />}
-          {account && (account.pending_cents > 0 ? <Form key={account.pending_cents} account={account} onDone={setDone} onReload={reload} /> : <Message title={account.status === 'paid' ? 'Esta cuenta ya está pagada' : 'Esta cuenta está cancelada'} detail="No hay nada por cobrar." />)}
+          {account && (account.pending_cents > 0 ? <Form key={account.pending_cents} account={account} onDone={(saved) => { setDone(saved); reload(); }} onReload={reload} /> : <Message title={account.status === 'paid' ? 'Esta cuenta ya está pagada' : 'Esta cuenta está cancelada'} detail="No hay nada por cobrar." />)}
         </>
       )}
     </Screen>
@@ -79,6 +80,7 @@ function Form({ account, onDone, onReload }: { account: WholeAccount; onDone: (d
   return (
     <form className="cc-form" onSubmit={submit} noValidate>
       {problem && <Alert tone="error" action={problem.code === 'INVALID_TRANSITION' || fields.amount_cents || fields.withheld_cents ? <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
+      {account.late_advance && <Alert tone="warning">La última estimación, {account.late_advance.folio}, ya se envió sin descontar este anticipo. Si lo cobras, tu cliente pagaría de más.</Alert>}
       <dl className="cc-card cc-facts">
         <div><dt>Total</dt><dd>{money(account.total_cents)}</dd></div>
         <div><dt>Cobrado antes</dt><dd>{money(account.paid_cents - account.withheld_cents)}</dd></div>
@@ -98,13 +100,14 @@ function Form({ account, onDone, onReload }: { account: WholeAccount; onDone: (d
   );
 }
 
-function Registered({ id, done: { payment, receivable, lostFiles } }: { id: string; done: Done }) {
+function Registered({ id, done: { payment, receivable, lostFiles }, late }: { id: string; done: Done; late: WholeAccount['late_advance'] }) {
   const [isSharing, setIsSharing] = useState(false);
   const left = receivable.pending_cents;
   const received = `ecibiste ${money(payment.amount_cents)}${payment.withheld_cents > 0 ? ` y te retuvieron ${money(payment.withheld_cents)} de ISR` : ''}.`;
   return (
     <StatePanel icon="check" title="Cobro registrado" detail={left > 0 ? `R${received} Quedan ${money(left)} por cobrar.` : payment.withheld_cents > 0 ? `«${receivable.description}» quedó pagada: r${received}` : `«${receivable.description}» quedó pagada por ${money(receivable.total_cents)}.`}>
       {lostFiles && <Alert tone="warning">El cobro quedó guardado, pero no su comprobante.</Alert>}
+      {late && late.collected_cents > 0 && <LateAdvanceNotice late={late} />}
       <Button onClick={() => setIsSharing(true)}>Compartir recibo</Button>
       <Link className="cc-btn cc-btn--secondary" href="/finanzas">Volver a Finanzas</Link>
       {isSharing && <PdfSheet title="Recibo de cobro" address={`/api/receivables/${id}/payments/${payment.id}/pdf`} gone="No encontramos este cobro." name={`Recibo ${receivable.description}`} onClose={() => setIsSharing(false)} />}

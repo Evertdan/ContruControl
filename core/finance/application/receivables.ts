@@ -5,11 +5,12 @@ import { splitTaxIncluded } from '@/core/shared/money';
 import { authorize, authorizeProject } from '@/core/shared/permissions';
 import { clients } from '@/db/clients';
 import { database, type Database } from '@/db/client';
+import { closingEstimate, estimatedMoney, type RedoObstacle } from '@/db/estimates';
 import { findOrganization } from '@/db/organizations';
 import { findProject } from '@/db/projects';
-import { contactOf, findReceivable, listReceivables, paymentsOf, receivableDetails, receivables, receivableViews, totalReceivables, type AccountFields, type Receivable } from '@/db/receivables';
+import { collectedAdvance, contactOf, findReceivable, listReceivables, paymentsOf, receivableDetails, receivables, receivableViews, totalReceivables, type AccountFields, type Payment, type Receivable } from '@/db/receivables';
 import { createRecord, editRecord, findRecord, findRecords, type Saved } from '@/db/records';
-import { withOrganization } from '@/db/tenant';
+import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
@@ -88,12 +89,27 @@ export async function getReceivables(person: AuthContext, query: URLSearchParams
   });
 }
 
-/** With its payments and, while something is owed, the message to remind it. */
+/** What the client would pay twice: an advance that arrives after the last estimate, so none returns it. The amount is of the project, already paid and without VAT. */
+export type LateAdvance = { estimate_id: string; folio: string; collected_cents: number; obstacle: RedoObstacle | null };
+async function lateAdvance(tx: Transaction, { project_id, source_type, status, subtotal_cents }: Receivable, payments: Payment[]): Promise<LateAdvance | null> {
+  if (!project_id || source_type !== 'advance' || status === 'cancelled') return null;
+  const last = await closingEstimate(tx, project_id);
+  if (!last) return null;
+  const left = (await collectedAdvance(tx, project_id)) - (await estimatedMoney(tx, project_id)).amortized;
+  // An estimate may have returned it already, and then a payment did not arrive: collecting it again is not late.
+  const settled = payments.reduce((sum, one) => (one.cancelled_at ? sum : sum + one.subtotal_cents + one.withheld_cents), 0);
+  const pending = status === 'paid' ? 0 : subtotal_cents - settled;
+  if (left + BigInt(pending) <= 0n) return null;
+  return { estimate_id: last.id, folio: last.folio, collected_cents: Number(left > 0n ? left : 0n), obstacle: last.obstacle };
+}
+
+/** With its payments, the message to remind it while something is owed, and whether an advance came too late to return it. */
 export async function getReceivable(person: AuthContext, id: string, db: Database = database()) {
   return withOrganization(db, person.organizationId, async (tx) => {
     const account = await reachReceivable(tx, person, id);
     const { today } = await companyDays(tx, person.organizationId, null);
     const reminder = account.pending_cents > 0 ? reminderOf({ ...account, ...(await contactOf(tx, account.id)) }, today) : null;
-    return { ...account, payments: await paymentsOf(tx, account.id), reminder };
+    const payments = await paymentsOf(tx, account.id);
+    return { ...account, payments, reminder, late_advance: await lateAdvance(tx, account, payments) };
   });
 }

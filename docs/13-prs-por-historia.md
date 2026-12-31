@@ -3158,6 +3158,9 @@ Depende de: CC-303, CC-901.
 
 **PR 2. Anticipo y estimaciones**
 
+- **Rutas**
+  - `GET /api/receivables/:id`: Una cuenta con su aviso de anticipo tardío.
+
 ### CC-606 · Cargar a la obra el IVA que no se recupera
 
 Depende de: CC-905.
