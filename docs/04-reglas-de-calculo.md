@@ -162,6 +162,7 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Equipo | $250 base + $62.50 operador + $175 combustible | $487.50 por hora |
 | Uso de equipo propio | 8 h; base $250 | Carga $2,000 a la obra |
 | Uso de equipo rentado | 8 h | Carga $0; el costo es el gasto de la renta |
+| Renta de herramienta | 10 días; $500 por semana | 2 semanas × $500 = $1,000 |
 | Gasto con factura | Total $9,250; IVA 16 % | Subtotal $7,974.14; IVA $1,275.86 |
 | Gasto sin factura | Total $9,250 | Subtotal $9,250; IVA $0 |
 | Anticipo | Contrato $531,250; 50 %; IVA 16 % | Subtotal $265,625; IVA $42,500; total $308,125 |
@@ -239,6 +240,13 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - A la obra se carga solo el costo base de un equipo **propio**. El operador se carga por prenómina y el combustible por su gasto; sumarlos aquí los duplicaría.
 - Un equipo rentado no carga su uso: el costo es el gasto de la renta.
 - Un equipo en kilómetros o sin horas mensuales no genera cargo.
+
+### Renta de herramienta
+
+- Se cobran periodos completos: un día, una semana o un mes empezado cuenta entero, y siempre hay al menos uno.
+- El periodo termina el mismo día de la semana o del mes en que empezó: del 10 al 17 es una semana; al 18 son dos. Si el mes no tiene ese día, termina en su último día.
+- La pantalla propone el total y muestra la cuenta antes de guardar. La persona siempre puede cambiarlo, y lo que escribió no cambia con las fechas.
+- Si regresa después de la fecha acordada, se propone un cobro extra por los periodos que pasan de los ya cobrados: ningún día se cobra dos veces. Se puede cambiar o dejar vacío.
 
 ### Aprobaciones
 

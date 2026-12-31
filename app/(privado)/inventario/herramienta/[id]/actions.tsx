@@ -1,18 +1,18 @@
 'use client';
-import { useToday } from '@/components/navigation/today';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon, type IconName } from '@/components/ui/icon';
-import { SelectField, TextAreaField, TextField } from '@/components/ui/field';
+import { SelectField, TextAreaField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
+import { centsOf } from '@/core/shared/money';
 import { type Action, permissions } from '@/core/shared/permissions';
 import { usePlaces } from '../../places';
 import { reasons, type ToolStatus, type WholeTool } from '../tool';
 import { ResponsibleField } from '../tool-form';
-import { Rent } from './rent';
+import { Rent, ReturnDay } from './rent';
 
 type Step = 'transfer' | 'arrive' | 'repair' | 'repaired' | 'rent' | 'return' | 'retire';
 /** The table «Herramienta» of docs/08: what can be done in each state. */
@@ -55,7 +55,6 @@ export type StepProps = { tool: WholeTool; onClose: () => void; onDone: () => vo
 function Change({ step, tool, onClose, onDone }: StepProps & { step: Exclude<Step, 'rent'> }) {
   const { busy, problem, send } = useSend();
   const [id] = useState(() => crypto.randomUUID());
-  const today = useToday();
   const places = usePlaces();
   const { fields = {} } = problem ?? {};
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -65,7 +64,7 @@ function Change({ step, tool, onClose, onDone }: StepProps & { step: Exclude<Ste
     const body = {
       transfer: { type: 'transfer', to_location_id: said.to, responsible_employee_id, in_transit: Boolean(said.in_transit), notes }, arrive: { type: 'transfer', to_location_id: said.to, responsible_employee_id, in_transit: false, notes },
       repair: { type: 'repair', notes }, repaired: { type: 'repaired', to_location_id: said.to, notes }, retire: { type: 'retire', retire_reason: said.retire_reason, responsible_employee_id, notes },
-      return: { to_location_id: said.to, returned_on: said.returned_on, needs_repair: Boolean(said.needs_repair), notes },
+      return: { to_location_id: said.to, returned_on: said.returned_on, needs_repair: Boolean(said.needs_repair), notes, ...(said.extra?.trim() && { extra_cents: centsOf(said.extra) ?? null }) },
     }[step];
     if (await send('POST', `/api/assets/${tool.id}/${step === 'return' ? 'return' : 'events'}`, { ...common, ...body })) onDone();
   }
@@ -80,7 +79,7 @@ function Change({ step, tool, onClose, onDone }: StepProps & { step: Exclude<Ste
     arrive: <>{place('Llegó a')}<ResponsibleField defaultValue={tool.responsible_employee_id ?? ''} error={fields.responsible_employee_id} /></>,
     repair: <p>No se podrá usar ni rentar hasta que registres que ya quedó.</p>,
     repaired: place('Queda en'),
-    return: <>{place('Queda en')}<TextField label="Regresó el" type="date" name="returned_on" max={today} defaultValue={today} error={fields.returned_on} /><label className="cc-check"><input type="checkbox" name="needs_repair" />Regresó dañada: hay que repararla</label></>,
+    return: <>{place('Queda en')}<ReturnDay tool={tool} errors={fields} /><label className="cc-check"><input type="checkbox" name="needs_repair" />Regresó dañada: hay que repararla</label></>,
     retire: (
       <>
         <p>{tool.name} dejará de contar en tu inventario. Su historial se conserva.</p>
