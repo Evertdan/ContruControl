@@ -44,19 +44,19 @@ export function EquipmentDetail({ id }: { id: string }) {
           <Figures key={one.version} equipment={one} />
           <div className="cc-company">
             <div className="cc-stack">
-              <section className="cc-card" aria-label="Datos">
-                <Badge {...states[one.status]}>{states[one.status].label}</Badge>
+              {one.hourly_cost && <Cost cost={one.hourly_cost} />}
+              <NextService equipment={one} />
+              {!one.archived_at && (canUse || canManage) && <Shortcuts equipment={one} canUse={canUse} canManage={canManage} onChange={reload} />}
+            </div>
+            <div className="cc-company__main">
+              <History equipment={one} />
+              <section className="cc-card cc-section" aria-label="Datos">
+                <div><Badge {...states[one.status]}>{states[one.status].label}</Badge></div>
                 <dl className="cc-facts">
                   <div><dt>Contador</dt><dd>{meterOf(one.meter_value, one)}</dd></div>
                   <div><dt>Operador</dt><dd>{one.operator ?? 'Sin operador'}</dd></div>
                 </dl>
               </section>
-              {one.hourly_cost && <Cost cost={one.hourly_cost} />}
-              <NextService equipment={one} />
-            </div>
-            <div className="cc-company__main">
-              {!one.archived_at && (canUse || canManage) && <Shortcuts equipment={one} canUse={canUse} canManage={canManage} onChange={reload} />}
-              <History equipment={one} />
             </div>
           </div>
           {canManage && <Manage key={one.version} equipment={one} onChange={reload} />}
@@ -151,12 +151,12 @@ function OpenFailure({ failure, repairHref }: { failure: Failure; repairHref: st
 function Cost({ cost }: { cost: HourlyCost }) {
   return (
     <section className="cc-card cc-section" aria-labelledby="cost">
-      <h2 id="cost">Costo por hora</h2>
+      <h2 id="cost" className="cc-only-desktop">Costo por hora</h2>
       <dl className="cc-facts">
         <div><dt>Equipo</dt><dd>{perHour(cost.base_cents)}</dd></div>
         <div><dt>Operador</dt><dd>{perHour(cost.operator_cents)}</dd></div>
         <div><dt>Combustible</dt><dd>{perHour(cost.fuel_cents)}</dd></div>
-        <div className="cc-facts__total"><dt>Total por hora</dt><dd>{perHour(cost.total_cents)}</dd></div>
+        <div className="cc-facts__total"><dt><span className="cc-only-phone">Por hora</span><span className="cc-only-desktop">Total</span></dt><dd>{perHour(cost.total_cents)}</dd></div>
       </dl>
       {cost.total_cents === null && <p className="cc-note">Faltan las horas de trabajo al mes para calcularlo.</p>}
     </section>

@@ -7,6 +7,7 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { centsOf, hourlyCost } from '@/core/shared/money';
 import { numberText } from '@/core/shared/number';
+import { money } from '../finanzas/movement-status';
 import { type Equipment, perHour } from './equipment';
 
 type Operator = { id: string; name: string; daily_wage_cents?: number; work_hours: string };
@@ -72,29 +73,41 @@ export function EquipmentForm({ equipment, onDone, onReload }: { equipment?: Equ
       {problem && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' && onReload && <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button>}>{problem.message}</Alert>}
       <TextField label="Nombre" maxLength={200} {...field('name')} error={errors.name} />
       {choice('Es', 'ownership', ownership, setOwnership, [['owned', 'Propio'], ['rented', 'Rentado']])}
-      {!equipment && choice('Se mide en', 'meter_unit', unit, setUnit, [['hours', 'Horas'], ['km', 'Kilómetros']])}
-      {choice('Tipo', 'kind', chosenKind, setKind, [['machinery', 'Maquinaria'], ['vehicle', 'Vehículo']])}
-      <div className="cc-pair">
-        {!equipment && <TextField label="Contador actual" inputMode="decimal" {...field('meter_value')} error={errors.meter_value} />}
+      {!equipment && (
+        <div className="cc-pair cc-pair--short">
+          <SelectField label="Se mide en" value={unit} onChange={(event) => setUnit(event.target.value as Equipment['meter_unit'])}>
+            <option value="hours">Horas</option>
+            <option value="km">Kilómetros</option>
+          </SelectField>
+          <TextField label="Contador actual" inputMode="decimal" {...field('meter_value')} error={errors.meter_value} />
+        </div>
+      )}
+      <div className="cc-pair cc-pair--short">
+        <SelectField label="Tipo" value={chosenKind} onChange={(event) => setKind(event.target.value as Equipment['kind'])}>
+          <option value="machinery">Maquinaria</option>
+          <option value="vehicle">Vehículo</option>
+        </SelectField>
         <TextField label={`Servicio cada, ${unit === 'km' ? 'km' : 'horas'}`} inputMode="decimal" {...field('maintenance_interval')} error={errors.maintenance_interval} />
       </div>
-      <div className="cc-pair">
+      <div className="cc-pair cc-pair--short">
         <TextField label="Costo al mes" inputMode="decimal" {...field('monthly_cost')} error={errors.monthly_cost_cents} />
         <TextField label="Horas al mes" inputMode="decimal" {...field('monthly_hours')} error={errors.monthly_hours} />
       </div>
-      <div className="cc-pair">
+      <div className="cc-pair cc-pair--short">
         <TextField label="Litros por hora" inputMode="decimal" {...field('fuel_liters_per_hour')} error={errors.fuel_liters_per_hour} />
         <TextField label="Precio por litro" inputMode="decimal" {...field('fuel_price')} error={errors.fuel_price_cents} />
       </div>
-      <SelectField label="Operador" {...field('operator_employee_id')} error={errors.operator_employee_id}>
-        <option value="">Sin operador</option>
-        {said.operator_employee_id && !operator && <option value={said.operator_employee_id}>{equipment?.operator ?? 'El actual'}</option>}
-        {people.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-      </SelectField>
-      {!equipment && (
-        <ProjectField label="Está en" {...field('project_id')} error={errors.project_id} />
-      )}
-      <p className="cc-row" aria-live="polite"><span>Total por hora</span><strong>{perHour(isKnown && cost.total !== null ? Number(cost.total) : null)}</strong></p>
+      <div className="cc-pair">
+        <SelectField label="Operador" {...field('operator_employee_id')} error={errors.operator_employee_id}>
+          <option value="">Sin operador</option>
+          {said.operator_employee_id && !operator && <option value={said.operator_employee_id}>{equipment?.operator ?? 'El actual'}</option>}
+          {people.map(({ id, name, daily_wage_cents: wage }) => <option key={id} value={id}>{wage === undefined ? name : `${name} · ${money(wage)} al día`}</option>)}
+        </SelectField>
+        {!equipment && <ProjectField label="Está en" {...field('project_id')} error={errors.project_id} />}
+      </div>
+      <div className="cc-card" aria-live="polite">
+        <dl className="cc-facts"><div className="cc-facts__total"><dt>Total por hora</dt><dd>{perHour(isKnown && cost.total !== null ? Number(cost.total) : null)}</dd></div></dl>
+      </div>
       <Button type="submit" busy={busy}>{equipment ? 'Guardar cambios' : 'Guardar equipo'}</Button>
     </form>
   );

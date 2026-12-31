@@ -33,7 +33,7 @@ test('the history brings together its work, fuel, failures and places, with what
   const asked = await open(page);
   const history = page.getByRole('region', { name: 'Historial' });
   await expect(page.getByText('$9,100.00').filter({ visible: true })).toBeVisible();
-  for (const text of ['200 L · Casa García', '8 h · Casa García', 'Fuga de aceite · Reparada: Cambio de manguera', 'Sin obra', 'Otra obra']) await expect(history.getByText(text)).toBeVisible();
+  for (const text of ['200 L · Casa García', '8 h · Casa García', 'Fuga de aceite · Reparada: Cambio de manguera', 'Sin obra', 'Otra obra']) await expect(history.getByText(text).filter({ visible: true })).toBeVisible();
   await expect(history.getByRole('link', { name: 'GAS-2026-0008, por aprobar' })).toHaveAttribute('href', '/finanzas/t1');
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await history.getByLabel('Mostrar').selectOption('Servicio');
@@ -44,6 +44,15 @@ test('the history brings together its work, fuel, failures and places, with what
 test('a resident sees what happened, without what it cost', async ({ page }) => {
   await open(page, 'resident');
   const history = page.getByRole('region', { name: 'Historial' });
-  await expect(history.getByText('200 L · Casa García')).toBeVisible();
+  await expect(history.getByText('200 L · Casa García').filter({ visible: true })).toBeVisible();
   await expect(history.getByText('$')).toHaveCount(0);
+});
+
+test('a phone reads the history as a list, with each cost at the right', async ({ page, isMobile }) => {
+  await open(page);
+  const history = page.getByRole('region', { name: 'Historial' });
+  await expect(history.getByRole('table')).toBeVisible({ visible: !isMobile });
+  await expect(history.getByRole('list').getByRole('listitem')).toHaveCount(isMobile ? 5 : 0);
+  // The link of its expense is long, and does not squeeze what happened.
+  if (isMobile) expect((await history.getByText('200 L · Casa García').filter({ visible: true }).boundingBox())!.width).toBeGreaterThan(120);
 });
