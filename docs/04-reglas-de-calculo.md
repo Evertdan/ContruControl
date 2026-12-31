@@ -227,6 +227,12 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - El saldo por amortizar es lo **cobrado** de los anticipos, sin IVA, menos lo ya amortizado.
 - El IVA en el anticipo y en su amortización es un supuesto; falta la confirmación del contador.
 
+### Material
+
+- Lo que llega a una obra desde fuera se le carga una vez: al recibir un pedido, a su precio; al trasladarlo, al último costo. Usarlo ahí no carga nada.
+- Lo que sale de una obra se le devuelve al último costo, en negativo. La partida de donde sale es opcional: se sugiere la última donde se cargó ese material en esa obra. Sin ella queda en «Sin partida».
+- Al capturar la existencia inicial en una obra se pregunta «¿Este material ya está en los gastos de la obra?». Si ya está, no se cobra otra vez; si no, se carga cantidad × costo unitario en «Sin partida», y el costo no puede ser cero. En una bodega no se pregunta.
+
 ### Equipo
 
 - El costo por hora completo (equipo, operador y combustible) es informativo: sirve para cotizar.

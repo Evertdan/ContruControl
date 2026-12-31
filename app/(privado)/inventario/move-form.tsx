@@ -28,6 +28,8 @@ export function MoveForm({ kind, materials, places, materialId, onSaved, isWide,
   const [chosen, setChosen] = useState(() => (materials.some(({ id }) => id === materialId) ? materialId : ''));
   const [from, setFrom] = useState(() => (places.length === 1 ? places[0]!.id : ''));
   const [to, setTo] = useState('');
+  /** The line it leaves from, once the person chose it: until then, the suggested one. */
+  const [line, setLine] = useState<string>();
   const [text, setText] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isBusy, setIsBusy] = useState(false);
@@ -39,7 +41,10 @@ export function MoveForm({ kind, materials, places, materialId, onSaved, isWide,
   const nameOf = (id: string) => places.find((one) => one.id === id)?.name;
   const levelOf = (id: string) => material?.places.find(({ location_id }) => location_id === id);
   const thereIs = (id: string) => levelOf(id)?.quantity ?? '0';
-  const categories = budgets?.find(({ id }) => id === places.find((one) => one.id === (isTransfer ? to : from))?.project_id)?.categories ?? [];
+  const linesOf = (place: string) => budgets?.find(({ id }) => id === places.find((one) => one.id === place)?.project_id)?.categories ?? [];
+  const categories = linesOf(isTransfer ? to : from);
+  const origins = isTransfer ? linesOf(from) : [];
+  const suggested = origins.find(({ id }) => id === levelOf(from)?.budget_category_id)?.id ?? '';
   const left = material && from && isAmount ? stockAfter(thereIs(from), quantity, -1) : undefined;
   const minimum = levelOf(from)?.minimum_quantity;
   // The same limit as the list: reaching the minimum is already low.
@@ -68,7 +73,7 @@ export function MoveForm({ kind, materials, places, materialId, onSaved, isWide,
     setHasFailed(false);
     const common = { material_id: chosen, quantity, occurred_on: said.occurred_on!, budget_category_id: said.budget_category_id || null };
     try {
-      const operation = await captureMove(store, isTransfer ? { ...common, type: 'transfer', from_location_id: from, to_location_id: to, carried_by: said.carried_by!.trim() } : { ...common, type: 'consumption', location_id: from, notes: said.notes?.trim() || null });
+      const operation = await captureMove(store, isTransfer ? { ...common, type: 'transfer', from_location_id: from, to_location_id: to, carried_by: said.carried_by!.trim(), ...(said.from_budget_category_id && { from_budget_category_id: said.from_budget_category_id }) } : { ...common, type: 'consumption', location_id: from, notes: said.notes?.trim() || null });
       syncNow();
       onSaved(operation);
     } catch {
@@ -79,12 +84,12 @@ export function MoveForm({ kind, materials, places, materialId, onSaved, isWide,
   const options = (withStock: boolean) => [...places].sort(byName).map(({ id, name }) => <option key={id} value={id}>{withStock && material ? `${name}, hay ${thereIs(id)}` : name}</option>);
   const send = <Button type="submit" form="move" busy={isBusy}>{!isTransfer ? 'Registrar' : isWide ? 'Trasladar' : 'Registrar traslado'}</Button>;
   const cancel = <Link className="cc-btn cc-btn--secondary" href={back}>Cancelar</Link>;
-  const source = <SelectField label={!isTransfer ? 'Obra' : isWide ? 'Sale de' : 'De'} value={from} error={errors.from} onChange={(event) => setFrom(event.target.value)}><option value="">Elige uno</option>{options(isInChoice)}</SelectField>;
+  const source = <SelectField label={!isTransfer ? 'Obra' : isWide ? 'Sale de' : 'De'} value={from} error={errors.from} onChange={(event) => { setFrom(event.target.value); setLine(undefined); }}><option value="">Elige uno</option>{options(isInChoice)}</SelectField>;
   return (
     <>
       <form id="move" className="cc-form cc-move" onSubmit={submit} noValidate>
         {hasFailed && <Alert tone="error">No pudimos guardarlo en este dispositivo. Libera espacio e intenta de nuevo.</Alert>}
-        <SelectField label={isInChoice ? 'Qué se mueve' : 'Material'} value={chosen} error={errors.material} onChange={(event) => setChosen(event.target.value)}>
+        <SelectField label={isInChoice ? 'Qué se mueve' : 'Material'} value={chosen} error={errors.material} onChange={(event) => { setChosen(event.target.value); setLine(undefined); }}>
           <option value="">Elige uno</option>
           {[...materials].sort(byName).map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </SelectField>
@@ -95,8 +100,14 @@ export function MoveForm({ kind, materials, places, materialId, onSaved, isWide,
           </div>
         ) : places.length > 1 && source}
         <TextField label={material ? `Cantidad, ${unit}` : 'Cantidad'} inputMode="decimal" autoComplete="off" value={text} error={errors.quantity} hint={there} onChange={(event) => setText(event.target.value)} />
+        {origins.length > 0 && (
+          <SelectField label="Partida de donde sale (opcional)" name="from_budget_category_id" value={line ?? suggested} hint={suggested ? 'Sugerimos la partida donde se cargó este material.' : undefined} onChange={(event) => setLine(event.target.value)}>
+            <option value="">Sin partida</option>
+            {origins.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+          </SelectField>
+        )}
         {categories.length > 0 && (
-          <SelectField key={isTransfer ? to : from} label="Partida" name="budget_category_id" defaultValue="">
+          <SelectField key={isTransfer ? to : from} label={origins.length > 0 ? 'Partida a donde llega' : 'Partida'} name="budget_category_id" defaultValue="">
             <option value="">Sin partida</option>
             {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </SelectField>

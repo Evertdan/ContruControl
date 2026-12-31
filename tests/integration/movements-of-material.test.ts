@@ -75,6 +75,21 @@ test('what goes back to the warehouse, or to another project, is given back to t
   expect((await run(sql`select summary from audit_log where entity_type = 'stock_movement' and summary like '%otra obra%' order by project_id = ${other}`)).map(({ summary }) => summary)).toEqual(['Trasladó 3 bultos de Cemento gris, de Casa de prueba a otra obra.', 'Trasladó 3 bultos de Cemento gris, de otra obra a Segunda obra.']);
 });
 
+test('what leaves a project is taken from the line that the person says, and without one from none', async () => {
+  const roof = await add('budget_categories', { project_id: other, name: 'Losa' });
+  await send(transfer(warehouse, site, '20', { budget_category_id: line }));
+  const back = { id: randomUUID(), ...transfer(site, warehouse, '5', { from_budget_category_id: line }) };
+  expect([(await send(back)).status, (await send(back)).status, (await send({ ...back, from_budget_category_id: null })).status]).toEqual([201, 200, 409]);
+  await send(transfer(site, second, '3', { from_budget_category_id: line, budget_category_id: roof }));
+  await send(transfer(site, second, '1', { budget_category_id: roof }));
+  expect((await costs()).map(({ project, line: name, cents }) => [project, name, (cents as number) / 185_00])).toEqual([
+    ['Casa de prueba', 'Cimentación', 20], ['Casa de prueba', 'Cimentación', -5], ['Casa de prueba', 'Cimentación', -3], ['Segunda obra', 'Losa', 3], ['Casa de prueba', null, -1], ['Segunda obra', 'Losa', 1]]);
+  const [stranger, foreign] = [await createCompany(db), randomUUID()];
+  await stranger.run((tx) => tx.execute(sql`insert into budget_categories (id, organization_id, created_by, project_id, name) values (${foreign}, ${stranger.id}, 'user', ${stranger.project}, 'Ajena')`));
+  const wrong = { from_budget_category_id: 'Elige una partida de la obra de donde sale.' };
+  for (const body of [transfer(site, warehouse, '1', { from_budget_category_id: roof }), transfer(site, warehouse, '1', { from_budget_category_id: foreign }), transfer(warehouse, site, '1', { from_budget_category_id: line })]) expect((await send(body)).body.error.fields).toEqual(wrong);
+});
+
 test('a count saves only the difference, up or down, with its reason and no cost', async () => {
   expect((await send({ type: 'adjustment', location_id: warehouse, counted_quantity: '59', reason: 'Dañado' })).body.stock.quantity).toBe('59');
   expect((await send({ type: 'adjustment', location_id: warehouse, counted_quantity: '61.25', reason: 'Error de captura' })).body.stock.quantity).toBe('61.25');

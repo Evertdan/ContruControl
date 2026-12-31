@@ -1,13 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 
-const [garcia, saved] = ['c0000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000001'];
+const [garcia, central, saved] = ['c0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002', '50000000-0000-4000-8000-000000000001'];
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, role = 'manager') {
   const server = { sent: [] as { method: string; path: string; body: Record<string, unknown> }[], problem: undefined as object | undefined, isArchived: false };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
-  await page.route('**/api/inventory/locations?*', (route) => route.fulfill({ json: { data: [{ id: garcia, name: 'Casa García', kind: 'project', project_id: 'p1' }], next_cursor: null } }));
+  await page.route('**/api/inventory/locations?*', (route) => route.fulfill({ json: { data: [{ id: garcia, name: 'Casa García', kind: 'project', project_id: 'p1' }, { id: central, name: 'Bodega central', kind: 'warehouse', project_id: null }], next_cursor: null } }));
   await page.route('https://storage.test/**', (route) => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' } }));
   await page.route(/\/api\/(materials|files)/, (route) => {
     const [request, { pathname }] = [route.request(), new URL(route.request().url())];
@@ -24,21 +24,27 @@ async function open(page: Page, path: string, role = 'manager') {
 
 test('a material is added with what there is, its cost, its minimum and a photo', async ({ page }) => {
   const server = await open(page, '/inventario/nuevo');
-  server.problem = { code: 'VALIDATION_FAILED', message: 'Revisa los datos del material.', fields: { unit: 'Escribe la unidad.' } };
+  server.problem = { code: 'VALIDATION_FAILED', message: 'Revisa los datos del material.', fields: { unit: 'Escribe la unidad.', 'start.is_in_costs': 'Di si ya está.', 'start.unit_cost_cents': 'Escribe el costo para cargarlo a la obra.' } };
   await page.getByLabel('Material', { exact: true }).fill('Cemento gris 50 kg');
+  const question = page.getByRole('group', { name: '¿Este material ya está en los gastos de la obra?' });
+  await page.getByLabel('Está en').selectOption('Bodega central');
+  await expect(question).toHaveCount(0);
   await page.getByLabel('Está en').selectOption('Casa García');
+  await question.getByLabel('No').check();
   await page.getByLabel('Cantidad').fill('12,5');
   await page.getByLabel('Costo unitario').fill('185');
   await page.getByLabel('Mínimo').fill('2,5');
   await page.getByRole('button', { name: 'Guardar material' }).click();
   await expect(page.getByText('Escribe la unidad.')).toBeVisible();
+  await expect(question.getByRole('alert')).toHaveText('Di si ya está.');
+  await expect(page.getByLabel('Costo unitario')).toHaveAccessibleDescription('Escribe el costo para cargarlo a la obra.');
   expect(await violations(page)).toEqual([]);
   server.problem = undefined;
   await page.getByLabel('Unidad').fill('bultos');
   await page.getByRole('button', { name: 'Guardar material' }).click();
   await expect(page.getByText('Material guardado')).toBeVisible();
   const { body } = server.sent.at(-1)!;
-  expect(body).toEqual({ id: expect.any(String), name: 'Cemento gris 50 kg', unit: 'bultos', category: '', start: { location_id: garcia, quantity: '12.5', unit_cost_cents: 185_00, minimum_quantity: '2.5' } });
+  expect(body).toEqual({ id: expect.any(String), name: 'Cemento gris 50 kg', unit: 'bultos', category: '', start: { location_id: garcia, quantity: '12.5', unit_cost_cents: 185_00, minimum_quantity: '2.5', is_in_costs: false } });
   // It keeps its own height, after the block of the photos.
   const [button, photos] = [await page.getByRole('link', { name: 'Ver material' }).boundingBox(), await page.getByRole('region', { name: 'Fotos' }).boundingBox()];
   expect(button!.height).toBeLessThan(60);

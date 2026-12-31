@@ -33,25 +33,28 @@ export async function isMeasured(tx: Transaction, id: string): Promise<boolean> 
 }
 
 const reason = 'Existencia inicial';
-export type Start = { location_id: string | null; quantity: string; unit_cost_cents: number; minimum_quantity: string | null };
+export type Start = { location_id: string | null; quantity: string; unit_cost_cents: number; minimum_quantity: string | null; is_in_costs: boolean | null };
 /** What was said when the material was registered. */
 export async function findStart(tx: Transaction, materialId: string): Promise<Start> {
   const { rows } = await tx.execute<Start>(sql`
-    select coalesce(s.to_location_id, n.location_id) as location_id, coalesce(trim_scale(s.quantity)::text, '0') as quantity, coalesce(s.unit_cost_cents, m.last_cost_cents)::float8 as unit_cost_cents, trim_scale(n.minimum_quantity)::text as minimum_quantity
+    select coalesce(s.to_location_id, n.location_id) as location_id, coalesce(trim_scale(s.quantity)::text, '0') as quantity, coalesce(s.unit_cost_cents, m.last_cost_cents)::float8 as unit_cost_cents, trim_scale(n.minimum_quantity)::text as minimum_quantity, s.is_in_costs
     from materials m
     left join lateral (select * from stock_movements where material_id = m.id and type = 'adjustment' and reason = ${reason} order by created_at limit 1) s on true
     left join lateral (select * from material_minimums where material_id = m.id order by created_at limit 1) n on true where m.id = ${materialId}`);
   return rows[0]!;
 }
-/** The stock is only what the movements say, so the first one is an adjustment. The cost stays even if there is none left. */
-export async function addStart(tx: Transaction, author: { organizationId: string; userId: string }, materialId: string, { location_id, quantity, unit_cost_cents, minimum_quantity }: Start): Promise<void> {
+/** The stock is only what the movements say, so the first one is an adjustment. The cost stays even if there is none left. Answers the movement, if there was something. */
+export async function addStart(tx: Transaction, author: { organizationId: string; userId: string }, materialId: string, { location_id, quantity, unit_cost_cents, minimum_quantity, is_in_costs }: Start): Promise<{ id: string; day: string } | undefined> {
+  let movement: { id: string; day: string } | undefined;
   if (Number(quantity) > 0) {
-    await tx.execute(sql`
-      insert into stock_movements (id, organization_id, created_by, material_id, type, to_location_id, quantity, unit_cost_cents, occurred_on, reason)
-      select gen_random_uuid(), id, ${author.userId}, ${materialId}, 'adjustment', ${location_id}, ${quantity}::numeric, ${unit_cost_cents}, (now() at time zone timezone)::date, ${reason} from organizations where id = ${author.organizationId}`);
+    const { rows } = await tx.execute<{ id: string; day: string }>(sql`
+      insert into stock_movements (id, organization_id, created_by, material_id, type, to_location_id, quantity, unit_cost_cents, occurred_on, reason, is_in_costs)
+      select gen_random_uuid(), id, ${author.userId}, ${materialId}, 'adjustment', ${location_id}, ${quantity}::numeric, ${unit_cost_cents}, (now() at time zone timezone)::date, ${reason}, ${is_in_costs} from organizations where id = ${author.organizationId} returning id, occurred_on::text as day`);
+    movement = rows[0];
   }
   if (unit_cost_cents) await tx.execute(sql`update materials set last_cost_cents = ${unit_cost_cents} where id = ${materialId}`);
   if (location_id && minimum_quantity !== null) await setMinimum(tx, author, materialId, location_id, minimum_quantity);
+  return movement;
 }
 /** Below this quantity in this place, it is time to order. */
 export async function setMinimum(tx: Transaction, author: { organizationId: string; userId: string }, materialId: string, locationId: string, quantity: string): Promise<void> {

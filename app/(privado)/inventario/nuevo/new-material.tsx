@@ -39,14 +39,15 @@ function Form({ sending: { busy, problem, send }, onSaved }: { sending: ReturnTy
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const { name, unit, category, quantity, cost, minimum } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    const { name, unit, category, quantity, cost, minimum, paid } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const cents = cost ? centsOf(cost) : 0;
     setWrong(cents === undefined ? 'Escribe el costo con números.' : undefined);
     if (cents === undefined) return;
-    const start = place ? { location_id: place, quantity: numberText(quantity ?? '') || '0', unit_cost_cents: cents, minimum_quantity: numberText(minimum ?? '') || null } : null;
+    const start = place ? { location_id: place, quantity: numberText(quantity ?? '') || '0', unit_cost_cents: cents, minimum_quantity: numberText(minimum ?? '') || null, is_in_costs: paid ? paid === 'yes' : null } : null;
     if (await send('POST', '/api/materials', { id, name, unit, category, start })) onSaved({ id, name: name! });
   }
   const { fields = {} } = problem ?? {};
+  const kind = places.find((one) => one.id === place)?.kind;
   const of = (field: string) => fields[`start.${field}`] ?? fields[field];
   return (
     <form id="material" className="cc-form" onSubmit={submit} noValidate>
@@ -54,7 +55,7 @@ function Form({ sending: { busy, problem, send }, onSaved }: { sending: ReturnTy
       <TextField label="Material" name="name" maxLength={200} error={fields.name} />
       <div className={`cc-pair cc-pair--top${place ? ' cc-pair--short' : ''}`}>
         <TextField label="Unidad" name="unit" maxLength={20} hint="Por ejemplo: bulto, m³ o pza." error={fields.unit} />
-        {place && <TextField label={places.find((one) => one.id === place)?.kind === 'warehouse' ? 'Mínimo en bodega' : 'Mínimo en obra'} name="minimum" inputMode="decimal" autoComplete="off" hint="Avisamos cuando quede esa cantidad o menos." error={of('minimum_quantity')} />}
+        {place && <TextField label={kind === 'warehouse' ? 'Mínimo en bodega' : 'Mínimo en obra'} name="minimum" inputMode="decimal" autoComplete="off" hint="Avisamos cuando quede esa cantidad o menos." error={of('minimum_quantity')} />}
       </div>
       <SelectField label="Está en" value={place} error={of('location_id')} hint="Si ya tienes en existencia o quieres avisos." onChange={(event) => setPlace(event.target.value)}>
         <option value="">Aún no hay</option>
@@ -65,6 +66,16 @@ function Form({ sending: { busy, problem, send }, onSaved }: { sending: ReturnTy
           <TextField label="Cantidad" name="quantity" inputMode="decimal" autoComplete="off" error={of('quantity')} />
           <TextField label="Costo unitario" name="cost" inputMode="decimal" autoComplete="off" error={wrong ?? of('unit_cost_cents')} />
         </div>
+      )}
+      {kind === 'project' && (
+        <fieldset className="cc-choices">
+          <legend>¿Este material ya está en los gastos de la obra?</legend>
+          <div className="cc-options cc-options--two">
+            <label className="cc-choice"><input type="radio" name="paid" value="yes" />Sí</label>
+            <label className="cc-choice"><input type="radio" name="paid" value="no" />No</label>
+          </div>
+          {of('is_in_costs') && <p className="cc-field__error" role="alert">{of('is_in_costs')}</p>}
+        </fieldset>
       )}
       <TextField label="Categoría (opcional)" name="category" maxLength={100} error={fields.category} />
       <div className="cc-only-desktop">

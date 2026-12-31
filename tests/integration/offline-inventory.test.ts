@@ -107,6 +107,8 @@ test('what others move, and what arrives of an order, comes down with the materi
   const change = async () => { await synchronize(); return known(); };
   await moveMaterial(await getAuthContext(await signIn(company, 'admin')), { id: randomUUID(), type: 'transfer', material_id: cement, from_location_id: warehouse, to_location_id: site, quantity: '4', carried_by: 'Ana' }, db);
   await expect.poll(change, { timeout: 15_000 }).toMatchObject({ warehouse: '36', site: '4' });
+  const suggested = async () => (await readMaterials(store)).materials[0]!.places.map(({ location_id, budget_category_id }) => [location_id === site, budget_category_id]).sort();
+  expect(await suggested()).toEqual([[false, null], [true, null]]);
   const supplier = await add('suppliers', { name: 'Materiales del Centro' });
   const product = await add('products', { supplier_id: supplier, material_id: cement, name: 'Cemento', unit: 'bulto', current_price_cents: 185_00 });
   const part = await add('budget_categories', { project_id: company.project, name: 'Cimentación' });
@@ -114,6 +116,22 @@ test('what others move, and what arrives of an order, comes down with the materi
   const line = await add('purchase_order_items', { order_id: order, product_id: product, budget_category_id: part, product_name: 'Cemento', unit: 'bulto', quantity: 1, unit_price_cents: 185_00, total_cents: 185_00 });
   await receiveOrder(await getAuthContext(await signIn(company, 'admin')), order, { id: randomUUID(), received_at: '2026-01-21T16:00:00Z', items: [{ order_item_id: line, ok_quantity: '1' }] }, db);
   await expect.poll(change, { timeout: 15_000 }).toMatchObject({ warehouse: '36', site: '5' });
+  // The line where it was charged is what the phone suggests when it leaves.
+  expect(await suggested()).toEqual([[false, null], [true, part]]);
+  await captureMove(store, { type: 'transfer', material_id: cement, from_location_id: site, to_location_id: warehouse, quantity: '1', carried_by: 'Luis', occurred_on: '2026-01-22', from_budget_category_id: part });
+  await synchronize();
+  expect(await run(sql`select sum(amount_cents)::int as cost from cost_entries where budget_category_id = ${part}`)).toEqual([{ cost: 0 }]);
+  // Of two lines, the one of the latest day, even if an older one arrives after.
+  const roof = await add('budget_categories', { project_id: company.project, name: 'Losa' });
+  await captureMove(store, carry('2', { occurred_on: '2026-01-23', budget_category_id: roof }));
+  await captureMove(store, carry('1', { budget_category_id: part }));
+  await synchronize();
+  await expect.poll(async () => { await synchronize(); return suggested(); }, { timeout: 15_000 }).toEqual([[false, null], [true, roof]]);
+  const { userId } = (await currentIdentity())!;
+  const { changes } = await (await PULL(new Request(`https://app.test/?${new URLSearchParams({ user_id: userId, organization_id: company.id })}`))).json();
+  const { record } = changes.find((one: { type: string }) => one.type === 'material');
+  expect(record.places.find((one: { location_id: string }) => one.location_id === site)).toEqual({ location_id: site, quantity: '7', minimum_quantity: null, budget_category_id: roof });
+  expect(JSON.stringify(record)).not.toMatch(/cost|cents/);
 });
 
 test('a count that comes from a queue is refused, because what it compares with may be old', async () => {

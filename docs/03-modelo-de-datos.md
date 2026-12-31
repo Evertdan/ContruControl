@@ -63,6 +63,7 @@ erDiagram
 | Recepción de material en bodega | No | No | `payables` |
 | Traslado de bodega a obra | No | Sí, al último costo | No |
 | Regreso de obra a bodega | No | Sí, en negativo | No |
+| Existencia inicial en obra | No | Solo si aún no estaba en sus gastos | No |
 | Consumo dentro de la obra | No | No, ya se cargó al entrar | No |
 | Pago a proveedor | Salida | No | Reduce `payables` |
 | Adelanto a trabajador | Salida | No | Saldo del trabajador |
@@ -923,12 +924,19 @@ CREATE TABLE stock_movements (LIKE _base INCLUDING ALL,
   reason text,
   budget_category_id uuid,
   counted_quantity numeric(14,4) CHECK (counted_quantity >= 0),
+  -- De qué partida sale un traslado; budget_category_id es la de la obra que recibe.
+  from_budget_category_id uuid,
+  -- Si la existencia inicial de una obra ya estaba en sus gastos. Vacío: no se preguntó.
+  is_in_costs boolean,
   CHECK (from_location_id IS DISTINCT FROM to_location_id),
   CHECK (type <> 'transfer' OR (from_location_id IS NOT NULL AND to_location_id IS NOT NULL)),
   CHECK (type <> 'consumption' OR (from_location_id IS NOT NULL AND to_location_id IS NULL)),
   CHECK (type <> 'reception' OR (from_location_id IS NULL AND reception_item_id IS NOT NULL)),
   CHECK (type <> 'adjustment' OR (reason IS NOT NULL AND (from_location_id IS NULL OR to_location_id IS NULL))),
   CHECK (counted_quantity IS NULL OR type = 'adjustment'),
+  CHECK (from_budget_category_id IS NULL OR type = 'transfer'),
+  CHECK (is_in_costs IS NULL OR type = 'adjustment'),
+  FOREIGN KEY (organization_id, from_budget_category_id) REFERENCES budget_categories(organization_id, id),
   FOREIGN KEY (organization_id, budget_category_id) REFERENCES budget_categories(organization_id, id),
   FOREIGN KEY (organization_id, material_id) REFERENCES materials(organization_id, id),
   FOREIGN KEY (organization_id, from_location_id) REFERENCES inventory_locations(organization_id, id),
