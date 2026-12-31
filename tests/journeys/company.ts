@@ -12,7 +12,7 @@ export const row = (page: Page, text: string | RegExp) => page.locator('li, tr')
 export const expectText = (page: Page, text: string) => expect(page.getByText(text, { exact: true }).filter({ visible: true }).first()).toBeVisible();
 
 /** Each amount beside its name, in one part of the screen or in all of it. */
-export async function expectFacts(page: Page, region: string | undefined, amounts: Record<string, string>) {
+export async function expectFacts(page: Page, region: string | RegExp | undefined, amounts: Record<string, string>) {
   const scope = region ? page.getByRole('region', { name: region }) : page.locator('body');
   for (const [name, amount] of Object.entries(amounts)) await expect(scope.locator('dl > div').filter({ has: page.getByText(name, { exact: true }) })).toContainText(amount);
 }

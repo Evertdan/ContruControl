@@ -110,7 +110,7 @@ test('attendance, payroll with an advance, signatures and payment', async ({ pag
 
   // The project costs what was worked, and only what was paid went out: 70,055.00 − 1,832.89 = 68,222.11.
   await page.goto(`/proyectos/${project}`);
-  await expectFacts(page, 'Dinero, sin IVA', { Ejercido: '$1,832.89', Disponible: '$68,222.11' });
+  await expectFacts(page, /^Dinero/, { Ejercido: '$1,832.89', Disponible: '$68,222.11' });
   await expectFacts(page, 'Flujo de efectivo, con IVA', { Salió: '$1,532.64' });
 
   // A paid day does not change, neither on the screen of the resident nor asking the server.

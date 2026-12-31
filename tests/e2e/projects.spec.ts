@@ -103,7 +103,7 @@ test('a project shows its progress and money, and its people are changed', async
   await expect(page.getByText('Desfasada')).toBeVisible();
   await expect(page.getByText('$106,250.00')).toBeVisible();
   await expect(page.getByText('Hay 2 gastos por autorizar: $1,500.00. Todavía no se suman.')).toBeVisible();
-  await expect(page.getByText('5 ene 2026')).toBeVisible();
+  await expect(page.getByText('5 ene 2026', { exact: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Cambiar', exact: true }).click();
   await page.getByRole('checkbox', { name: /María Pérez/ }).uncheck();
@@ -276,6 +276,43 @@ test('a project offers its shortcuts by role and state, and the budget on a desk
   await expect(page.getByRole('heading', { name: 'Datos de la obra' })).toBeVisible();
   await expect(estimate).toHaveCount(0);
   await expect(link('Editar presupuesto')).toHaveCount(0);
+});
+
+test('a project has its drawing and sections as rows on a phone, and its header and cards on a desktop', async ({ page, isMobile }) => {
+  await enter(page);
+  const line = { id: null, name: 'Sin partida', budget_cents: 0, spent_cents: 9_00, committed_cents: 0, available_cents: -9_00, status: 'over' };
+  const base = `**/api/projects/${garcia.id}`;
+  await page.route(base, (route) => route.fulfill({ json: detail }));
+  const parts = { summary: money, 'budget-report': { project: garcia, lines: [line], totals: line }, members: { version: 3, members: [maria] }, employees: { version: 3, employees: [maria, luis] } };
+  for (const [part, json] of Object.entries(parts)) await page.route(`${base}/${part}`, (route) => route.fulfill({ json }));
+  await page.route('**/api/purchase-orders?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, counts: { pending_approval: 1, to_receive: 1 } } }));
+  await page.route('**/api/estimates?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, counts: { draft: 1, sent: 1, approved: 1, rejected: 0, paid: 0, cancelled: 0 } } }));
+  await page.goto(`/proyectos/${garcia.id}`);
+  const tabs = page.getByRole('navigation', { name: 'Secciones de la obra' });
+  await expect(page.getByRole('heading', { name: 'Datos de la obra' })).toBeVisible();
+  const report = page.getByRole('link', { name: /^Reporte de obra/ });
+  await expect(report).toHaveAttribute('href', `/reportes/obra?obra=${garcia.id}`);
+  if (isMobile) {
+    await expect(page.locator('img[src="/ilustraciones/casa.svg"]')).toBeVisible();
+    await expect(tabs.getByRole('link')).toHaveText(['Resumen', 'Presupuesto', 'Gastos', 'Bitácora']);
+    await expect(page.getByText(/^Familia García · (día|empieza)/).filter({ visible: true })).toBeVisible();
+    for (const [name, path] of [['Personal 2 personas asignadas', '/personal'], ['Pedidos 2 abiertos', '/pedidos'], ['Estimaciones 2 emitidas', '/estimaciones'], ['Fotos Fotos de avance', '/fotos']]) await expect(page.getByRole('link', { name: new RegExp(name!.replace(' ', '\\s*')) })).toHaveAttribute('href', `/proyectos/${garcia.id}${path}`);
+    await expect(report).toContainText('PDF para el cliente');
+    await page.setViewportSize({ width: 320, height: 700 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  } else {
+    await expect(page.locator('img[src="/ilustraciones/casa.svg"]')).toHaveCount(0);
+    await expect(tabs.getByRole('link')).toHaveCount(8);
+    await expect(seen(page, 'Familia García · Pachuca · Inició el 5 ene 2026 · 90 días')).toBeVisible();
+    for (const name of ['Avance', 'Dinero de la obra, sin IVA', 'Presupuesto por partida']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    await expect(seen(page, 'Importes en MXN, sin IVA')).toBeVisible();
+    const state = await seen(page, 'Activa').boundingBox();
+    expect(state!.y).toBeLessThan((await tabs.boundingBox())!.y);
+    await expect(page.getByRole('link', { name: /personas asignadas/ })).toHaveCount(0);
+  }
+  await expect(tabs.getByRole('link', { name: 'Resumen' })).toHaveCSS('border-bottom-width', '3px');
+  await expect(tabs.getByRole('link', { name: 'Resumen' })).toHaveCSS('border-top-width', '0px');
+  expect(await violations(page)).toEqual([]);
 });
 
 test('a suspension has its usual reasons, a cancellation says what was collected, and what is missing has its list', async ({ page }) => {

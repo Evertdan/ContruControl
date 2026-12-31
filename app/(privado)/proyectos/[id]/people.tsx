@@ -20,7 +20,7 @@ export function People({ id }: { id: string }) {
   const [isEditing, setIsEditing] = useState(false);
   return (
     <section className="cc-card cc-section" aria-labelledby="people">
-      <div className="cc-split"><h2 id="people">Gerente y residente</h2>{team?.available && <Button variant="tertiary" onClick={() => setIsEditing(true)}>Cambiar</Button>}</div>
+      <div className="cc-split cc-split--wrap"><h2 id="people">Gerente y residente</h2>{team?.available && <Button variant="tertiary" onClick={() => setIsEditing(true)}>Cambiar</Button>}</div>
       {status === undefined && <LoadingList label="Cargando a las personas" />}
       {status !== undefined && !team && <LoadProblem status={status} title="No pudimos cargar a las personas" onRetry={reload} />}
       {team?.members.length === 0 && <p className="cc-note">Nadie está asignado todavía.</p>}

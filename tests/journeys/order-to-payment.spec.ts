@@ -101,7 +101,7 @@ test('order, authorization, a short delivery, the rest, inventory and payment', 
   await expectFacts(page, undefined, { Debes: '$12,613.81' });
   await page.goto(`/proyectos/${project}`);
   // Both add up to the order, without VAT, to the cent.
-  await expectFacts(page, 'Dinero, sin IVA', { Ejercido: '$10,873.97', Comprometido: '$8,593.91' });
+  await expectFacts(page, /^Dinero/, { Ejercido: '$10,873.97', Comprometido: '$8,593.91' });
 
   // Then the rest, with what came damaged before.
   await openDelivery(resident, order, { 'Cemento gris': '35', Arena: '4.7' });
@@ -120,7 +120,7 @@ test('order, authorization, a short delivery, the rest, inventory and payment', 
   await page.goto('/finanzas/pagar');
   await expect(page.getByText('No debes nada')).toBeVisible();
   await page.goto(`/proyectos/${project}`);
-  await expectFacts(page, 'Dinero, sin IVA', { Ejercido: '$19,467.88', Comprometido: '$0.00' });
+  await expectFacts(page, /^Dinero/, { Ejercido: '$19,467.88', Comprometido: '$0.00' });
   await expectFacts(page, 'Flujo de efectivo, con IVA', { Entró: '$0.00', Salió: '$22,582.74' });
 
   // What stayed in the base, to the cent.
