@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -57,4 +57,9 @@ test('a push always shows something, and touching it opens the app', async () =>
   await fire('notificationclick', { notification: { close } });
   expect(openWindow).toHaveBeenCalledWith('/avisos');
   expect([openWindow.mock.calls.length, focus.mock.calls.length, close.mock.calls.length]).toEqual([1, 1, 2]);
+});
+
+test('it keeps every drawing of the app', () => {
+  const kept = /const drawings = \[(.*?)\]/.exec(readFileSync('public/sw.js', 'utf8'))![1]!.match(/[\w-]+/g)!.map((name) => `${name}.svg`);
+  expect(kept.sort()).toEqual(readdirSync('public/ilustraciones').sort());
 });

@@ -79,6 +79,13 @@ async function openInAirplaneMode(device, page) {
     if (online) failures.push('android modo avión: el teléfono todavía tenía red');
     await page.goto('about:blank');
     await page.goto('https://contrucontrol.test/', { waitUntil: 'load', timeout: 60_000 });
+    // A phone that has not seen the welcome shows it first, with its drawing.
+    const skip = page.getByRole('button', { name: 'Saltar' });
+    await page.locator('h1').first().waitFor();
+    if (await skip.isVisible()) {
+      if (!(await page.locator('main img').evaluate((image) => image.complete && image.naturalWidth > 0))) failures.push('android modo avión: la bienvenida no mostró su dibujo');
+      await skip.click();
+    }
     if (!(await page.locator('h1 img').evaluate((image) => image.complete && image.naturalWidth > 0))) failures.push('android modo avión: la app no abrió completa');
     await painted(page);
     const image = await steadyScreen(device, Buffer.alloc(0));
