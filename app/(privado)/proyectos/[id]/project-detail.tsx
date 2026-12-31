@@ -11,6 +11,8 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
+import type { TaxKind } from '@/core/shared/tax-kind';
+import { LicenceTip } from '../../cotizaciones/nueva/tax-kind-fields';
 import { type ProjectStatus, StatusBadge } from '../project-status';
 import { ChangeStatus, targetsOf } from './change-status';
 import { People } from './people';
@@ -20,7 +22,7 @@ import { Summary } from './summary';
 import { dayOf, useIsDesktop } from './use-project-header';
 
 export type Project = {
-  id: string; version: number; status: ProjectStatus; status_reason: string | null; name: string; client_name: string; description: string | null; location: string; start_date: string; execution_days: number; payment_terms?: string | null;
+  id: string; version: number; status: ProjectStatus; status_reason: string | null; name: string; client_name: string; description: string | null; location: string; start_date: string; execution_days: number; payment_terms?: string | null; /** Not for a resident. */ tax_kind?: TaxKind;
 };
 
 export function ProjectDetail({ id }: { id: string }) {
@@ -78,6 +80,7 @@ export function ProjectDetail({ id }: { id: string }) {
           <section className="cc-card cc-section" aria-labelledby="about">
             <h2 id="about">Datos de la obra</h2>
             <dl className="cc-facts">{facts!.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+            {project.tax_kind === 'exempt' && <LicenceTip />}
             <div className="cc-row">
               {permissions['project.update'][organization.role] && <Link className="cc-btn cc-btn--tertiary" href={`/proyectos/${id}/editar`}>Editar datos</Link>}
               {canChange && <Button variant="tertiary" onClick={() => { setNotice(undefined); setIsChanging(true); }}>Cambiar estado</Button>}

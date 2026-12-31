@@ -221,6 +221,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 ### IVA
 
 - Cada cotización y cada obra guardan su tipo: **General**, con la tasa de la empresa, o **Exenta**. La obra copia el de su cotización. Lo guardado antes de esta regla es General.
+- La app propone Exenta si la persona contesta «sí» a las dos preguntas: si es para vivienda y si su empresa construye o amplía con mano de obra y materiales. Con un «no» propone General. La persona decide: una respuesta no cambia el tipo que ya eligió.
 - Exenta no es 0 %: su tasa se guarda en cero, pero los documentos dicen «Exento de IVA».
 - En una cotización exenta, el IVA de los materiales es costo: costo × parte de material × tasa. Se reparte en el precio de todos los conceptos, y la utilidad se calcula sobre el costo con ese IVA. Al crear la obra pasa a su presupuesto. El cliente no ve la parte de material ni su IVA.
 - El tipo solo cambia en borrador: una cotización enviada queda como está.

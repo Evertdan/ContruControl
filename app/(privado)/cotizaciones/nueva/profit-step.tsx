@@ -1,9 +1,9 @@
 'use client';
 import { TextAreaField, TextField } from '@/components/ui/field';
-import { type Draft, priceOf } from '@/core/quotes/domain/draft';
+import { type Draft, hasShare, priceOf } from '@/core/quotes/domain/draft';
 import { formatMxn, marginBp } from '@/core/shared/money';
 import { numberText } from '@/core/shared/number';
-import { toPercent } from '@/core/shared/percent';
+import { taxLabel } from '@/core/shared/tax-kind';
 
 const terms = ['50 % de anticipo y 50 % al finalizar', 'Quincenal', 'Por avance'];
 type Props = { draft: Draft; taxRate: string; errors: Record<string, string>; onChange: (change: Partial<Draft>) => void };
@@ -11,6 +11,7 @@ type Props = { draft: Draft; taxRate: string; errors: Record<string, string>; on
 /** The price for the client. It is a preview: the server calculates it again when it is saved. */
 export function ProfitStep({ draft, taxRate, errors, onChange }: Props) {
   const price = priceOf(draft, taxRate);
+  const isExempt = draft.tax_kind === 'exempt';
   const markup = Number(numberText(draft.markup));
   return (
     <>
@@ -21,6 +22,7 @@ export function ProfitStep({ draft, taxRate, errors, onChange }: Props) {
         {price && (
           <dl className="cc-totals">
             <dt>Costo</dt><dd>{formatMxn(price.cost)}</dd>
+            {isExempt && <><dt>Incluye IVA de los materiales</dt><dd>{formatMxn(price.materialTax)}</dd></>}
             <dt>Utilidad</dt><dd>{formatMxn(price.profit)}</dd>
             <dt>Margen sobre venta</dt><dd>{price.subtotal > 0n ? `${Number(marginBp(price.subtotal, price.cost)) / 100} %` : '—'}</dd>
           </dl>
@@ -31,10 +33,10 @@ export function ProfitStep({ draft, taxRate, errors, onChange }: Props) {
         {price ? (
           <dl className="cc-totals" aria-live="polite">
             <dt>Subtotal</dt><dd>{formatMxn(price.subtotal)}</dd>
-            <dt>IVA {toPercent(taxRate)} %</dt><dd>{formatMxn(price.tax)}</dd>
+            <dt>{taxLabel({ ...draft, tax_rate: taxRate })}</dt><dd>{formatMxn(price.tax)}</dd>
             <dt><strong>Total</strong></dt><dd><strong>{formatMxn(price.total)}</strong></dd>
           </dl>
-        ) : <p className="cc-note">Escribe tu utilidad y revisa las cantidades para ver el precio.</p>}
+        ) : <p className="cc-note">Escribe tu utilidad y revisa las cantidades para ver el precio.{isExempt && !hasShare(draft.material_share) && ' Revisa la parte del costo que es material, de 0 a 100: está en los datos de la obra.'}</p>}
       </section>
       <section className="cc-form" aria-label="Condiciones">
         <h2>Condiciones</h2>

@@ -72,7 +72,7 @@ export function ClientSummary({ summary: { status, data, reload }, children }: {
               columns={[
                 { key: 'folio', header: 'Folio', cell: (one) => <Link href={`/cotizaciones/${one.id}`}>{one.folio ?? 'Borrador'}</Link> },
                 { key: 'name', header: 'Concepto', cell: (one) => <span className="cc-breaks">{one.project_name}</span> },
-                { key: 'total', header: 'Total con IVA', numeric: true, cell: (one) => money(one.total_cents) },
+                { key: 'total', header: 'Total', numeric: true, cell: (one) => money(one.total_cents) },
                 { key: 'status', header: 'Estado', cell: (one) => <QuoteBadge status={one.status} /> },
               ]}
             />

@@ -18,6 +18,7 @@ import { formatMxn, mul } from '@/core/shared/money';
 import { toPercent } from '@/core/shared/percent';
 import { permissions } from '@/core/shared/permissions';
 import { type TaxKind, taxLabel, withTax } from '@/core/shared/tax-kind';
+import { LicenceTip } from '../nueva/tax-kind-fields';
 import { type QuoteStatus, StatusBadge } from '../quote-status';
 import { Convert } from './convert';
 import { Duplicate } from './duplicate';
@@ -72,6 +73,7 @@ export function QuoteDetail({ id }: { id: string }) {
             {quote.expires_on && <p className="cc-note">Válida hasta el {formatDay(quote.expires_on)}</p>}
             <StatusBadge status={quote.status} />
           </section>
+          {quote.tax_kind === 'exempt' && <LicenceTip />}
           <div className="cc-company">
             <section className="cc-card" aria-labelledby="only-you">
               <h2 id="only-you">Solo tú ves esto</h2>
