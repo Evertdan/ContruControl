@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,6 @@ import { SelectField, TextAreaField, TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { canPass, type Status } from '@/core/equipment/domain/status';
-import { todayIn } from '@/core/shared/dates';
 import { type Equipment, placeOf, states } from '../equipment';
 import { ProjectField } from '../equipment-form';
 
@@ -18,7 +18,7 @@ const isOld = (code: string | undefined) => ['VERSION_CONFLICT', 'INVALID_TRANSI
 export function Assign({ equipment, onClose, onDone }: Props) {
   const { busy, problem, send } = useSend();
   const [id] = useState(() => crypto.randomUUID());
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;

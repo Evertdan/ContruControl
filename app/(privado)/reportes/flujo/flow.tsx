@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ExportList } from '@/components/files/export-list';
@@ -13,7 +14,6 @@ import { useList } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
 import { expenseCategories, incomeCategories } from '@/core/finance/domain/expense';
 import { monthPeriod, type Period } from '@/core/finance/domain/period';
-import { todayIn } from '@/core/shared/dates';
 import { ChoosePeriod, periodTitle } from '../../finanzas/period';
 import { money } from '../../finanzas/movement-status';
 
@@ -26,7 +26,7 @@ const estimated = (cents: number | null) => (cents === null ? 'Sin presupuesto' 
 
 /** Money that came in and went out. It is never called profit: that is the result of each project, below. */
 export function Flow() {
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [period, setPeriod] = useState<Period>(() => monthPeriod(today));
   const [project, setProject] = useState('');
   const [open, setOpen] = useState<'period' | 'pdf'>();

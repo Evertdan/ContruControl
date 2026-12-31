@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
@@ -6,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
-import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import type { StepProps } from './actions';
@@ -17,8 +17,8 @@ const periods = [['day', 'Día', 'día'], ['week', 'Semana', 'semana'], ['month'
 export function Rent({ tool, onClose, onDone }: StepProps) {
   const { busy, problem, send } = useSend();
   const [id] = useState(() => crypto.randomUUID());
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
   const canCollect = permissions['income.create'][useMember().organization.role] === 'organization';
+  const today = useToday();
   const [period, setPeriod] = useState<(typeof periods)[number][0]>('week');
   const [wrong, setWrong] = useState<Record<string, string>>({});
   const errors = { ...problem?.fields, ...wrong };

@@ -10,7 +10,7 @@ import { type Me, offlinePages, recall, remember } from './remembered';
 import { SignOut } from './sign-out';
 
 export type Limits = { auto_approve_limit_cents: number; manager_approve_limit_cents: number };
-export type Organization = { id: string; name: string; role: Role; project_ids: string[]; read_only_since: string | null; limits: Limits };
+export type Organization = { id: string; name: string; role: Role; project_ids: string[]; read_only_since: string | null; /** Missing in what a phone kept before it was sent. */ timezone?: string; limits: Limits };
 export type Member = { name: string; organization: Organization; userId: string; /** What is shown is what the phone remembers. */ isOffline: boolean; /** Reads it again after changing what every screen shows. */ reload: () => void };
 
 const Context = createContext<Member | null>(null);

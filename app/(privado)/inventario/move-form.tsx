@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -8,7 +9,6 @@ import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { useLoad } from '@/components/use-load';
-import { todayIn } from '@/core/shared/dates';
 import { numberText } from '@/core/shared/number';
 import { captureMove, isLess, type readMaterials, stockAfter } from '@/lib/offline/inventory';
 import type { Tool } from './herramienta/tool';
@@ -23,7 +23,7 @@ const amount = /^\d{1,10}(\.\d{1,4})?$/;
 export function MoveForm({ kind, materials, places, materialId, onSaved, isWide, footer, back }: Props) {
   const { store, syncNow } = useOffline();
   const budgets = useRecords<{ id: string; categories: { id: string; name: string }[] }>('budget');
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [chosen, setChosen] = useState(() => (materials.some(({ id }) => id === materialId) ? materialId : ''));
   const [from, setFrom] = useState(() => (places.length === 1 ? places[0]!.id : ''));
   const [to, setTo] = useState('');

@@ -1,10 +1,10 @@
 'use client';
-import { useState } from 'react';
+import { useToday } from '@/components/navigation/today';
 import { useMember } from '@/components/navigation/member';
 import { Progress } from '@/components/ui/progress';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
-import { formatDay, todayIn } from '@/core/shared/dates';
+import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 
 type Props = { id: string; name: string; note: string; withCollected: boolean };
@@ -12,7 +12,7 @@ type Props = { id: string; name: string; note: string; withCollected: boolean };
 /** What the client will see. Each part is asked for only if this person can read it. */
 export function Preview({ id, name, note, withCollected }: Props) {
   const { organization: { role } } = useMember();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   return (
     <section className="cc-card cc-section" aria-label="Vista previa del reporte">
       <div className="cc-split">

@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { Receipts } from '@/components/files/receipts';
 import { Screen } from '@/components/navigation/screen';
@@ -8,7 +9,6 @@ import { TextAreaField, TextField } from '@/components/ui/field';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
 import { numberText } from '@/core/shared/number';
 import type { Prepared } from '@/lib/offline/photos';
@@ -41,7 +41,7 @@ function Form({ one, footer, onDone }: { one: Equipment; footer: HTMLElement | n
   const { busy, problem, send } = useSend();
   // The same while it is open: a lost answer does not register two services.
   const [id] = useState(() => crypto.randomUUID());
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [meter, setMeter] = useState(() => Number(one.meter_value).toLocaleString('es-MX'));
   const [cost, setCost] = useState('');
   const [files, setFiles] = useState<Prepared[]>([]);

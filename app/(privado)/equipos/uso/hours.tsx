@@ -1,11 +1,11 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { PickPhotos } from '@/components/files/pick-photos';
 import { useOffline } from '@/components/offline/sync';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
-import { todayIn } from '@/core/shared/dates';
 import { dec, decimalText, usageCharge } from '@/core/shared/money';
 import { numberText } from '@/core/shared/number';
 import { captureUse } from '@/lib/offline/equipment';
@@ -26,7 +26,7 @@ type Props = { machine: Machine; onSaved: (operation: string) => void; footer: H
 export function Hours({ machine, onSaved, footer, back }: Props) {
   const isWide = useIsWide();
   const { store, syncNow } = useOffline();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [[projectId, lineId], setPlace] = useState<[string, string]>([machine.project_id ?? '', '']);
   const [said, setSaid] = useState({ start: Number(machine.meter_value).toLocaleString('es-MX'), end: '', hours: '', day: today });
   const [files, setFiles] = useState<Prepared[]>([]);

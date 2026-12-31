@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
+import { useToday } from '@/components/navigation/today';
 import { momentName } from '@/components/offline/describe';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
-import { todayIn } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { PhotoList } from '../../inventario/photos';
@@ -81,7 +81,7 @@ export function EquipmentDetail({ id }: { id: string }) {
 /** The cost of an hour, apart. A desktop also has here its meter and what was spent this month, for who sees costs. */
 function Figures({ equipment }: { equipment: Equipment }) {
   const { data } = useLoad<{ spent_this_month_cents?: number }>(`/api/equipment/${equipment.id}/events?limit=1`);
-  const [month] = useState(() => new Intl.DateTimeFormat('es-MX', { month: 'long', timeZone: 'UTC' }).format(new Date(todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()))));
+  const month = new Intl.DateTimeFormat('es-MX', { month: 'long', timeZone: 'UTC' }).format(new Date(useToday()));
   const hour = equipment.hourly_cost?.total_cents;
   const left = Number(equipment.next_maintenance_meter) - Number(equipment.meter_value);
   const spent = data?.spent_this_month_cents;

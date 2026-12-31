@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
@@ -13,7 +14,6 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import type { DayFraction } from '@/core/people/domain/attendance';
 import { workerStatuses, type WorkerStatus } from '@/core/people/domain/worker';
-import { todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { ProjectTabs } from '../project-tabs';
@@ -28,7 +28,7 @@ const attendance = <Link className="cc-btn cc-btn--secondary" href="/personal/as
 /** The people of a project and who came today. */
 export function Crew({ id }: { id: string }) {
   const { role } = useMember().organization;
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const { name, place, changeStatus, change } = useProjectHeader(id);
   const { status, data: crew, reload } = useLoad<CrewOf>(`/api/projects/${id}/employees`);
   const list = useLoad<Today>(`/api/attendance?project_id=${id}&date=${today}`).data;

@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Screen } from '@/components/navigation/screen';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { type LogType, logTypes } from '@/core/daily-logs/domain/daily-log';
-import { formatDay, todayIn } from '@/core/shared/dates';
+import { formatDay } from '@/core/shared/dates';
 import type { LogOf } from '@/lib/offline/daily-logs';
 import { useLog } from '../use-log';
 import { ClosedDay } from './closed-day';
@@ -23,7 +24,7 @@ type Place = { projectId?: string; date: string; type: LogType; id: string };
 export function CaptureLog() {
   const { store, isUnavailable } = useOffline();
   const projects = useRecords<Project>('project')?.filter(({ status }) => status === 'active' || status === 'suspended');
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [own] = useState(() => crypto.randomUUID());
   // One that was already started opens again by its id. Without it, the day of today.
   const askedId = useAskedId();

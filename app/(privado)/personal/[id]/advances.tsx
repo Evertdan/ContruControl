@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
@@ -12,7 +13,7 @@ import { useList } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { paymentMethods } from '@/core/finance/domain/expense';
-import { formatDay, todayIn } from '@/core/shared/dates';
+import { formatDay } from '@/core/shared/dates';
 import { centsOf, formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 
@@ -61,7 +62,7 @@ export function Advances({ worker, canGive, isGiving, onGive, onChange }: Props)
 function GiveAdvance({ worker, onDone, onClose }: { worker: Props['worker']; onDone: () => void; onClose: () => void }) {
   const { busy, problem, send } = useSend();
   const earned = useLoad<{ earned_cents: number }>(`/api/salary-advances?employee_id=${worker.id}&state=open&limit=1`).data?.earned_cents;
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   // The same while it is open: a lost answer does not take the money out twice.
   const [id] = useState(() => crypto.randomUUID());
   const [wrong, setWrong] = useState<string>();

@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMember } from '@/components/navigation/member';
@@ -12,7 +13,6 @@ import { DataTable } from '@/components/ui/table';
 import { useAskedId } from '@/components/use-asked-id';
 import { approvalNotice } from '@/core/finance/domain/expense-draft';
 import { amountsOf, checkOrder, type FormDraft, type LineDraft, orderOf } from '@/core/orders/domain/order-draft';
-import { todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { toPercent } from '@/core/shared/percent';
 import { captureOrder, type OrderDraft } from '@/lib/offline/orders';
@@ -34,7 +34,7 @@ export function OrderForm({ draft, suppliers, products, places, slots, onSaved }
   const projects = useRecords<{ id: string; status: string }>('project');
   const [linkedProject, linkedPlace, linkedSupplier, linkedProduct] = [useAskedId('obra'), useAskedId('lugar'), useAskedId('proveedor'), useAskedId('producto')];
   const [id] = useState(() => draft?.id ?? crypto.randomUUID());
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [form, setForm] = useState<FormDraft>(() => {
     // What it was opened to order, if that supplier still sells it.
     const asked = products.filter((one) => one.id === linkedProduct && one.supplier_id === linkedSupplier && !one.archived_at).map((one) => ({ id: crypto.randomUUID(), product_id: one.id, quantity: '', unit_price_cents: undefined, budget_category_id: null }));

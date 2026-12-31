@@ -30,7 +30,7 @@ test('it says who entered, and in the chosen company the role, the projects and 
 
   const company = await createCompany(db);
   session.current = await signIn(company, 'resident');
-  expect((await me()).body.organization).toEqual({ id: session.current.organizationId, name: expect.any(String), role: 'resident', project_ids: [], read_only_since: null, limits: { auto_approve_limit_cents: 200_000, manager_approve_limit_cents: 2_000_000 } });
+  expect((await me()).body.organization).toEqual({ id: session.current.organizationId, name: expect.any(String), role: 'resident', project_ids: [], read_only_since: null, timezone: 'America/Mexico_City', limits: { auto_approve_limit_cents: 200_000, manager_approve_limit_cents: 2_000_000 } });
 
   await company.run((tx) => tx.execute(sql`update team_members set status = 'revoked' where user_id = ${session.current!.userId}`));
   expect(await me()).toMatchObject({ status: 403, body: { error: { code: 'MEMBERSHIP_REVOKED' } } });

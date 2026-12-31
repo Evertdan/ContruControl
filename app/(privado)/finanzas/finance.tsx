@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
@@ -10,7 +11,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useList } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
 import { monthPeriod, type Period } from '@/core/finance/domain/period';
-import { formatDay, todayIn } from '@/core/shared/dates';
+import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { type ListedMovement, MovementList } from './movement-list';
 import { type Filter, noFilter } from './movimientos/empty-filter';
@@ -34,7 +35,7 @@ export function Finance() {
 
 function Panel() {
   const { organization: { role } } = useMember();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [period, setPeriod] = useState<Period>(() => monthPeriod(today));
   const [isChoosing, setIsChoosing] = useState(false);
   const { status, data, reload } = useLoad<Summary>(`/api/finance/summary?from=${period.from}&to=${period.to}`);

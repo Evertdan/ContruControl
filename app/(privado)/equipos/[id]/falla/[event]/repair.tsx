@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import { type FormEvent, useState } from 'react';
 import { Receipts } from '@/components/files/receipts';
 import { useMember } from '@/components/navigation/member';
@@ -13,7 +14,6 @@ import { TextAreaField, TextField } from '@/components/ui/field';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import { todayIn } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
 import { numberText } from '@/core/shared/number';
 import { permissions } from '@/core/shared/permissions';
@@ -60,7 +60,7 @@ export function RepairSheet({ one, failure, onClose }: { one: Equipment; failure
   const { busy, problem, send } = useSend();
   const [done, setDone] = useState<{ expense: Expense }>();
   const invoice = useInvoice();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [cost, setCost] = useState('');
   const [files, setFiles] = useState<Prepared[]>([]);
   const [wrong, setWrong] = useState<string>();

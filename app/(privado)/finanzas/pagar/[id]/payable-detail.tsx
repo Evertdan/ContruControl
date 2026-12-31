@@ -1,4 +1,5 @@
 'use client';
+import { useToday } from '@/components/navigation/today';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
@@ -12,7 +13,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { paymentMethods } from '@/core/finance/domain/expense';
-import { addDays, formatDay, todayIn } from '@/core/shared/dates';
+import { addDays, formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { stateOf } from '../../cobro/account';
 import { money } from '../../movement-status';
@@ -21,7 +22,7 @@ import type { Payment, WholePayable } from '../payable';
 /** What is owed of one delivery, and each payment that already went out. */
 export function PayableDetail({ id }: { id: string }) {
   const { status, data: account, reload } = useLoad<WholePayable>(`/api/payables/${id}`);
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const canPay = Boolean(permissions['order.pay'][useMember().organization.role]);
   const [cancelling, setCancelling] = useState<Payment>();
   const state = account && stateOf({ status: account.status, due: account.due_date < today ? 'overdue' : account.due_date <= addDays(today, 7) ? 'soon' : 'later' });

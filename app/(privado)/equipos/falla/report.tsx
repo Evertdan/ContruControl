@@ -2,11 +2,11 @@
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { PickPhotos } from '@/components/files/pick-photos';
+import { useToday } from '@/components/navigation/today';
 import { useOffline } from '@/components/offline/sync';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/field';
-import { todayIn } from '@/core/shared/dates';
 import { captureFailure, type Report as Said } from '@/lib/offline/equipment';
 import type { Prepared } from '@/lib/offline/photos';
 import { Capture, type Machine } from '../capture';
@@ -19,7 +19,7 @@ export function Report() {
 
 function Form({ machines, chosen, onSaved }: { machines: Machine[]; chosen: string; onSaved: (operation: string) => void }) {
   const { store, syncNow } = useOffline();
-  const [today] = useState(() => todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone, new Date()));
+  const today = useToday();
   const [severity, setSeverity] = useState<Said['severity']>();
   const [files, setFiles] = useState<Prepared[]>([]);
   const [errors, setErrors] = useState<Partial<Record<keyof Said, string>>>({});
