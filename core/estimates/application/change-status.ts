@@ -10,7 +10,7 @@ import { addEstimateAccount, cancelEstimateAccount, collectedAdvance } from '@/d
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields, text } from '@/lib/server/fields';
-import { lockEstimate, shown, type Estimate } from './estimates';
+import { isAllEstimated, lockEstimate, shown, type Estimate } from './estimates';
 
 const version = z.int().positive();
 export const reason = text(500).min(3, 'Escribe el motivo, de al menos 3 letras.');
@@ -46,7 +46,10 @@ export async function sendEstimate(person: AuthContext, id: string, input: unkno
       if (project.status !== 'active') throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. No se puede estimar.');
       // Cancelling a payment after the draft was saved leaves less advance to return.
       const { amortized } = await estimatedMoney(tx, project.id, estimate.id);
-      if (BigInt(estimate.amortization_cents) > 0n && amortized + BigInt(estimate.amortization_cents) > (await collectedAdvance(tx, project.id))) throw new AppError('INVALID_TRANSITION', 'El anticipo cobrado cambió y ya no alcanza para lo que amortiza esta estimación. Edítala y guárdala de nuevo.');
+      const left = (await collectedAdvance(tx, project.id)) - amortized - BigInt(estimate.amortization_cents);
+      if (BigInt(estimate.amortization_cents) > 0n && left < 0n) throw new AppError('INVALID_TRANSITION', 'El anticipo cobrado cambió y ya no alcanza para lo que amortiza esta estimación. Edítala y guárdala de nuevo.');
+      // And collecting it later leaves some that no other estimate would return.
+      if (left > 0n && estimate.amortization_cents < estimate.subtotal_cents && (await isAllEstimated(tx, project))) throw new AppError('INVALID_TRANSITION', 'Ya no queda avance por estimar y hay anticipo por descontar. Edítala y guárdala de nuevo para descontarlo.');
       const folio = estimate.folio ?? (await nextFolio(tx, person.organizationId, 'estimate', (await companyDays(tx, person.organizationId, null)).today));
       await setEstimateStatus(tx, estimate.id, { status: 'sent', reason: null, folio });
       await fixContent(tx, estimate.id);

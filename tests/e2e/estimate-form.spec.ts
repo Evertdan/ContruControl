@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 const [garcia, norte] = [{ id: 'p1', name: 'Casa García' }, { id: 'p2', name: 'Bodega Norte' }];
 const concept = (id: string, name: string, cents: number, more = {}) => ({ id, name, unit: 'lote', category: 'Obra negra', quantity: '1', estimated_quantity: '0', pending_quantity: '1', unit_price_cents: cents, total_price_cents: cents, estimated_cents: 0, ...more });
-const estimable = { items: [concept('c1', 'Cimentación', 25_000_00), concept('c2', 'Muros planta baja', 15_000_00), concept('c3', 'Losa', 10_000_00, { estimated_quantity: '0.5', pending_quantity: '0.5', estimated_cents: 5_000_00 })], contract: { total_cents: 100_000_00, collected_cents: 45_000_00, pending_cents: 55_000_00 }, tax_rate: '0.16', rounding_cents: 0, advance: { rate: '0.3', collected_cents: 30_000_00, amortized_cents: 13_500_00, pending_cents: 16_500_00 } };
+const estimable = { items: [concept('c1', 'Cimentación', 25_000_00), concept('c2', 'Muros planta baja', 15_000_00), concept('c3', 'Losa', 10_000_00, { estimated_quantity: '0.5', pending_quantity: '0.5', estimated_cents: 5_000_00 })], contract: { total_cents: 100_000_00, collected_cents: 45_000_00, pending_cents: 55_000_00, estimated_cents: 45_000_00 }, tax_rate: '0.16', rounding_cents: 0, advance: { rate: '0.3', collected_cents: 30_000_00, amortized_cents: 13_500_00, pending_cents: 16_500_00 } };
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path = '/estimaciones/nueva?obra=p1', { role = 'manager', open = estimable as object, saved = {} as object } = {}) {
@@ -145,4 +145,21 @@ test('saving is at the foot of a phone and beside the title of a desktop', async
   if (isMobile) return;
   const [button, work] = [await save.boundingBox(), await page.getByRole('table').or(page.getByRole('region', { name: 'Trabajo ejecutado' })).first().boundingBox()];
   expect(button!.y + button!.height).toBeLessThan(work!.y);
+});
+
+test('an exempt project has no VAT, and its last estimate returns all that is pending', async ({ page }) => {
+  await open(page, undefined, { open: { ...estimable, tax_kind: 'exempt', tax_rate: '0', items: estimable.items.slice(0, 2), contract: { ...estimable.contract, total_cents: 85_000_00 }, advance: { ...estimable.advance, pending_cents: 41_500_00 } } });
+  await add(page, 'Cimentación');
+  const amounts = page.getByRole('region', { name: 'A cobrar' });
+  await expect(amounts).toContainText('−$7,500.00');
+  await expect(amounts).toContainText('Exento de IVA$0.00');
+  await expect(page.getByText(/IVA 0|con IVA/i)).toHaveCount(0);
+  await page.getByLabel(/Descontar anticipo/).uncheck();
+  await expect(amounts).toContainText('$25,000.00');
+  await add(page, 'Muros planta baja');
+  await expect(page.getByText('Es la última estimación: descuenta el anticipo pendiente, $40,000.00.')).toBeVisible();
+  await expect(page.getByText(/quedan \$1,500.00 de anticipo sin descontar/)).toBeVisible();
+  await expect(page.getByLabel(/Descontar anticipo/)).toHaveCount(0);
+  await expect(amounts).toContainText('−$40,000.00');
+  expect(await violations(page)).toEqual([]);
 });

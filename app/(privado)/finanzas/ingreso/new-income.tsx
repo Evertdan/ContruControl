@@ -13,6 +13,7 @@ import { useSend } from '@/components/use-send';
 import { incomeCategories, paymentMethods } from '@/core/finance/domain/expense';
 import { centsOf } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
+import type { TaxKind } from '@/core/shared/tax-kind';
 
 /** Money that came in and that no account was waiting for. */
 export function NewIncome() {
@@ -22,8 +23,10 @@ export function NewIncome() {
   const { busy, problem, send } = useSend();
   // The same while it is open: a lost answer does not save two.
   const [id] = useState(() => crypto.randomUUID());
+  const [project, setProject] = useState('');
   const [wrong, setWrong] = useState<{ total?: string; occurred_on?: string }>({});
-  const projects = useList<{ id: string; name: string }>('/api/projects', { limit: '100' });
+  const projects = useList<{ id: string; name: string; tax_kind?: TaxKind }>('/api/projects', { limit: '100' });
+  const isExempt = projects.rows?.some((one) => one.id === project && one.tax_kind === 'exempt');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -44,13 +47,13 @@ export function NewIncome() {
         <Alert tone="info">Si un cliente paga una cuenta que ya existe, regístralo desde <Link href="/finanzas/cobro">Por cobrar</Link> para no anotar el dinero dos veces.</Alert>
         {problem && <Alert tone="error" action={problem.code === 'IDEMPOTENCY_CONFLICT' && <Link href={`/finanzas/${id}`}>Ver el ingreso guardado</Link>}>{problem.message}</Alert>}
         {projects.status !== undefined && !projects.rows && <Alert tone="error" action={<Button variant="tertiary" onClick={projects.reload}>Intentar de nuevo</Button>}>No pudimos cargar tus obras.</Alert>}
-        <TextField label="¿Cuánto recibiste?" name="total" inputMode="decimal" autoComplete="off" hint="El total, con IVA." error={wrong.total ?? fields.total_cents} />
+        <TextField label="¿Cuánto recibiste?" name="total" inputMode="decimal" autoComplete="off" hint={isExempt ? 'El total, exento de IVA.' : 'El total, con IVA.'} error={wrong.total ?? fields.total_cents} />
         <fieldset className="cc-choices" aria-describedby={fields.category && 'no-category'}>
           <legend>Categoría</legend>
           <div className="cc-options">{Object.entries(incomeCategories).map(([value, label]) => <label key={value} className="cc-choice"><input type="radio" name="category" value={value} />{label}</label>)}</div>
           {fields.category && <p id="no-category" className="cc-field__error" role="alert">{fields.category}</p>}
         </fieldset>
-        <SelectField label={needsProject ? 'Obra' : 'Obra (opcional)'} name="project_id" defaultValue="" error={fields.project_id}>
+        <SelectField label={needsProject ? 'Obra' : 'Obra (opcional)'} name="project_id" value={project} onChange={(event) => setProject(event.target.value)} error={fields.project_id}>
           <option value="">{needsProject ? 'Elige una obra' : 'Sin obra'}</option>
           {projects.rows?.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
         </SelectField>

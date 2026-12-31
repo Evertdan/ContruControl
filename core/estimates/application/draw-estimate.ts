@@ -1,7 +1,9 @@
 import { formatDay } from '@/core/shared/dates';
 import { measure } from '@/core/shared/measure';
+import { taxLabel } from '@/core/shared/tax-kind';
 import type { EstimateSignature, PrintedEstimate } from '@/db/estimates';
 import { drawCompany, drawFooters, drawTable, drawTotals, ink, margin, money, percent, readable, soft, startPdf, width } from '@/lib/server/pdf';
+import { amortizedRate } from '../domain/progress';
 
 /** Raise it when the design changes: the saved PDFs are drawn again. */
 export const layout = 1;
@@ -33,8 +35,9 @@ export function drawEstimate(saved: PrintedEstimate, logo?: Buffer, signatures: 
   drawTable(pdf, columns, company.color, estimate.items.map((item) => [item.name, percent(item.progress), measure(item.quantity, item.unit), money(item.unit_price_cents), money(item.total_cents)]));
   const totals: [string, number][] = [['Subtotal', estimate.subtotal_cents]];
   if (estimate.rounding_cents !== 0) totals.unshift(['Ajuste por redondeo', estimate.rounding_cents]);
-  if (estimate.amortization_cents !== 0) totals.push([`Anticipo ${percent(estimate.amortization_rate)}`, -estimate.amortization_cents]);
-  drawTotals(pdf, company.color, [...totals, [`IVA ${percent(estimate.tax_rate)}`, estimate.tax_cents]], estimate.total_cents);
+  const rate = amortizedRate(estimate);
+  if (estimate.amortization_cents !== 0) totals.push([rate === undefined ? 'Anticipo pendiente' : `Anticipo ${percent(rate)}`, -estimate.amortization_cents]);
+  drawTotals(pdf, company.color, [...totals, [taxLabel(estimate), estimate.tax_cents]], estimate.total_cents);
   if (estimate.notes) {
     room(48);
     style(10, ink, 'bold').text('Notas', margin, doc.y + 10, { width });

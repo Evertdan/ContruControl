@@ -42,6 +42,17 @@ test('a signed estimate is approved and says what is left to collect', async ({ 
   expect(server.sent).toEqual([{ path: 'decide', body: { version: 3, decision: 'approved' } }]);
 });
 
+test('an exempt estimate says it in place of the VAT, and the last one does not say a rate that is not its own', async ({ page, isMobile }) => {
+  await open(page, { tax_kind: 'exempt', tax_rate: '0', tax_cents: 0, amortization_cents: 20_000_00, total_cents: 17_000_00 });
+  const amounts = page.getByRole('region', { name: 'Importes' });
+  await expect(amounts).toContainText('Exento de IVA$0.00Total$17,000.00');
+  await expect(page.getByText(/IVA 0|con IVA|30%/i)).toHaveCount(0);
+  if (!isMobile) await expect(amounts.getByText('Anticipo pendiente')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await open(page, { tax_kind: 'general', tax_rate: '0', tax_cents: 0 });
+  await expect(amounts).toContainText('IVA 0%');
+});
+
 test('without both signatures it is not approved, and rejecting asks why', async ({ page }) => {
   const server = await open(page, { signatures: [sign('client', 'Juan García')] });
   await expect(page.getByText('Firma el contratista')).toBeVisible();

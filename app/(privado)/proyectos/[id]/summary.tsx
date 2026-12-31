@@ -5,12 +5,13 @@ import { Progress } from '@/components/ui/progress';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { formatMxn } from '@/core/shared/money';
+import type { TaxKind } from '@/core/shared/tax-kind';
 import { StatusBadge } from '../project-status';
 import { BudgetTable, type Report } from './presupuesto/line';
 import { useIsDesktop } from './use-project-header';
 
 type Money = {
-  is_out_of_step: boolean; estimated_profit_cents: number | null; physical_progress: string | null; financial_progress: string; pending_expenses: { count: number; total_cents: number }; cash: { in_cents: number; out_cents: number; flow_cents: number };
+  tax_kind?: TaxKind; is_out_of_step: boolean; estimated_profit_cents: number | null; physical_progress: string | null; financial_progress: string; pending_expenses: { count: number; total_cents: number }; cash: { in_cents: number; out_cents: number; flow_cents: number };
   /** What is charged apart from the contract. */ extras_cents?: number; /** Only of a cancelled project. */ owed?: { receivable_cents: number; payable_cents: number };
 } & Record<'contract_cents' | 'budget_cents' | 'spent_cents' | 'committed_cents' | 'available_cents', number>;
 
@@ -30,6 +31,8 @@ export function Summary({ id, children }: { id: string; /** What a phone has bet
   const facts = (rows: [string, number][]) => rows.map(([label, cents]) => <div key={label}><dt>{label}</dt><dd>{money(cents)}</dd></div>);
   const { cash, owed, extras_cents: extras = 0 } = data;
   const waiting = data.pending_expenses.count > 0 && <p className="cc-note">{data.pending_expenses.count === 1 ? 'Hay 1 gasto' : `Hay ${data.pending_expenses.count} gastos`} por autorizar: {money(data.pending_expenses.total_cents)}. Todavía no se suman.</p>;
+  const isExempt = data.tax_kind === 'exempt';
+  const exempt = isExempt && <p className="cc-note">Lo que cobras de esta obra es exento de IVA.</p>;
   return (
     <>
       <div className="cc-grid">
@@ -43,8 +46,9 @@ export function Summary({ id, children }: { id: string; /** What a phone has bet
         </section>
         {owed ? (
           <section className="cc-card cc-section" aria-labelledby="result">
-            <h2 id="result">Resultado, con IVA</h2>
+            <h2 id="result">{isExempt ? 'Resultado' : 'Resultado, con IVA'}</h2>
             <dl className="cc-facts">{facts([['Cobrado', cash.in_cents], ['Gastado', cash.out_cents], ['Por cobrar', owed.receivable_cents], ['Por pagar', owed.payable_cents]])}</dl>
+            {exempt}
             {waiting}
           </section>
         ) : (
@@ -70,11 +74,12 @@ export function Summary({ id, children }: { id: string; /** What a phone has bet
       {!owed && (
         <div className="cc-grid">
           <section className="cc-card cc-section" aria-labelledby="cash">
-            <h2 id="cash">Flujo de efectivo, con IVA</h2>
+            <h2 id="cash">{isExempt ? 'Flujo de efectivo' : 'Flujo de efectivo, con IVA'}</h2>
             <dl className="cc-facts">
               {facts([['Entró', data.cash.in_cents], ['Salió', data.cash.out_cents]])}
               <div className="cc-facts__total"><dt>Flujo</dt><dd>{money(data.cash.flow_cents)}</dd></div>
             </dl>
+            {exempt}
             {waiting}
           </section>
         </div>

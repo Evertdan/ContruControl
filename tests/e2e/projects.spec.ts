@@ -147,6 +147,13 @@ test('a cancelled project shows what came in, went out and is owed, and an activ
   await expect(result).toContainText('Hay 2 gastos por autorizar');
   await expect(page.getByText(/Utilidad estimada|Flujo de efectivo/)).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
+  for (const [status, name] of [['cancelled', 'Resultado'], ['active', 'Flujo de efectivo']]) {
+    [one, amounts] = [{ ...one, status, tax_kind: 'exempt' }, { ...amounts, status, tax_kind: 'exempt', ...(status === 'active' && { owed: undefined }) }];
+    await page.goto(`/proyectos/${garcia.id}`);
+    await expect(page.getByRole('region', { name, exact: true })).toContainText('Lo que cobras de esta obra es exento de IVA.');
+    await expect(page.getByText(/con IVA/)).toHaveCount(0);
+  }
+  expect(await violations(page)).toEqual([]);
 });
 
 test('a resident sees the project without money, and one of somebody else is not found', async ({ page }) => {

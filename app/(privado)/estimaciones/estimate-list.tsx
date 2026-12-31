@@ -32,7 +32,7 @@ export function EstimateList({ q = '', projectId = '' }: { q?: string; projectId
     { key: 'folio', header: 'Folio', cell: (one) => <Link href={`/estimaciones/${one.id}`}>{folio(one)}</Link> },
     !projectId && { key: 'work', header: 'Obra', cell: (one) => one.project_name },
     { key: 'issued', header: 'Emitida', cell: (one) => formatDay(one.issue_date) },
-    seesMoney && { key: 'total', header: 'Total con IVA', numeric: true, cell: (one) => money(one.total_cents) },
+    seesMoney && { key: 'total', header: 'Total', numeric: true, cell: (one) => money(one.total_cents) },
     { key: 'due', header: 'Vence', cell: (one) => (one.status === 'approved' || one.status === 'paid' ? formatDay(one.due_date) : 'Sin aprobar') },
     { key: 'status', header: 'Estado', cell: State },
   ];

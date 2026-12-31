@@ -131,6 +131,10 @@ export async function listProjects(tx: Transaction, { after, limit }: Page, filt
   return rows;
 }
 
+/** Whether some of what this client pays is exempt, among these projects. */
+export const hasExemptProject = async (tx: Transaction, clientId: string, projectIds?: string[]): Promise<boolean> =>
+  (await tx.execute(sql`select 1 from projects where client_id = ${clientId} and tax_kind = 'exempt' and ${among(projectIds)} limit 1`)).rowCount === 1;
+
 /** How many there are in each state, whatever the list is filtered by. */
 export async function countProjects(tx: Transaction, projectIds?: string[]): Promise<Record<SavedProject['status'], number>> {
   const { rows } = await tx.execute<{ status: SavedProject['status']; count: number }>(sql`select status, count(*)::int as count from projects where ${among(projectIds)} group by status`);

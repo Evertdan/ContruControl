@@ -139,7 +139,7 @@ export async function createIncome(person: AuthContext, input: unknown, db: Data
   else if (scope !== 'organization') throw wrong('project_id', 'Elige una obra.');
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
-    await lockExpenses(tx, organizationId, userId, asked.project_id);
+    const project = await lockExpenses(tx, organizationId, userId, asked.project_id);
     const [before] = (await findRecords(tx, incomes, [asked.id])) as unknown as Expense[];
     if (before) {
       if (!isSame(before, person, asked)) throw new AppError('IDEMPOTENCY_CONFLICT', incomes.messages.duplicate);
@@ -149,7 +149,8 @@ export async function createIncome(person: AuthContext, input: unknown, db: Data
     if (asked.project_id && (asked.category === 'advance' || asked.category === 'estimate') && (await hasOpenAccount(tx, asked.project_id, asked.category))) throw wrong('category', 'Esta obra tiene una cuenta por cobrar de este tipo. Registra ahí el cobro.');
     // Its account opens when it is approved, and that same money would be collected again there.
     if (asked.project_id && asked.category === 'estimate' && (await waitsForApproval(tx, asked.project_id))) throw wrong('category', 'Esta obra tiene una estimación sin aprobar. Registra el cobro en su cuenta cuando se apruebe.');
-    const { today, money } = await measure(tx, organizationId, asked);
+    const { today, money: withTax } = await measure(tx, organizationId, asked);
+    const money = project?.tax_kind === 'exempt' ? amounts(asked, '0') : withTax;
     const folio = await nextFolio(tx, organizationId, 'transaction', today);
     const { id, ...rest } = asked;
     const fields: ExpenseFields = { ...rest, ...money, folio, budget_category_id: null, status: 'approved', required_approver: null, decision_reason: null, decided_by: null };

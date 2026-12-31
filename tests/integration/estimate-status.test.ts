@@ -255,3 +255,14 @@ test('an advance that an estimate already returned is not cancelled', async () =
   expect((await ask(CANCEL, id, { version, reason: 'Se rehace sin anticipo' })).status).toBe(200);
   expect(await cancel()).toMatchObject({ status: 'cancelled' });
 });
+
+test('the last one is not sent without the advance that was collected after it was saved', async () => {
+  const { id, version } = await create('100');
+  const advance = randomUUID();
+  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${advance}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', 300000, 48000, 348000)`);
+  expect((await ask(PAY, advance, payment(3_480_00))).status).toBe(201);
+  expect((await ask(SEND, id, { version })).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: expect.stringContaining('anticipo por descontar') });
+  const saved = await ask(PATCH, id, { version, issue_date: '2026-01-22', due_date: '2026-01-29', items: [{ budget_item_id: item, quantity: '100' }] }, 'PATCH');
+  expect(saved.body).toMatchObject({ amortization_cents: 3_000_00, total_cents: 8_120_00 });
+  expect((await ask(SEND, id, { version: saved.body.version })).status).toBe(200);
+});

@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { TaxKind } from '@/core/shared/tax-kind';
 import type { Page } from '@/lib/server/page';
 import type { Letterhead } from '@/lib/server/pdf';
 import { plain } from './clients';
@@ -12,7 +13,7 @@ export type EstimateFields = {
   amortization_rate: string; amortization_cents: number; tax_rate: string; tax_cents: number; total_cents: number;
 };
 export type EstimateItem = { budget_item_id: string; name: string; unit: string; category: string; quantity: string; /** All of the concept, today. */ budget_quantity: string; unit_price_cents: number; total_cents: number };
-export type SavedEstimate = EstimateFields & { id: string; version: number; created_by: string; folio: string | null; status: EstimateStatus; status_reason: string | null; signed_pdf_file_id: string | null; /** Where it is collected, once it is approved. */ receivable_id: string | null };
+export type SavedEstimate = EstimateFields & { id: string; version: number; created_by: string; folio: string | null; status: EstimateStatus; status_reason: string | null; tax_kind: TaxKind; signed_pdf_file_id: string | null; /** Where it is collected, once it is approved. */ receivable_id: string | null };
 
 export const estimates: Kind<EstimateFields> = {
   table: 'estimates',
@@ -20,7 +21,7 @@ export const estimates: Kind<EstimateFields> = {
   action: 'estimate.create',
   fields: ['project_id', 'issue_date', 'due_date', 'notes', 'rounding_cents', 'subtotal_cents', 'amortization_rate', 'amortization_cents', 'tax_rate', 'tax_cents', 'total_cents'],
   columns: sql`id, version, created_by, folio, status, status_reason, signed_pdf_file_id, project_id, issue_date::text as issue_date, due_date::text as due_date, notes, rounding_cents::float8 as rounding_cents, subtotal_cents::float8 as subtotal_cents,
-    trim_scale(amortization_rate)::text as amortization_rate, amortization_cents::float8 as amortization_cents, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents,
+    trim_scale(amortization_rate)::text as amortization_rate, amortization_cents::float8 as amortization_cents, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents, (select p.tax_kind from projects p where p.id = project_id) as tax_kind,
     (select r.id from receivables r where r.source_type = 'estimate' and r.source_id = estimates.id and r.status <> 'cancelled') as receivable_id`,
   messages: { missing: 'No encontramos esta estimación.', duplicate: 'Esa estimación ya existe con otros datos.', changed: 'Alguien cambió esta estimación. Revisa los datos actuales.' },
 };
@@ -73,7 +74,7 @@ export async function isBelowEstimated(tx: Transaction, itemId: string, { quanti
 }
 
 export type PrintedEstimate = Pick<EstimateFields, 'issue_date' | 'due_date' | 'notes' | 'rounding_cents' | 'subtotal_cents' | 'amortization_rate' | 'amortization_cents' | 'tax_rate' | 'tax_cents' | 'total_cents'> & {
-  folio: string | null; project_name: string; client_name: string; company: Letterhead; timezone: string;
+  folio: string | null; project_name: string; client_name: string; company: Letterhead; timezone: string; /** Missing in what was signed before it was kept. */ tax_kind?: TaxKind;
   /** `progress` is the part of the whole concept, from 0 to 1. */
   items: (Pick<EstimateItem, 'name' | 'unit' | 'quantity' | 'unit_price_cents' | 'total_cents'> & Partial<Pick<EstimateItem, 'budget_item_id' | 'category' | 'budget_quantity'>> & { progress: string })[];
 };
@@ -123,7 +124,7 @@ export async function setSignedDocument(tx: Transaction, id: string, fileId: str
 export async function findPrintedEstimate(tx: Transaction, id: string): Promise<PrintedEstimate | undefined> {
   const { rows } = await tx.execute<PrintedEstimate>(sql`
     select e.folio, p.name as project_name, c.name as client_name, ${letterhead} as company, o.timezone, e.issue_date::text as issue_date, e.due_date::text as due_date, e.notes, e.rounding_cents::float8 as rounding_cents, e.subtotal_cents::float8 as subtotal_cents,
-      trim_scale(e.amortization_rate)::text as amortization_rate, e.amortization_cents::float8 as amortization_cents, trim_scale(e.tax_rate)::text as tax_rate, e.tax_cents::float8 as tax_cents, e.total_cents::float8 as total_cents,
+      trim_scale(e.amortization_rate)::text as amortization_rate, e.amortization_cents::float8 as amortization_cents, p.tax_kind, trim_scale(e.tax_rate)::text as tax_rate, e.tax_cents::float8 as tax_cents, e.total_cents::float8 as total_cents,
       (select json_agg(json_build_object('budget_item_id', b.id, 'category', g.name, 'budget_quantity', trim_scale(b.quantity)::text, 'name', b.name, 'unit', b.unit, 'quantity', trim_scale(i.quantity)::text, 'progress', round(i.quantity / b.quantity, 4)::text, 'unit_price_cents', i.unit_price_cents, 'total_cents', i.total_cents) order by g.created_at, g.position, g.id, b.created_at, b.position, b.id)
         from estimate_items i join budget_items b on b.id = i.budget_item_id join budget_categories g on g.id = b.budget_category_id where i.estimate_id = e.id) as items
     from estimates e join projects p on p.id = e.project_id join clients c on c.id = p.client_id join organizations o on o.id = e.organization_id where e.id = ${id}`);

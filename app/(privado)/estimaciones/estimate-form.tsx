@@ -12,11 +12,11 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useAskedId } from '@/components/use-asked-id';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import { type BudgetedItem, measure, percentOf } from '@/core/estimates/domain/progress';
+import { amortizedRate, type BudgetedItem, measure, percentOf } from '@/core/estimates/domain/progress';
 import { addDays } from '@/core/shared/dates';
 import { toPercent } from '@/core/shared/percent';
 import { ConceptSheet } from './concept-sheet';
-import { type Estimable, type Estimate, money } from './estimate';
+import { type Estimable, type Estimate, money, taxOf } from './estimate';
 import { ConceptCards, ConceptTable, type Line } from './estimate-concepts';
 
 /** Saving goes at the foot of a phone and beside the title of a desktop, outside the form that says when it can be done. */
@@ -82,6 +82,7 @@ function Form({ projectId, slots, draft, estimable, onReload }: { projectId: str
   const find = (one: string) => estimable.items.find((item) => item.id === one);
   const [lines, setLines] = useState<Line[]>(() => (draft?.items ?? []).filter((one) => find(one.budget_item_id)).map(({ budget_item_id, quantity }) => ({ id: budget_item_id, percent: percentOf(quantity, find(budget_item_id)!.quantity), quantity })));
   const { advance } = estimable;
+  const pending = advance?.pending_cents ?? 0;
   const [rate, setRate] = useState(draft?.amortization_rate ?? advance?.rate);
   const [isChecked, setIsChecked] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
@@ -97,6 +98,7 @@ function Form({ projectId, slots, draft, estimable, onReload }: { projectId: str
   }
   const { fields = {} } = problem ?? {};
   const isOld = problem?.code === 'VERSION_CONFLICT';
+  const now = measured(estimable, lines, rate);
   const priced = estimable.tax_rate !== undefined;
   const amountOf = (line: Line) => (line.quantity ? measured(estimable, [line], rate)?.items[0]!.total_cents : undefined);
   const concepts = {
@@ -118,15 +120,17 @@ function Form({ projectId, slots, draft, estimable, onReload }: { projectId: str
           <div className="cc-only-desktop">
             <section className="cc-card cc-work" aria-labelledby="work">
               <div className="cc-split"><h2 id="work">Trabajo ejecutado</h2>{add}</div>
-              <ConceptTable {...concepts} total={measured(estimable, lines, rate)?.amounts.subtotal_cents} />
+              <ConceptTable {...concepts} total={now?.amounts.subtotal_cents} />
             </section>
           </div>
           {isChecked && lines.length === 0 && <p className="cc-field__error" role="alert">Agrega al menos un concepto.</p>}
         </div>
         {priced && (
           <div className="cc-section cc-estimate__side">
-            {advance && advance.pending_cents > 0 && Number(rate !== '0' ? rate : advance.rate) > 0 && (
-              <label className="cc-choice"><span><input type="checkbox" checked={rate !== '0'} onChange={({ target }) => setRate(target.checked ? advance.rate : '0')} /> Descontar anticipo, {toPercent(rate !== '0' ? rate! : advance.rate)}%<span className="cc-note cc-block">Quedan {money(advance.pending_cents)} por amortizar</span></span></label>
+            {now && (now.is_last || now.is_complete) && pending > now.amounts.amortization_cents && <Alert tone="warning">Después de esta estimación quedan {money(pending - now.amounts.amortization_cents)} de anticipo sin descontar. Si no habrá otra, el cliente pagaría de más.</Alert>}
+            {pending > 0 && now?.is_last && <p className="cc-note">Es la última estimación: descuenta el anticipo pendiente, {money(now.amounts.amortization_cents)}.</p>}
+            {advance && pending > 0 && !now?.is_last && Number(rate !== '0' ? rate : advance.rate) > 0 && (
+              <label className="cc-choice"><span><input type="checkbox" checked={rate !== '0'} onChange={({ target }) => setRate(target.checked ? advance.rate : '0')} /> Descontar anticipo, {toPercent(rate !== '0' ? rate! : advance.rate)}%<span className="cc-note cc-block">Quedan {money(pending)} por amortizar</span></span></label>
             )}
             <Preview estimable={estimable} lines={lines} rate={rate} />
           </div>
@@ -146,25 +150,26 @@ function Form({ projectId, slots, draft, estimable, onReload }: { projectId: str
 }
 
 /** The same arithmetic as the server, before saving. A resident does not receive prices, so there is nothing to measure. */
-function measured({ items, advance, tax_rate, rounding_cents = 0 }: Estimable, lines: Line[], rate: string | undefined) {
+function measured({ items, advance, contract, tax_rate, rounding_cents = 0 }: Estimable, lines: Line[], rate: string | undefined) {
   if (!advance || !tax_rate || rate === undefined || lines.length === 0 || lines.some(({ quantity }) => !quantity)) return undefined;
   const budget = items.map((one) => ({ ...one, taken: Number(one.estimated_quantity) > 0 ? [{ quantity: one.estimated_quantity, total: String(one.estimated_cents) }] : [] })) as BudgetedItem[];
-  return measure(budget, lines.map((one) => ({ budget_item_id: one.id, quantity: one.quantity! })), { rounding_cents, amortization_rate: rate, tax_rate, pending_advance: BigInt(advance.pending_cents) });
+  return measure(budget, lines.map((one) => ({ budget_item_id: one.id, quantity: one.quantity! })), { rounding_cents, amortization_rate: rate, tax_rate, pending_advance: BigInt(advance.pending_cents), ...(contract && { contract_left: BigInt(contract.total_cents - contract.estimated_cents) }) });
 }
 
 function Preview({ estimable, lines, rate }: { estimable: Estimable; lines: Line[]; rate: string | undefined }) {
-  const { advance, contract, tax_rate } = estimable;
+  const { advance, contract, tax_kind, tax_rate } = estimable;
   const amounts = measured(estimable, lines, rate)?.amounts;
   if (!advance || !tax_rate || !amounts) return null;
   const { subtotal_cents, amortization_cents, tax_cents, total_cents } = amounts;
+  const said = amortizedRate({ subtotal_cents, amortization_cents, amortization_rate: rate! });
   return (
     <>
       <section className="cc-card cc-section" aria-label="A cobrar">
         <h2 className="cc-only-desktop">A cobrar</h2>
         <dl className="cc-facts">
           <div><dt>Trabajo ejecutado</dt><dd>{money(subtotal_cents)}</dd></div>
-          {amortization_cents > 0 && <div><dt><span className="cc-only-phone">Amortización de anticipo</span><span className="cc-only-desktop">Anticipo, {toPercent(rate!)}%</span></dt><dd>−{money(amortization_cents)}</dd></div>}
-          <div><dt>IVA {toPercent(tax_rate)}%</dt><dd>{money(tax_cents)}</dd></div>
+          {amortization_cents > 0 && <div><dt><span className="cc-only-phone">Amortización de anticipo</span><span className="cc-only-desktop">{said === undefined ? 'Anticipo pendiente' : `Anticipo, ${toPercent(said)}%`}</span></dt><dd>−{money(amortization_cents)}</dd></div>}
+          <div><dt>{taxOf(tax_kind, tax_rate)}</dt><dd>{money(tax_cents)}</dd></div>
           <div className="cc-facts__total"><dt><span className="cc-only-phone">A cobrar</span><span className="cc-only-desktop">Total</span></dt><dd>{money(total_cents)}</dd></div>
         </dl>
       </section>

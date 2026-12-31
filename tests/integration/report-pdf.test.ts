@@ -163,6 +163,22 @@ describe('of a project and of a client', () => {
     expect(text).not.toContain('Barda');
   });
 
+  test('an exempt project never says that its money has VAT, and a general one still does', async () => {
+    const asks = async (note: string) => [await read(project({ with_collected: true, note })), await read({ ...(await client()), note }), await read({ ...january, project_id: company.project })];
+    const general = await asks('General');
+    for (const [index, part] of ['Cobros con IVA', 'Importe con IVA', 'Importe con IVA'].entries()) expect(general[index]).toContain(part);
+    await run(sql`update projects set tax_kind = 'exempt', tax_rate = 0, name = 'Casa exenta' where id = ${company.project}`);
+    const [progress, statement, flow] = await asks('Exenta');
+    for (const text of [progress, statement, flow]) expect(text).not.toMatch(/con IVA/);
+    expect(progress).toContain('Contrato $1,000,000.00');
+    expect(progress).toContain('Exento de IVA');
+    expect(statement).toContain('Las obras exentas no llevan IVA.');
+    await run(sql`update projects set status = 'cancelled' where id = ${company.project}`);
+    const result = await read(project({ with_costs: true, note: 'Exenta' }));
+    expect(result).toContain('Lo que cobras de esta obra es exento de IVA.');
+    expect(result).not.toContain('con IVA');
+  });
+
   test('a client without projects has a statement too', async () => {
     const id = randomUUID();
     await run(sql`insert into clients (id, organization_id, created_by, name, contact_name, phone) values (${id}, ${company.id}, 'user', 'Cliente nuevo', 'Contacto', '7715550199')`);

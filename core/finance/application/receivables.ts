@@ -41,7 +41,7 @@ export async function createReceivable(person: AuthContext, input: unknown, db: 
     const [before] = await findRecords(tx, receivables, [asked.id]);
     if (before) {
       const isSame = (['source_type', 'project_id', 'description', 'due_date', 'total_cents'] as const).every((name) => before[name] === asked[name])
-        && (asked.source_type === 'advance' || ((asked.client_id ? before.client_id === asked.client_id : before.client_id === null && before.debtor_name === asked.debtor_name) && asked.has_invoice === before.tax_cents > 0));
+        && (asked.source_type === 'advance' || ((asked.client_id ? before.client_id === asked.client_id : before.client_id === null && before.debtor_name === asked.debtor_name) && (project?.tax_kind === 'exempt' || asked.has_invoice === before.tax_cents > 0)));
       if (!isSame) throw new AppError('IDEMPOTENCY_CONFLICT', receivables.messages.duplicate);
       return { record: before, created: false };
     }
