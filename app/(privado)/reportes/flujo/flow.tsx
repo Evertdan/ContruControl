@@ -81,7 +81,7 @@ function Amounts({ report }: { report: Report }) {
       )}
       <section className="cc-card cc-section cc-results" aria-labelledby="results">
         <h2 id="results">Resultado por obra</h2>
-        <p className="cc-note">De las obras activas, sin IVA. No depende del periodo.</p>
+        <p className="cc-note">De las obras activas. El costo suma el IVA que no se recupera. No depende del periodo.</p>
         <DataTable
           caption="Resultado por obra" rows={projects} rowKey={({ id }) => id} empty={<Message title="No hay obras activas" detail="Aquí verás la utilidad estimada de cada una." />}
           columns={[

@@ -3,10 +3,10 @@ import { reachPlace } from '@/core/inventory/application/places';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { mul } from '@/core/shared/money';
-import { authorize, authorizeProject, reaches, type Action } from '@/core/shared/permissions';
+import { authorize, authorizeProject, permissions, reaches, type Action } from '@/core/shared/permissions';
 import { categories } from '@/db/budget';
 import { database, type Database } from '@/db/client';
-import { countOrders, lastShared, listOrders, orderDetails, orderGroups, orderItems, orders, replaceOrderItems, versionLeftByPhone, type Order, type OrderFilter, type OrderItem } from '@/db/orders';
+import { committedOf, countOrders, lastShared, listOrders, orderDetails, orderGroups, orderItems, orders, replaceOrderItems, versionLeftByPhone, type Order, type OrderFilter, type OrderItem } from '@/db/orders';
 import { findOrganization } from '@/db/organizations';
 import { products } from '@/db/products';
 import { findProject } from '@/db/projects';
@@ -113,7 +113,11 @@ export async function createOrder(person: AuthContext, input: unknown, db: Datab
 
 export async function getOrder(person: AuthContext, id: string, db: Database = database()) {
   authorize(person, 'order.read');
-  return withOrganization(db, person.organizationId, async (tx) => complete(tx, await findOrder(tx, person, id)));
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const order = await complete(tx, await findOrder(tx, person, id));
+    // A cost: only for whoever cancels an authorized order, who is told what it frees.
+    return permissions['order.approve'][person.role] ? { ...order, committed_cents: await committedOf(tx, id) } : order;
+  });
 }
 
 export async function getOrders(person: AuthContext, query: URLSearchParams, db: Database = database()) {

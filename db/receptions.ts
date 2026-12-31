@@ -1,5 +1,5 @@
-import { sql } from 'drizzle-orm';
-import { charged, isVoided, type OrderStatus } from './orders';
+import { sql, type SQL } from 'drizzle-orm';
+import { charged, isExempt, isVoided, type OrderStatus } from './orders';
 import { cancelPayableAccount, updateOwed } from './payables';
 import { changeMaterial, insertMovement } from './stock';
 import type { Transaction } from './tenant';
@@ -104,14 +104,20 @@ export async function oweReception(tx: Transaction, { organizationId, userId }: 
   await updateOwed(tx, rows[0]!.id);
 }
 
-/** A reception creates one debt with the supplier, and its cost goes once to the budget line of each material. Paying it later adds no cost. */
+/**
+ * A reception creates one debt with the supplier, and its cost goes once to the budget line of each material. Paying it later adds no cost.
+ * An exempt project does not recover the VAT, so each material takes its part of it. Rounding what is accumulated, the parts always add up to it.
+ */
 export async function chargeReception(tx: Transaction, { organizationId, userId }: Owner, id: string, money: { subtotal: bigint; tax: bigint }): Promise<void> {
   if (money.subtotal + money.tax === 0n) return;
   await oweReception(tx, { organizationId, userId }, id, money);
+  const upTo = sql`sum(l.total_cents) over (order by i.position, i.id)`;
+  const taxOf = (accumulated: SQL) => sql`round(${money.tax}::numeric * (${accumulated}) / nullif(sum(l.total_cents) over (), 0))`;
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
-    select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, i.total_cents, 'reception_item', i.id
-    from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id join organizations c on c.id = r.organization_id
+    select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, i.total_cents + case when ${isExempt(sql`d.project_id`)} then i.tax else 0 end, 'reception_item', i.id
+    from (select l.*, ${taxOf(upTo)} - ${taxOf(sql`${upTo} - l.total_cents`)} as tax from reception_items l join purchase_order_items i on i.id = l.order_item_id where l.reception_id = ${id}) i
+      join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id join organizations c on c.id = r.organization_id
     where r.id = ${id} and d.project_id is not null and i.total_cents > 0`);
 }
 
@@ -155,12 +161,12 @@ export async function accountOfReception(tx: Transaction, receptionId: string): 
   return (await tx.execute<{ id: string; status: string; paid_cents: number }>(sql`select id, status, paid_cents::float8 as paid_cents from payables where reception_id = ${receptionId} for update`)).rows[0];
 }
 
-/** The day is the one when it arrived, like the rest of its delivery. The entry is of the decision, because the line may already have its own. */
-export async function chargeExcess(tx: Transaction, { organizationId, userId }: Owner, itemId: string, decisionId: string, cents: bigint): Promise<void> {
-  if (cents === 0n) return;
+/** The day is the one when it arrived, like the rest of its delivery. The entry is of the decision, because the line may already have its own. An exempt project also takes the VAT. */
+export async function chargeExcess(tx: Transaction, { organizationId, userId }: Owner, itemId: string, decisionId: string, { subtotal, tax }: { subtotal: bigint; tax: bigint }): Promise<void> {
+  if (subtotal === 0n) return;
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
-    select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, ${cents}, 'reception_item', ${decisionId}
+    select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, ${subtotal}::bigint + case when ${isExempt(sql`d.project_id`)} then ${tax}::bigint else 0 end, 'reception_item', ${decisionId}
     from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id join organizations c on c.id = r.organization_id
     where i.id = ${itemId} and d.project_id is not null`);
 }

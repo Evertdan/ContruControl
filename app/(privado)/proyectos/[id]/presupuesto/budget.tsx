@@ -30,7 +30,7 @@ export function Budget({ id }: { id: string }) {
   // «Sin partida» is always there, also when nothing was planned or spent.
   const isEmpty = data?.lines.every((one) => one.id === null && one.spent_cents === 0 && one.committed_cents === 0);
   return (
-    <Screen title={data?.project.name ?? 'Obra'} subtitle="Presupuesto, sin IVA" back={`/proyectos/${id}`} needs="project.read_costs">
+    <Screen title={data?.project.name ?? 'Obra'} subtitle="Presupuesto" back={`/proyectos/${id}`} needs="project.read_costs">
       <ProjectTabs id={id} />
       {status === undefined && <LoadingList label="Cargando el presupuesto" />}
       {status === 404 && <Message title="No encontramos esta obra" detail="Vuelve a la lista para elegir otra." />}

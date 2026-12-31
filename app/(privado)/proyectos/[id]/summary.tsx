@@ -53,11 +53,12 @@ export function Summary({ id, children }: { id: string; /** What a phone has bet
           </section>
         ) : (
           <section className="cc-card cc-section" aria-labelledby="money">
-            <h2 id="money">{isDesktop ? 'Dinero de la obra, sin IVA' : 'Dinero, sin IVA'}</h2>
+            <h2 id="money">{isDesktop ? 'Dinero de la obra' : 'Dinero'}</h2>
             <dl className="cc-facts">
               {facts([['Contrato', data.contract_cents], ['Costo presupuestado', data.budget_cents], ['Ejercido', data.spent_cents], ['Comprometido', data.committed_cents], ['Disponible', data.available_cents]])}
               <div className="cc-facts__total"><dt>Utilidad estimada</dt><dd>{data.estimated_profit_cents === null ? 'Sin presupuesto' : money(data.estimated_profit_cents)}</dd></div>
             </dl>
+            <p className="cc-note">El contrato va sin IVA. El presupuesto y el costo solo suman el IVA que no se recupera.</p>
             {extras > 0 && data.estimated_profit_cents !== null && <p className="cc-note">No suma {money(extras)} de trabajos que se cobran aparte del contrato.</p>}
           </section>
         )}
@@ -66,7 +67,7 @@ export function Summary({ id, children }: { id: string; /** What a phone has bet
       {budget && hasLines && (
         <div className="cc-only-desktop">
           <section className="cc-card cc-work cc-work-table">
-            <div className="cc-split"><h2>Presupuesto por partida</h2><p className="cc-note">Importes en MXN, sin IVA</p></div>
+            <div className="cc-split"><h2>Presupuesto por partida</h2><p className="cc-note">Importes en MXN</p></div>
             <BudgetTable id={id} data={budget} />
           </section>
         </div>

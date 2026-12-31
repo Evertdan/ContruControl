@@ -28,10 +28,11 @@ async function open(page: Page, role: string) {
 
 test('it shows what was spent by category and by line, apart from what waits for approval', async ({ page, isMobile }) => {
   const asked = await open(page, 'manager');
-  const spent = page.getByRole('region', { name: 'Ejercido, sin IVA' });
+  const spent = page.getByRole('region', { name: 'Ejercido' });
   await expect(spent.getByText('$185,500.00')).toBeVisible();
+  await expect(spent.getByText('Suma solo el IVA que no se recupera.')).toBeVisible();
   if (isMobile) {
-    for (const [label, amount] of [['Materiales', '$108,000.00'], ['Mano de obra', '$52,500.00'], ['Equipo y otros', '$25,000.00'], ['Ejercido sin IVA', '$185,500.00']]) await expect(spent.locator('dl > div', { has: page.getByText(label!, { exact: true }) })).toContainText(amount!);
+    for (const [label, amount] of [['Materiales', '$108,000.00'], ['Mano de obra', '$52,500.00'], ['Equipo y otros', '$25,000.00'], ['Ejercido', '$185,500.00']]) await expect(spent.locator('dl > div', { has: page.getByText(label!, { exact: true }) })).toContainText(amount!);
     await expect(spent.getByText('Por autorizar: $24,350.00, con IVA, en 1 gasto. Todavía no se suma.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Últimos gastos, con IVA' })).toBeVisible();
     await expect(page.getByRole('link', { name: /Cemento, 50 bultos.*Sin partida · 18 ene 2026.*\$9,250\.00/ })).toHaveAttribute('href', '/finanzas/t2');

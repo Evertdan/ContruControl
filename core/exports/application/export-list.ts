@@ -77,7 +77,7 @@ const lists = {
       title: flowTitle(flow), about: 'Resultado por obra', total: { label: 'Flujo', cents: flow.flow_cents },
       notes: [flow.advances_cents > 0 ? `El flujo no es utilidad: incluye ${money(flow.advances_cents)} de anticipos de trabajo por hacer.` : 'El flujo no es utilidad.'],
       tables: [part('Qué se cobró', categoryNames.income, flow.collected), part('En qué se gastó', categoryNames.expense, flow.spent), {
-        name: 'Resultado por obra sin IVA', columns: [text('Obra'), cents('Contrato'), cents('Costo'), cents('Utilidad'), number('Margen %')],
+        name: 'Resultado por obra', columns: [text('Obra'), cents('Contrato sin IVA'), cents('Costo'), cents('Utilidad'), number('Margen %')],
         rows: flow.projects.map((one) => [one.name, one.contract_cents, one.cost_cents, one.estimated_profit_cents, one.margin === null ? null : Number((Number(one.margin) * 100).toFixed(1))]),
       }],
     };

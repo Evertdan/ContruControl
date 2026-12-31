@@ -47,25 +47,26 @@ function WithCosts({ id }: { id: string }) {
   const of = (wanted: string) => summary?.spent_by_category?.find(({ category }) => category === wanted)?.amount_cents ?? 0;
   const [materials, labor] = [of('materials'), of('labor')];
   const planned = budget_cents > 0 ? `De ${money(budget_cents)} presupuestados` : 'Esta obra no tiene presupuesto';
+  const vat = 'Suma solo el IVA que no se recupera.';
   const expenses = pending && (pending.count === 1 ? '1 gasto' : `${pending.count} gastos`);
   return (
     <>
       {status === undefined && !data && <LoadingList label="Cargando lo ejercido" />}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar lo ejercido" onRetry={reload} />}
       {data && (
-        <section className="cc-card cc-section" aria-label="Ejercido, sin IVA">
+        <section className="cc-card cc-section" aria-label="Ejercido">
           {isDesktop ? (
             <dl className="cc-facts cc-owed">
-              <div><dt>Ejercido sin IVA</dt><dd>{money(total)}<small className="cc-note cc-block">{planned}</small></dd></div>
+              <div><dt>Ejercido</dt><dd>{money(total)}<small className="cc-note cc-block">{planned}. {vat}</small></dd></div>
               {pending && <div><dt>Por autorizar</dt><dd>{money(pending.total_cents)}<small className="cc-note cc-block">{expenses}, con IVA</small></dd></div>}
             </dl>
           ) : (
             <>
               <dl className="cc-facts">
                 {summary?.spent_by_category && [['Materiales', materials], ['Mano de obra', labor], ['Equipo y otros', total - materials - labor]].map(([label, cents]) => <div key={label}><dt>{label}</dt><dd>{money(cents as number)}</dd></div>)}
-                <div className="cc-facts__total"><dt>Ejercido sin IVA</dt><dd>{money(total)}</dd></div>
+                <div className="cc-facts__total"><dt>Ejercido</dt><dd>{money(total)}</dd></div>
               </dl>
-              <p className="cc-note">{planned}.</p>
+              <p className="cc-note">{planned}. {vat}</p>
               {pending && pending.count > 0 && <p>Por autorizar: <strong>{money(pending.total_cents)}</strong>, con IVA, en {expenses}. Todavía no se suma.</p>}
             </>
           )}

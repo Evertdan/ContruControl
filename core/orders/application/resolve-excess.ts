@@ -135,6 +135,7 @@ async function owe(tx: Transaction, person: AuthContext, order: Order, excess: E
 }
 
 async function charge(tx: Transaction, person: AuthContext, order: Order, excess: Excess, decisionId: string, cents: bigint): Promise<void> {
-  await oweReception(tx, person, excess.reception_id, { subtotal: cents, tax: taxOf(await owedOf(tx, order.id), cents, order.tax_rate) });
-  await chargeExcess(tx, person, excess.id, decisionId, cents);
+  const money = { subtotal: cents, tax: taxOf(await owedOf(tx, order.id), cents, order.tax_rate) };
+  await oweReception(tx, person, excess.reception_id, money);
+  await chargeExcess(tx, person, excess.id, decisionId, money);
 }

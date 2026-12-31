@@ -11,8 +11,12 @@ import type { Transaction } from './tenant';
 export const isVoided = (receptionId: ReturnType<typeof sql>) => sql`exists (select 1 from reception_items v where v.reception_id = ${receptionId} and v.excess_decision = 'duplicate')`;
 /** What the line `r` of a delivery already charged to the line `i` of its order, also what came over it and is owed. */
 export const charged = sql`(r.total_cents + case when r.excess_decision = 'arrived' then round(r.excess_quantity * i.unit_price_cents) else 0 end)`;
-/** What a line `i` of an order `o` still commits, without VAT: its total less what each delivery already registered, so that both always add up to the order. */
-export const committed = sql`(i.total_cents - (select coalesce(sum(${charged}), 0) from reception_items r where r.order_item_id = i.id and not ${isVoided(sql`r.reception_id`)}))`;
+/** What a line `i` of an order still has to charge, without VAT: its total less what each delivery already registered, so that both always add up to the order. */
+const left = sql`(i.total_cents - (select coalesce(sum(${charged}), 0) from reception_items r where r.order_item_id = i.id and not ${isVoided(sql`r.reception_id`)}))`;
+/** Whether the project does not recover the VAT of its materials: then it is a cost. No project is a warehouse. */
+export const isExempt = (projectId: SQL) => sql`exists (select 1 from projects x where x.id = ${projectId} and x.tax_kind = 'exempt')`;
+/** What a line `i` of an order `o` still commits. An exempt project adds the VAT of each line: a forecast, which may differ by a cent from what is charged. */
+export const committed = sql`round(${left} * (1 + case when ${isExempt(sql`o.project_id`)} then o.tax_rate else 0 end))`;
 export const isCommitted = sql`o.status in ('approved', 'partial') and i.quantity > i.received_quantity`;
 
 export type OrderFields = {
@@ -87,6 +91,10 @@ export async function orderDetails(tx: Transaction, id: string): Promise<OrderDe
     from purchase_orders o join suppliers s on s.id = o.supplier_id join inventory_locations l on l.id = o.location_id left join projects p on p.id = o.project_id where o.id = ${id}`);
   return rows[0]!;
 }
+
+/** What cancelling it gives back to the budget. */
+export const committedOf = async (tx: Transaction, id: string): Promise<number> =>
+  (await tx.execute<{ cents: number }>(sql`select coalesce(sum(${committed}), 0)::float8 as cents from purchase_order_items i join purchase_orders o on o.id = i.order_id where o.id = ${id} and ${isCommitted}`)).rows[0]!.cents;
 
 /** The orders that a phone keeps: what is still open, and what changed lately. */
 export async function ordersAfter(tx: Transaction, after: string, limit: number, days: number, projectIds?: string[], only = false): Promise<string[]> {

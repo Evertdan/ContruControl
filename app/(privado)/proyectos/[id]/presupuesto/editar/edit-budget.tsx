@@ -63,7 +63,7 @@ export function EditBudget({ id }: { id: string }) {
     </>
   );
   return (
-    <Screen title="Editar presupuesto" subtitle={report.data && `${report.data.project.name} · sin IVA`} back={back} needs="budget.update" action={actions} footer={rows && rows.length > 0 && <Button type="submit" form="budget" busy={isSaving} disabled={changed.length === 0}>Guardar cambios</Button>}>
+    <Screen title="Editar presupuesto" subtitle={report.data && `${report.data.project.name} · sin el IVA que se recupera`} back={back} needs="budget.update" action={actions} footer={rows && rows.length > 0 && <Button type="submit" form="budget" busy={isSaving} disabled={changed.length === 0}>Guardar cambios</Button>}>
       {status === undefined && <LoadingList label="Cargando las partidas" />}
       {status === 404 && <Message title="No encontramos esta obra" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !rows && <LoadProblem status={status} title="No pudimos cargar las partidas" onRetry={reload} />}

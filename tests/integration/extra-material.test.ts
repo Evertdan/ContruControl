@@ -11,6 +11,8 @@ import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { lineCosts, linesMoney } from '@/db/budget';
 import { createDatabase } from '@/db/client';
+import { projectMoney } from '@/db/finance';
+import { projectResults } from '@/db/reports';
 import { readKnownMaterials } from '@/db/stock';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
@@ -439,4 +441,75 @@ test('voiding decides every line at once, one time, whoever asks', async () => {
   const again = [await resolve(third!, 'duplicate', '11111111-1111-4111-8111-111111111111'), await resolve(third!, 'duplicate', '11111111-1111-4111-8111-111111111111')];
   expect(again.map(({ status }) => status)).toEqual([200, 200]);
   expect(await stock()).toEqual([['Cemento', '50'], ['Grava', '5']]);
+});
+
+const setKind = (kind: 'general' | 'exempt') => run(sql`update projects set tax_kind = ${kind}, tax_rate = ${kind === 'exempt' ? 0 : 0.16} where id = ${company.project}`);
+const all = async () => (await run(sql`select coalesce(sum(amount_cents), 0)::int as cents from cost_entries`))[0]!.cents;
+/** 7 bags at $33.33 and 5 m³ at $33.35, each in its budget line: $400.06 and $64.01 of VAT. */
+async function odd() {
+  const other = await add('budget_categories', { project_id: company.project, name: 'Muros' });
+  await run(sql`update purchase_order_items set quantity = 7, unit_price_cents = 33_33, total_cents = 233_31 where id = ${cementLine}`);
+  await run(sql`update purchase_order_items set quantity = 5, unit_price_cents = 33_35, total_cents = 166_75, budget_category_id = ${other} where id = ${gravelLine}`);
+  await run(sql`update purchase_orders set subtotal_cents = 400_06, tax_cents = 64_01, total_cents = 464_07`);
+}
+/** What each budget line spent and has ordered. */
+const perLine = async () => (await company.run((tx) => linesMoney(tx, company.project))).filter(({ id }) => id).map(({ spent_cents, committed_cents }) => [spent_cents, committed_cents]);
+
+test('an exempt project is charged to the cent what each delivery owes, and what is committed moves with it', async () => {
+  await setKind('exempt');
+  await odd();
+  expect(await perLine()).toEqual([[0, 270_64], [0, 193_43]]);
+  expect(await (await READ(new Request('https://app.test'), { params: Promise.resolve({ id: order }) })).json()).toMatchObject({ subtotal_cents: 400_06, committed_cents: 464_07 });
+  let before = 464_07;
+  for (const [bags, gravel] of [['1', '0'], ['2', '1'], ['0.5', '1.3'], ['3.5', '2.7']] as const) {
+    await receive(bags, gravel);
+    const owed = await debts();
+    expect(await all()).toBe(total(owed, 'subtotal') + total(owed, 'tax'));
+    const lines = await perLine();
+    const [spent, ordered] = [0, 1].map((at) => lines.reduce((sum, one) => sum + one[at]!, 0));
+    // What is committed is a forecast: at most one cent for each of the two lines.
+    expect(Math.abs(spent! + ordered! - before)).toBeLessThanOrEqual(2);
+    before = spent! + ordered!;
+    const same = { spent_cents: spent, committed_cents: ordered };
+    expect(await company.run((tx) => projectMoney(tx, company.project))).toMatchObject(same);
+    expect((await company.run((tx) => projectResults(tx, {}))).find(({ id }) => id === company.project)).toMatchObject(same);
+  }
+  expect((await perLine()).map(([, ordered]) => ordered)).toEqual([0, 0]);
+  expect(await all()).toBe(464_07);
+});
+
+test('an order that arrives whole costs each budget line of an exempt project what it had committed', async () => {
+  await setKind('exempt');
+  await odd();
+  await receive('7', '5');
+  expect(await perLine()).toEqual([[270_64, 0], [193_43, 0]]);
+});
+
+test('a project that charges VAT is still charged and committed the subtotal', async () => {
+  await odd();
+  await receive('7', '1');
+  expect(await perLine()).toEqual([[233_31, 0], [33_35, 133_40]]);
+});
+
+test('what is accepted over the order costs an exempt project its VAT too, and what is returned costs nothing', async () => {
+  await setKind('exempt');
+  const [item, gravel] = await receive('60', '6');
+  expect(await budget()).toEqual([13_340_00, 0]);
+  await resolve(item!, 'arrived');
+  await resolve(gravel!, 'returned');
+  expect(await budget()).toEqual([13_340_00 + 2_146_00, 0]);
+  expect((await debts()).map(({ pending }) => pending)).toEqual([13_340_00 + 2_146_00]);
+});
+
+test.each(['exempt', 'general'] as const)('voiding gives back what was charged while the project was %s, and what fits again takes its VAT', async (before) => {
+  await setKind(before);
+  await receive('30');
+  const [item] = await receive('30');
+  await setKind('exempt');
+  await receive('20');
+  const [first, second] = before === 'exempt' ? [6_438_00, 4_292_00] : [5_550_00, 3_700_00];
+  expect(await costs()).toEqual([first, second]);
+  expect((await resolve(item!, 'duplicate')).status).toBe(200);
+  expect((await costs()).slice(2).sort((a, b) => Number(a) - Number(b))).toEqual([-second, 4_292_00]);
+  expect(await budget()).toEqual([first + 4_292_00, 2_610_00]);
 });
