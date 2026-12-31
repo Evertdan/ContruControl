@@ -106,3 +106,21 @@ test('two lists of the same day are compared, and each difference is decided', a
   expect(raul(answer.mine[0]!)).toMatchObject({ day_fraction: '0', version: 4 });
   expect(raul(answer.last[0]!)).toMatchObject({ day_fraction: '0.5', version: 4 });
 });
+
+test('a holiday that an old capture does not mention is no difference, and one that it denies is', async ({ page }) => {
+  await save(page, [{ employee_id: 'jose', day_fraction: '0' }, { employee_id: 'tomas', day_fraction: '0', is_holiday: false }], { projectId: 'casa', date: '2027-01-01' });
+  const saved = { version: 2, is_paid: false, day_fraction: '0', overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null, is_holiday: true };
+  const current = { authors: {}, employees: [{ employee_id: 'jose', name: 'José', saved }, { employee_id: 'tomas', name: 'Tomás', saved }] };
+  const seen = await page.evaluate(async ([account, other]) => {
+    const store = await offline.LocalStore.open(account);
+    const { id, payload } = (await offline.listQueue(store))[0]!;
+    await offline.saveResults(store, [{ id, status: 'conflict', current: other, message: 'x' }]);
+    const answer = { payload, ...offline.compareLists(await offline.listQueue(store), id), lines: await offline.readList(store, { projectId: 'casa', date: '2027-01-01' }) };
+    store.close();
+    return answer;
+  }, [who, current] as const);
+  // What was not known is not made up.
+  expect((seen.payload.entries as object[])[0]).not.toHaveProperty('is_holiday');
+  expect([seen.equal, seen.differences.map(({ employee_id }) => employee_id)]).toEqual([1, ['tomas']]);
+  expect(seen.lines.every(({ pays_overtime }) => pays_overtime)).toBe(true);
+});

@@ -14,9 +14,9 @@ import type { DayFraction } from '@/core/people/domain/attendance';
 import { addDays } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { CorrectDay } from './correct-day';
-import { dayName, extraOf, fractions, isSunday, mondayOf, spanName } from './days';
+import { dayName, extraOf, isSunday, markOf, mondayOf, spanName } from './days';
 
-type Day = { date: string; day_fraction: DayFraction; overtime_hours: string; is_paid: boolean };
+type Day = { date: string; day_fraction: DayFraction; overtime_hours: string; is_holiday?: boolean; is_paid: boolean };
 type Row = { employee_id: string; name: string; category: string; days: Day[]; missing: string[] };
 type Projects = { data: { id: string; name: string }[] };
 type WeekData = { days: string[]; employees: Row[] };
@@ -65,9 +65,9 @@ function Days({ projectId, from, today, canWrite, week, shown, status, reload }:
   if (week.employees.length === 0) return <Message title="Nadie trabajó aquí esa semana" detail="Asigna personal a la obra para pasar lista." />;
   const cell = ({ employee_id, name, days, missing }: Row, date: string) => {
     const one = days.find((day) => day.date === date);
-    const text = one ? `${fractions[one.day_fraction].label}${extraOf(one.overtime_hours)}` : missing.includes(date) ? 'Sin lista' : '';
+    const text = one ? `${markOf(one).label}${extraOf(one.overtime_hours)}` : missing.includes(date) ? 'Sin lista' : '';
     if (!text) return <span className="cc-note" aria-label="Sin asistencia">–</span>;
-    const tone = one ? fractions[one.day_fraction].tone : 'neutral';
+    const tone = one ? markOf(one).tone : 'neutral';
     if (!canWrite || one?.is_paid || date > today) return <span className={`cc-day__mark cc-tone--${tone}`}>{text}</span>;
     return <button type="button" className={`cc-day__mark cc-tone--${tone}`} aria-label={`${name}, ${dayName(date)}: ${text}. Corregir`} onClick={() => setCorrecting({ employee_id, name, date })}>{text}</button>;
   };

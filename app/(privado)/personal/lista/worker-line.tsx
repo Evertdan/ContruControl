@@ -4,15 +4,19 @@ import type { DayFraction } from '@/core/people/domain/attendance';
 import { workerStatuses } from '@/core/people/domain/worker';
 import type { Line } from '@/lib/offline/attendance';
 
-export type Choice = { day_fraction: DayFraction; overtime_hours: string; budget_category_id: string | null };
-type Props = { line: Line; choice?: Choice; error?: string; categories: { id: string; name: string }[]; onChange: (choice: Choice) => void };
+export type Choice = { day_fraction: DayFraction; overtime_hours: string; budget_category_id: string | null; is_holiday?: boolean };
+type Props = { line: Line; /** By law, the list has holidays. */ canBeHoliday: boolean; choice?: Choice; error?: string; categories: { id: string; name: string }[]; onChange: (choice: Choice) => void };
 
 export const days = [['1', 'Completo', 'success'], ['0.5', 'Medio', 'warning'], ['0', 'Falta', 'error']] as const;
 
 /** One touch for each person. What few need, the extra hours and the category of the work, stays folded. */
-export function WorkerLine({ line: { employee_id: id, name, category, pays_overtime, status = 'active', is_paid }, choice, error, categories, onChange }: Props) {
+export function WorkerLine({ line: { employee_id: id, name, category, pays_overtime, status = 'active', is_paid }, canBeHoliday, choice, error, categories, onChange }: Props) {
   const [isOpen, setIsOpen] = useState(Boolean(choice && (Number(choice.overtime_hours) > 0 || choice.budget_category_id)));
   const canHaveMore = choice && choice.day_fraction !== '0' && !is_paid && (pays_overtime || categories.length > 0);
+  const mark = (change: Partial<Choice>) => {
+    const next = { day_fraction: '0' as const, overtime_hours: '0', budget_category_id: null, ...choice, ...change };
+    onChange({ ...next, ...(next.day_fraction === '0' && { overtime_hours: '0' }) });
+  };
   const work = status === 'active' ? category : `${category} · ${workerStatuses[status].toLowerCase()}`;
   return (
     <li className="cc-day">
@@ -20,9 +24,11 @@ export function WorkerLine({ line: { employee_id: id, name, category, pays_overt
       <div className="cc-day__choices" role="group" aria-labelledby={`name-${id}`}>
         {days.map(([value, label, tone]) => {
           const isChosen = choice?.day_fraction === value;
-          return <button key={value} type="button" disabled={is_paid} className={isChosen ? `cc-tone--${tone}` : undefined} aria-pressed={isChosen} onClick={() => onChange({ overtime_hours: '0', budget_category_id: null, ...choice, day_fraction: value, ...(value === '0' && { overtime_hours: '0' }) })}>{label}</button>;
+          const isOff = value === '0' && choice?.is_holiday;
+          return <button key={value} type="button" disabled={is_paid} className={isChosen ? `cc-tone--${isOff ? 'info' : tone}` : undefined} aria-pressed={isChosen} onClick={() => mark({ day_fraction: value })}>{isOff ? 'No trabajó' : label}</button>;
         })}
       </div>
+      {canBeHoliday && <label className="cc-check"><input type="checkbox" disabled={is_paid} aria-label={`Festivo, ${name}`} checked={choice?.is_holiday ?? false} onChange={(event) => mark({ is_holiday: event.target.checked })} />Festivo</label>}
       {error && <p className="cc-field__error" role="alert">{error}</p>}
       {canHaveMore && (
         <details open={isOpen} onToggle={(event) => setIsOpen(event.currentTarget.open)}>

@@ -7,7 +7,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import type { Entry } from '@/core/people/domain/attendance';
+import { type Entry, hasLaw } from '@/core/people/domain/attendance';
 import { numberText } from '@/core/shared/number';
 import { dayName, fractions } from './days';
 
@@ -34,13 +34,14 @@ export function CorrectDay(props: Props) {
 function DayForm({ projectId, employee_id, date, isPast, worker: { pays_overtime, saved }, onDone, onClose, onReload }: Props & { worker: Worker; onReload: () => void }) {
   const { busy, problem, send } = useSend();
   const [fraction, setFraction] = useState(saved?.day_fraction ?? '1');
+  const [isHoliday, setIsHoliday] = useState(saved?.is_holiday ?? false);
   // A day that is over and already had a list needs a reason.
   const asksReason = isPast && saved !== null;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const { overtime = '0', reason = '' } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const entry = { employee_id, version: saved?.version ?? null, day_fraction: fraction, overtime_hours: fraction === '0' ? '0' : numberText(overtime) || '0', entry_time: saved?.entry_time ?? null, exit_time: saved?.exit_time ?? null, budget_category_id: saved?.budget_category_id ?? null };
+    const entry = { employee_id, version: saved?.version ?? null, day_fraction: fraction, overtime_hours: fraction === '0' ? '0' : numberText(overtime) || '0', entry_time: saved?.entry_time ?? null, exit_time: saved?.exit_time ?? null, budget_category_id: saved?.budget_category_id ?? null, ...(hasLaw(date) && { is_holiday: isHoliday }) };
     if (await send('PUT', '/api/attendance', { project_id: projectId, date, reason, entries: [entry] })) onDone();
   }
   const other = problem && (Object.entries(problem.fields).find(([field]) => field !== 'reason')?.[1] ?? (problem.fields.reason ? undefined : problem.message));
@@ -50,9 +51,10 @@ function DayForm({ projectId, employee_id, date, isPast, worker: { pays_overtime
       <fieldset className="cc-choices">
         <legend>¿Cómo asistió?</legend>
         <div className="cc-options">
-          {(['1', '0.5', '0'] as const).map((value) => <label key={value} className="cc-choice"><input type="radio" name="fraction" checked={fraction === value} onChange={() => setFraction(value)} />{fractions[value].label}</label>)}
+          {(['1', '0.5', '0'] as const).map((value) => <label key={value} className="cc-choice"><input type="radio" name="fraction" checked={fraction === value} onChange={() => setFraction(value)} />{value === '0' && isHoliday ? 'No trabajó' : fractions[value].label}</label>)}
         </div>
       </fieldset>
+      {hasLaw(date) && <label className="cc-check"><input type="checkbox" checked={isHoliday} onChange={(event) => setIsHoliday(event.target.checked)} />Festivo</label>}
       {pays_overtime && fraction !== '0' && <TextField label="Horas extra" name="overtime" inputMode="decimal" defaultValue={saved?.overtime_hours ?? '0'} />}
       {asksReason && <TextField label="Motivo" name="reason" maxLength={500} error={problem?.fields.reason} />}
       <div className="cc-row">

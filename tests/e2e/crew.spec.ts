@@ -56,3 +56,12 @@ test('a resident sees who works there, without wages nor changes', async ({ page
   await expect(page.getByText(/Sueldo|Total pagado|\$/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Cambiar/ })).toHaveCount(0);
 });
+
+test('who rests because of a holiday is neither in the project nor missing', async ({ page }) => {
+  await open(page, 'manager', { version: 5, employees: [jose, tomas, ivan] });
+  await page.unroute('**/api/attendance?*');
+  await page.route('**/api/attendance?*', (route) => route.fulfill({ json: { employees: [{ employee_id: jose.id, saved: { day_fraction: '1', is_holiday: true } }, { employee_id: tomas.id, saved: { day_fraction: '0', is_holiday: true } }, { employee_id: ivan.id, saved: { day_fraction: '0' } }] } }));
+  await page.reload();
+  await expect(page.getByText('Hoy: 1 de 3 en obra. Falta Iván Cruz.')).toBeVisible();
+  for (const text of ['Festivo trabajado', 'Festivo', 'Falta']) await expect(page.getByText(text, { exact: true }).filter({ visible: true })).toHaveCount(1);
+});

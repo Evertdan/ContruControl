@@ -8,12 +8,12 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import type { DayFraction } from '@/core/people/domain/attendance';
 import { addDays } from '@/core/shared/dates';
-import { fractions, fullDayName, rangeName, recentSpan } from '../../asistencia/days';
+import { fullDayName, markOf, rangeName, recentSpan } from '../../asistencia/days';
 
 const icons: Record<DayFraction, IconName> = { '1': 'check', '0.5': 'clock', '0': 'close' };
 const hoursOf = (hours: string) => (Number(hours) === 1 ? '1 hora' : `${Number(hours)} horas`);
 
-type Days = { name: string; work_hours: string; totals: { full_days: number; half_days: number; absences: number; overtime_hours: string }; days: { date: string; project_id: string; project_name: string; day_fraction: DayFraction; overtime_hours: string }[] };
+type Days = { name: string; work_hours: string; totals: { full_days: number; half_days: number; absences: number; holidays?: number; overtime_hours: string }; days: { date: string; project_id: string; project_name: string; day_fraction: DayFraction; overtime_hours: string; is_holiday?: boolean }[] };
 
 /** Two weeks at a time, like most pay periods. */
 export function WorkerDays({ id }: { id: string }) {
@@ -35,7 +35,7 @@ export function WorkerDays({ id }: { id: string }) {
         <>
           <section className="cc-card" aria-label="Totales">
             <dl className="cc-facts">
-              {[['Días completos', data.totals.full_days], ['Medios días', data.totals.half_days], ['Faltas', data.totals.absences], ['Horas extra', data.totals.overtime_hours]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+              {[['Días completos', data.totals.full_days], ['Medios días', data.totals.half_days], ['Faltas', data.totals.absences], ...(data.totals.holidays ? [['Festivos', data.totals.holidays]] : []), ['Horas extra', data.totals.overtime_hours]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
             </dl>
           </section>
           <section className="cc-card cc-list" aria-labelledby="days">
@@ -43,13 +43,13 @@ export function WorkerDays({ id }: { id: string }) {
             {data.days.length === 0 ? <Message title="Sin lista en esas fechas" detail="Aquí verás cada día en que se pasó lista." /> : (
               <ul>
                 {data.days.toReversed().map((one) => {
-                  const { tone, label } = fractions[one.day_fraction];
-                  // A full day is as long as the shift of the worker; the other two are called by their name.
-                  const worked = one.day_fraction === '1' ? hoursOf(data.work_hours) : one.day_fraction === '0.5' ? 'Medio día' : label;
+                  const { tone, label } = markOf(one);
+                  // A full day is as long as the shift of the worker; the others are called by their name.
+                  const worked = one.is_holiday ? label : one.day_fraction === '1' ? hoursOf(data.work_hours) : one.day_fraction === '0.5' ? 'Medio día' : label;
                   const extra = Number(one.overtime_hours) > 0 ? ` · ${one.overtime_hours} extra` : '';
                   return (
                     <li key={`${one.date}:${one.project_id}`}>
-                      <span role="img" aria-label={label} className={`cc-day__mark cc-tone--${tone}`}><Icon name={icons[one.day_fraction]} /></span>
+                      <span role="img" aria-label={label} className={`cc-day__mark cc-tone--${tone}`}><Icon name={one.is_holiday && one.day_fraction === '0' ? 'check' : icons[one.day_fraction]} /></span>
                       <div className="cc-grow"><strong>{fullDayName(one.date)}</strong><span className="cc-note cc-block">{worked}{extra}</span>{isShared && <span className="cc-note cc-block">{one.project_name}</span>}</div>
                     </li>
                   );

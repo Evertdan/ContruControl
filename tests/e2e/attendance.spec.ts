@@ -7,8 +7,8 @@ const raul = { employee_id: '20000000-0000-4000-8000-000000000002', name: 'Raúl
 const week = ['2026-01-19', '2026-01-20', '2026-01-21', '2026-01-22', '2026-01-23', '2026-01-24', '2026-01-25'];
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
-async function enter(page: Page, role = 'manager') {
-  await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
+async function enter(page: Page, role = 'manager', now = '2026-01-27T18:00:00Z') {
+  await page.clock.setFixedTime(new Date(now));
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [garcia.id], limits: {} } } }));
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [garcia], next_cursor: null } }));
 }
@@ -112,4 +112,32 @@ test('the week leads to the payroll for who sees it, and says when nothing is mi
   await expect(page.getByText('Semana completa.')).toHaveCount(0);
   await page.getByRole('button', { name: 'Semana anterior' }).click();
   await expect(page.getByText('Semana completa.')).toBeVisible();
+});
+
+test('a holiday has its name in the week and in the days of the worker, and is corrected', async ({ page }) => {
+  await enter(page, 'manager', '2027-01-02T18:00:00Z');
+  const sent: Record<string, unknown>[] = [];
+  const one = (date: string, day_fraction: string) => ({ id: date, date, version: 1, project_id: garcia.id, project_name: garcia.name, day_fraction, overtime_hours: '0', is_paid: false, is_holiday: true });
+  await page.route('**/api/attendance**', (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (route.request().method() === 'PUT') { sent.push(route.request().postDataJSON()); return route.fulfill({ json: { employees: [] } }); }
+    if (query.get('employee_id')) return route.fulfill({ json: { name: jose.name, work_hours: '8', totals: { full_days: 0, half_days: 0, absences: 0, holidays: 1, overtime_hours: '0' }, days: [one('2027-01-01', '0')] } });
+    if (query.get('date')) return route.fulfill({ json: { employees: [{ ...jose, pays_overtime: true, saved: { ...one('2027-01-01', '0'), entry_time: null, exit_time: null, budget_category_id: null } }] } });
+    return route.fulfill({ json: { days: ['2027-01-01', '2027-01-02'], employees: [{ ...jose, days: [one('2027-01-01', '0')], missing: [] }, { ...raul, days: [one('2027-01-01', '1')], missing: [] }] } });
+  });
+  await page.goto('/personal/asistencia');
+  await expect(page.getByRole('button', { name: 'Raúl Gómez, Vie 1: Festivo trabajado. Corregir' })).toBeVisible();
+  await page.getByRole('button', { name: 'José Martínez, Vie 1: Festivo. Corregir' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Corregir asistencia' });
+  await expect(dialog.getByLabel('Festivo')).toBeChecked();
+  await expect(dialog.getByLabel('No trabajó')).toBeChecked();
+  await dialog.getByLabel('Medio').check();
+  await dialog.getByLabel('Motivo').fill('Vino medio día');
+  expect(await violations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent[0]).toMatchObject({ date: '2027-01-01', entries: [{ day_fraction: '0.5', is_holiday: true }] });
+  await page.goto(`/personal/${jose.employee_id}/asistencia`);
+  await expect(page.getByRole('img', { name: 'Festivo' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Totales' })).toContainText('Festivos1');
 });

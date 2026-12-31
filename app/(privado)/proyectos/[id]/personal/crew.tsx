@@ -12,7 +12,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
-import type { DayFraction } from '@/core/people/domain/attendance';
+import { type DayFraction, holidays } from '@/core/people/domain/attendance';
 import { workerStatuses, type WorkerStatus } from '@/core/people/domain/worker';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
@@ -21,7 +21,7 @@ import { useProjectHeader } from '../use-project-header';
 
 type Worker = { id: string; name: string; category: string; status: WorkerStatus; days: number; daily_wage_cents?: number; paid_cents?: number };
 type CrewOf = { version: number; employees: Worker[]; /** Only for whoever can assign them. */ available?: Worker[] };
-type Today = { employees: { employee_id: string; saved: { day_fraction: DayFraction } | null }[] };
+type Today = { employees: { employee_id: string; saved: { day_fraction: DayFraction; is_holiday?: boolean } | null }[] };
 
 const attendance = <Link className="cc-btn cc-btn--secondary" href="/personal/asistencia">Asistencia</Link>;
 
@@ -33,12 +33,16 @@ export function Crew({ id }: { id: string }) {
   const { status, data: crew, reload } = useLoad<CrewOf>(`/api/projects/${id}/employees`);
   const list = useLoad<Today>(`/api/attendance?project_id=${id}&date=${today}`).data;
   const [isEditing, setIsEditing] = useState(false);
-  const fractions = new Map(list?.employees.map(({ employee_id, saved }) => [employee_id, saved?.day_fraction]));
-  const listed = crew?.employees.filter((one) => fractions.get(one.id)) ?? [];
-  const absent = listed.filter((one) => fractions.get(one.id) === '0');
+  const marks = new Map(list?.employees.map(({ employee_id, saved }) => [employee_id, saved]));
+  const listed = crew?.employees.filter((one) => marks.get(one.id)) ?? [];
+  const off = listed.filter((one) => marks.get(one.id)!.day_fraction === '0');
+  const absent = off.filter((one) => !marks.get(one.id)!.is_holiday);
   const todayOf = (one: Worker) => {
-    const fraction = fractions.get(one.id);
-    return !fraction ? <Badge tone="neutral" icon="clock">Sin lista</Badge> : fraction === '0' ? <Badge tone="error" icon="warning">Falta</Badge> : <Badge tone="success" icon="check">{fraction === '1' ? 'En obra' : 'Medio día'}</Badge>;
+    const mark = marks.get(one.id);
+    if (!mark) return <Badge tone="neutral" icon="clock">Sin lista</Badge>;
+    if (mark.is_holiday) return <Badge tone={mark.day_fraction === '0' ? 'info' : 'success'} icon="check">{holidays[mark.day_fraction]}</Badge>;
+    const fraction = mark.day_fraction;
+    return fraction === '0' ? <Badge tone="error" icon="warning">Falta</Badge> : <Badge tone="success" icon="check">{fraction === '1' ? 'En obra' : 'Medio día'}</Badge>;
   };
   return (
     <Screen title={name ?? 'Obra'} subtitle={place} back={`/proyectos/${id}`} needs="worker.read" action={<>{changeStatus}{attendance}</>}>
@@ -47,7 +51,7 @@ export function Crew({ id }: { id: string }) {
       {status === undefined && <LoadingList label="Cargando al personal de la obra" />}
       {status === 404 && <Message title="No encontramos esta obra" detail="Vuelve a la lista para elegir otra." />}
       {status !== undefined && status !== 404 && !crew && <LoadProblem status={status} title="No pudimos cargar al personal" onRetry={reload} />}
-      {listed.length > 0 && <Alert tone="info">Hoy: {listed.length - absent.length} de {crew!.employees.length} en obra.{absent.length > 0 && ` ${absent.length === 1 ? 'Falta' : 'Faltan'} ${absent.map(({ name }) => name).join(', ')}.`}</Alert>}
+      {listed.length > 0 && <Alert tone="info">Hoy: {listed.length - off.length} de {crew!.employees.length} en obra.{absent.length > 0 && ` ${absent.length === 1 ? 'Falta' : 'Faltan'} ${absent.map(({ name }) => name).join(', ')}.`}</Alert>}
       {crew && (
         <div className="cc-row">
           {permissions['attendance.write'][role] && <Link className="cc-btn cc-btn--primary" href="/personal/lista">Pasar lista</Link>}

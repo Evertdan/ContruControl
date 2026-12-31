@@ -11,6 +11,7 @@ import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { paymentMethods } from '@/core/finance/domain/expense';
 import type { Pay } from '@/core/people/domain/payroll';
+import { holidays } from '@/core/people/domain/attendance';
 import { differenceName, type ReceiptDay, type ReceiptLine } from '@/core/people/domain/receipt';
 import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
@@ -29,6 +30,8 @@ const lineName = (line: ReceiptLine) => {
   if (kind === 'overtime') return `${quantity} h extra × ${rate}`;
   if (kind === 'overtime_double') return `${quantity} h extra al doble × ${rate}`;
   if (kind === 'overtime_triple') return `${quantity} h extra al triple × ${rate}`;
+  if (kind === 'holiday') return `${quantity === '1' ? '1 festivo' : `${quantity} festivos`} × ${rate}`;
+  if (kind === 'holiday_worked') return `${quantity === '1' ? '1 festivo trabajado' : `${quantity} festivos trabajados`}, el doble × ${rate}`;
   if (kind === 'half') return `${quantity === '1' ? '1 medio día' : `${quantity} medios días`} de ${rate}`;
   return `${quantity === '1' ? '1 día' : `${quantity} días`} × ${rate}`;
 };
@@ -65,7 +68,7 @@ export function ReceiptDetail({ id }: { id: string }) {
                 columns={[
                   { key: 'date', header: 'Fecha', cell: (one) => formatDay(one.date) },
                   { key: 'project', header: 'Obra', cell: (one) => one.project_name },
-                  { key: 'day', header: 'Día', cell: (one) => fractions[one.day_fraction] },
+                  { key: 'day', header: 'Día', cell: (one) => (one.is_holiday ? holidays : fractions)[one.day_fraction] },
                   { key: 'extra', header: 'H. extra', numeric: true, cell: (one) => (Number(one.overtime_hours) > 0 ? one.overtime_hours : '–') },
                 ]}
               />

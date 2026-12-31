@@ -43,11 +43,12 @@ function ProjectDay({ project: { id, name }, today }: { project: Project; today:
     return () => { isCurrent = false; };
   }, [store, state, id, today]);
   if (!day) return <LoadingList label={`Preparando el día de ${name}`} />;
-  const { crew: { expected, present, absent, isWaiting }, log } = day;
+  const { crew: { expected, present, absent, on_holiday, isWaiting }, log } = day;
   const list = `/personal/lista?obra=${id}`;
-  const left = absent ? expected - present - absent.length : 0; // a list can be saved before it is finished
+  const left = absent ? expected - present - absent.length - on_holiday : 0; // a list can be saved before it is finished
   const missing = absent && ([
     absent.length > 0 && `${absent.length} ${absent.length === 1 ? 'falta' : 'faltan'}: ${absent.join(', ')}`,
+    on_holiday > 0 && `${on_holiday} de festivo`,
     left > 0 && `${left} sin registrar`,
   ].filter(Boolean).join('. ') || 'Nadie falta');
   return (
