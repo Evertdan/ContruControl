@@ -83,3 +83,15 @@ test('the help is filtered by what is needed, without accents or capital letters
   await field.fill('');
   await expect(topics).toHaveCount(4);
 });
+
+test('the help has the drawing of the team over one card of topics', async ({ page }) => {
+  await openHelp(page, 'admin');
+  const card = page.locator('.cc-card.cc-help');
+  await expect(card.getByRole('heading', { name: 'Empieza aquí' })).toBeVisible();
+  await expect(card.locator('summary')).toHaveCount(4);
+  await expect(page.getByRole('searchbox', { name: '¿Qué necesitas?' })).toHaveAttribute('placeholder', '¿Qué necesitas?');
+  // It comes from the built files: they are kept to open without a signal.
+  const url = await page.locator('.cc-help-drawing').evaluate((one) => getComputedStyle(one).backgroundImage.slice(5, -2));
+  expect(url).toContain('/_next/static/');
+  expect(await page.evaluate((from) => fetch(from).then((answer) => answer.text()), url)).toContain('<svg');
+});

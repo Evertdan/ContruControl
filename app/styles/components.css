@@ -865,3 +865,20 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-sim__unit { display: block; overflow-wrap: anywhere; }
   .cc-sim__total > span { display: none; }
 }
+
+/* The general search: what each row says stays at its start. */
+.cc-hits a > span:nth-child(2) { justify-items: start; overflow-wrap: anywhere; }
+@media (max-width: 1023px) { .cc-links.cc-hits a:has(> strong) { gap: var(--cc-space-2); } }
+
+/* The help: the drawing of the welcome, taken from the built files so that it is kept to open without a signal, and the topics as rows of one card. */
+.cc-help-drawing { height: 150px; border-radius: var(--cc-radius-card); background: var(--cc-nav-bg) url('../../public/ilustraciones/equipo-casco.svg') center / cover no-repeat; }
+@media (min-width: 1024px) { .cc-help-drawing { background-size: auto 100%; } }
+.cc-card.cc-help { gap: 0; padding: 0; overflow: hidden; }
+.cc-help > h2 { padding: var(--cc-space-3) var(--cc-space-4); font-size: 1.125rem; }
+.cc-help details { border-top: 1px solid var(--cc-border); }
+.cc-help summary { padding: 0.8125rem var(--cc-space-4); }
+.cc-help summary:focus-visible { outline-offset: -3px; }
+.cc-help [open] summary { margin-bottom: 0; }
+.cc-help details > .cc-stack { padding: 0 var(--cc-space-4) var(--cc-space-4); }
+.cc-help summary::after { transform: rotate(-45deg); }
+.cc-help [open] summary::after { transform: rotate(45deg); }

@@ -38,6 +38,8 @@ test('without results it says what to try, and one letter is not searched', asyn
   const field = page.getByRole('searchbox');
   await field.fill('zzz');
   await expect(page.getByText('Revisa cómo está escrito o busca por folio.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sin resultados' })).toBeVisible();
+  await expect(page.locator('.cc-panel__icon svg')).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
   await field.fill('z');
   await expect(page.getByText('Sin resultados')).toHaveCount(0);
@@ -53,4 +55,21 @@ test('a desktop says what was searched, and how many there are only when all cam
   await expect(page.getByText(/^\d+ resultados?$/)).toHaveCount(0);
   await page.getByRole('searchbox').fill('casa');
   await expect(page.getByText('4 resultados')).toBeVisible({ visible: !isMobile });
+});
+
+test('each result has its icon or initials, a chevron and an amount of normal size', async ({ page, isMobile }) => {
+  await open(page);
+  await page.getByRole('searchbox', { name: 'Buscar en todo' }).fill('garcía');
+  const quote = page.getByRole('link', { name: /COT-2026-0025/ });
+  await expect(quote.locator(':scope > svg')).toHaveCount(2);
+  await expect(quote).toContainText(isMobile ? 'Casa residencial' : 'Cotización · Casa residencial');
+  await expect(quote.getByText('Cotización ·')).toHaveCount(isMobile ? 0 : 1);
+  const client = page.getByRole('link', { name: /771 555 0101/ });
+  await expect(client.locator('.cc-avatar')).toHaveText('FG');
+  await expect(client.locator(':scope > svg')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /Casa García.*Obra · Familia García/ })).toBeVisible();
+  await expect(page.locator('.cc-amount')).toHaveCount(0);
+  // A phone has a card for each kind; a desktop has one list.
+  await expect(page.getByRole('heading', { name: 'Documentos' })).toHaveCount(isMobile ? 1 : 0);
+  await expect(page.locator('.cc-hits')).toHaveCount(isMobile ? 3 : 1);
 });
