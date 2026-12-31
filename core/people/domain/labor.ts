@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from '@/core/shared/dates';
-import { dec, divRound, mul } from '@/core/shared/money';
+import { dec, decimalText, divRound, mul } from '@/core/shared/money';
 import type { DayFraction } from './attendance';
 
 /** The amounts that the law changes each year, from the day they start. Only `minimum_cents` depends on the zone. */
@@ -16,20 +16,23 @@ export type LaborDay = { date: string; day_fraction: DayFraction; holiday: boole
 const workDayHours = 8;
 const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
 /** January 1, 2024 was a Monday. */
-const mondayOf = (day: string) => addDays('2024-01-01', Math.floor(daysBetween('2024-01-01', day) / 7) * 7);
+export const mondayOf = (day: string) => addDays('2024-01-01', Math.floor(daysBetween('2024-01-01', day) / 7) * 7);
 
 /** The rules in force on a date, or nothing before the first ones. */
 export const rulesOn = (rules: LaborRules[], date: string): LaborRules | undefined =>
   rules.filter((one) => one.starts_on <= date).sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0];
 
+/** Some hours paid at the same number of times. The rate is what one hour is worth: only `amount_cents` is exact. */
+export type OvertimePart = { hours: string; rate_cents: number; amount_cents: number };
+
 /**
- * What the extra hours of each day are paid. `days` holds whole weeks of one worker: every project, and also what was
+ * The extra hours of each day, split in double and triple. `days` holds whole weeks of one worker: every project, and also what was
  * already paid. The first hours of each week go double and the rest triple, by date; those of one date, in the order
  * they come. A day before the first rules has nothing here and does not use up the limit.
  */
-export function overtimePays(days: LaborDay[], rules: LaborRules[]): ({ double_cents: number; triple_cents: number } | undefined)[] {
+export function overtimeParts(days: LaborDay[], rules: LaborRules[]): ({ double: OvertimePart; triple: OvertimePart } | undefined)[] {
   const used = new Map<string, bigint>();
-  const pays = new Map<LaborDay, { double_cents: number; triple_cents: number }>();
+  const pays = new Map<LaborDay, { double: OvertimePart; triple: OvertimePart }>();
   for (const day of [...days].sort(byDate)) {
     const rule = rulesOn(rules, day.date);
     if (!rule) continue;
@@ -42,10 +45,14 @@ export function overtimePays(days: LaborDay[], rules: LaborRules[]): ({ double_c
     // The hour is wage / 8. It is divided at the end, so its cents are not rounded twice.
     const pay = (times: number, some: bigint) =>
       Number(divRound(BigInt(Math.max(day.daily_wage_cents * times, day.overtime_rate_cents * workDayHours)) * some, dec(String(workDayHours))));
-    pays.set(day, { double_cents: pay(2, double), triple_cents: pay(3, hours - double) });
+    const part = (times: number, some: bigint) => ({ hours: decimalText(some), rate_cents: pay(times, dec('1')), amount_cents: pay(times, some) });
+    pays.set(day, { double: part(2, double), triple: part(3, hours - double) });
   }
   return days.map((day) => pays.get(day));
 }
+/** Only what they are paid. */
+export const overtimePays = (days: LaborDay[], rules: LaborRules[]) =>
+  overtimeParts(days, rules).map((one) => one && { double_cents: one.double.amount_cents, triple_cents: one.triple.amount_cents });
 
 /** Proposal 5 of issue #455, not confirmed yet: with half a holiday worked, the other half is paid as not worked. */
 const unworkedOfHalfHoliday = 0.5;

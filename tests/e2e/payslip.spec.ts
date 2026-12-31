@@ -63,6 +63,13 @@ test('the worker signs, and the net is paid', async ({ page }) => {
   ]);
 });
 
+test('names the rest, the extra hours of each kind and the day of each difference', async ({ page }) => {
+  const line = (kind: string, quantity: string, rate_cents: number, amount_cents: number) => ({ kind, quantity, rate_cents, amount_cents });
+  await open(page, { lines: [line('full', '6', 480_00, 2_880_00), line('rest', '1', 480_00, 480_00), line('overtime_double', '9', 120_00, 1_080_00), line('overtime_triple', '2', 180_00, 360_00), { ...line('overtime_difference', '1', 60_00, 60_00), date: '2027-01-05' }, { ...line('overtime_difference', '1', 60_00, 60_00), date: '2027-01-06', is_other_project: true }] });
+  for (const text of ['6 días × $480.00', 'Descanso semanal', '9 h extra al doble × $120.00', '2 h extra al triple × $180.00', 'Diferencia del 5 ene 2027', 'Diferencia del 6 ene 2027, otra obra']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
 test('if only the signature arrives, the pay is what is left', async ({ page }) => {
   const server = await open(page);
   server.cannotPay = true;

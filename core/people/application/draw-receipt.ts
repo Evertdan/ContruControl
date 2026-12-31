@@ -1,7 +1,7 @@
 import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { drawCompany, drawFooters, ink, margin, readable, soft, startPdf, width, type Letterhead } from '@/lib/server/pdf';
-import type { ReceiptDay, ReceiptLine } from '../domain/receipt';
+import { differenceName, type ReceiptDay, type ReceiptLine } from '../domain/receipt';
 
 /** Raise it when the design changes: the saved PDFs are drawn again. */
 export const layout = 1;
@@ -13,7 +13,10 @@ export type PrintedReceipt = {
 
 const money = (cents: number) => formatMxn(BigInt(cents));
 const plural = (quantity: string, one: string, many: string) => `${quantity} ${quantity === '1' ? one : many}`;
-const lineTexts = { full: (n: string) => plural(n, 'día', 'días'), half: (n: string) => plural(n, 'medio día', 'medios días'), overtime: (n: string) => plural(n, 'hora extra', 'horas extra') };
+const lineTexts: Record<Exclude<ReceiptLine['kind'], 'overtime_difference'>, (quantity: string, rate: string) => string> = {
+  full: (n, rate) => `${plural(n, 'día', 'días')} × ${rate}`, half: (n, rate) => `${plural(n, 'medio día', 'medios días')} de ${rate}`, overtime: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} × ${rate}`,
+  rest: () => 'Descanso semanal', overtime_double: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} al doble × ${rate}`, overtime_triple: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} al triple × ${rate}`,
+};
 const fractions = { '1': 'Día completo', '0.5': 'Medio día', '0': 'Falta' } as const;
 
 export function drawReceipt(saved: PrintedReceipt, signature?: Buffer, logo?: Buffer): Promise<Uint8Array<ArrayBuffer>> {
@@ -36,7 +39,7 @@ export function drawReceipt(saved: PrintedReceipt, signature?: Buffer, logo?: Bu
     doc.y = y + size + 9;
   };
   line(doc.y, receipt.company.color, 1.5);
-  for (const { kind, quantity, rate_cents, amount_cents } of receipt.lines) { row(`${lineTexts[kind](quantity)} ${kind === 'half' ? 'de' : '×'} ${money(rate_cents)}`, money(amount_cents)); line(doc.y); }
+  for (const one of receipt.lines) { row(one.kind === 'overtime_difference' ? differenceName(one) : lineTexts[one.kind](one.quantity, money(one.rate_cents)), money(one.amount_cents)); line(doc.y); }
   row('Ganado', money(receipt.gross_cents));
   row('Adelantos descontados', money(-receipt.deductions_cents));
   line(doc.y, receipt.company.color, 1.5);

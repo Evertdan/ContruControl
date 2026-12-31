@@ -30,6 +30,12 @@ test('says when it is not signed, not paid, of every project or cancelled', asyn
   expect(text).not.toContain('Asistencias');
 });
 
+test('names each thing that is paid by law', async () => {
+  const line = (kind: PrintedReceipt['lines'][number]['kind'], quantity: string, rate_cents: number, amount_cents: number) => ({ kind, quantity, rate_cents, amount_cents });
+  const { text } = await read({ lines: [line('rest', '1', 480_00, 480_00), line('overtime_double', '9', 120_00, 1_080_00), line('overtime_triple', '1', 180_00, 180_00), { ...line('overtime_difference', '1', 60_00, 60_00), date: '2027-01-05' }, { ...line('overtime_difference', '1', 70_00, 70_00), date: '2027-01-06', is_other_project: true }] });
+  for (const part of ['Descanso semanal $480.00', '9 horas extra al doble × $120.00 $1,080.00', '1 hora extra al triple × $180.00 $180.00', 'Diferencia del 5 ene 2027 $60.00', 'Diferencia del 6 ene 2027, otra obra $70.00']) expect(text).toContain(part);
+});
+
 test('two weeks fit in one page', async () => {
   expect((await read({ days: Array.from({ length: 14 }, () => receipt.days[0]!) })).totalPages).toBe(1);
 });

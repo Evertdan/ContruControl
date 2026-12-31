@@ -168,6 +168,9 @@ test('after 30 days nothing of the company is left, not even its evidence, and t
   await run(sql`insert into payroll_periods (id, organization_id, created_by, starts_on, ends_on, status) values (${period}, ${company.id}, 'user', ${day}, ${day}, 'closed')`);
   await run(sql`insert into payroll_items (id, organization_id, created_by, period_id, employee_id, full_days, half_days, overtime_hours, gross_cents, net_cents) values (${item}, ${company.id}, 'user', ${period}, ${employee}, 1, 0, 0, 40000, 40000)`);
   await run(sql`insert into payroll_item_lines (id, organization_id, created_by, payroll_item_id, position, kind, quantity, rate_cents, amount_cents) values (${randomUUID()}, ${company.id}, 'user', ${item}, 1, 'full', 1, 40000, 40000)`);
+  const attendance = randomUUID();
+  await run(sql`insert into attendance (id, organization_id, created_by, employee_id, project_id, work_date, day_fraction, daily_wage_cents, payroll_item_id) values (${attendance}, ${company.id}, 'user', ${employee}, ${company.project}, ${day}, 1, 40000, ${item})`);
+  await run(sql`insert into payroll_item_days (id, organization_id, created_by, payroll_item_id, attendance_id, day_cents, rest_cents, double_cents, triple_cents, difference_cents) values (${randomUUID()}, ${company.id}, 'user', ${item}, ${attendance}, 40000, 0, 0, 0, 0)`);
   // Neither before asking nor before its date, whoever calls it.
   expect(await reason(run(sql`select erase_organization(${company.id})`))).toBe('CLOSURE_NOT_DUE');
   await goBack(29);

@@ -73,7 +73,14 @@ test('the newest migration runs on the previous version and keeps its data', { t
     await client.query("insert into payroll_items (id, organization_id, created_by, period_id, employee_id, full_days, half_days, overtime_hours, gross_cents, net_cents) values ($2, $1, 'user', $3, $4, 1, 0, 0, 40000, 40000)", [org, item, period, worker]);
     const receipts = async () => (await client.query('select * from payroll_items')).rows;
     const receiptsBefore = await receipts();
+    // Before 0043, it did not say what it paid for each day.
+    await upTo(43);
+    expect(await applied()).toBe(43);
+    const day = randomUUID();
+    const casa = (await client.query('select id from projects')).rows[0].id;
+    await client.query("insert into attendance (id, organization_id, created_by, employee_id, project_id, work_date, day_fraction, daily_wage_cents, payroll_item_id) values ($2, $1, 'user', $3, $4, '2026-01-05', 1, 40000, $5)", [org, day, worker, casa, item]);
     await applyMigrations(url);
+    expect((await client.query('select (select count(*)::int from payroll_item_days) as days, payroll_item_id from attendance')).rows).toEqual([{ days: 0, payroll_item_id: item }]);
     // Nobody guesses the lines of the receipts of before.
     expect([await receipts(), (await client.query('select 1 from payroll_item_lines')).rows]).toEqual([receiptsBefore, []]);
     expect(await applied()).toBe(journal.entries.length);
