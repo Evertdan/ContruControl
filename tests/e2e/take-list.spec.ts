@@ -3,16 +3,16 @@ import { expect, type Page, test } from '@playwright/test';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const walls = { id: '40000000-0000-4000-8000-000000000001', name: 'Albañilería' };
-const person = (last: number, name: string, category: string, pays_overtime = false) => ({ employee_id: `20000000-0000-4000-8000-00000000000${last}`, name, category, pays_overtime });
+const person = (last: number, name: string, category: string, pays_overtime = false, status = 'active') => ({ employee_id: `20000000-0000-4000-8000-00000000000${last}`, name, category, pays_overtime, status });
 const [jose, miguel, raul] = [person(1, 'José Martínez', 'Oficial albañil', true), person(2, 'Miguel Torres', 'Ayudante'), person(3, 'Raúl Gómez', 'Ayudante')];
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar lista' }).filter({ visible: true }).click();
 const day = (page: Page, name: string, label: string) => page.getByRole('group', { name }).getByRole('button', { name: label });
 
 /** A resident with the crew downloaded. `saved` are the days that the server already has. */
-async function open(page: Page, saved: object[] = []) {
+async function open(page: Page, saved: object[] = [], employees = [jose, miguel, raul]) {
   const phone = { isOffline: false, sent: [] as { date: string; reason: string | null; entries: Record<string, unknown>[] }[], answer: { status: 'applied' } as object };
-  const records = [['project', garcia], ['budget', { id: garcia.id, categories: [walls], items: [] }], ['crew', { id: garcia.id, employees: [jose, miguel, raul] }], ...saved.map((one) => ['attendance', one])] as [string, { id: string }][];
+  const records = [['project', garcia], ['budget', { id: garcia.id, categories: [walls], items: [] }], ['crew', { id: garcia.id, employees }], ...saved.map((one) => ['attendance', one])] as [string, { id: string }][];
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
   await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } })));
   await page.route('**/api/sync/push', (route) => {
@@ -49,6 +49,40 @@ test('one touch marks everybody, and the list waits in the phone until there is 
   // The second list took the place of the first one, so the server only gets one.
   expect(phone.sent).toHaveLength(1);
   expect(phone.sent[0]!.entries.map(({ day_fraction }) => day_fraction).sort()).toEqual(['0.5', '0.5', '1']);
+});
+
+test('a phone that does not know who is active says so, and marks nobody by itself', async ({ page }) => {
+  await open(page, [], [{ ...jose, status: undefined as unknown as string }]);
+  await page.getByRole('button', { name: 'Todos completos' }).click();
+  await expect(page.getByText('Faltan datos del personal.')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'José Martínez' }).locator('[aria-pressed=true]')).toHaveCount(0);
+});
+
+test('one touch changes nobody who is marked, and leaves out who is not working', async ({ page }) => {
+  const [rosa, ana, luis] = [person(4, 'Rosa Díaz', 'Ayudante', false, 'resting'), person(5, 'Ana Ruiz', 'Fierrero', false, 'unavailable'), person(6, 'Luis Vega', 'Ayudante')];
+  const half = { id: 'd6', ...luis, project_id: garcia.id, work_date: '2026-01-24', version: 3, day_fraction: '0.5', overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null, is_paid: false };
+  const phone = await open(page, [half], [jose, miguel, raul, rosa, ana, luis]);
+  await page.getByLabel('Fecha').fill('2026-01-24');
+  await expect(day(page, 'Luis Vega', 'Medio')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Ana Ruiz' })).toContainText('Fierrero · no disponible');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Rosa Díaz' })).toContainText('Ayudante · en descanso');
+  await day(page, 'José Martínez', 'Medio').click();
+  await page.getByText('Horas extra y partida').click();
+  await page.getByLabel('Horas extra', { exact: true }).fill('2');
+  await day(page, 'Raúl Gómez', 'Falta').click();
+  const everybody = page.getByRole('button', { name: 'Todos completos' });
+  await everybody.click();
+  for (const [name, label] of [['José Martínez', 'Medio'], ['Raúl Gómez', 'Falta'], ['Luis Vega', 'Medio'], ['Miguel Torres', 'Completo']] as const) await expect(day(page, name, label), name).toHaveAttribute('aria-pressed', 'true');
+  for (const name of ['Rosa Díaz', 'Ana Ruiz']) await expect(page.getByRole('group', { name }).locator('[aria-pressed=true]')).toHaveCount(0);
+  await expect(page.getByLabel('Horas extra', { exact: true })).toHaveValue('2');
+  await everybody.click();
+  await expect(page.getByText('No queda personal activo sin marcar.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // Whoever came anyway is marked by hand.
+  await day(page, 'Ana Ruiz', 'Completo').click();
+  await save(page);
+  await expect(page.getByText('Lista guardada')).toBeVisible();
+  expect(phone.sent[0]!.entries.map(({ employee_id, day_fraction, overtime_hours }) => [employee_id, day_fraction, overtime_hours]).sort()).toEqual([[jose, '0.5', '2'], [miguel, '1', '0'], [raul, '0', '0'], [ana, '1', '0']].map(([one, ...rest]) => [(one as typeof jose).employee_id, ...rest]));
 });
 
 test('extra hours and a category are optional, and only for who has them', async ({ page }) => {

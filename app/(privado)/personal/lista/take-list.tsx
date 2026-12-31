@@ -82,11 +82,13 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
   // A day that is over is corrected, and that needs a reason. A worker who had no list yet does not.
   const asksReason = isPast && changed.some(({ entry }) => entry?.version);
   function everybody() {
+    const open = lines.filter((line) => !choiceOf(line));
+    const left = everybodyFull(open);
+    // What this phone downloaded before may not say who is active.
+    const problem = open.some(({ status }) => !status) ? 'Faltan datos del personal. Conéctate para actualizarlos o marca a cada persona en su renglón.' : left.length === 0 ? 'No queda personal activo sin marcar. Si falta alguien, márcalo en su renglón.' : undefined;
     setErrors({});
-    setTouched(Object.fromEntries(everybodyFull(lines).map(({ employee_id }) => {
-      const before = choiceOf(lines.find((line) => line.employee_id === employee_id)!);
-      return [employee_id, { overtime_hours: '0', budget_category_id: null, ...before, day_fraction: '1' as const }];
-    })));
+    setFailure(problem);
+    setTouched((all) => ({ ...all, ...Object.fromEntries(left.map(({ employee_id, day_fraction }) => [employee_id, { day_fraction, overtime_hours: '0', budget_category_id: null }])) }));
   }
   async function submit(event: FormEvent) {
     event.preventDefault();

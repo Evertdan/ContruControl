@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García' };
 const jose = { id: '20000000-0000-4000-8000-000000000001', name: 'José Martínez', kind: 'site', category: 'Oficial albañil', daily_wage_cents: 400_00, work_hours: '8', lunch_hours: '1', pays_overtime: true, overtime_rate_cents: 50_00, phone: '7715550121', status: 'active', terminated_on: null, version: 1, projects: [garcia] };
-const laura = { ...jose, id: '20000000-0000-4000-8000-000000000002', name: 'Laura Vega', kind: 'office', category: 'Contadora', status: 'sick', projects: [] };
+const laura = { ...jose, id: '20000000-0000-4000-8000-000000000002', name: 'Laura Vega', kind: 'office', category: 'Contadora', status: 'unavailable', projects: [] };
 const list = { next_cursor: null, counts: { active: 2, inactive: 1 }, categories: { site: ['Ayudante', 'Yesero'], office: ['Contadora'] } };
 
 async function enter(page: Page, role = 'manager') {
@@ -25,7 +25,7 @@ test('the list shows who works here, by state and kind, and finds one', async ({
   await page.goto('/personal');
   await expect(seen(page, 'José Martínez')).toBeVisible();
   await expect(seen(page, '2 personas activas')).toBeVisible();
-  await expect(seen(page, 'Enfermo')).toBeVisible();
+  await expect(seen(page, 'No disponible')).toBeVisible();
   if (!isMobile) await expect(seen(page, '$400.00').first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'De oficina' }).click();
@@ -138,6 +138,8 @@ test('the record says what is owed, and leaving asks for the last day', async ({
   await page.getByRole('button', { name: 'Reingresar' }).click();
   await expect(page.getByText('Trabajó hasta')).toHaveCount(0);
   await page.getByRole('button', { name: 'Cambiar estado' }).click();
+  // Never why: health is sensitive.
+  await expect(page.getByRole('dialog').locator('.cc-choice')).toHaveText(['Activo', 'En descanso', 'No disponible']);
   await page.getByLabel('En descanso').check();
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

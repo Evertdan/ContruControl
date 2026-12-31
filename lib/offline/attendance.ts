@@ -1,8 +1,9 @@
 import type { Entry, OtherList } from '@/core/people/domain/attendance';
+import type { WorkerStatus } from '@/core/people/domain/worker';
 import { correct, type Queued } from './queue.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
 
-type Worker = { employee_id: string; name: string; category: string; pays_overtime: boolean };
+type Worker = { employee_id: string; name: string; category: string; pays_overtime: boolean; /** Missing in what a phone downloaded before, and in who already left the project. */ status?: WorkerStatus };
 type SavedDay = Worker & Entry & { project_id: string; work_date: string; is_paid: boolean };
 export type Line = Worker & { is_paid: boolean; /** What this phone shows: its own capture, or what the server has. */ entry: Entry | null };
 export type ListOf = { projectId: string; date: string };
@@ -21,15 +22,15 @@ export const readList = (store: LocalStore, list: ListOf): Promise<Line[]> =>
     const saved = kept.filter((one) => one.type === 'attendance').map(({ record }) => record as SavedDay).filter(({ work_date }) => work_date === list.date);
     const mine = new Map((await queued(stores, list))?.payload.entries.map((one) => [one.employee_id, one]));
     const lines = new Map<string, Line>();
-    for (const { employee_id, name, category, pays_overtime } of crew) lines.set(employee_id, { employee_id, name, category, pays_overtime, is_paid: false, entry: null });
+    for (const { employee_id, name, category, pays_overtime, status } of crew) lines.set(employee_id, { employee_id, name, category, pays_overtime, status, is_paid: false, entry: null });
     // Someone who already left the project is still in the lists of their days.
     for (const one of saved) lines.set(one.employee_id, { ...(lines.get(one.employee_id) ?? { employee_id: one.employee_id, name: one.name, category: one.category, pays_overtime: one.pays_overtime }), is_paid: one.is_paid, entry: entryOf(one) });
     return [...lines.values()].map((line) => ({ ...line, entry: mine.get(line.employee_id) ?? line.entry })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   });
 
 type Choice = Pick<Entry, 'employee_id' | 'day_fraction'> & Partial<Entry>;
-/** One touch: everybody a full day. A day that is already paid stays as it is. */
-export const everybodyFull = (lines: Line[]): Choice[] => lines.filter(({ is_paid }) => !is_paid).map(({ employee_id, entry }) => ({ ...entry, employee_id, day_fraction: '1' }));
+/** One touch: a full day for who is active and has nothing marked. Whoever this phone does not know to be active is marked by hand. */
+export const everybodyFull = (lines: Line[]): Choice[] => lines.filter(({ entry, status }) => !entry && status === 'active').map(({ employee_id }) => ({ employee_id, day_fraction: '1' }));
 
 const sameDay = 'Cambio del mismo día.';
 const localDay = (now: Date) => [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');

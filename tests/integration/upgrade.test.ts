@@ -35,6 +35,16 @@ test('the newest migration runs on the previous version and keeps its data', asy
     await client.query("insert into employees (id, organization_id, created_by, name, kind, category, daily_wage_cents, status, terminated_on) values ($2, $1, 'user', 'José', 'site', 'Albañil', 40000, 'terminated', '2026-01-10')", [org, worker]);
     await client.query("insert into employee_projects (id, organization_id, created_by, employee_id, project_id) values ($2, $1, 'user', $2, $3)", [org, worker, project]);
 
+    const people = [['Ana', 'sick'], ['Luis', 'injured'], ['Rosa', 'resting'], ['Tomás', 'active']];
+    for (const [name, status] of people) await client.query("insert into employees (id, organization_id, created_by, name, category, daily_wage_cents, status) values ($2, $1, 'user', $3, 'Albañil', 40000, $4)", [org, randomUUID(), name, status]);
+
+    // Another company, to know that no migration stops at the first one.
+    const other = '00000000-0000-4000-8000-000000000002';
+    await client.query("insert into organizations (id, clerk_org_id, name) values ($1, 'org_2', 'Otra constructora')", [other]);
+    await client.query("select set_config('app.organization_id', $1, false)", [other]);
+    await client.query("insert into employees (id, organization_id, created_by, name, category, daily_wage_cents, status) values ($2, $1, 'user', 'Eva', 'Albañil', 40000, 'sick')", [other, randomUUID()]);
+    await client.query("select set_config('app.organization_id', $1, false)", [org]);
+
     await upTo(journal.entries.length - 1);
     expect(await applied()).toBe(journal.entries.length - 1);
     await applyMigrations(url);
@@ -44,6 +54,14 @@ test('the newest migration runs on the previous version and keeps its data', asy
     // The 10 was his last day, until midnight in Mexico City.
     expect((await client.query('select removed_at from employee_projects')).rows).toEqual([{ removed_at: new Date('2026-01-11T05:59:59Z') }]);
     expect((await client.query("select count(*)::int as n from pg_class where relname in ('employees', 'employee_projects', 'projects', 'inventory_locations') and relforcerowsecurity")).rows).toEqual([{ n: 4 }]);
+    // Why somebody is not available is no longer kept, and nobody else changes.
+    expect((await client.query('select name, status, version, terminated_on::text as last_day from employees order by name')).rows).toEqual([
+      { name: 'Ana', status: 'unavailable', version: 2, last_day: null }, { name: 'José', status: 'terminated', version: 1, last_day: '2026-01-10' }, { name: 'Luis', status: 'unavailable', version: 2, last_day: null },
+      { name: 'Rosa', status: 'resting', version: 1, last_day: null }, { name: 'Tomás', status: 'active', version: 1, last_day: null },
+    ]);
+    await client.query("select set_config('app.organization_id', $1, false)", [other]);
+    expect((await client.query('select name, status from employees where organization_id = $1', [other])).rows).toEqual([{ name: 'Eva', status: 'unavailable' }]);
+    await client.query("select set_config('app.organization_id', $1, false)", [org]);
     expect((await client.query('select email from team_members')).rows).toEqual([{ email: 'admin@example.com' }]);
   } finally {
     await client.end();

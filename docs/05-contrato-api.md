@@ -173,7 +173,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET, PUT /api/projects/:id/employees` | Personal de una obra, con sus días trabajados ahí. `PUT` recibe `version` y la lista completa en `employees`; quien puede cambiarla recibe también `available` |
 | `CRUD /api/employees` | Trabajadores; el alta acepta `project_ids`. Filtros `q`, `kind`, `project_id` y `state=active` o `inactive`; la lista incluye `counts` y las categorías en uso. El residente no recibe sueldos |
 | `GET /api/employees/:id/payslips` | Recibos de un trabajador, por páginas, sin los periodos cancelados. Solo quien ve la prenómina; el gerente, los de sus obras |
-| `POST /api/employees/:id/status` | Cambiar estado. Con `terminated` pide `last_day`; el trabajador nunca se borra |
+| `POST /api/employees/:id/status` | Cambiar estado: `active`, `resting`, `unavailable` o `terminated`. No se pregunta por qué alguien no está disponible: la salud es un dato sensible. Con `terminated` pide `last_day`; el trabajador nunca se borra |
 | `GET, PUT /api/attendance` | Lista de una obra y fecha (`project_id`, `date`); la semana de una obra, con sus días sin lista (`project_id`, `from`, `to`); o los días de un trabajador (`employee_id`, `from`, `to`), hasta 31 días. `PUT` guarda todo o nada y recibe `entries`, cada uno con la `version` que se vio; si otra persona guardó algo distinto responde `VERSION_CONFLICT` con la lista actual. Corregir un día anterior pide `reason` |
 | `CRUD /api/salary-advances` | Adelantos. Filtros `employee_id` y `state=open` o `all`; `pending_cents` es el saldo y, con un trabajador, `earned_cents` es lo que ganó y no se le ha pagado. No se editan: se cancelan y se capturan de nuevo |
 | `POST /api/salary-advances/:id/cancel` | Cancelar si no tiene descuentos |
@@ -282,7 +282,7 @@ Lista completa de campos permitidos. Ninguna otra propiedad puede salir por esta
 | --- | --- |
 | `activity` | `{ "progress": "0.5", "location": "Zona A", "result": "advanced \| finished \| suspended" }` |
 | `material` | `{ "quantity": "50", "unit": "bulto", "material_id": null }` |
-| `incident` | `{ "type": "accident \| technical \| delay \| other", "resolved": false, "resolution": null }` |
+| `incident` | `{ "type": "accident \| technical \| delay \| other", "resolved": false, "resolution": null }`. Un accidente se describe sin detalles médicos |
 | `decision` | `{}` |
 | `person` | `{ "employee_id": "..." }` |
 

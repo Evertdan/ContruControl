@@ -428,8 +428,7 @@ El componente `SignaturePad` permite:
 |--------|-------|-------------|
 | Activo | ● verde | Trabajando normalmente |
 | En descanso | ○ gris | Día libre programado |
-| Enfermo | ⚠️ amarillo | Incapacidad temporal |
-| Lesionado | 🔴 rojo | Accidente laboral |
+| No disponible | ⚠️ amarillo | No puede trabajar por ahora; no se registra el motivo |
 | Finiquitado | ⬛ negro | Relación terminada |
 
 ---

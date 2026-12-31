@@ -69,7 +69,10 @@ test('a day is captured without a signal, with the people of the list', async ({
   await sheet.getByLabel('Cantidad').fill('12,5');
   await sheet.getByRole('button', { name: 'Agregar' }).click();
   await page.getByRole('button', { name: 'Agregar incidente' }).click();
+  const help = sheet.getByText('Describe lo ocurrido sin detalles médicos');
+  await expect(help).toBeVisible();
   await sheet.getByLabel('Tipo de incidente').selectOption('delay');
+  await expect(help).toHaveCount(0);
   await sheet.getByLabel('Qué pasó').fill('Llegó tarde la olla');
   await sheet.getByLabel('Ya se resolvió').check();
   await sheet.getByLabel('Cómo se resolvió (opcional)').fill('Se coló en la tarde');

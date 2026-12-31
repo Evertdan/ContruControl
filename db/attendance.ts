@@ -60,10 +60,10 @@ export async function lastAuthors(tx: Transaction, ids: string[]): Promise<Map<s
 }
 
 /** For the phones: the people of each project, and the lists of the last days. Without wages. */
-export type SyncedCrew = { id: string; employees: { employee_id: string; name: string; category: string; pays_overtime: boolean }[] };
+export type SyncedCrew = { id: string; employees: { employee_id: string; name: string; category: string; pays_overtime: boolean; status: string }[] };
 export async function readCrews(tx: Transaction, projectIds: string[]): Promise<SyncedCrew[]> {
   const { rows } = await tx.execute<SyncedCrew>(sql`
-    select p.id, coalesce((select json_agg(json_build_object('employee_id', e.id, 'name', e.name, 'category', e.category, 'pays_overtime', e.pays_overtime) order by lower(e.name), e.id)
+    select p.id, coalesce((select json_agg(json_build_object('employee_id', e.id, 'name', e.name, 'category', e.category, 'pays_overtime', e.pays_overtime, 'status', e.status) order by lower(e.name), e.id)
       from employee_projects a join employees e on e.id = a.employee_id where a.project_id = p.id and a.removed_at is null and e.status <> 'terminated'), '[]') as employees
     from projects p where p.id = any(${sql.param(projectIds)}::uuid[])`);
   return rows;

@@ -10,7 +10,7 @@ export type Worker = {
 export type WorkerList = { counts: { active: number; inactive: number }; categories: Record<WorkerKind, string[]> };
 
 export const statusLook: Record<WorkerStatus, { tone: Tone; icon: IconName }> = {
-  active: { tone: 'success', icon: 'check' }, resting: { tone: 'neutral', icon: 'clock' }, sick: { tone: 'warning', icon: 'clock' }, injured: { tone: 'warning', icon: 'warning' }, terminated: { tone: 'neutral', icon: 'close' },
+  active: { tone: 'success', icon: 'check' }, resting: { tone: 'neutral', icon: 'clock' }, unavailable: { tone: 'warning', icon: 'clock' }, terminated: { tone: 'neutral', icon: 'close' },
 };
 /** `Oficial albañil · Casa García`. */
 export const workOf = ({ category, projects }: Worker): string => [category, ...projects.map(({ name }) => name)].join(' · ');

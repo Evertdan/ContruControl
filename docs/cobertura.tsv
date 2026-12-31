@@ -606,7 +606,7 @@ modulo	07:Lista y ficha de personal de obra	CC-701	1	planeado
 modulo	07:Alta con jornada, comida, hora extra y teléfono	CC-701	1	planeado	
 modulo	07:Crear nueva categoría de trabajador	CC-701	1	planeado	Categoría propia de la empresa
 modulo	07:Asignación a varias obras	CC-701	2	planeado	
-modulo	07:Estados del trabajador y baja	CC-701	1	planeado	Activo, descanso, enfermo, lesionado y baja
+modulo	07:Estados del trabajador y baja	CC-701	1	planeado	Activo, descanso, no disponible y baja
 modulo	07:Personal administrativo	CC-701	1	planeado	
 modulo	07:Resumen de asistencia del trabajador	CC-702	4	planeado	
 modulo	07:Sin ISR, IMSS ni CFDI	CC-803	1	fuera	Excluido por guía 01
@@ -797,7 +797,7 @@ ruta	CRUD /api/employees	CC-701	1	planeado	Trabajadores.
 ruta	GET /api/projects/:id/photos	CC-706	1	planeado	Galería de la obra.
 ruta	GET, PUT /api/projects/:id/employees	CC-701	2	planeado	Personal asignado a la obra.
 ruta	GET /api/employees/:id/payslips	CC-803	1	planeado	Recibos de un trabajador.
-ruta	POST /api/employees/:id/status	CC-701	1	planeado	Descanso, enfermedad, lesión, baja y reingreso.
+ruta	POST /api/employees/:id/status	CC-701	1	planeado	Descanso, no disponible, baja y reingreso.
 ruta	GET, PUT /api/attendance	CC-702	2	planeado	Lista del día.
 ruta	CRUD /api/salary-advances	CC-801	1	planeado	Adelantos.
 ruta	POST /api/salary-advances/:id/cancel	CC-801	1	planeado	Cancelar adelanto sin descuentos.

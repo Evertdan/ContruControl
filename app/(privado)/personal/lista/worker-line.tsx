@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { SelectField, TextField } from '@/components/ui/field';
 import type { DayFraction } from '@/core/people/domain/attendance';
+import { workerStatuses } from '@/core/people/domain/worker';
 import type { Line } from '@/lib/offline/attendance';
 
 export type Choice = { day_fraction: DayFraction; overtime_hours: string; budget_category_id: string | null };
@@ -9,12 +10,13 @@ type Props = { line: Line; choice?: Choice; error?: string; categories: { id: st
 export const days = [['1', 'Completo', 'success'], ['0.5', 'Medio', 'warning'], ['0', 'Falta', 'error']] as const;
 
 /** One touch for each person. What few need, the extra hours and the category of the work, stays folded. */
-export function WorkerLine({ line: { employee_id: id, name, category, pays_overtime, is_paid }, choice, error, categories, onChange }: Props) {
+export function WorkerLine({ line: { employee_id: id, name, category, pays_overtime, status = 'active', is_paid }, choice, error, categories, onChange }: Props) {
   const [isOpen, setIsOpen] = useState(Boolean(choice && (Number(choice.overtime_hours) > 0 || choice.budget_category_id)));
   const canHaveMore = choice && choice.day_fraction !== '0' && !is_paid && (pays_overtime || categories.length > 0);
+  const work = status === 'active' ? category : `${category} · ${workerStatuses[status].toLowerCase()}`;
   return (
     <li className="cc-day">
-      <div className="cc-day__name"><strong id={`name-${id}`}>{name}</strong><span className="cc-note">{is_paid ? 'Ya está pagado' : category}</span></div>
+      <div className="cc-day__name"><strong id={`name-${id}`}>{name}</strong><span className="cc-note">{is_paid ? 'Ya está pagado' : work}</span></div>
       <div className="cc-day__choices" role="group" aria-labelledby={`name-${id}`}>
         {days.map(([value, label, tone]) => {
           const isChosen = choice?.day_fraction === value;
