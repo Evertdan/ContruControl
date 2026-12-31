@@ -9,6 +9,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { measure } from '@/core/shared/measure';
 import { canDo, type Order, type Reception } from '../order';
+import { Excess } from './excess';
 
 const said = ({ ok_quantity, damaged_quantity, missing_quantity, unit }: Reception['items'][number]) =>
   [`${measure(ok_quantity, unit)} bien`, damaged_quantity !== '0' && `${damaged_quantity} con daño`, missing_quantity !== '0' && `faltaron ${missing_quantity}`].filter(Boolean).join(' · ');
@@ -24,19 +25,22 @@ export function Deliveries({ order, onChange }: { order: Order; onChange: () => 
     <section className="cc-card cc-section" aria-labelledby="deliveries">
       <div className="cc-split"><h2 id="deliveries">Entregas</h2>{canClose && <Button variant="secondary" onClick={() => setIsClosing(true)}>Cerrar con faltantes</Button>}</div>
       {receptions.length === 0 && <p className="cc-note">Sin entregas aún.</p>}
-      {receptions.length > 0 && <ul className="cc-stack cc-divided">{receptions.map((one) => <Delivery key={one.id} reception={one} when={momentName(one.received_at, now)} />)}</ul>}
+      {receptions.length > 0 && <ul className="cc-stack cc-divided">{receptions.map((one) => <Delivery key={one.id} order={order} reception={one} now={now} onChange={onChange} />)}</ul>}
       {isClosing && <Close order={order} onClose={() => setIsClosing(false)} onDone={() => { setIsClosing(false); onChange(); }} />}
     </section>
   );
 }
 
-function Delivery({ reception: { receiver, needs_review, notes, items, files }, when }: { reception: Reception; when: string }) {
+function Delivery({ order, reception: { received_at, receiver, needs_review, notes, items, files }, now, onChange }: { order: Order; reception: Reception; now: Date; onChange: () => void }) {
+  const when = momentName(received_at, now);
+  const over = items.filter((one) => Number(one.excess_quantity) > 0);
   return (
     <li aria-label={`Entrega: ${when}`}>
       <strong>{when}</strong>
       <span className="cc-note cc-block">Recibió {receiver ?? 'alguien que ya no está'}</span>
       {needs_review && <Alert tone="warning">Por revisar: llegó más de lo que faltaba, o después de cerrar el pedido.</Alert>}
       <dl className="cc-facts">{items.map((one) => <div key={one.id}><dt>{one.product_name}{one.reason && <span className="cc-note cc-block">{one.reason}</span>}</dt><dd>{said(one)}</dd></div>)}</dl>
+      {over.length > 0 && <ul className="cc-choices" aria-label="Material de más">{over.map((one) => <Excess key={one.id} order={order} item={one} now={now} onChange={onChange} />)}</ul>}
       {notes && <p>{notes}</p>}
       {files.length > 0 && (
         <ul className="cc-files">
