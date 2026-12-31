@@ -47,8 +47,12 @@ test('a worker is registered once, with the wage, the overtime and the working d
   expect(await create({ id })).toEqual({ status: 200, body: saved });
   expect((await create({ id, name: 'Otro' })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
   expect((await create({ pays_overtime: false })).body).toMatchObject({ pays_overtime: false, overtime_rate_cents: null });
+  // From 2027 nobody asks whether they are paid: the optional rate says what the lists of before need.
+  const free = { pays_overtime: undefined, name: 'Hugo Ruiz' };
+  expect((await create(free)).body).toMatchObject({ pays_overtime: true, overtime_rate_cents: 50_00 });
+  expect((await create({ ...free, overtime_rate_cents: null })).body).toMatchObject({ pays_overtime: false, overtime_rate_cents: null });
   // The activity is read by people who cannot see wages.
-  expect(await run(sql`select distinct summary from audit_log`)).toEqual([{ summary: 'Registró a José Martínez en el personal.' }]);
+  expect(await run(sql`select distinct summary from audit_log order by summary`)).toEqual(['Hugo Ruiz', 'José Martínez'].map((name) => ({ summary: `Registró a ${name} en el personal.` })));
 });
 
 test('each wrong field says what to do, and sensitive data is refused', async () => {

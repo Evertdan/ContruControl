@@ -82,15 +82,20 @@ async function read(tx: Transaction, person: AuthContext, id: string): Promise<S
   return { ...shown, wages: wages.length > 0 ? wages.map((one, i) => (i === 0 ? { ...one, starts_on: null } : one)) : [now] };
 }
 
-/** Without overtime there is no rate to keep. */
-const withTerms = <Fields extends EmployeeFields>(fields: Fields): Fields => (fields.pays_overtime ? fields : { ...fields, overtime_rate_cents: null });
+type Sent = Omit<EmployeeFields, 'pays_overtime'> & { pays_overtime?: boolean | undefined };
+/** The rate is optional: by law everybody has extra hours. Whoever has none keeps no rate. */
+function withTerms<Fields extends Sent>(fields: Fields) {
+  const pays_overtime = fields.pays_overtime ?? fields.overtime_rate_cents !== null;
+  return { ...fields, pays_overtime, overtime_rate_cents: pays_overtime ? fields.overtime_rate_cents : null };
+}
 
 export async function createEmployee(person: AuthContext, input: unknown, db: Database = database()) {
   authorize(person, 'worker.write');
-  const { id, project_ids, ...fields } = readFields(newEmployee, input, invalid);
+  const { id, project_ids, ...sent } = readFields(newEmployee, input, invalid);
+  const fields = withTerms(sent);
   for (const projectId of project_ids) authorizeProject(person, 'project.update', projectId);
   return withOrganization(db, person.organizationId, async (tx) => {
-    const { record: saved, created } = await createRecord(tx, employees, person, id, withTerms(fields), `Registró a ${fields.name} en el personal.`);
+    const { record: saved, created } = await createRecord(tx, employees, person, id, fields, `Registró a ${fields.name} en el personal.`);
     const { today } = await companyDays(tx, person.organizationId, null);
     const warnings = created ? await checkMinimum(tx, person.organizationId, fields, today, today) : (await readMinimums(tx, person.organizationId, fields)).warnings(today);
     if (created) await replaceWages(tx, person, id, [{ starts_on: always, ...termsOf(saved) }]);
