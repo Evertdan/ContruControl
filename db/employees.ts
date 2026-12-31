@@ -8,16 +8,20 @@ type WorkerKind = 'site' | 'office';
 type WorkerStatus = 'active' | 'resting' | 'unavailable' | 'terminated';
 export type EmployeeFields = {
   name: string; kind: WorkerKind; category: string; daily_wage_cents: number; work_hours: string; lunch_hours: string; pays_overtime: boolean; overtime_rate_cents: number | null; phone: string | null;
+  /** Nothing is as the company says. */
+  wage_includes_rest: boolean | null;
+  /** The one of the minimum wages, which nobody deduces from the category. */
+  trade: string | null;
 };
 export type Employee = Omit<Saved<EmployeeFields>, 'archived_at'> & { status: WorkerStatus; terminated_on: string | null };
 
 const columns = `employees.id, employees.name, kind, category, daily_wage_cents::float8 as daily_wage_cents, trim_scale(work_hours)::text as work_hours, trim_scale(lunch_hours)::text as lunch_hours,
-  pays_overtime, overtime_rate_cents::float8 as overtime_rate_cents, phone, employees.status, terminated_on::text as terminated_on, employees.version`;
+  pays_overtime, overtime_rate_cents::float8 as overtime_rate_cents, phone, wage_includes_rest, trade, employees.status, terminated_on::text as terminated_on, employees.version`;
 export const employees: Kind<EmployeeFields> = {
   table: 'employees',
   entityType: 'employee',
   action: 'worker.write',
-  fields: ['name', 'kind', 'category', 'daily_wage_cents', 'work_hours', 'lunch_hours', 'pays_overtime', 'overtime_rate_cents', 'phone'],
+  fields: ['name', 'kind', 'category', 'daily_wage_cents', 'work_hours', 'lunch_hours', 'pays_overtime', 'overtime_rate_cents', 'phone', 'wage_includes_rest', 'trade'],
   columns: sql.raw(columns),
   messages: { missing: 'No encontramos a este trabajador.', duplicate: 'Ese trabajador ya existe con otros datos.', changed: 'Alguien cambió a este trabajador. Revisa los datos actuales.' },
 };
