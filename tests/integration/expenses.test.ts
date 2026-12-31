@@ -6,6 +6,7 @@ import { GET, POST } from '@/app/api/transactions/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { setProjectStatus } from '@/db/projects';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -53,7 +54,9 @@ test('the server splits the VAT of an invoice, and an expense without one has no
   expect(invoice).toMatchObject({ status: 201, body: { total_cents: 925_000, subtotal_cents: 797_414, tax_cents: 127_586, folio: expect.stringMatching(/^TRX-\d{4}-000001$/) } });
   expect((await save(expense())).body).toMatchObject({ subtotal_cents: 925_000, tax_cents: 0 });
   expect((await save(expense({ has_invoice: true, tax_cents: 100_000 }))).body).toMatchObject({ subtotal_cents: 825_000, tax_cents: 100_000 });
-  for (const wrong of [{ has_invoice: true, tax_cents: 925_000 }, { tax_cents: 1 }]) expect((await save(expense(wrong))).body.error.fields).toHaveProperty('tax_cents');
+  // The VAT of an invoice is rounded line by line, so it may pass by some cents, never by more.
+  expect((await save(expense({ has_invoice: true, tax_cents: 127_600 }))).status).toBe(201);
+  for (const wrong of [{ has_invoice: true, tax_cents: 925_000 }, { has_invoice: true, tax_cents: 924_999 }, { has_invoice: true, tax_cents: 127_700 }, { tax_cents: 1 }]) expect((await save(expense(wrong))).body.error.fields).toHaveProperty('tax_cents');
 });
 
 test('the limits count what the same person spent that day in that project', async () => {
@@ -136,6 +139,16 @@ test('a stopped project accepts expenses up to the day it stopped', async () => 
   await run(sql`update projects set status = 'suspended', status_reason = 'Lluvia', status_changed_at = '2026-01-20T18:00:00Z' where id = ${company.project}`);
   expect((await save(expense({ occurred_on: '2026-01-20' }))).status).toBe(201);
   expect(await save(expense({ occurred_on: '2026-01-21' }))).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION' } } });
+});
+
+test('cancelling a project that was already stopped does not move the day it stopped', async () => {
+  await run(sql`update projects set status = 'suspended', status_reason = 'Lluvia', status_changed_at = '2026-01-20T18:00:00Z' where id = ${company.project}`);
+  await company.run((tx) => setProjectStatus(tx, company.project, 'cancelled', 'El cliente se fue'));
+  expect((await save(expense({ occurred_on: '2026-01-20' }))).status).toBe(201);
+  expect((await save(expense({ occurred_on: '2026-01-21' }))).body.error.code).toBe('INVALID_TRANSITION');
+  await company.run((tx) => setProjectStatus(tx, company.project, 'active', 'Regresó'));
+  await company.run((tx) => setProjectStatus(tx, company.project, 'suspended', 'Otra vez'));
+  expect((await save(expense({ occurred_on: '2026-01-21' }))).status).toBe(201);
 });
 
 test('each role sees what it should', async () => {

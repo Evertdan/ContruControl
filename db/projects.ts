@@ -136,8 +136,9 @@ export async function countProjects(tx: Transaction, projectIds?: string[]): Pro
   return { active: 0, suspended: 0, completed: 0, cancelled: 0, ...Object.fromEntries(rows.map(({ status, count }) => [status, count])) };
 }
 
+/** A project that was already stopped keeps the day when it stopped. */
 export async function setProjectStatus(tx: Transaction, id: string, status: SavedProject['status'], reason: string): Promise<void> {
-  await tx.execute(sql`update projects set status = ${status}, status_reason = ${reason}, status_changed_at = now() where id = ${id}`);
+  await tx.execute(sql`update projects set status = ${status}, status_reason = ${reason}, status_changed_at = case when 'active' in (status, ${status}) then now() else status_changed_at end where id = ${id}`);
 }
 
 export type ProjectPerson = { id: string; name: string | null; role: string; status: 'pending' | 'active' | 'revoked'; assigned: boolean };
