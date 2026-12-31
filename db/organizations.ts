@@ -19,6 +19,13 @@ export type OrganizationFields = {
   manager_approve_limit_cents: number;
 };
 export type Organization = OrganizationFields & { logo_file_id: string | null; version: number };
+const weekDays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
+export type WorkWeekFields = Record<`${(typeof weekDays)[number]}_hours`, string> & {
+  /** Nothing while the company has not answered. */
+  wage_includes_rest: boolean | null;
+  wage_zone: 'general' | 'border';
+};
+export type WorkWeek = WorkWeekFields & { version: number };
 type Row = Organization & Record<'auto_approve_limit_cents' | 'manager_approve_limit_cents', string>;
 
 /** This table has no row security: the sign-in looks up the company here. Every query needs its id. */
@@ -32,7 +39,15 @@ export async function findOrganization(tx: Transaction, id: string, lock = false
   return { ...row, auto_approve_limit_cents: Number(row.auto_approve_limit_cents), manager_approve_limit_cents: Number(row.manager_approve_limit_cents) };
 }
 
-export async function updateOrganization(tx: Transaction, id: string, fields: OrganizationFields): Promise<void> {
+/** How the company works. It shares the version with its other data. */
+export async function findWorkWeek(tx: Transaction, id: string, lock = false): Promise<WorkWeek> {
+  const hours = sql.join(weekDays.map((day) => sql.raw(`trim_scale(${day}_hours)::text as ${day}_hours`)), sql`, `);
+  const { rows } = await tx.execute<WorkWeek>(sql`
+    select ${hours}, wage_includes_rest, wage_zone, version from organizations where id = ${id} ${lock ? sql`for update` : sql``}`);
+  return rows[0]!;
+}
+
+export async function updateOrganization(tx: Transaction, id: string, fields: OrganizationFields | WorkWeekFields): Promise<void> {
   const columns = sql.join(Object.entries(fields).map(([name, value]) => sql`${sql.identifier(name)} = ${value}`), sql`, `);
   await tx.execute(sql`update organizations set ${columns} where id = ${id}`);
 }

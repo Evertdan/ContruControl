@@ -711,6 +711,7 @@ ruta	POST /api/settings/security/password	CC-107	2	planeado
 ruta	GET, POST, PUT, DELETE /api/settings/security/two-steps	CC-107	2	planeado	
 ruta	POST /api/settings/security/two-steps/recovery-codes	CC-107	2	planeado	
 ruta	GET, PATCH /api/settings/organization	CC-106	1	planeado	Límites de aprobación, IVA, vigencia y brecha de avance.
+ruta	GET, PATCH /api/settings/work-week	CC-807	1	planeado	Horas de cada día, descanso y zona del salario mínimo.
 ruta	PUT, DELETE /api/settings/organization/logo?version=N	CC-106	2	planeado	Logo de la empresa.
 ruta	POST /api/auth/:action	CC-101	1	planeado	Registro, verificación, acceso, recuperación y salida.
 ruta	POST /api/organizations	CC-102	1	planeado	Crear empresa con primer Admin.

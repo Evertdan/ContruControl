@@ -3127,6 +3127,11 @@ Depende de: CC-802, CC-803.
 
 **PR 1. Tablas por año, jornada y sueldo mínimo**
 
+- **Pantallas**
+  - `/ajustes/jornada`, sin maquetado: horas de cada día, descanso y zona del salario mínimo
+- **Rutas**
+  - `GET, PATCH /api/settings/work-week`: Horas de cada día, descanso y zona del salario mínimo.
+
 **PR 2. Horas extra, descanso y festivos**
 
 **PR 3. Adelantos y préstamos**
