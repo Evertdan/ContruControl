@@ -11,6 +11,9 @@ import type { Transaction } from './tenant';
 export const isVoided = (receptionId: ReturnType<typeof sql>) => sql`exists (select 1 from reception_items v where v.reception_id = ${receptionId} and v.excess_decision = 'duplicate')`;
 /** What the line `r` of a delivery already charged to the line `i` of its order, also what came over it and is owed. */
 export const charged = sql`(r.total_cents + case when r.excess_decision = 'arrived' then round(r.excess_quantity * i.unit_price_cents) else 0 end)`;
+/** What `tax`, the VAT of the account of a delivery, has of some of its lines `r`. */
+export const taxOfLines = (tax: SQL, receptionId: SQL, some: SQL) => sql`(
+  select coalesce(round(${tax}::numeric * sum(${charged}) filter (where ${some}) / nullif(sum(${charged}), 0)), 0) from reception_items r join purchase_order_items i on i.id = r.order_item_id where r.reception_id = ${receptionId})`;
 /** What a line `i` of an order still has to charge, without VAT: its total less what each delivery already registered, so that both always add up to the order. */
 const left = sql`(i.total_cents - (select coalesce(sum(${charged}), 0) from reception_items r where r.order_item_id = i.id and not ${isVoided(sql`r.reception_id`)}))`;
 /** Whether the project does not recover the VAT of its materials: then it is a cost. No project is a warehouse. */

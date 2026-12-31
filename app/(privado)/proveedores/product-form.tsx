@@ -22,8 +22,8 @@ export function ProductForm({ supplierId, product, onDone, onReload }: Props) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const { price, ...written } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const body = { ...written, unit, material_id: materialId || null };
+    const { price, is_fuel, ...written } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    const body = { ...written, unit, material_id: materialId || null, is_fuel: is_fuel === 'on' };
     const saved = product ? await send('PATCH', `/api/products/${product.id}`, { ...body, version: product.version }) : await send('POST', '/api/products', { ...body, id: newId, supplier_id: supplierId, price_cents: centsOf(price!) ?? 0 });
     if (saved) onDone();
   }
@@ -43,6 +43,7 @@ export function ProductForm({ supplierId, product, onDone, onReload }: Props) {
       <TextField label="Unidad" hint="Por ejemplo: bulto, m³ o pza." maxLength={20} value={unit} error={problem?.fields.unit} onChange={(event) => setUnit(event.target.value)} />
       {!product && <TextField label="Precio" name="price" inputMode="decimal" hint="Sin flete." error={problem?.fields.price_cents} />}
       <TextField label="Categoría (opcional)" name="category" defaultValue={product?.category ?? ''} error={problem?.fields.category} />
+      <label className="cc-check"><input type="checkbox" name="is_fuel" defaultChecked={product?.is_fuel ?? false} /><span>Es combustible<span className="cc-note cc-block">Si se paga en efectivo, su IVA no se recupera</span></span></label>
       <Button type="submit" busy={busy}>{product ? 'Guardar cambios' : 'Guardar producto'}</Button>
     </form>
   );

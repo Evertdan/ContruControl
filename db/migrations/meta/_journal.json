@@ -323,6 +323,13 @@
       "when": 1798391510103,
       "tag": "0045_material_tax",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798391511103,
+      "tag": "0046_fuel_products",
+      "breakpoints": true
     }
   ]
 }

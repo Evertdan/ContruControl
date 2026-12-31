@@ -8,7 +8,7 @@ import { recordChange } from '@/db/activity';
 import { payments } from '@/db/advances';
 import { database, type Database } from '@/db/client';
 import { nextFolio } from '@/db/folios';
-import { cancelOutgoing, cancelPayableAccount, chargePaidVat, hadInvoice, outgoing, updateOwed, validPayments, type Payable } from '@/db/payables';
+import { cancelOutgoing, cancelPayableAccount, chargePaidVat, fuelOf, hadInvoice, outgoing, updateOwed, validPayments, type Payable } from '@/db/payables';
 import { findProject } from '@/db/projects';
 import { wasCancelledBy } from '@/db/receivables';
 import { createRecord, findRecords } from '@/db/records';
@@ -64,9 +64,15 @@ export async function payPayable(person: AuthContext, id: string, input: unknown
     const author = { organizationId, userId, ...(project_id && { projectId: project_id }) };
     const has_invoice = asked.has_invoice ?? true;
     // The limit of cash is measured with the whole account. A warehouse is of no project: what it stores recovers its VAT unless it is lost here.
-    const isLost = !recoversVat({ tax_kind: account.tax_kind ?? 'general', has_invoice, payment_method: asked.payment_method, total_cents: account.total_cents });
-    const lost_tax_cents = !project_id && isLost ? money.tax_cents : 0;
-    await createRecord(tx, outgoing, author, asked.id, { payable_id: account.id, paid_on: asked.paid_on, amount_cents: asked.amount_cents, payment_method: asked.payment_method, ...money, lost_tax_cents }, `Registró un pago de ${nameOf(account)}.`);
+    const bought = { tax_kind: account.tax_kind ?? 'general', has_invoice, payment_method: asked.payment_method, total_cents: account.total_cents };
+    const isLost = !recoversVat(bought);
+    // Under that limit, cash only loses the VAT of what is fuel today. Each payment keeps its part, so all of them add up to it.
+    const isFuelLost = !isLost && !recoversVat({ ...bought, is_fuel: true });
+    const fuel = await fuelOf(tx, account.id);
+    const fuel_tax_cents = money.tax_cents ? Number(splitPayment(tax, { subtotal: BigInt(fuel.tax_cents), total: BigInt(account.tax_cents) }, fuel.paid).subtotal) : 0;
+    const lost = isLost ? money.tax_cents : isFuelLost ? fuel_tax_cents : 0;
+    const lost_tax_cents = project_id ? 0 : lost;
+    await createRecord(tx, outgoing, author, asked.id, { payable_id: account.id, paid_on: asked.paid_on, amount_cents: asked.amount_cents, payment_method: asked.payment_method, ...money, lost_tax_cents, fuel_tax_cents, fuel_lines: fuel.lines }, `Registró un pago de ${nameOf(account)}.`);
     if (lost_tax_cents) await refreshPaidCosts(tx, account.id);
     const transaction_id = crypto.randomUUID();
     const folio = await nextFolio(tx, organizationId, 'transaction', today);
@@ -75,8 +81,8 @@ export async function payPayable(person: AuthContext, id: string, input: unknown
       payment_method: asked.payment_method, has_invoice, status: 'approved', required_approver: null, decision_reason: null, decided_by: null, source_type: 'payable_payment', source_id: asked.id,
     }, `Registró la salida ${folio}: pago de ${nameOf(account)}.`);
     // An exempt project was already charged the VAT with the delivery.
-    if (account.tax_kind === 'general' && isLost) {
-      await chargePaidVat(tx, author, account, { transaction_id, paid_on: asked.paid_on, tax_cents: money.tax_cents });
+    if (account.tax_kind === 'general' && lost) {
+      await chargePaidVat(tx, author, account, { transaction_id, paid_on: asked.paid_on, tax_cents: lost, only: isFuelLost ? fuel.lines : undefined });
     }
     await updateOwed(tx, account.id);
     return { record: await withPayments(tx, account.id), created: true };

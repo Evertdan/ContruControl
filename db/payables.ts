@@ -2,6 +2,7 @@ import { type SQL, sql } from 'drizzle-orm';
 import type { TaxKind } from '@/core/shared/tax-kind';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
+import { taxOfLines } from './orders';
 import type { receivableViews } from './receivables';
 import type { Kind } from './records';
 import type { Transaction } from './tenant';
@@ -56,13 +57,13 @@ export async function paymentsOfPayable(tx: Transaction, id: string): Promise<Ou
   return rows;
 }
 
-export type PaymentFields = { payable_id: string; paid_on: string; amount_cents: number; subtotal_cents: number; tax_cents: number; payment_method: string; /** The VAT that a delivery to a warehouse does not recover because of this payment. */ lost_tax_cents: number };
+export type PaymentFields = { payable_id: string; paid_on: string; amount_cents: number; subtotal_cents: number; tax_cents: number; payment_method: string; /** The VAT that a delivery to a warehouse does not recover because of this payment. */ lost_tax_cents: number; /** Its VAT that is of fuel, whatever the method, and the lines of the delivery that were fuel then. */ fuel_tax_cents: number; fuel_lines: string[] };
 export const outgoing: Kind<PaymentFields> = {
   table: 'payable_payments',
   entityType: 'payable',
   action: 'order.pay',
-  fields: ['payable_id', 'paid_on', 'amount_cents', 'subtotal_cents', 'tax_cents', 'payment_method', 'lost_tax_cents'],
-  columns: sql`id, version, payable_id, paid_on::text as paid_on, amount_cents::float8 as amount_cents, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, payment_method, lost_tax_cents::float8 as lost_tax_cents`,
+  fields: ['payable_id', 'paid_on', 'amount_cents', 'subtotal_cents', 'tax_cents', 'payment_method', 'lost_tax_cents', 'fuel_tax_cents', 'fuel_lines'],
+  columns: sql`id, version, payable_id, paid_on::text as paid_on, amount_cents::float8 as amount_cents, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, payment_method, lost_tax_cents::float8 as lost_tax_cents, fuel_tax_cents::float8 as fuel_tax_cents, fuel_lines`,
   messages: { missing: 'No encontramos este pago.', duplicate: 'Ese pago ya existe con otros datos.', changed: 'Alguien cambió este pago. Revisa los datos actuales.' },
 };
 
@@ -70,6 +71,20 @@ export const outgoing: Kind<PaymentFields> = {
 export async function validPayments(tx: Transaction, id: string): Promise<{ amount: bigint; subtotal: bigint }[]> {
   const { rows } = await tx.execute<{ amount: string; subtotal: string }>(sql`select amount_cents as amount, subtotal_cents as subtotal from payable_payments where payable_id = ${id} and cancelled_at is null`);
   return rows.map(({ amount, subtotal }) => ({ amount: BigInt(amount), subtotal: BigInt(subtotal) }));
+}
+
+/**
+ * What of an account is fuel now, by the mark of each product: its lines, its VAT and how much of it the valid payments already took, as `splitPayment` asks for them.
+ * A payment from before the marks changed counts with the proportion of now: nobody loses later what was already paid.
+ */
+export async function fuelOf(tx: Transaction, id: string): Promise<{ lines: string[]; tax_cents: number; paid: { amount: bigint; subtotal: bigint }[] }> {
+  const { rows } = await tx.execute<{ lines: string[]; tax_cents: number; paid: { amount: number; subtotal: number }[] }>(sql`
+    select m.lines, f.tax::float8 as tax_cents, (select coalesce(json_agg(json_build_object('amount', p.tax_cents, 'subtotal', case when p.fuel_lines = m.lines then p.fuel_tax_cents else round(p.tax_cents * f.tax / a.tax_cents) end)), '[]')
+      from payable_payments p where p.payable_id = a.id and p.cancelled_at is null and p.tax_cents > 0) as paid
+    from payables a cross join lateral (select array(select r.id from reception_items r join purchase_order_items i on i.id = r.order_item_id join products d on d.id = i.product_id where r.reception_id = a.reception_id and d.is_fuel order by r.id) as lines) m
+      cross join lateral (select ${taxOfLines(sql`a.tax_cents`, sql`a.reception_id`, sql`r.id = any(m.lines)`)} as tax) f where a.id = ${id}`);
+  const { paid, ...fuel } = rows[0]!;
+  return { ...fuel, paid: paid.map(({ amount, subtotal }) => ({ amount: BigInt(amount), subtotal: BigInt(subtotal) })) };
 }
 
 /** The status is always what the valid payments add up to; a cancelled account stays so. */
@@ -91,16 +106,16 @@ export async function hadInvoice(tx: Transaction, id: string): Promise<boolean> 
 
 /**
  * Charges to the project the VAT of a payment that is not recovered. Each part of the budget takes it as its delivery cost, also with what came over the order.
- * Rounding what is accumulated, the parts always add up to it. The unique source prevents charging it twice.
+ * With `only`, it is of those lines of the delivery. Rounding what is accumulated, the parts always add up to it. The unique source prevents charging it twice.
  */
-export async function chargePaidVat(tx: Transaction, { organizationId, userId }: Owner, { id, project_id }: Payable, paid: { transaction_id: string; paid_on: string; tax_cents: number }): Promise<void> {
+export async function chargePaidVat(tx: Transaction, { organizationId, userId }: Owner, { id, project_id }: Payable, paid: { transaction_id: string; paid_on: string; tax_cents: number; only?: string[] | undefined }): Promise<void> {
   const partOf = (accumulated: SQL) => sql`round(${paid.tax_cents}::numeric * (${accumulated}) / sum(cents) over ())`;
   const upTo = sql`sum(cents) over (order by position, line)`;
   await tx.execute(sql`
     with lines as (select e.budget_category_id as line, sum(e.amount_cents) as cents, min(o.position) as position
         from payables a join reception_items r on r.reception_id = a.reception_id join purchase_order_items o on o.id = r.order_item_id
           join cost_entries e on e.source_type = 'reception_item' and e.source_id in (r.id, r.excess_decision_id)
-        where a.id = ${id} group by e.budget_category_id),
+        where a.id = ${id} ${paid.only ? sql`and r.id = any(${sql.param(paid.only)}::uuid[])` : sql``} group by e.budget_category_id),
       parts as (select line, ${partOf(upTo)} - ${partOf(sql`${upTo} - cents`)} as cents from lines)
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
     select gen_random_uuid(), ${organizationId}, ${userId}, ${project_id}, line, 'materials', ${paid.paid_on}, cents, 'transaction', ${paid.transaction_id} from parts where cents <> 0`);

@@ -5,15 +5,15 @@ import { plain } from './clients';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
-export type ProductFields = { supplier_id: string; material_id: string | null; name: string; unit: string; category: string | null; current_price_cents: number };
+export type ProductFields = { supplier_id: string; material_id: string | null; name: string; unit: string; category: string | null; current_price_cents: number; /** In cash, its VAT is never recovered. */ is_fuel: boolean };
 export type Product = Saved<ProductFields>;
 /** What each supplier sells. The one that is linked to a material can be compared with others. */
 export const products: Kind<ProductFields> = {
   table: 'products',
   entityType: 'product',
   action: 'product.write',
-  fields: ['supplier_id', 'material_id', 'name', 'unit', 'category', 'current_price_cents'],
-  columns: sql.raw('id, supplier_id, material_id, name, unit, category, current_price_cents::float8 as current_price_cents, version, archived_at'),
+  fields: ['supplier_id', 'material_id', 'name', 'unit', 'category', 'current_price_cents', 'is_fuel'],
+  columns: sql.raw('id, supplier_id, material_id, name, unit, category, current_price_cents::float8 as current_price_cents, is_fuel, version, archived_at'),
   messages: { missing: 'No encontramos este producto.', duplicate: 'Ese producto ya existe con otros datos.', changed: 'Alguien cambió este producto. Revisa los datos actuales.' },
 };
 
@@ -31,7 +31,7 @@ export async function listProducts(tx: Transaction, { after, limit }: Page, { ar
       ${q ? sql`and (position(${plain(sql`${q}::text`)} in ${plain(sql`p.name`)}) > 0 or position(${plain(sql`${q}::text`)} in ${plain(sql`coalesce(p.category, '')`)}) > 0)` : sql``}
       ${after ? sql`and (lower(p.name), p.id) > (lower(${after[0]}), ${after[1]}::uuid)` : sql``} order by lower(p.name), p.id limit ${limit + 1}`;
   const { rows } = await tx.execute<Product & PriceMove>(sql`
-    select p.id, p.supplier_id, s.name as supplier, p.material_id, p.name, p.unit, p.category, p.current_price_cents::float8 as current_price_cents, p.version, p.archived_at, move.priced_on, move.change_cents
+    select p.id, p.supplier_id, s.name as supplier, p.material_id, p.name, p.unit, p.category, p.current_price_cents::float8 as current_price_cents, p.is_fuel, p.version, p.archived_at, move.priced_on, move.change_cents
     from (${page}) p join suppliers s on s.id = p.supplier_id join organizations o on o.id = p.organization_id ${moves} order by lower(p.name), p.id`);
   return rows;
 }

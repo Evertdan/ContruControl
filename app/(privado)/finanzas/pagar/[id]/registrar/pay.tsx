@@ -55,7 +55,11 @@ function Form({ account, onDone, onReload }: { account: WholePayable; onDone: (d
   // The server decides it with the same rule. An exempt project already has its VAT, and in a warehouse it is the material that costs more.
   const addsVat = account.tax_kind !== 'exempt' && account.tax_cents > 0;
   const effect = account.project_id ? 'se suma al costo' : 'sube el costo del material en bodega';
-  const isLost = !recoversVat({ tax_kind: 'general', has_invoice: true, payment_method: method, total_cents: account.total_cents });
+  const bought = { tax_kind: 'general' as const, has_invoice: true, payment_method: method, total_cents: account.total_cents };
+  const isLost = !recoversVat(bought);
+  // Without an invoice all of the VAT is lost, not only the one of the fuel.
+  const isFuelLost = account.fuel_tax_cents > 0 && hasInvoice !== false && !recoversVat({ ...bought, is_fuel: true });
+  const lostFuel = `Combustible en efectivo: ${account.fuel_tax_cents < account.tax_cents ? 'solo el IVA del combustible' : 'el IVA'}`;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -104,7 +108,7 @@ function Form({ account, onDone, onReload }: { account: WholePayable; onDone: (d
       <fieldset className="cc-choices" aria-describedby={[wrong.invoice && 'no-invoice', addsVat && 'invoice-effect'].filter(Boolean).join(' ') || undefined}>
         <legend>¿Tienes la factura?</legend>
         <div className="cc-options cc-pay__methods">{([[true, 'Sí'], [false, 'No']] as const).map(([value, label]) => <label key={label} className="cc-choice"><input type="radio" name="has_invoice" checked={hasInvoice === value} onChange={() => { setHasInvoice(value); setWrong({ ...wrong, invoice: undefined }); }} />{label}</label>)}</div>
-        {addsVat && <p id="invoice-effect" className="cc-note">{isLost ? 'Cuenta de más de $2,000 en efectivo: el IVA' : 'Sin factura, el IVA de este pago'} no se recupera y {effect}.</p>}
+        {addsVat && <p id="invoice-effect" className="cc-note">{isLost ? 'Cuenta de más de $2,000 en efectivo: el IVA' : isFuelLost ? lostFuel : 'Sin factura, el IVA de este pago'} no se recupera y {effect}.</p>}
         {wrong.invoice && <p id="no-invoice" className="cc-field__error" role="alert">{wrong.invoice}</p>}
       </fieldset>
       <Receipts files={files} disabled={busy} onChange={setFiles} />

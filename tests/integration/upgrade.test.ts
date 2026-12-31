@@ -93,7 +93,11 @@ test('the newest migration runs on the previous version and keeps its data', { t
     await client.query("insert into stock_movements (id, organization_id, created_by, material_id, type, to_location_id, quantity, unit_cost_cents, occurred_on, reason) values ($2, $1, 'user', $2, 'adjustment', $3, 10, 18500, '2026-01-10', 'Existencia inicial')", [org, material, place]);
     const stored = async () => (await client.query('select to_jsonb(m) as material, to_jsonb(s) as movement from materials m join stock_movements s on s.material_id = m.id')).rows;
     const storedBefore = await stored();
+    // Before 0046, nobody said which products are fuel.
+    await upTo(46);
+    expect(await applied()).toBe(46);
     await applyMigrations(url);
+    expect((await client.query('select is_fuel from products')).rows).toEqual([{ is_fuel: false }]);
     expect((await client.query('select (select count(*)::int from payroll_item_days) as days, payroll_item_id from attendance')).rows).toEqual([{ days: 0, payroll_item_id: item }]);
     expect((await client.query("select column_default, is_nullable from information_schema.columns where table_name = 'payable_payments' and column_name = 'lost_tax_cents'")).rows).toEqual([{ column_default: '0', is_nullable: 'NO' }]);
     // Its cost is the same, and its VAT is not guessed.

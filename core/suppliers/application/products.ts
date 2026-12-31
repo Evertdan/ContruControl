@@ -19,8 +19,9 @@ const onlyOffice = 'Solo un gerente o un Admin puede bajar un precio.';
 const uuid = z.uuid().toLowerCase();
 const price = z.int('Escribe el precio.').positive('Escribe un precio mayor que cero.').max(100_000_000_00, 'Revisa el precio: es demasiado grande.');
 const fields = { name: requiredText(200), unit: text(20).min(1, 'Escribe la unidad.') };
-const newProduct = z.strictObject({ id: uuid, supplier_id: uuid, material_id: uuid.nullable().default(null), ...fields, category: optional(text(100)).default(null), price_cents: price });
-const changes = z.strictObject({ version: z.int().positive(), material_id: uuid.nullable(), ...fields, category: optional(text(100)) });
+const newProduct = z.strictObject({ id: uuid, supplier_id: uuid, material_id: uuid.nullable().default(null), ...fields, category: optional(text(100)).default(null), price_cents: price, is_fuel: z.boolean().default(false) });
+/** A screen that was open before the mark of fuel does not send it: then it stays as it is. */
+const changes = z.strictObject({ version: z.int().positive(), material_id: uuid.nullable(), ...fields, category: optional(text(100)), is_fuel: z.boolean().optional() });
 const newPrice = z.strictObject({ id: uuid, price_cents: price });
 const filters = z.object({ archived: z.stringbool().default(false), q: text(100).default(''), supplier_id: uuid.optional() });
 
@@ -81,7 +82,7 @@ export async function editProduct(person: AuthContext, id: string, input: unknow
       if (before.unit !== asked.unit && (await pricesOf(tx, before.id, 2)).length > 1) throw new AppError('VALIDATION_FAILED', invalid, { unit: 'Ya hay historial de precios en esta unidad. Agrega otro producto.' });
       if (before.material_id !== asked.material_id || before.unit !== asked.unit) await checkMaterial(tx, asked.material_id, asked.unit);
     }
-    return editRecord(tx, products, person, id, version, { ...asked, supplier_id: before.supplier_id, current_price_cents: before.current_price_cents }, `Editó el producto ${asked.name}.`);
+    return editRecord(tx, products, person, id, version, { ...asked, is_fuel: asked.is_fuel ?? before.is_fuel, supplier_id: before.supplier_id, current_price_cents: before.current_price_cents }, `Editó el producto ${asked.name}.`);
   });
 }
 

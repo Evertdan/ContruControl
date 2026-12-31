@@ -313,3 +313,29 @@ test('a payment changes neither a cost that a later delivery left nor one withou
   await pay(old.account, 'cash');
   expect(await unit()).toEqual([150_00, 150_00]);
 });
+
+test('what is lost only because it is fuel raises the cost of the fuel and of nothing else that came with it', async () => {
+  const diesel = await add('materials', { name: 'Diésel', unit: 'L' });
+  const order = await add('purchase_orders', { supplier_id, location_id: warehouse, tax_rate: 0.16, status: 'approved', folio: 'PED-1', subtotal_cents: 1_000_00, tax_cents: 160_00, total_cents: 1_160_00 });
+  const items: { order_item_id: string; ok_quantity: string }[] = [];
+  for (const [position, material_id] of [diesel, cement].entries()) {
+    const product_id = await add('products', { supplier_id, material_id, name: 'Producto', unit: 'pza', current_price_cents: 50_00, is_fuel: material_id === diesel });
+    items.push({ order_item_id: await add('purchase_order_items', { order_id: order, product_id, product_name: 'Producto', unit: 'pza', quantity: 10, unit_price_cents: 50_00, total_cents: 500_00, position }), ok_quantity: '10' });
+  }
+  expect((await ask(RECEIVE, order, { id: randomUUID(), received_at: '2026-01-10T16:00:00.000Z', items })).status).toBe(201);
+  const account = (await run(sql`select id from payables`))[0]!.id as string;
+  const each = async () => (await run(sql`select last_subtotal_cents::float8 as cents from materials order by name`)).map(({ cents }) => cents);
+  const cash = await pay(account, 'cash', { amount: 580_00 });
+  // Cement and diesel, with half of the VAT of the diesel.
+  expect(await each()).toEqual([50_00, 54_00]);
+  // What was paid keeps the mark that it had.
+  await run(sql`update products set is_fuel = false`);
+  const rest = await pay(account, 'transfer');
+  await cancel(account, rest.id);
+  expect(await each()).toEqual([50_00, 54_00]);
+  await cancel(account, cash.id);
+  expect(await each()).toEqual([50_00, 50_00]);
+  await run(sql`update products set is_fuel = true where material_id = ${diesel}`);
+  await pay(account, 'transfer', { has_invoice: false });
+  expect(await each()).toEqual([58_00, 58_00]);
+});
