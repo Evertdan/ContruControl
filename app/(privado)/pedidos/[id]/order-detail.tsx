@@ -12,7 +12,9 @@ import { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
 import { toPercent } from '@/core/shared/percent';
 import { money } from '../../finanzas/movement-status';
+import { useIsWide } from '../../inventario/place-picker';
 import { canDo, isOpenToSupplier, type Order } from '../order';
+import { DeliveryPanel, DeliverySent } from '../recibir/receive';
 import { OrderBadge } from '../order-status';
 import { canCancel, Decide, type Step } from './decide';
 import { Deliveries } from './deliveries';
@@ -27,7 +29,14 @@ const channels: Record<string, string> = { whatsapp: 'por WhatsApp', email: 'por
 export function OrderDetail({ id }: { id: string }) {
   const member = useMember();
   const { status, data: order, reload } = useLoad<Order>(`/api/purchase-orders/${id}`);
-  const receive = order && ['approved', 'partial'].includes(order.status) && canDo(member, 'order.receive', order) && <Link className="cc-btn cc-btn--primary" href={`/pedidos/recibir?id=${id}`}><Icon name="check" />Registrar entrega</Link>;
+  const isWide = useIsWide();
+  const [isReceiving, setIsReceiving] = useState(false);
+  const [sent, setSent] = useState<string>();
+  const canReceive = order && ['approved', 'partial'].includes(order.status) && canDo(member, 'order.receive', order);
+  // A desktop registers it over the order; a phone, on its own page.
+  const receive = canReceive && (isWide
+    ? <Button aria-haspopup="dialog" onClick={() => setIsReceiving(true)}><Icon name="check" />Registrar entrega</Button>
+    : <Link className="cc-btn cc-btn--primary" href={`/pedidos/recibir?id=${id}`}><Icon name="check" />Registrar entrega</Link>);
   const [sharing, setSharing] = useState<Sharing>();
   const [step, setStep] = useState<Step>();
   const share = (label: string) => order && canShare(member, order) && <Button variant="secondary" onClick={() => setSharing('share')}><Icon name="upload" />{label}</Button>;
@@ -39,6 +48,8 @@ export function OrderDetail({ id }: { id: string }) {
       {status !== undefined && status !== 404 && !order && <LoadProblem status={status} title="No pudimos cargar el pedido" onRetry={reload} />}
       {order && (
         <>
+          {sent && <DeliverySent key={sent} id={sent} onArrived={reload} />}
+          {isWide && isReceiving && <DeliveryPanel orderId={id} place={order.place_name} lines={order.items} onCancel={() => setIsReceiving(false)} onSaved={(operation) => { setSent(operation); setIsReceiving(false); }} />}
           <State order={order} onOptions={isOpenToSupplier(order) || canRepeat(member, order) || canCancel(member, order) ? () => setSharing('options') : undefined} />
           <Decide key={`${order.id} ${order.status}`} order={order} onChange={reload} step={step} setStep={setStep} />
           <Share order={order} onChange={reload} open={sharing} setOpen={setSharing} onCancel={canCancel(member, order) ? () => setStep('cancel') : undefined} />
