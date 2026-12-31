@@ -9,7 +9,7 @@ import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
 import { crewChanges } from './employee-input';
 
-type Shown = Omit<Crew, 'assigned' | 'daily_wage_cents'> & { daily_wage_cents?: number };
+type Shown = Omit<Crew, 'assigned' | 'daily_wage_cents' | 'paid_cents'> & { daily_wage_cents?: number; paid_cents?: number };
 type CrewOf = { version: number; employees: Shown[]; /** Who else can be assigned, for whoever can do it. */ available?: Shown[] };
 type Worker = { id: string; name: string };
 
@@ -17,7 +17,10 @@ async function crewOf(tx: Transaction, person: AuthContext, projectId: string): 
   const { version } = await findProject(tx, projectId);
   const all = await listCrew(tx, projectId);
   const seesWages = permissions['worker.read_wage'][person.role] !== undefined;
-  const of = (wanted: boolean) => all.filter(({ assigned }) => assigned === wanted).map(({ assigned: _, daily_wage_cents, ...rest }): Shown => (seesWages ? { ...rest, daily_wage_cents } : rest));
+  const seesPaid = seesWages && reaches(person, 'payroll.read', { projectId, createdBy: '' });
+  const of = (wanted: boolean) => all.filter(({ assigned }) => assigned === wanted).map(({ assigned, daily_wage_cents, paid_cents, ...rest }): Shown => ({
+    ...rest, ...(seesWages && { daily_wage_cents }), ...(seesPaid && assigned && { paid_cents }),
+  }));
   return { version, employees: of(true), ...(reaches(person, 'project.update', { projectId, createdBy: '' }) && { available: of(false) }) };
 }
 

@@ -50,13 +50,16 @@ export async function endStays(tx: Transaction, employeeId: string, lastDay: str
   await tx.execute(sql`update employee_projects set removed_at = ${endOf(lastDay)} where employee_id = ${employeeId} and (removed_at is null or removed_at > ${endOf(lastDay)} or removed_at = ${endOf(before)})`);
 }
 
-export type Crew = Pick<Employee, 'id' | 'name' | 'kind' | 'category' | 'status' | 'daily_wage_cents'> & { assigned: boolean; days: number };
-/** The people of a project with the days that they worked there, and who else could be. */
+export type Crew = Pick<Employee, 'id' | 'name' | 'kind' | 'category' | 'status' | 'daily_wage_cents'> & { assigned: boolean; days: number; paid_cents: number };
+/** The people of a project with the days that they worked there and what their paid receipts charged to it, and who else could be. */
 export async function listCrew(tx: Transaction, projectId: string): Promise<Crew[]> {
   const { rows } = await tx.execute<Crew>(sql`
     select e.id, e.name, e.kind, e.category, e.status, e.daily_wage_cents::float8 as daily_wage_cents, a.id is not null as assigned,
-      (select coalesce(sum(day_fraction), 0) from attendance where employee_id = e.id and project_id = ${projectId})::float8 as days
+      (select coalesce(sum(day_fraction), 0) from attendance where employee_id = e.id and project_id = ${projectId})::float8 as days, coalesce(paid.cents, 0)::float8 as paid_cents
     from employees e left join employee_projects a on a.employee_id = e.id and a.project_id = ${projectId} and a.removed_at is null
+    -- What closing charged to the project is gross: the advances that it discounted were money already received.
+    left join (select i.employee_id, sum(c.amount_cents) as cents from cost_entries c join payroll_items i on i.id = c.source_id
+      where c.project_id = ${projectId} and c.source_type = 'payroll_item' and i.paid_at is not null group by i.employee_id) paid on paid.employee_id = e.id
     where e.status <> 'terminated' order by lower(e.name), e.id`);
   return rows;
 }
