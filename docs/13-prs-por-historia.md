@@ -1,6 +1,6 @@
 # 13. PRs por historia
 
-Qué debe entregar cada PR. Son 82 historias y 177 PRs previstos.
+Qué debe entregar cada PR. Son 88 historias y 188 PRs previstos.
 
 Un PR está completo cuando construye todos los elementos de su lista y prueba los criterios que le tocan. La historia, sus puntos y su sprint están en [10](10-plan-scrum-y-backlog.md); la asignación completa, en [cobertura.tsv](cobertura.tsv). El número antes de cada regla es la guía o el módulo de origen.
 
@@ -3098,3 +3098,109 @@ Depende de: CC-1404, CC-1405.
 
 - **Reglas y pruebas**
   - 11 · Campo R4 uso diario 2 semanas
+
+## Historias agregadas el 30 de diciembre de 2026
+
+Salen de la [decisión 0004](decisiones/0004-reglas-del-product-owner.md).
+
+### CC-807 · Pagar la prenómina conforme a la ley
+
+Depende de: CC-802, CC-803.
+
+**Criterios**
+
+- La hora extra se paga al menos al doble de la hora normal (sueldo por día ÷ 8); desde la 10 de la semana, al menos al triple. La tarifa capturada solo cuenta si es mayor. José pasa de $5,300 a $5,600.
+- La semana va de lunes a domingo y suma las horas de todas las obras del trabajador.
+- Ya no existe la opción de no pagar horas extra.
+- Avisa, sin impedir guardar, si alguien pasa de 4 horas extra en un día, 4 días con horas extra, el máximo de la semana o 12 horas de trabajo en un día.
+- Cada empresa define sus horas por día (inicio: 8 de lunes a viernes y 6 el sábado) y no puede pasar del máximo del año: 46 en 2027, 44 en 2028, 42 en 2029 y 40 en 2030.
+- La empresa indica si el sueldo ya incluye el descanso, y puede cambiarlo por trabajador. Si no lo incluye, se suma 1/6 de lo ganado en días, repartido entre sus obras.
+- La lista tiene la opción «Festivo». Sin trabajar se paga el día normal; trabajado, el día más el doble.
+- No se guarda un sueldo menor que el mínimo general de su zona, y avisa si es menor que el de su oficio.
+- Solo se descuentan adelantos entregados hasta el último día del periodo.
+- El adelanto por días ya trabajados se descuenta completo. El resto es préstamo: como máximo 30 % de lo que gana arriba del mínimo, sin contar horas extra, y con deuda total de hasta un mes de sueldo.
+- Una lista tomada tarde paga el sueldo que tenía el día trabajado.
+- El recibo muestra días, descanso, horas extra, descuentos y total, se puede imprimir y dice «Antes de impuestos y cuotas. No sustituye la nómina timbrada (CFDI)».
+- Avisa que la utilidad no incluye cargas sociales, y que un domingo trabajado lo revise su contador.
+- Las cantidades de cada año se guardan en una tabla con fecha de inicio, no en el código.
+
+**PR 1. Tablas por año, jornada y sueldo mínimo**
+
+**PR 2. Horas extra, descanso y festivos**
+
+**PR 3. Adelantos y préstamos**
+
+**PR 4. Recibo y avisos**
+
+### CC-905 · Cobrar cada obra con su tipo de IVA
+
+Depende de: CC-303, CC-901.
+
+**Criterios**
+
+- Cada cotización y cada obra guardan su tipo: «General», con 16 %, o «Exenta».
+- La app pregunta «¿Es para vivienda?» y «¿Tu empresa hace la construcción o la ampliación con mano de obra y materiales?». Con dos «sí» propone exenta; la persona puede cambiarlo.
+- En una obra exenta, la cotización pregunta qué parte del costo es material y le suma ese IVA. Casa García: costo de $425,000 con 60 % de material y 25 % de utilidad da $582,250, sin IVA.
+- Exenta no es 0 %: el PDF dice «Exento de IVA».
+- El anticipo y las estimaciones de una obra exenta van sin IVA: $37,000 con 30 % de amortización da $25,900.
+- En una obra con 16 %, un contrato de $100,000 con 30 % de anticipo y dos estimaciones de $50,000 suma $116,000.
+- La última estimación descuenta todo el anticipo pendiente.
+- Las cotizaciones ya enviadas no cambian.
+- Recomienda adjuntar la licencia de construcción en una obra exenta.
+
+**PR 1. Tipo de IVA en la cotización y en la obra**
+
+**PR 2. Anticipo y estimaciones**
+
+### CC-606 · Cargar a la obra el IVA que no se recupera
+
+Depende de: CC-905.
+
+**Criterios**
+
+- A la obra se le carga el subtotal solo si cobra IVA, hay factura a nombre de la empresa con el IVA separado y se pagó como pide la ley. Si falla una condición, se le carga el total.
+- El efectivo solo sirve hasta $2,000 y nunca para combustible.
+- Si una cuenta por pagar de más de $2,000 se paga en efectivo, su IVA se carga a la obra al registrar el pago.
+- El material que sale de la bodega hacia una obra exenta se carga con su IVA.
+
+**PR 1. Gastos y compras**
+
+**PR 2. Material de la bodega y pagos en efectivo**
+
+### CC-1007 · Registrar la retención de ISR con un cobro
+
+Depende de: CC-1001.
+
+**Criterios**
+
+- Al registrar un cobro se puede capturar el ISR retenido.
+- Una factura de $11,600 con 1.25 % de retención sobre $10,000 recibe $11,475 y la cuenta queda pagada.
+- La retención no cuenta como dinero recibido y se ve aparte en el detalle.
+- Cancelar el cobro cancela también su retención.
+
+**PR 1. Retención en el cobro**
+
+### CC-1106 · Que nadie baje un precio para evitar la autorización
+
+Depende de: CC-1104.
+
+**Criterios**
+
+- Solo un gerente o un Admin puede bajar el precio de un material del catálogo.
+- Un gerente puede corregir y autorizar el pedido de un residente, pero si su corrección sube el total por encima del límite directo, lo autoriza un Admin.
+
+**PR 1. Quién baja un precio y quién autoriza**
+
+### CC-1008 · Facturar cada cobro de la suscripción
+
+Depende de: CC-1004.
+
+**Criterios**
+
+- Cada cobro confirmado genera su CFDI 4.0 en las siguientes 24 horas, con un proveedor autorizado por el SAT.
+- La app pide RFC, nombre, código postal, régimen y uso del CFDI.
+- Los cobros sin datos fiscales entran en una factura global del mes.
+- Una devolución lleva su nota de crédito.
+- El comprobante de Stripe se llama «recibo de cobro», no factura.
+
+**PR 1. Factura por cobro y factura global**
