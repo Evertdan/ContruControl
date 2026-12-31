@@ -3,17 +3,18 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { approverOf } from '@/core/shared/approval';
 import { AppError } from '@/core/shared/errors';
 import { measure } from '@/core/shared/measure';
-import { mul } from '@/core/shared/money';
+import { dec, mul } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import type { Order } from '@/db/orders';
+import { orderItems, type Order } from '@/db/orders';
 import { findOrganization } from '@/db/organizations';
 import { findProject } from '@/db/projects';
-import { accountOfReception, chargeExcess, findExcess, isExcessIdTaken, keptExcess, owedOf, oweReception, receptionsOf, removeExcess, saveExcessDecision, saveOrderStatus, type Excess } from '@/db/receptions';
+import { accountOfReception, chargedOf, chargeExcess, findExcess, hasOtherDelivery, isExcessIdTaken, linesOfReception, owedOf, oweReception, receptionsOf, removeExcess, reverseReception, saveExcessDecision, saveOrderStatus, type Excess } from '@/db/receptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
+import { chargeOf, taxOf } from '../domain/charges';
 import { complete, findOrder, reachesOrder } from './orders';
 
 const uuid = z.uuid().toLowerCase();
@@ -21,6 +22,7 @@ const decision = z.strictObject({ id: uuid, reception_item_id: uuid, answer: z.e
 
 /**
  * Decides once what happened with the material that went over an order. Until then it is in the stock and nobody owes it.
+ * A delivery that was registered twice is voided whole, also what was inside the order.
  * It is locked in the same order as a delivery: the project, the order, the account and the material.
  */
 export async function resolveExcess(person: AuthContext, id: string, input: unknown, db: Database = database()) {
@@ -40,26 +42,51 @@ export async function resolveExcess(person: AuthContext, id: string, input: unkn
     if (excess.decision) throw new AppError('INVALID_TRANSITION', 'Alguien ya decidió qué pasó con este material.', undefined, await answerOf());
     if (excess.quantity === '0') throw new AppError('INVALID_TRANSITION', 'En este renglón no llegó material de más.');
 
+    let what = `${measure(excess.quantity, excess.unit)} de más de ${excess.product_name}`;
     if (asked.answer === 'arrived') await owe(tx, person, order, excess, asked.id);
     else {
+      const isDuplicate = asked.answer === 'duplicate';
+      const lines = isDuplicate ? await giveBack(tx, person, excess) : [{ ...excess, ok_quantity: excess.quantity }];
       const { today } = await companyDays(tx, organizationId, null);
-      const reason = `${asked.answer === 'duplicate' ? 'Entrega registrada dos veces' : 'Devuelto al proveedor'}: ${order.folio}`;
-      if (!(await removeExcess(tx, person, excess, { id: asked.id, day: today, reason }))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esa respuesta ya se guardó con otros datos.');
+      const reason = `${isDuplicate ? 'Entrega registrada dos veces' : 'Devuelto al proveedor'}: ${order.folio}`;
+      for (const line of lines) {
+        const id = line.id === excess.id ? asked.id : crypto.randomUUID();
+        if (!(await removeExcess(tx, person, { ...line, quantity: line.ok_quantity }, { id, day: today, reason }))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esa respuesta ya se guardó con otros datos.');
+      }
+      if (isDuplicate) what = `una entrega registrada dos veces: ${lines.map((line) => `${measure(line.ok_quantity, line.unit)} de ${line.product_name}`).join(', ')}`;
     }
     await saveExcessDecision(tx, excess, { id: asked.id, answer: asked.answer, userId });
-    // Nothing of its status changes, but whoever has the order open finds out.
-    await saveOrderStatus(tx, id, order.status, order.status_reason);
-    const what = `${measure(excess.quantity, excess.unit)} de más de ${excess.product_name}`;
-    const said = { duplicate: `Anuló ${what}: la entrega se registró dos veces`, arrived: `Confirmó que llegaron ${what}`, returned: `Devolvió al proveedor ${what}` }[asked.answer];
+    const isShort = (await orderItems(tx, id)).some((line) => dec(line.received_quantity) < dec(line.quantity));
+    // Always, so whoever has the order open finds out.
+    await saveOrderStatus(tx, id, order.status === 'received' && isShort ? 'partial' : order.status, order.status_reason);
+    const said = { duplicate: `Anuló ${what}`, arrived: `Confirmó que llegaron ${what}`, returned: `Devolvió al proveedor ${what}` }[asked.answer];
     await recordChange(tx, { organizationId, userId, ...(project_id && { projectId: project_id }), action: 'order.approve', entityType: 'purchase_order', entityId: id, summary: `${said}. Pedido ${order.folio}.`, after: { excess: asked.answer } });
     return answerOf();
   });
 }
 
+/** What a delivery owed and charged stops counting, if it can be voided whole. Answers its lines, whose material still has to leave. */
+async function giveBack(tx: Transaction, person: AuthContext, excess: Excess): Promise<Excess[]> {
+  const refuse = (message: string) => new AppError('INVALID_TRANSITION', message);
+  const account = await accountOfReception(tx, excess.reception_id);
+  const lines = await linesOfReception(tx, excess.reception_id);
+  if (lines.some(({ decision }) => decision)) throw refuse('Ya se decidió sobre otro material de esta entrega. No se puede anular completa.');
+  if (!(await hasOtherDelivery(tx, excess))) throw refuse('No hay otra entrega de este material que pueda estar repetida.');
+  if (account && account.paid_cents > 0) throw refuse('Esta entrega ya tiene pagos. Cancélalos primero en su cuenta por pagar.');
+  await reverseReception(tx, person, excess.reception_id, account?.status === 'cancelled' ? undefined : account?.id);
+  return lines.filter(({ ok_quantity }) => ok_quantity !== '0');
+}
+
 /** Adds it to the account of its delivery and to the cost of the project, at the price that was frozen in the order. */
 async function owe(tx: Transaction, person: AuthContext, order: Order, excess: Excess, decisionId: string): Promise<void> {
-  const cents = mul(BigInt(excess.unit_price_cents), excess.quantity);
-  const subtotal = BigInt(order.subtotal_cents) + (await keptExcess(tx, order.id)) + cents;
+  const charged = await chargedOf(tx, order.id);
+  const lines = await orderItems(tx, order.id);
+  const cents = chargeOf(lines.find(({ id }) => id === excess.order_item_id)!, charged.get(excess.order_item_id), dec(excess.quantity));
+  // After a delivery is voided, what came over the order may be inside it again.
+  const subtotal = lines.reduce((sum, { id, total_cents }) => {
+    const owed = (charged.get(id)?.total ?? 0n) + (id === excess.order_item_id ? cents : 0n);
+    return sum + (owed > BigInt(total_cents) ? owed : BigInt(total_cents));
+  }, 0n);
   const isOwn = [order.created_by, order.submitted_by].includes(person.userId);
   const needed = approverOf(isOwn ? person.role : undefined, Number(subtotal + mul(subtotal, order.tax_rate)), 0, await findOrganization(tx, person.organizationId));
   // As with an order, a manager only approves what belongs to a project.
@@ -70,6 +97,6 @@ async function owe(tx: Transaction, person: AuthContext, order: Order, excess: E
   const account = await accountOfReception(tx, excess.reception_id);
   if (account?.status === 'cancelled') throw new AppError('INVALID_TRANSITION', 'La cuenta por pagar de esta entrega se canceló. No se le puede sumar material.');
   const owed = await owedOf(tx, order.id);
-  await oweReception(tx, person, excess.reception_id, { subtotal: cents, tax: mul(owed.subtotal + cents, order.tax_rate) - owed.tax });
+  await oweReception(tx, person, excess.reception_id, { subtotal: cents, tax: taxOf(owed, cents, order.tax_rate) });
   await chargeExcess(tx, person, excess.id, decisionId, cents);
 }

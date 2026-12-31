@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
-import type { OrderStatus } from './orders';
-import { updateOwed } from './payables';
+import { charged, isVoided, type OrderStatus } from './orders';
+import { cancelPayableAccount, updateOwed } from './payables';
 import { changeMaterial, insertMovement } from './stock';
 import type { Transaction } from './tenant';
 
@@ -77,16 +77,18 @@ export async function saveOrderStatus(tx: Transaction, id: string, status: Order
   await tx.execute(sql`update purchase_orders set status = ${status}, status_reason = ${reason} where id = ${id}`);
 }
 
-/** What is already owed for what was ordered in each line, without VAT. What came over the order is not in it. */
-export async function chargedOf(tx: Transaction, orderId: string): Promise<Map<string, bigint>> {
-  const { rows } = await tx.execute<{ id: string; total: string }>(sql`select i.order_item_id as id, sum(i.total_cents)::text as total from reception_items i join receptions r on r.id = i.reception_id where r.order_id = ${orderId} group by i.order_item_id`);
-  return new Map(rows.map(({ id, total }) => [id, BigInt(total)]));
+/** How much of each line is already owed, without VAT. What came over the order is in it once somebody says that it arrived. */
+export async function chargedOf(tx: Transaction, orderId: string): Promise<Map<string, { quantity: string; total: bigint }>> {
+  const { rows } = await tx.execute<{ id: string; quantity: string; total: string }>(sql`
+    select i.id, trim_scale(sum(r.ok_quantity - case when r.excess_decision = 'arrived' then 0 else r.excess_quantity end))::text as quantity, sum(${charged})::bigint::text as total
+    from purchase_order_items i join reception_items r on r.order_item_id = i.id where i.order_id = ${orderId} and not ${isVoided(sql`r.reception_id`)} group by i.id`);
+  return new Map(rows.map(({ id, quantity, total }) => [id, { quantity, total: BigInt(total) }]));
 }
 
-/** What all the accounts of an order already add up to, also with what came over it and is owed. */
+/** What all the accounts of an order already add up to, also with what came over it and is owed. One that was cancelled by hand counts; one of a voided delivery does not. */
 export async function owedOf(tx: Transaction, orderId: string): Promise<{ subtotal: bigint; tax: bigint }> {
   const { rows } = await tx.execute<{ subtotal: string; tax: string }>(sql`
-    select coalesce(sum(p.subtotal_cents), 0)::text as subtotal, coalesce(sum(p.tax_cents), 0)::text as tax from payables p join receptions r on r.id = p.reception_id where r.order_id = ${orderId}`);
+    select coalesce(sum(p.subtotal_cents), 0)::text as subtotal, coalesce(sum(p.tax_cents), 0)::text as tax from payables p join receptions r on r.id = p.reception_id where r.order_id = ${orderId} and not ${isVoided(sql`r.id`)}`);
   return { subtotal: BigInt(rows[0]!.subtotal), tax: BigInt(rows[0]!.tax) };
 }
 
@@ -113,13 +115,24 @@ export async function chargeReception(tx: Transaction, { organizationId, userId 
     where r.id = ${id} and d.project_id is not null and i.total_cents > 0`);
 }
 
-export type Excess = { id: string; reception_id: string; order_item_id: string; product_name: string; unit: string; unit_price_cents: number; quantity: string; decision: ExcessDecision | null; decision_id: string | null; decided_by: string | null };
+export type Excess = { id: string; reception_id: string; order_item_id: string; product_name: string; unit: string; unit_price_cents: number; quantity: string; ok_quantity: string; decision: ExcessDecision | null; decision_id: string | null; decided_by: string | null };
+const excesses = sql`
+    select i.id, i.reception_id, i.order_item_id, o.product_name, o.unit, o.unit_price_cents::float8 as unit_price_cents, trim_scale(i.excess_quantity)::text as quantity, trim_scale(i.ok_quantity)::text as ok_quantity, i.excess_decision as decision, i.excess_decision_id as decision_id, i.excess_decided_by as decided_by
+    from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id`;
 /** What came over an order in one line of a delivery. The order is already locked. */
 export async function findExcess(tx: Transaction, orderId: string, itemId: string): Promise<Excess | undefined> {
-  const { rows } = await tx.execute<Excess>(sql`
-    select i.id, i.reception_id, i.order_item_id, o.product_name, o.unit, o.unit_price_cents::float8 as unit_price_cents, trim_scale(i.excess_quantity)::text as quantity, i.excess_decision as decision, i.excess_decision_id as decision_id, i.excess_decided_by as decided_by
-    from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id where r.order_id = ${orderId} and i.id = ${itemId}`);
-  return rows[0];
+  return (await tx.execute<Excess>(sql`${excesses} where r.order_id = ${orderId} and i.id = ${itemId}`)).rows[0];
+}
+
+/** Every line of a delivery, with its materials locked in the same order as everywhere. */
+export async function linesOfReception(tx: Transaction, id: string): Promise<Excess[]> {
+  await tx.execute(sql`select 1 from materials where id in (select s.material_id from stock_movements s join reception_items i on i.id = s.reception_item_id where i.reception_id = ${id}) order by id for update`);
+  return (await tx.execute<Excess>(sql`${excesses} where r.id = ${id} order by o.position, i.id`)).rows;
+}
+
+/** Whether the same line of the order also arrived in another delivery that counts. */
+export async function hasOtherDelivery(tx: Transaction, { order_item_id, reception_id }: Excess): Promise<boolean> {
+  return (await tx.execute(sql`select 1 from reception_items r where r.order_item_id = ${order_item_id} and r.reception_id <> ${reception_id} and r.ok_quantity > 0 and not ${isVoided(sql`r.reception_id`)} limit 1`)).rows.length > 0;
 }
 
 /** Also the id of a line: the costs of both are told apart by it. */
@@ -127,17 +140,9 @@ export async function isExcessIdTaken(tx: Transaction, id: string): Promise<bool
   return (await tx.execute(sql`select 1 from reception_items where excess_decision_id = ${id} or id = ${id} limit 1`)).rows.length > 0;
 }
 
-/** What came over an order and is owed, without VAT. */
-export async function keptExcess(tx: Transaction, orderId: string): Promise<bigint> {
-  const { rows } = await tx.execute<{ total: string }>(sql`
-    select coalesce(sum(round(i.excess_quantity * o.unit_price_cents)), 0)::bigint::text as total from reception_items i join purchase_order_items o on o.id = i.order_item_id
-    where o.order_id = ${orderId} and i.excess_decision = 'arrived'`);
-  return BigInt(rows[0]!.total);
-}
-
 /** Locked, so no payment changes it meanwhile. */
-export async function accountOfReception(tx: Transaction, receptionId: string): Promise<{ status: string } | undefined> {
-  return (await tx.execute<{ status: string }>(sql`select status from payables where reception_id = ${receptionId} for update`)).rows[0];
+export async function accountOfReception(tx: Transaction, receptionId: string): Promise<{ id: string; status: string; paid_cents: number } | undefined> {
+  return (await tx.execute<{ id: string; status: string; paid_cents: number }>(sql`select id, status, paid_cents::float8 as paid_cents from payables where reception_id = ${receptionId} for update`)).rows[0];
 }
 
 /** The day is the one when it arrived, like the rest of its delivery. The entry is of the decision, because the line may already have its own. */
@@ -148,6 +153,15 @@ export async function chargeExcess(tx: Transaction, { organizationId, userId }: 
     select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, ${cents}, 'reception_item', ${decisionId}
     from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id join organizations c on c.id = r.organization_id
     where i.id = ${itemId} and d.project_id is not null`);
+}
+
+/** Its account is no longer owed, and a reversal compensates each cost that it charged. The reversal says which line it was. */
+export async function reverseReception(tx: Transaction, { organizationId, userId }: Owner, id: string, accountId?: string): Promise<void> {
+  if (accountId) await cancelPayableAccount(tx, accountId);
+  await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    select gen_random_uuid(), ${organizationId}, ${userId}, project_id, budget_category_id, category, occurred_on, -amount_cents, 'reversal', source_id
+    from cost_entries where source_type = 'reception_item' and source_id in (select id from reception_items where reception_id = ${id})`);
 }
 
 /**
@@ -165,8 +179,9 @@ export async function removeExcess(tx: Transaction, person: Owner, { id: itemId,
   return true;
 }
 
-/** The delivery is still to be reviewed while another of its lines waits. */
+/** The delivery is still to be reviewed while another of its lines waits. One that was registered twice is decided whole. */
 export async function saveExcessDecision(tx: Transaction, { id: itemId, reception_id }: Excess, { id, answer, userId }: { id: string; answer: ExcessDecision; userId: string }): Promise<void> {
-  await tx.execute(sql`update reception_items set excess_decision = ${answer}, excess_decision_id = ${id}, excess_decided_by = ${userId}, excess_decided_at = now() where id = ${itemId}`);
+  await tx.execute(sql`update reception_items set excess_decision = ${answer}, excess_decision_id = case when id = ${itemId} then ${id}::uuid else gen_random_uuid() end, excess_decided_by = ${userId}, excess_decided_at = now()
+    where ${answer === 'duplicate' ? sql`reception_id = ${reception_id} and excess_quantity > 0` : sql`id = ${itemId}`}`);
   await tx.execute(sql`update receptions set needs_review = exists (select 1 from reception_items where reception_id = ${reception_id} and excess_quantity > 0 and excess_decision is null) where id = ${reception_id}`);
 }

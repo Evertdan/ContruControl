@@ -5,19 +5,22 @@ const line = { ok_quantity: '60', missing_quantity: '0', damaged_quantity: '0', 
 const cement = { ...line, id: 'x1' };
 const gravel = { ...line, id: 'x2', order_item_id: 'i2', product_name: 'Grava 3/4', unit: 'm³', ok_quantity: '6', excess_quantity: '1' };
 const reception = { id: 'r1', order_id: 'o1', received_at: '2026-01-26T17:00:00Z', received_by: 'luis', receiver: 'Luis Hernández', created_by: 'luis', needs_review: true, notes: null, files: [], items: [cement, gravel] };
+/** The one that arrived first: without it, nothing can be repeated. */
+const first = { ...reception, id: 'r0', received_at: '2026-01-25T17:00:00Z', needs_review: false, items: [{ ...cement, id: 'x3', ok_quantity: '50', excess_quantity: '0' }, { ...gravel, id: 'x4', ok_quantity: '5', excess_quantity: '0' }] };
 const product = { id: 'i1', product_id: 'p1', product_name: 'Cemento gris', unit: 'bulto', quantity: '50', received_quantity: '60', unit_price_cents: 185_00, total_cents: 9_250_00, budget_category: 'Obra negra' };
 const base = {
   id: 'o1', version: 3, folio: 'PED-2026-0045', status: 'received', status_reason: null, created_by: 'ana', submitted_by: 'ana', required_approver: null, supplier_id: 's1', project_id: 'p1' as string | null, place_name: 'Casa García', required_date: null, notes: null,
   tax_rate: '0.16', subtotal_cents: 11_500_00, tax_cents: 1_840_00, total_cents: 13_340_00, supplier: { name: 'Materiales del Centro', contact_name: null, phone: null, email: null, credit_days: 0 },
-  created_at: '2026-01-25T17:00:00Z', author: 'Ana', approved_at: '2026-01-25T18:00:00Z', approver: 'María Pérez', shared: null, receptions: [reception],
+  created_at: '2026-01-25T17:00:00Z', author: 'Ana', approved_at: '2026-01-25T18:00:00Z', approver: 'María Pérez', shared: null, receptions: [reception, first],
   items: [product, { ...product, id: 'i2', product_id: 'p2', product_name: 'Grava 3/4', unit: 'm³', quantity: '5', received_quantity: '6', unit_price_cents: 450_00, total_cents: 2_250_00 }],
 };
 type Server = { order: typeof base; sent: { id: string; reception_item_id: string; answer: string }[]; refusal?: { status: number; code: string; message: string }; isLost?: boolean };
-/** The order with this answer in the cement, as the server gives it. */
-const decided = (order: typeof base, answer: string, decider: string | null) => ({
-  ...order, version: order.version + 1,
-  receptions: [{ ...reception, items: [{ ...cement, excess_decision: answer, excess_decided_by: 'maria', excess_decider: decider, excess_decided_at: '2026-01-27T17:00:00.000Z' }, gravel] }],
-});
+/** The order with this answer in the cement, as the server gives it. A delivery that is voided is decided whole. */
+const decided = (order: typeof base, answer: string, decider: string | null) => {
+  const said = { excess_decision: answer, excess_decided_by: 'maria', excess_decider: decider, excess_decided_at: '2026-01-27T17:00:00.000Z' };
+  const isVoided = answer === 'duplicate';
+  return { ...order, version: order.version + 1, receptions: [{ ...reception, needs_review: !isVoided, items: [{ ...cement, ...said }, { ...gravel, ...(isVoided && said) }] }, first] };
+};
 
 async function open(page: Page, more: object = {}, role = 'manager') {
   const server: Server = { order: { ...base, ...more }, sent: [] };
@@ -43,7 +46,7 @@ const save = (page: Page) => sheet(page).getByRole('button', { name: 'Guardar de
 const arrived = (page: Page) => sheet(page).getByRole('radio', { name: /^Sí llegó de más/ });
 
 for (const [answer, option, effect, said] of [
-  ['duplicate', /^Es la misma entrega, registrada dos veces/, 'Se anula solo lo que llegó de más: no se paga ni se carga a la obra y, si entró al inventario, sale. El resto de la entrega queda igual.', 'Era la misma entrega, registrada dos veces'],
+  ['duplicate', /^Es la misma entrega, registrada dos veces/, 'Se anula esta entrega completa: no se paga ni se carga a la obra y, si entró al inventario, sale.', 'Era la misma entrega, registrada dos veces'],
   ['arrived', /^Sí llegó de más/, 'Se suma a la cuenta por pagar, al precio del pedido y con su IVA, y al costo de la obra. Si entró al inventario, se queda.', 'Sí llegó de más'],
   ['returned', /^Se devolvió al proveedor/, 'El proveedor se lo llevó: no se paga ni se carga a la obra y, si entró al inventario, sale.', 'Se devolvió al proveedor'],
 ] as const) {
@@ -57,14 +60,32 @@ for (const [answer, option, effect, said] of [
     await save(page).click();
     await expect(sheet(page)).toHaveCount(0);
     const deliveries = page.getByRole('region', { name: 'Entregas' });
-    await expect(deliveries.getByText(said, { exact: true })).toBeVisible();
+    await expect(deliveries.getByText(said, { exact: true }).first()).toBeVisible();
     await expect(deliveries.getByText(/^María Pérez · 27 ene 2026/)).toBeVisible();
     await expect(decide(page)).toHaveCount(0);
     await expect(deliveries.getByRole('listitem').filter({ hasText: /^10 bultos de más/ })).toBeFocused();
-    await expect(decide(page, '1 m³ de más de Grava 3/4')).toBeVisible();
+    const voided = answer === 'duplicate' ? 1 : 0;
+    await expect(deliveries.getByText('Anulada: se registró dos veces')).toHaveCount(voided);
+    await expect(deliveries.getByText(/^Por revisar/)).toHaveCount(1 - voided);
+    await expect(decide(page, '1 m³ de más de Grava 3/4')).toHaveCount(1 - voided);
+    expect(await violations(page)).toEqual([]);
     expect(server.sent).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), reception_item_id: 'x1', answer }]);
   });
 }
+
+test('a delivery that repeats nothing, or was partly answered, is not offered to be voided', async ({ page }) => {
+  const repeated = sheet(page).getByRole('radio', { name: /^Es la misma entrega/ });
+  await open(page, { receptions: [reception] });
+  await decide(page).click();
+  await expect(repeated).toBeDisabled();
+  await expect(sheet(page).getByText('No hay otra entrega de este material que pueda estar repetida.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await open(page, decided(base, 'returned', 'Ana'));
+  await decide(page, '1 m³ de más de Grava 3/4').click();
+  await expect(repeated).toBeDisabled();
+  await expect(sheet(page).getByText('Ya se decidió sobre otro material de esta entrega. No se puede anular completa.')).toBeVisible();
+  await expect(arrived(page)).toBeEnabled();
+});
 
 test('it asks for an answer, is accessible and gives the focus back', async ({ page }) => {
   const server = await open(page);
@@ -156,6 +177,7 @@ test('who cannot decide sees that it is still to be reviewed', async ({ page }) 
 test('for a warehouse it says nothing of a project', async ({ page }) => {
   await open(page, { project_id: null, place_name: 'Bodega central' });
   await decide(page).click();
+  await expect(sheet(page).getByText('Se anula esta entrega completa: no se paga y, si entró al inventario, sale.')).toBeVisible();
   await expect(sheet(page).getByText('Se suma a la cuenta por pagar, al precio del pedido y con su IVA. Si entró al inventario, se queda.')).toBeVisible();
   await expect(sheet(page).getByText(/obra/)).toHaveCount(0);
 });

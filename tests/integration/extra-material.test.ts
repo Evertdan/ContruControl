@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as UNPAY } from '@/app/api/payables/[id]/payments/[paymentId]/cancel/route';
 import { POST as PAY } from '@/app/api/payables/[id]/payments/route';
 import { POST as CLOSE } from '@/app/api/purchase-orders/[id]/close/route';
 import { POST as RESOLVE } from '@/app/api/purchase-orders/[id]/excess/route';
@@ -8,7 +9,7 @@ import { POST as RECEIVE } from '@/app/api/purchase-orders/[id]/receptions/route
 import { GET as READ } from '@/app/api/purchase-orders/[id]/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
-import { lineCosts } from '@/db/budget';
+import { lineCosts, linesMoney } from '@/db/budget';
 import { createDatabase } from '@/db/client';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
@@ -88,7 +89,7 @@ test('an order has several excesses, and what arrives after one that is owed is 
   const [second, gravel] = await receive('5', '6');
   expect(await debts()).toEqual([{ subtotal: 11_100_00, tax: 1_776_00, pending: 12_876_00, status: 'open' }, { subtotal: 2_250_00, tax: 360_00, pending: 2_610_00, status: 'open' }]);
   expect((await resolve(second!, 'returned')).body.receptions.map(({ needs_review }: { needs_review: boolean }) => needs_review).sort()).toEqual([false, true]);
-  expect((await resolve(gravel!, 'duplicate')).body.receptions.map(({ needs_review }: { needs_review: boolean }) => needs_review)).toEqual([false, false]);
+  expect((await resolve(gravel!, 'returned')).body.receptions.map(({ needs_review }: { needs_review: boolean }) => needs_review)).toEqual([false, false]);
   // Nothing of this delivery was owed yet: its account is created.
   const [third] = await receive('5');
   expect(await debts()).toHaveLength(2);
@@ -97,13 +98,13 @@ test('an order has several excesses, and what arrives after one that is owed is 
   expect(await stock()).toEqual([['Cemento', '65'], ['Grava', '5']]);
 });
 
-test.each([['duplicate', 'Entrega registrada dos veces: PED-2026-0001'], ['returned', 'Devuelto al proveedor: PED-2026-0001']])('what is %s leaves the inventory and is not paid', async (answer, reason) => {
+test('what is returned leaves the inventory and is not paid', async () => {
   const [item] = await receive('60');
-  const { body } = await resolve(item!, answer);
+  const { body } = await resolve(item!, 'returned');
   expect(body.items[0].received_quantity).toBe('50');
   expect(await stock()).toEqual([['Cemento', '50']]);
   expect([await debts(), await costs()]).toEqual([[{ subtotal: 9_250_00, tax: 1_480_00, pending: 10_730_00, status: 'open' }], [9_250_00]]);
-  expect(await run(sql`select type, trim_scale(quantity)::text as quantity, reason, created_by from stock_movements where from_location_id = ${site}`)).toEqual([{ type: 'adjustment', quantity: '10', reason, created_by: me }]);
+  expect(await run(sql`select type, trim_scale(quantity)::text as quantity, reason, created_by from stock_movements where from_location_id = ${site}`)).toEqual([{ type: 'adjustment', quantity: '10', reason: 'Devuelto al proveedor: PED-2026-0001', created_by: me }]);
 });
 
 test('only a manager of the project or an Admin decides', async () => {
@@ -184,8 +185,9 @@ test('what was already used or moved leaves the place below zero, where everybod
 
 test('a product of no material has nothing to take out of the inventory', async () => {
   await run(sql`update products set material_id = null`);
-  const [item] = await receive('60');
-  expect((await resolve(item!, 'duplicate')).body.items[0].received_quantity).toBe('50');
+  await receive('30');
+  const [item] = await receive('30');
+  expect((await resolve(item!, 'duplicate')).body.items[0].received_quantity).toBe('30');
   expect(await stock()).toEqual([]);
 });
 
@@ -221,4 +223,130 @@ test('what arrived late without passing the order has no excess to decide', asyn
   expect((await resolve({ id: randomUUID() }, 'returned')).status).toBe(404);
   expect((await resolve(late!, 'lost')).status).toBe(422);
   expect((await ask(READ as typeof RECEIVE, order)).body.receptions.filter(({ needs_review }: { needs_review: boolean }) => needs_review)).toHaveLength(1);
+});
+
+const budget = async () => (await company.run((tx) => linesMoney(tx, company.project))).filter(({ id }) => id).map(({ spent_cents, committed_cents }) => [spent_cents, committed_cents])[0];
+const received = async () => (await ask(READ as typeof RECEIVE, order)).body.items.map((one: { received_quantity: string }) => one.received_quantity);
+const total = (rows: Record<string, unknown>[], name: string) => rows.filter(({ status }) => status !== 'cancelled').reduce((sum, one) => sum + Number(one[name]), 0);
+
+test('a delivery that was registered twice is voided whole: 30 bags stay and 20 are still to come', async () => {
+  await receive('30', '2');
+  const [item, gravel] = await receive('30', '2');
+  expect([item!.excess_quantity, gravel!.excess_quantity]).toEqual(['10', '0']);
+  const { status, body } = await resolve(item!, 'duplicate');
+  expect([status, body.status, await received()]).toEqual([200, 'partial', ['30', '2']]);
+  const voided = body.receptions.find((one: { items: { id: string }[] }) => one.items.some(({ id }) => id === item!.id));
+  expect(voided).toMatchObject({ needs_review: false, items: [{ excess_decision: 'duplicate', excess_decided_by: me }, { excess_decision: null }] });
+  expect(await stock()).toEqual([['Cemento', '30'], ['Grava', '2']]);
+  expect(await run(sql`select type, trim_scale(quantity)::text as quantity, reason, created_by from stock_movements where from_location_id = ${site} order by quantity desc`)).toEqual(['30', '2'].map((quantity) => ({ type: 'adjustment', quantity, reason: 'Entrega registrada dos veces: PED-2026-0001', created_by: me })));
+  expect((await debts()).map(({ subtotal, tax, status: now }) => [subtotal, tax, now])).toEqual([[6_450_00, 1_032_00, 'open'], [4_600_00, 736_00, 'cancelled']]);
+  expect(await costs()).toEqual([900_00, 5_550_00, 900_00, 3_700_00, -3_700_00, -900_00]);
+  expect(await budget()).toEqual([6_450_00, 5_050_00]);
+  const [{ part }] = (await run(sql`select budget_category_id as part from purchase_order_items limit 1`)) as [{ part: string }];
+  expect((await company.run((tx) => lineCosts(tx, company.project, part))).filter(({ amount_cents }) => amount_cents < 0).map(({ description }) => description).sort()).toEqual(['Cemento', 'Grava']);
+  expect(await run(sql`select summary from audit_log where action = 'order.approve'`)).toEqual([{ summary: 'Anuló una entrega registrada dos veces: 30 bultos de Cemento, 2 m³ de Grava. Pedido PED-2026-0001.' }]);
+  expect((await resolve(gravel!, 'returned')).status).toBe(409);
+});
+
+test('what arrives after voiding adds up to the order, to the cent and with its VAT', async () => {
+  await run(sql`update purchase_order_items set quantity = 5, unit_price_cents = 33_35, total_cents = 166_75 where id = ${cementLine}`);
+  await receive('3.3');
+  const [item] = await receive('3.3');
+  await resolve(item!, 'duplicate');
+  expect(await budget()).toEqual([110_06, 56_69 + 2_250_00]);
+  await receive('0.5');
+  await receive('1.2', '5');
+  const owed = await debts();
+  expect(owed.filter(({ status }) => status !== 'cancelled').map(({ subtotal }) => subtotal).sort()).toEqual([110_06, 16_68, 40_01 + 2_250_00].sort());
+  expect([total(owed, 'subtotal'), total(owed, 'tax')]).toEqual([2_416_75, 386_68]);
+  expect(await budget()).toEqual([2_416_75, 0]);
+});
+
+test.each(['before', 'after'])('what came over the order and is confirmed %s voiding another delivery is owed once', async (when) => {
+  await run(sql`update organizations set manager_approve_limit_cents = 13340_00 where id = ${company.id}`);
+  await receive('30');
+  const [item] = await receive('30');
+  const [late] = await receive('10');
+  if (when === 'before') await as('admin');
+  if (when === 'before') await resolve(late!, 'arrived');
+  expect((await resolve(item!, 'duplicate')).body.status).toBe('partial');
+  if (when === 'before') expect(await budget()).toEqual([7_400_00, 1_850_00 + 2_250_00]);
+  await receive('10');
+  // It is inside the order again, so the manager is under the limit.
+  if (when === 'after') expect((await resolve(late!, 'arrived')).status).toBe(200);
+  expect([total(await debts(), 'subtotal'), total(await debts(), 'tax')]).toEqual([9_250_00, 1_480_00]);
+  expect([await budget(), await received()]).toEqual([[9_250_00, 2_250_00], ['50', '0']]);
+});
+
+test('what is returned after voiding leaves the order incomplete again', async () => {
+  await receive('30', '5');
+  const [item] = await receive('30');
+  const [late] = await receive('20');
+  expect((await resolve(item!, 'duplicate')).body.status).toBe('received');
+  expect((await resolve(late!, 'returned')).body).toMatchObject({ status: 'partial', items: [{ received_quantity: '30' }, {}] });
+});
+
+test('a delivery is not voided if it repeats nothing, was partly answered or was paid', async () => {
+  const refused = async (item: { id: string }, message: string) => expect((await resolve(item, 'duplicate')).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message });
+  const [only, gravel] = await receive('60', '6');
+  await refused(only!, 'No hay otra entrega de este material que pueda estar repetida.');
+  await resolve(gravel!, 'returned');
+  const [second, more] = await receive('60', '6');
+  await resolve(more!, 'arrived');
+  await refused(second!, 'Ya se decidió sobre otro material de esta entrega. No se puede anular completa.');
+  const [account] = (await run(sql`select p.id from payables p join reception_items i on i.reception_id = p.reception_id where i.id = ${only!.id}`)) as [{ id: string }];
+  const [third] = await receive('60');
+  expect((await resolve(third!, 'duplicate')).status).toBe(200);
+  // The one that was voided is no longer another delivery, but the second is.
+  await refused(only!, 'Ya se decidió sobre otro material de esta entrega. No se puede anular completa.');
+  await run(sql`update reception_items set excess_decision = null, excess_decision_id = null, excess_decided_by = null, excess_decided_at = null where id = ${gravel!.id}`);
+  await as('admin');
+  const payment = randomUUID();
+  await ask(PAY, account.id, { id: payment, amount_cents: 1_00, paid_on: '2026-01-31', payment_method: 'transfer' });
+  const before = [await stock(), await costs(), await debts()];
+  await refused(only!, 'Esta entrega ya tiene pagos. Cancélalos primero en su cuenta por pagar.');
+  expect([await stock(), await costs(), await debts()]).toEqual(before);
+  await UNPAY(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ version: 1, reason: 'No se hizo' }) }), { params: Promise.resolve({ id: account.id, paymentId: payment }) });
+  expect((await resolve(only!, 'duplicate')).status).toBe(200);
+});
+
+test('voiding also returns the cost of an account that an Admin cancelled, and only that one', async () => {
+  await receive('20');
+  await run(sql`update payables set status = 'cancelled'`);
+  await receive('20');
+  const [item] = await receive('20');
+  await run(sql`update payables set status = 'cancelled' where subtotal_cents = 1850_00`);
+  expect((await resolve(item!, 'duplicate')).status).toBe(200);
+  expect(await budget()).toEqual([7_400_00, 1_850_00 + 2_250_00]);
+  await receive('10');
+  expect((await debts()).at(-1)).toEqual({ subtotal: 1_850_00, tax: 296_00, pending: 2_146_00, status: 'open' });
+  expect(await budget()).toEqual([9_250_00, 2_250_00]);
+});
+
+test('for a warehouse nothing goes back to a project, and an order that was closed stays so', async () => {
+  const warehouse = await add('inventory_locations', { name: 'Bodega Norte', kind: 'warehouse' });
+  await run(sql`update purchase_order_items set budget_category_id = null`);
+  await run(sql`update purchase_orders set project_id = null, location_id = ${warehouse}`);
+  await receive('30');
+  await ask(CLOSE, order, { version: (await ask(READ as typeof RECEIVE, order)).body.version, reason: 'Sin existencia' });
+  const [item] = await receive('30');
+  expect((await resolve(item!, 'duplicate')).body).toMatchObject({ status: 'closed', status_reason: 'Sin existencia', items: [{ received_quantity: '30' }, {}] });
+  expect(await run(sql`select trim_scale(quantity)::text as quantity from material_stock where location_id = ${warehouse}`)).toEqual([{ quantity: '30' }]);
+  expect([(await debts()).map(({ status }) => status).sort(), await run(sql`select 1 from cost_entries`)]).toEqual([['cancelled', 'open'], []]);
+});
+
+test('voiding decides every line at once, one time, whoever asks', async () => {
+  await receive('50', '5');
+  const [item, gravel] = await receive('50', '5');
+  const id = randomUUID();
+  const same = await Promise.all([resolve(item!, 'duplicate', id), resolve(item!, 'duplicate', id), resolve(gravel!, 'duplicate')]);
+  // Either request may win; the other line is decided with it.
+  expect(same.filter(({ status }) => status === 409).length).toBeGreaterThan(0);
+  expect((await run(sql`select distinct excess_decision_id from reception_items where excess_decision = 'duplicate'`))).toHaveLength(2);
+  expect((await run(sql`select 1 from audit_log where action = 'order.approve'`))).toHaveLength(1);
+  expect([await stock(), await received(), (await debts()).map(({ status }) => status)]).toEqual([[['Cemento', '50'], ['Grava', '5']], ['50', '5'], ['open']]);
+  const [third] = await receive('50', '5');
+  const again = [await resolve(third!, 'duplicate', '11111111-1111-4111-8111-111111111111'), await resolve(third!, 'duplicate', '11111111-1111-4111-8111-111111111111')];
+  expect(again.map(({ status }) => status)).toEqual([200, 200]);
+  expect(await stock()).toEqual([['Cemento', '50'], ['Grava', '5']]);
 });

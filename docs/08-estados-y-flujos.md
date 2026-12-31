@@ -86,6 +86,7 @@ stateDiagram-v2
   approved --> partial: recibir parte
   approved --> received: recibir todo
   partial --> received
+  received --> partial: anular una entrega repetida
   partial --> closed: cerrar con faltantes
   draft --> cancelled
   pending_approval --> cancelled
@@ -100,9 +101,11 @@ stateDiagram-v2
 - Recibir sin aprobación no se permite. Una recepción capturada sin red sobre un pedido que se canceló queda rechazada y visible.
 - El vencimiento es la fecha de recepción más los días de crédito.
 
-**Material de más.** Entra al inventario sin deberse y queda por revisar. Cada renglón se decide una sola vez y no cambia el estado del pedido:
+**Material de más.** Entra al inventario sin deberse y queda por revisar. Cada renglón se decide una sola vez:
 
-- **Misma entrega registrada dos veces** o **devuelto al proveedor:** sale del inventario con un ajuste y no se paga. Si ya se usó o se trasladó, la existencia queda en negativo y avisa.
+- **Misma entrega registrada dos veces:** se anula la entrega completa. Todo lo que registró sale de lo recibido y del inventario, su cuenta por pagar se cancela y su costo se compensa. Sigue en el historial como «Anulada: se registró dos veces». Se rechaza si no hay otra entrega de ese material, si ya se decidió otro renglón de la entrega o si su cuenta tiene pagos.
+- **Devuelto al proveedor:** lo que llegó de más sale del inventario con un ajuste y no se paga.
+- En los dos casos, si ya se usó o se trasladó, la existencia queda en negativo y avisa. Si al pedido le vuelve a faltar material, regresa a `partial`; uno cerrado sigue cerrado.
 - **Sí llegó:** se suma a la cuenta por pagar de esa entrega y al costo de la obra, aunque esté detenida. Una cuenta pagada vuelve a `partial` con solo lo nuevo pendiente; si se canceló, se rechaza.
 
 ## Estimación

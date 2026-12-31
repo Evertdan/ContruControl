@@ -8,7 +8,7 @@ import { TextAreaField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { measure } from '@/core/shared/measure';
-import { canDo, type Order, type Reception } from '../order';
+import { canDo, voidedBy, type Order, type Reception } from '../order';
 import { Excess } from './excess';
 
 const said = ({ ok_quantity, damaged_quantity, missing_quantity, unit }: Reception['items'][number]) =>
@@ -31,16 +31,19 @@ export function Deliveries({ order, onChange }: { order: Order; onChange: () => 
   );
 }
 
-function Delivery({ order, reception: { received_at, receiver, needs_review, notes, items, files }, now, onChange }: { order: Order; reception: Reception; now: Date; onChange: () => void }) {
+function Delivery({ order, reception, now, onChange }: { order: Order; reception: Reception; now: Date; onChange: () => void }) {
+  const { received_at, receiver, needs_review, notes, items, files } = reception;
+  const voided = voidedBy(reception);
   const when = momentName(received_at, now);
   const over = items.filter((one) => Number(one.excess_quantity) > 0);
   return (
     <li aria-label={`Entrega: ${when}`}>
       <strong>{when}</strong>
       <span className="cc-note cc-block">Recibió {receiver ?? 'alguien que ya no está'}</span>
-      {needs_review && <Alert tone="warning">Por revisar: llegó más de lo que faltaba, o después de cerrar el pedido.</Alert>}
+      {voided && <p><strong>Anulada: se registró dos veces</strong><span className="cc-note cc-block">{voided.excess_decider ?? 'Alguien que ya no está'}{voided.excess_decided_at && ` · ${momentName(voided.excess_decided_at, now)}`}</span></p>}
+      {needs_review && !voided && <Alert tone="warning">Por revisar: llegó más de lo que faltaba, o después de cerrar el pedido.</Alert>}
       <dl className="cc-facts">{items.map((one) => <div key={one.id}><dt>{one.product_name}{one.reason && <span className="cc-note cc-block">{one.reason}</span>}</dt><dd>{said(one)}</dd></div>)}</dl>
-      {over.length > 0 && <ul className="cc-choices" aria-label="Material de más">{over.map((one) => <Excess key={one.id} order={order} item={one} now={now} onChange={onChange} />)}</ul>}
+      {over.length > 0 && <ul className="cc-choices" aria-label="Material de más">{over.map((one) => <Excess key={one.id} order={order} reception={reception} item={one} now={now} onChange={onChange} />)}</ul>}
       {notes && <p>{notes}</p>}
       {files.length > 0 && (
         <ul className="cc-files">
