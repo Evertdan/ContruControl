@@ -1,5 +1,7 @@
 import { sql } from 'drizzle-orm';
+import type { OrderStatus } from './orders';
 import { updateOwed } from './payables';
+import { changeMaterial, insertMovement } from './stock';
 import type { Transaction } from './tenant';
 
 type Owner = { organizationId: string; userId: string };
@@ -71,7 +73,7 @@ export async function unstocked(tx: Transaction, receptionId: string): Promise<s
   return rows.map(({ name }) => name);
 }
 
-export async function saveOrderStatus(tx: Transaction, id: string, status: 'partial' | 'received' | 'closed', reason: string | null = null): Promise<void> {
+export async function saveOrderStatus(tx: Transaction, id: string, status: OrderStatus, reason: string | null = null): Promise<void> {
   await tx.execute(sql`update purchase_orders set status = ${status}, status_reason = ${reason} where id = ${id}`);
 }
 
@@ -109,4 +111,62 @@ export async function chargeReception(tx: Transaction, { organizationId, userId 
     select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, i.total_cents, 'reception_item', i.id
     from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id join organizations c on c.id = r.organization_id
     where r.id = ${id} and d.project_id is not null and i.total_cents > 0`);
+}
+
+export type Excess = { id: string; reception_id: string; order_item_id: string; product_name: string; unit: string; unit_price_cents: number; quantity: string; decision: ExcessDecision | null; decision_id: string | null; decided_by: string | null };
+/** What came over an order in one line of a delivery. The order is already locked. */
+export async function findExcess(tx: Transaction, orderId: string, itemId: string): Promise<Excess | undefined> {
+  const { rows } = await tx.execute<Excess>(sql`
+    select i.id, i.reception_id, i.order_item_id, o.product_name, o.unit, o.unit_price_cents::float8 as unit_price_cents, trim_scale(i.excess_quantity)::text as quantity, i.excess_decision as decision, i.excess_decision_id as decision_id, i.excess_decided_by as decided_by
+    from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id where r.order_id = ${orderId} and i.id = ${itemId}`);
+  return rows[0];
+}
+
+/** Also the id of a line: the costs of both are told apart by it. */
+export async function isExcessIdTaken(tx: Transaction, id: string): Promise<boolean> {
+  return (await tx.execute(sql`select 1 from reception_items where excess_decision_id = ${id} or id = ${id} limit 1`)).rows.length > 0;
+}
+
+/** What came over an order and is owed, without VAT. */
+export async function keptExcess(tx: Transaction, orderId: string): Promise<bigint> {
+  const { rows } = await tx.execute<{ total: string }>(sql`
+    select coalesce(sum(round(i.excess_quantity * o.unit_price_cents)), 0)::bigint::text as total from reception_items i join purchase_order_items o on o.id = i.order_item_id
+    where o.order_id = ${orderId} and i.excess_decision = 'arrived'`);
+  return BigInt(rows[0]!.total);
+}
+
+/** Locked, so no payment changes it meanwhile. */
+export async function accountOfReception(tx: Transaction, receptionId: string): Promise<{ status: string } | undefined> {
+  return (await tx.execute<{ status: string }>(sql`select status from payables where reception_id = ${receptionId} for update`)).rows[0];
+}
+
+/** The day is the one when it arrived, like the rest of its delivery. The entry is of the decision, because the line may already have its own. */
+export async function chargeExcess(tx: Transaction, { organizationId, userId }: Owner, itemId: string, decisionId: string, cents: bigint): Promise<void> {
+  if (cents === 0n) return;
+  await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, ${cents}, 'reception_item', ${decisionId}
+    from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id join organizations c on c.id = r.organization_id
+    where i.id = ${itemId} and d.project_id is not null`);
+}
+
+/**
+ * Takes it out of the place where it was received, even if it ends below zero: then a movement is missing, and the stock says so.
+ * Answers whether it could: the id may already be of another movement.
+ */
+export async function removeExcess(tx: Transaction, person: Owner, { id: itemId, order_item_id, quantity, unit_price_cents }: Excess, { id, day, reason }: { id: string; day: string; reason: string }): Promise<boolean> {
+  await tx.execute(sql`update purchase_order_items set received_quantity = received_quantity - ${quantity}::numeric where id = ${order_item_id}`);
+  const { rows: [entry] } = await tx.execute<{ material_id: string; location_id: string }>(sql`
+    select s.material_id, s.to_location_id as location_id from stock_movements s join materials m on m.id = s.material_id where s.reception_item_id = ${itemId} for update of m`);
+  if (!entry) return true;
+  const movement = { id, type: 'adjustment' as const, material_id: entry.material_id, from_location_id: entry.location_id, to_location_id: null, quantity, occurred_on: day, reason, budget_category_id: null, from_budget_category_id: null, counted_quantity: null };
+  if (!(await insertMovement(tx, person, movement, unit_price_cents))) return false;
+  await changeMaterial(tx, person.organizationId, entry.material_id);
+  return true;
+}
+
+/** The delivery is still to be reviewed while another of its lines waits. */
+export async function saveExcessDecision(tx: Transaction, { id: itemId, reception_id }: Excess, { id, answer, userId }: { id: string; answer: ExcessDecision; userId: string }): Promise<void> {
+  await tx.execute(sql`update reception_items set excess_decision = ${answer}, excess_decision_id = ${id}, excess_decided_by = ${userId}, excess_decided_at = now() where id = ${itemId}`);
+  await tx.execute(sql`update receptions set needs_review = exists (select 1 from reception_items where reception_id = ${reception_id} and excess_quantity > 0 and excess_decision is null) where id = ${reception_id}`);
 }

@@ -1388,7 +1388,7 @@ La base protege la integridad de cada fila. Estas reglas cruzan tablas y se vali
 - La amortización acumulada no supera el anticipo **cobrado**, sin IVA. Se bloquea el proyecto.
 - La suma de pagos vigentes coincide con `paid_cents`. Se bloquea la cuenta.
 - Una asistencia con `payroll_item_id` no se edita ni se paga otra vez. Se bloquean las asistencias del periodo.
-- La cantidad recibida se actualiza bloqueando el renglón del pedido. Si excede lo pedido, se guarda con `needs_review = true` y `excess_quantity` dice cuánto pasó en cada renglón.
+- La cantidad recibida se actualiza bloqueando el renglón del pedido. Si excede lo pedido, se guarda con `needs_review = true` y `excess_quantity` dice cuánto pasó en cada renglón. Decidirlo bloquea la obra, el pedido, la cuenta y el material, en ese orden.
 - Al completar la cantidad presupuestada de un concepto, su importe es lo que resta del renglón; al completar todos, la estimación suma `projects.rounding_cents`. Así, estimar 100 % iguala el presupuesto aprobado.
 - La partida de un renglón de pedido pertenece a la obra del pedido.
 - Al ligar un archivo se consulta el registro destino dentro de la misma transacción. RLS oculta los de otra empresa y la liga se rechaza con `404`.
