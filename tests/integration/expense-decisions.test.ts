@@ -41,7 +41,7 @@ const read = async (answer: Response) => ({ status: answer.status, body: await a
 const post = (body: object) => new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) });
 const on = (id: string) => ({ params: Promise.resolve({ id }) });
 const captured = (total_cents: number, changes = {}) => ({
-  total_cents, has_invoice: true, category: 'machinery_rental', payment_method: 'cash', description: 'Retroexcavadora', occurred_on: '2026-01-18', project_id: company.project, budget_category_id: line, ...changes,
+  total_cents, has_invoice: true, category: 'machinery_rental', payment_method: 'transfer', description: 'Retroexcavadora', occurred_on: '2026-01-18', project_id: company.project, budget_category_id: line, ...changes,
 });
 const spend = async (total_cents: number, changes = {}) => (await read(await POST(post({ id: randomUUID(), type: 'expense', ...captured(total_cents, changes) })))).body;
 const resubmit = async (id: string, version: number, total_cents: number, changes = {}) => read(await resubmitPost(post({ version, ...captured(total_cents, changes) }), on(id)));
@@ -51,7 +51,7 @@ const open = async (id: string) => (await read(await GET(new Request('https://ap
 const costs = () => run(sql`select amount_cents::int as amount, budget_category_id as line, source_id from cost_entries`);
 const notices = () => run(sql`select user_id, severity, title, body from notifications`);
 
-test('approving charges the project once, without VAT, and tells who captured it', async () => {
+test('approving charges the project once, without the VAT that is recovered, and tells who captured it', async () => {
   const { id, status } = await spend(11_600_00);
   expect([status, await costs()]).toEqual(['pending', []]);
   await as('manager');

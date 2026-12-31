@@ -84,7 +84,7 @@ test('two expenses at the same time are not both under the limit', async () => {
   expect(office.map(({ body }) => body.required_approver).sort()).toEqual(['admin', null]);
 });
 
-test('only an approved expense costs the project, once and without VAT', async () => {
+test('only an approved expense costs the project, once and without the VAT that is recovered', async () => {
   const budget_category_id = await addCategory();
   const small = expense({ total_cents: 1_160_00, has_invoice: true, budget_category_id });
   expect([(await save(small)).status, (await save(small)).status]).toEqual([201, 200]);

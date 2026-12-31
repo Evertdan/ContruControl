@@ -4,7 +4,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 const id = '60000000-0000-4000-8000-000000000001';
 const movement = {
   id, folio: 'MOV-2026-0001', version: 3, type: 'expense', status: 'approved', category: 'materials', description: 'Cemento, 50 bultos', occurred_on: '2026-01-18', subtotal_cents: 7_974_14, tax_cents: 1_275_86, total_cents: 9_250_00,
-  payment_method: 'transfer', has_invoice: true, source_type: 'direct', created_by: 'luis', project_id: 'p', budget_category_id: 'l', required_approver: null, decision_reason: null,
+  payment_method: 'transfer', has_invoice: true, source_type: 'direct', created_by: 'luis', project_id: 'p', budget_category_id: 'l', required_approver: null, decision_reason: null, cost_cents: undefined,
   names: { project: 'Casa García', supplier: 'Materiales del Centro', author: 'Luis Hernández', decider: 'María Pérez' }, budget_line: { name: 'Estructura', budget_cents: 95_000_00, spent_cents: 9_250_00 },
   files: [{ id: 'f1', name: 'ticket.jpg', type: 'image/jpeg', status: 'ready' }, { id: 'f2', name: 'factura.xml', type: 'application/xml', status: 'ready' }, { id: 'f3', name: 'otra.jpg', type: 'image/jpeg', status: 'pending' }],
 };
@@ -81,7 +81,20 @@ test('only who corrects the books cancels, and never what comes from a payment',
   await expect(page.getByRole('button', { name: 'Cancelar gasto' })).toHaveCount(0);
 });
 
-const pending = { status: 'pending', total_cents: 24_350_00, subtotal_cents: 20_991_38, required_approver: 'manager', budget_line: { name: 'Cimentación', budget_cents: 95_000_00, spent_cents: 98_500_00 }, names: { ...movement.names, decider: null } };
+const pending = { status: 'pending', total_cents: 24_350_00, subtotal_cents: 20_991_38, tax_cents: 3_358_62, cost_cents: 20_991_38, required_approver: 'manager', budget_line: { name: 'Cimentación', budget_cents: 95_000_00, spent_cents: 98_500_00 }, names: { ...movement.names, decider: null } };
+
+test('the impact and the amount agree with what the project will be charged', async ({ page }) => {
+  const budget_line = { ...pending.budget_line, spent_cents: 73_000_00 };
+  await open(page, 'manager', { movement: { ...pending, budget_line } });
+  await expect(page.getByRole('heading', { name: 'Impacto en Cimentación' })).toBeVisible();
+  await expect(page.getByText('Con este gasto')).toHaveCount(0);
+  await expect(page.getByText('A la obra se le carga el total')).toHaveCount(0);
+  await page.unrouteAll();
+  await open(page, 'manager', { movement: { ...pending, budget_line, payment_method: 'cash', cost_cents: 24_350_00 } });
+  await expect(page.getByText('Con este gasto se excederá por $2,350.00.')).toBeVisible();
+  await expect(page.getByText('A la obra se le carga el total, porque su IVA no se recupera.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
 
 test('who can approve sees the impact, and rejects with a reason or approves', async ({ page, isMobile }) => {
   const saved: { movement: Shown } = { movement: pending };

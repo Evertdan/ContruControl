@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { costOf } from '@/core/shared/cost-vat';
 import { AppError } from '@/core/shared/errors';
 import { splitTaxIncluded } from '@/core/shared/money';
 import { authorize, authorizeProject, permissions, reaches, type Role } from '@/core/shared/permissions';
@@ -14,7 +15,7 @@ import { lockOperation } from '@/db/sync';
 import { filesOf } from '@/db/files';
 import { hasOpenAccount, waitsForApproval } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
-import { chargeProject, companyDays, type Expense, type ExpenseFields, expenses, incomes, listMovements, movementNames, spentOn } from '@/db/transactions';
+import { chargeProject, companyDays, type Expense, type ExpenseFields, expenses, incomes, isFuelExpense, listMovements, movementNames, spentOn } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { approverOf, expenseCategories, incomeCategories, paymentMethods, type ExpenseCategory, type IncomeCategory, type PaymentMethod } from '../domain/expense';
@@ -119,7 +120,7 @@ export async function createExpense(person: AuthContext, input: unknown, db: Dat
 }
 
 /** Saves an expense that is new, of its own or of the record that it comes from. `project` is already locked. */
-export async function addExpense(tx: Transaction, person: AuthContext, { id, type, ...asked }: z.infer<typeof captured>, project: SavedProject | undefined, source?: { source_type: string; source_id: string }): Promise<Expense> {
+export async function addExpense(tx: Transaction, person: AuthContext, { id, type, ...asked }: z.infer<typeof captured>, project: SavedProject | undefined, source?: { source_type: string; source_id: string }, is_fuel = false): Promise<Expense> {
   const { organizationId, userId, role } = person;
   const { today, fields: settled } = await settle(tx, organizationId, { userId, role }, asked, project);
   const folio = await nextFolio(tx, organizationId, 'transaction', today);
@@ -127,7 +128,7 @@ export async function addExpense(tx: Transaction, person: AuthContext, { id, typ
   const author = { organizationId, userId, projectId: asked.project_id ?? undefined };
   const summary = `Registró el gasto ${folio}: ${asked.description}.`;
   const { record } = source ? await createRecord(tx, payments, author, id, { ...fields, ...source }, summary) : await createRecord(tx, expenses, author, id, fields, summary);
-  if (record.status === 'approved' && record.project_id) await chargeProject(tx, author, record);
+  if (record.status === 'approved' && project) await chargeProject(tx, author, record, { tax_kind: project.tax_kind, is_fuel });
   return record as unknown as Expense;
 }
 
@@ -186,13 +187,20 @@ export async function findMovement(tx: Transaction, person: AuthContext, id: str
   return record;
 }
 
-/** An expense or an income with its receipts and names, and with what its budget category has spent for whoever can see costs. */
+/** What approving an expense will charge to its project. Once it is approved, its cost is the one that was saved. */
+async function pendingCost(tx: Transaction, one: Expense): Promise<{ cost_cents?: number }> {
+  if (one.type !== 'expense' || one.status !== 'pending' || !one.project_id) return {};
+  const { tax_kind } = await findProject(tx, one.project_id);
+  return { cost_cents: costOf({ ...one, tax_kind, is_fuel: await isFuelExpense(tx, one.id) }) };
+}
+
+/** An expense or an income with its receipts and names. Whoever can see costs also gets what its budget category has spent and what a pending one will cost. */
 export async function getMovement(person: AuthContext, id: string, db: Database = database()) {
   authorize(person, 'expense.read');
   return withOrganization(db, person.organizationId, async (tx) => {
     const record = { ...(await findMovement(tx, person, id)), files: (await filesOf(tx, 'transaction', id)).map(({ id: fileId, name, type, size, status, width, height }) => ({ id: fileId, name, type, size, status, width, height })), names: await movementNames(tx, id) };
     const seesCosts = reaches(person, 'project.read_costs', { projectId: record.project_id, createdBy: record.created_by });
-    return seesCosts ? { ...record, budget_line: record.budget_category_id && (await categorySpending(tx, record.budget_category_id)) } : record;
+    return seesCosts ? { ...record, budget_line: record.budget_category_id && (await categorySpending(tx, record.budget_category_id)), ...(await pendingCost(tx, record)) } : record;
   });
 }
 

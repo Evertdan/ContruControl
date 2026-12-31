@@ -129,7 +129,7 @@ async function registerFuel(person: AuthContext, equipmentId: string, input: unk
     // The expense checks its day, its project and its budget line.
     await addExpense(tx, person, {
       id: crypto.randomUUID(), type: 'expense', category: 'tools', description: `Combustible de ${one.name}: ${asked.liters} L`, occurred_on: asked.occurred_on, total_cents, payment_method, has_invoice, project_id: projectId, budget_category_id: asked.budget_category_id,
-    }, project, { source_type: 'equipment_event', source_id: asked.id });
+    }, project, { source_type: 'equipment_event', source_id: asked.id }, true);
     if (!(await addFuel(tx, person, { ...asked, cost_cents: total_cents, equipment_id: one.id, project_id: projectId }))) throw taken();
     if (asked.meter_value) await setMeter(tx, one.id, asked.meter_value);
     await recordChange(tx, { organizationId, userId, projectId: projectId ?? undefined, action: 'equipment.use', entityType: 'equipment', entityId: one.id, summary: `Cargó ${asked.liters} litros a ${one.name}.` });

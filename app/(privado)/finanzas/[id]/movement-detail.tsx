@@ -17,7 +17,7 @@ import { CancelMovement } from './cancel-movement';
 import { MovementOptions } from './movement-options';
 
 export type Receipt = { id: string; name: string; type: string; status: string };
-export type Detail = Movement & { files: Receipt[]; names: Record<'project' | 'supplier' | 'author' | 'decider', string | null>; budget_line?: { name: string; budget_cents: number; spent_cents: number } | null };
+export type Detail = Movement & { files: Receipt[]; names: Record<'project' | 'supplier' | 'author' | 'decider', string | null>; budget_line?: { name: string; budget_cents: number; spent_cents: number } | null; /** What a pending one will cost its project. */ cost_cents?: number };
 
 const categories: Record<string, string> = { ...incomeCategories, ...expenseCategories };
 const methods: Record<string, string> = paymentMethods;
@@ -109,6 +109,7 @@ export function Amounts({ movement }: { movement: Detail }) {
         {movement.tax_cents > 0 && <><div><dt>Subtotal</dt><dd>{money(movement.subtotal_cents)}</dd></div><div><dt>IVA</dt><dd>{money(movement.tax_cents)}</dd></div></>}
         <div className="cc-facts__total"><dt>Total</dt><dd>{money(movement.total_cents)}</dd></div>
       </dl>
+      {(movement.cost_cents ?? 0) > movement.subtotal_cents && <p className="cc-note">A la obra se le carga el total, porque su IVA no se recupera.</p>}
       <p><MovementBadge {...movement} /></p>
     </section>
   );
