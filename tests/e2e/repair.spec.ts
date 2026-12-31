@@ -22,9 +22,15 @@ async function open(page: Page, path: string, role = 'manager') {
   return server;
 }
 
+async function repairing(page: Page) {
+  const server = await open(page, '/equipos/q2/falla/f1');
+  await page.getByRole('button', { name: 'Marcar reparada' }).click();
+  return server;
+}
+
 test('a repair with a cost leaves one expense, and says that it waits to be approved', async ({ page }) => {
   const server = await open(page, '/equipos/q2');
-  await page.getByRole('link', { name: 'Marcar reparada' }).click();
+  await page.getByRole('button', { name: 'Marcar reparada' }).click();
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Escribe qué se reparó, en al menos 3 letras.')).toBeVisible();
   await page.getByLabel('Qué se reparó').fill('Cambio de manguera');
@@ -39,7 +45,7 @@ test('a repair with a cost leaves one expense, and says that it waits to be appr
 });
 
 test('a meter with grouped thousands is the same number', async ({ page }) => {
-  const server = await open(page, '/equipos/q2/falla/f1');
+  const server = await repairing(page);
   await page.getByLabel('Qué se reparó').fill('Cambio de manguera');
   await page.getByLabel('Contador').fill('85,010');
   await page.getByRole('button', { name: 'Guardar' }).click();
@@ -47,7 +53,7 @@ test('a meter with grouped thousands is the same number', async ({ page }) => {
 });
 
 test('one without a cost registers no expense', async ({ page }) => {
-  const server = await open(page, '/equipos/q2/falla/f1');
+  const server = await repairing(page);
   await page.getByLabel('Qué se reparó').fill('Se apretó la abrazadera');
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('La ficha del equipo ya se actualizó.')).toBeVisible();
@@ -59,5 +65,50 @@ test('one that is already repaired says so, and a resident does not repair', asy
   await expect(page.getByText('Esta falla ya no está pendiente')).toBeVisible();
   await open(page, '/equipos/q2', 'resident');
   await expect(page.getByText('Pierde agua del radiador')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Marcar reparada' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Marcar reparada' })).toHaveCount(0);
+});
+
+test('a failure has its own page, and it is repaired from the bottom of a phone', async ({ page, isMobile }) => {
+  await open(page, '/equipos/q2/falla/f1');
+  await expect(page.getByText('Sin resolver')).toBeVisible();
+  for (const said of ['Mecánica', 'No', 'Pierde agua del radiador']) await expect(page.getByText(said, { exact: true })).toBeVisible();
+  for (const name of ['Tipo', 'Puede usarse', 'Reportada']) await expect(page.getByRole('term').filter({ hasText: name })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Qué pasó' })).toBeVisible();
+  await expect(page.getByLabel('Qué se reparó')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button', { name: 'Marcar reparada' })).toHaveCount(isMobile ? 1 : 0);
+  await expect(page.getByRole('button', { name: 'Marcar reparada' })).toHaveCount(1);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+});
+
+test('a resident sees the failure, but does not repair it', async ({ page }) => {
+  await open(page, '/equipos/q2/falla/f1', 'resident');
+  await expect(page.getByText('Pierde agua del radiador')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Marcar reparada' })).toHaveCount(0);
+});
+
+test('cost and meter go together in a panel, which only a desktop cancels', async ({ page, isMobile }) => {
+  await repairing(page);
+  const panel = page.getByRole('dialog', { name: 'Marcar reparada' });
+  const [cost, meter] = [(await panel.getByLabel('Costo con IVA').boundingBox())!, (await panel.getByLabel('Contador').boundingBox())!];
+  expect(Math.abs(cost.y - meter.y)).toBeLessThan(2);
+  expect(cost.x).toBeLessThan(meter.x);
+  await expect(panel.getByRole('button', { name: 'Cancelar' })).toHaveCount(isMobile ? 0 : 1);
+  await panel.getByRole('button', { name: isMobile ? 'Cerrar' : 'Cancelar' }).click();
+  await expect(panel).toHaveCount(0);
+});
+
+test('a machine says what is wrong, leads to the failure and is repaired over its own page', async ({ page, isMobile }) => {
+  const server = await open(page, '/equipos/q2', 'admin'); // who may both report and repair
+  await expect(page.getByText('Pierde agua del radiador. No se puede usar.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver la falla' })).toHaveAttribute('href', '/equipos/q2/falla/f1');
+  await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button', { name: 'Marcar reparada' })).toHaveCount(isMobile ? 1 : 0);
+  await expect(page.getByRole('link', { name: /^Reportar (otra )?falla$/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Marcar reparada' }).click();
+  await page.getByLabel('Qué se reparó').fill('Se apretó la abrazadera');
+  server.isRepaired = true;
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await page.getByRole('link', { name: 'Volver al equipo' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByText('Pierde agua del radiador')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/equipos\/q2$/);
 });

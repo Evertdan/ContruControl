@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
-import { Repair } from './repair';
+import { FailureDetail } from './repair';
 
-export const metadata: Metadata = { title: 'Marcar reparada · ContruControl' };
+export const metadata: Metadata = { title: 'Detalle de falla · ContruControl' };
 
-export default async function RepairPage({ params }: { params: Promise<{ id: string; event: string }> }) {
+export default async function FailurePage({ params }: { params: Promise<{ id: string; event: string }> }) {
   const { id, event } = await params;
-  return <Repair id={id} failureId={event} />;
+  return <FailureDetail id={id} failureId={event} />;
 }
