@@ -67,7 +67,7 @@ export function NewAccount() {
         <TextField label="Descripción" name="description" maxLength={500} placeholder={isAdvance ? 'Segundo anticipo' : 'Venta de madera'} error={fields.description} />
         <TextField label="¿Cuánto te deben?" name="total" inputMode="decimal" autoComplete="off" hint={isExempt ? 'El total, exento de IVA.' : 'El total, con IVA.'} error={wrong ?? fields.total_cents} />
         <TextField label="Vence" type="date" name="due_date" error={fields.due_date} />
-        {!isAdvance && <label className="cc-choice"><span><input type="checkbox" name="has_invoice" /> Lleva factura</span></label>}
+        {!isAdvance && <label className="cc-choice"><input type="checkbox" name="has_invoice" />Lleva factura</label>}
         <Button type="submit" busy={busy}>Guardar cuenta</Button>
       </form>
     </Screen>

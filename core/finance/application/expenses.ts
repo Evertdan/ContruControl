@@ -21,7 +21,8 @@ import { readPage, toPage } from '@/lib/server/page';
 import { approverOf, expenseCategories, incomeCategories, paymentMethods, type ExpenseCategory, type IncomeCategory, type PaymentMethod } from '../domain/expense';
 
 const invalid = 'Revisa los datos del gasto.';
-const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
+const invalidIncome = 'Revisa los datos del ingreso.';
+const wrong = (field: string, message: string, title = invalid) => new AppError('VALIDATION_FAILED', title, { [field]: message });
 const uuid = z.uuid().toLowerCase();
 const keys = <Key extends string>(options: Record<Key, string>) => Object.keys(options) as [Key, ...Key[]];
 
@@ -79,9 +80,9 @@ export async function checkBudgetCategory(tx: Transaction, { project_id, budget_
 
 type Author = { userId: string; role: Role | undefined };
 /** Checks when it happened and works out its amounts. */
-async function measure(tx: Transaction, organizationId: string, asked: Capture, project?: SavedProject) {
+async function measure(tx: Transaction, organizationId: string, asked: Capture, project?: SavedProject, title = invalid) {
   const { today, stopped } = await companyDays(tx, organizationId, project?.status_changed_at ?? null);
-  if (asked.occurred_on > today) throw wrong('occurred_on', 'La fecha no puede ser futura.');
+  if (asked.occurred_on > today) throw wrong('occurred_on', 'La fecha no puede ser futura.', title);
   const company = await findOrganization(tx, organizationId);
   return { today, stopped, company, money: amounts(asked, company.tax_rate) };
 }
@@ -135,9 +136,9 @@ export async function addExpense(tx: Transaction, person: AuthContext, { id, typ
 /** Saves money that came in. Nobody has to approve it, and it changes no cost. A finished project still collects. */
 export async function createIncome(person: AuthContext, input: unknown, db: Database = database()): Promise<{ record: Expense; created: boolean }> {
   const scope = authorize(person, 'income.create');
-  const asked = readFields(capturedIncome, input, 'Revisa los datos del ingreso.');
+  const asked = readFields(capturedIncome, input, invalidIncome);
   if (asked.project_id) authorizeProject(person, 'income.create', asked.project_id);
-  else if (scope !== 'organization') throw wrong('project_id', 'Elige una obra.');
+  else if (scope !== 'organization') throw wrong('project_id', 'Elige una obra.', invalidIncome);
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
     const project = await lockExpenses(tx, organizationId, userId, asked.project_id);
@@ -147,10 +148,10 @@ export async function createIncome(person: AuthContext, input: unknown, db: Data
       return { record: before, created: false };
     }
     // Written here too, the same money would be counted twice and the account would stay open.
-    if (asked.project_id && (asked.category === 'advance' || asked.category === 'estimate') && (await hasOpenAccount(tx, asked.project_id, asked.category))) throw wrong('category', 'Esta obra tiene una cuenta por cobrar de este tipo. Registra ahí el cobro.');
+    if (asked.project_id && (asked.category === 'advance' || asked.category === 'estimate') && (await hasOpenAccount(tx, asked.project_id, asked.category))) throw wrong('category', 'Esta obra tiene una cuenta por cobrar de este tipo. Registra ahí el cobro.', invalidIncome);
     // Its account opens when it is approved, and that same money would be collected again there.
-    if (asked.project_id && asked.category === 'estimate' && (await waitsForApproval(tx, asked.project_id))) throw wrong('category', 'Esta obra tiene una estimación sin aprobar. Registra el cobro en su cuenta cuando se apruebe.');
-    const { today, money: withTax } = await measure(tx, organizationId, asked);
+    if (asked.project_id && asked.category === 'estimate' && (await waitsForApproval(tx, asked.project_id))) throw wrong('category', 'Esta obra tiene una estimación sin aprobar. Registra el cobro en su cuenta cuando se apruebe.', invalidIncome);
+    const { today, money: withTax } = await measure(tx, organizationId, asked, undefined, invalidIncome);
     const money = project?.tax_kind === 'exempt' ? amounts(asked, '0') : withTax;
     const folio = await nextFolio(tx, organizationId, 'transaction', today);
     const { id, ...rest } = asked;

@@ -56,6 +56,8 @@ test('an income needs no approval, separates its VAT and charges no cost', async
   expect((await post(expense())).body.error.code).toBe('INVALID_TRANSITION');
   for (const wrong of [{ category: 'materials' }, { occurred_on: '2999-01-01' }, { project_id: null }, { budget_category_id: line }]) expect((await post(income(wrong))).status).toBe(422);
   expect((await post(income({ occurred_on: '1999-12-31' }))).body.error).toMatchObject({ message: 'Revisa los datos del ingreso.', fields: { occurred_on: 'Revisa la fecha.' } });
+  expect((await post(income({ occurred_on: '2999-01-01' }))).body.error).toMatchObject({ message: 'Revisa los datos del ingreso.', fields: { occurred_on: 'La fecha no puede ser futura.' } });
+  expect((await post(expense({ occurred_on: '2999-01-01' }))).body.error).toMatchObject({ message: 'Revisa los datos del gasto.', fields: { occurred_on: 'La fecha no puede ser futura.' } });
 });
 
 test('money that has its own account is collected there, not written again', async () => {
@@ -63,7 +65,7 @@ test('money that has its own account is collected there, not written again', asy
     values (${randomUUID()}, ${company.id}, 'user', 'Ana', ${company.project}, ${source}, ${source === 'estimate' ? randomUUID() : null}, 'Cuenta', '2026-01-30', 1000, 160, 1160)`);
   expect((await post(income({ category: 'advance' }))).status).toBe(201);
   await account('advance');
-  expect((await post(income({ category: 'advance' }))).body.error).toMatchObject({ code: 'VALIDATION_FAILED', fields: { category: expect.stringContaining('Registra ahí el cobro') } });
+  expect((await post(income({ category: 'advance' }))).body.error).toMatchObject({ code: 'VALIDATION_FAILED', message: 'Revisa los datos del ingreso.', fields: { category: expect.stringContaining('Registra ahí el cobro') } });
   expect((await post(income({ category: 'estimate' }))).status).toBe(201);
   await account('estimate');
   expect((await post(income({ category: 'estimate' }))).status).toBe(422);

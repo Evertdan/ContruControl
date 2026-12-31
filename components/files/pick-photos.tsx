@@ -45,7 +45,7 @@ export function PickPhotos({ most, files, disabled, opener, onChange }: Props) {
     // Emptied after each choice, so the same photo can be tried again.
     <input id={`${id}-${name}`} type="file" accept="image/*" {...props} disabled={disabled || busy || isFull} onChange={({ target }) => { const chosen = [...(target.files ?? [])]; target.value = ''; setIsAsking(false); if (chosen.length > 0) void pick(chosen, name.startsWith('camera')); }} />
   );
-  const placeChoice = <label className="cc-choice"><span><input type="checkbox" checked={withPlace} onChange={(event) => setWithPlace(event.target.checked)} /> Guardar el lugar de las fotos que tome</span></label>;
+  const placeChoice = <label className="cc-choice"><input type="checkbox" checked={withPlace} onChange={(event) => setWithPlace(event.target.checked)} />Guardar el lugar de las fotos que tome</label>;
   return (
     <section className={opener ? 'cc-drop cc-drop--asks' : 'cc-drop'} aria-label="Fotos">
       {opener && (
