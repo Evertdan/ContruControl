@@ -60,8 +60,19 @@ test('the newest migration runs on the previous version and keeps its data', { t
       await client.query("insert into receptions (id, organization_id, created_by, order_id, received_at, received_by, needs_review) values ($2, $1, 'user', $3, now(), 'user', $4)", [org, reception, order, needsReview]);
       await client.query("insert into reception_items (id, organization_id, created_by, reception_id, order_item_id, ok_quantity) values ($2, $1, 'user', $2, $3, $4)", [org, reception, line, ok]);
     }
+    // Before 0041, a company did not say its hours, nor whether its wages include the rest.
+    await upTo(41);
+    expect(await applied()).toBe(41);
+    const companies = async () => (await client.query('select id, name, tax_rate, version, updated_at from organizations order by id')).rows;
+    const before = await companies();
     await applyMigrations(url);
     expect(await applied()).toBe(journal.entries.length);
+    // Nobody answers for the companies of before, and nothing else of them changes.
+    expect(await companies()).toEqual(before);
+    const usual = { monday: 8, friday: 8, saturday: 6, sunday: 0, wage_includes_rest: null, wage_zone: 'general' };
+    expect((await client.query('select monday_hours::float as monday, friday_hours::float as friday, saturday_hours::float as saturday, sunday_hours::float as sunday, wage_includes_rest, wage_zone from organizations')).rows).toEqual([usual, usual]);
+    expect((await client.query('select count(*)::int as n from employees where wage_includes_rest is null and trade is null')).rows).toEqual([{ n: 5 }]);
+    expect((await client.query('select count(*)::int as n from labor_rules')).rows).toEqual([{ n: 4 }]);
     expect((await client.query('select excess_quantity::float as excess from reception_items order by created_at')).rows).toEqual([{ excess: 0 }, { excess: 10 }, { excess: 5 }]);
     expect((await client.query("select count(*)::int as n from pg_class where relname in ('receptions', 'reception_items', 'purchase_order_items') and relforcerowsecurity")).rows).toEqual([{ n: 3 }]);
     // What was agreed before the kinds of VAT keeps its rate.

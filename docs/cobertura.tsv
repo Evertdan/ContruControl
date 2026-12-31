@@ -670,6 +670,8 @@ tabla	cost_entries	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	receivables	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	receivable_payments	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	employees	CC-003	3	planeado	Incluida en el esquema de la guía 03.
+tabla	labor_rules	CC-807	1	planeado	Horas y sueldos mínimos de cada año, iguales para todas las empresas.
+tabla	labor_trade_minimums	CC-807	1	planeado	Sueldo mínimo de cada oficio.
 tabla	employee_projects	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	payroll_periods	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	payroll_items	CC-003	3	planeado	Incluida en el esquema de la guía 03.

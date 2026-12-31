@@ -8,6 +8,7 @@ Esquema de referencia en PostgreSQL 16. Reemplaza a los fragmentos `sqliteTable`
 | --- | --- |
 | Identificador | `uuid` creado en el cliente. Es también la clave de idempotencia al sincronizar |
 | Empresa | Toda tabla de negocio tiene `organization_id`. Las llaves foráneas lo incluyen, para que un registro no pueda apuntar a otra empresa |
+| Cantidades de ley | `labor_rules` y `labor_trade_minimums` son iguales para todas las empresas. La app solo las lee; se cambian con una migración. Un año sin sueldos publicados usa los últimos conocidos |
 | Dinero | `bigint` en centavos, con sufijo `_cents`, sin excepción |
 | Cantidad | `numeric(14,4)` |
 | Porcentaje | `numeric(9,6)` como fracción: 25 % es `0.25` |
@@ -100,6 +101,16 @@ CREATE TABLE organizations (
   manager_approve_limit_cents bigint NOT NULL DEFAULT 2000000 CHECK (manager_approve_limit_cents >= 0),
   progress_gap_alert numeric(9,6) NOT NULL DEFAULT 0.10,
   quote_validity_days integer NOT NULL DEFAULT 30 CHECK (quote_validity_days > 0),
+  monday_hours numeric(4,2) NOT NULL DEFAULT 8 CHECK (monday_hours BETWEEN 0 AND 24),
+  tuesday_hours numeric(4,2) NOT NULL DEFAULT 8 CHECK (tuesday_hours BETWEEN 0 AND 24),
+  wednesday_hours numeric(4,2) NOT NULL DEFAULT 8 CHECK (wednesday_hours BETWEEN 0 AND 24),
+  thursday_hours numeric(4,2) NOT NULL DEFAULT 8 CHECK (thursday_hours BETWEEN 0 AND 24),
+  friday_hours numeric(4,2) NOT NULL DEFAULT 8 CHECK (friday_hours BETWEEN 0 AND 24),
+  saturday_hours numeric(4,2) NOT NULL DEFAULT 6 CHECK (saturday_hours BETWEEN 0 AND 24),
+  sunday_hours numeric(4,2) NOT NULL DEFAULT 0 CHECK (sunday_hours BETWEEN 0 AND 24),
+  -- NULL: la empresa no ha contestado.
+  wage_includes_rest boolean,
+  wage_zone text NOT NULL DEFAULT 'general' CHECK (wage_zone IN ('general','border')),
   closure_requested_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -655,6 +666,32 @@ CREATE TABLE receivable_payments (LIKE _base INCLUDING ALL,
 );
 
 ---------------------------------------------------------------- Personal
+-- Lo que la ley cambia cada año, igual para todas las empresas: sin empresa ni protección por filas (CC-807).
+CREATE TABLE labor_rules (
+  starts_on date PRIMARY KEY,
+  week_hours integer NOT NULL CHECK (week_hours BETWEEN 1 AND 168),
+  double_hours integer NOT NULL CHECK (double_hours >= 0),
+  triple_hours integer NOT NULL CHECK (triple_hours >= 0),
+  -- NULL: los sueldos de ese año no se han publicado; rigen los últimos conocidos.
+  general_minimum_cents bigint CHECK (general_minimum_cents > 0),
+  border_minimum_cents bigint CHECK (border_minimum_cents > 0),
+  CHECK ((general_minimum_cents IS NULL) = (border_minimum_cents IS NULL))
+);
+-- El mínimo de cada oficio, en el año en que se publicó junto con los generales.
+CREATE TABLE labor_trade_minimums (
+  starts_on date NOT NULL REFERENCES labor_rules,
+  trade text NOT NULL CHECK (trade ~ '\S'),
+  minimum_cents bigint NOT NULL CHECK (minimum_cents > 0),
+  PRIMARY KEY (starts_on, trade)
+);
+-- La app solo las lee: se cambian con una migración.
+DO $$ BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'cc_app') THEN
+    REVOKE ALL ON labor_rules, labor_trade_minimums FROM cc_app;
+    GRANT SELECT ON labor_rules, labor_trade_minimums TO cc_app;
+  END IF;
+END $$;
+
 CREATE TABLE employees (LIKE _base INCLUDING ALL,
   name text NOT NULL,
   kind text NOT NULL DEFAULT 'site' CHECK (kind IN ('site','office')),
@@ -666,6 +703,10 @@ CREATE TABLE employees (LIKE _base INCLUDING ALL,
   overtime_rate_cents bigint CHECK (overtime_rate_cents >= 0),
   phone text,
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','resting','unavailable','terminated')),
+  -- NULL: como diga la empresa.
+  wage_includes_rest boolean,
+  -- Clave de labor_trade_minimums.trade.
+  trade text CHECK (trade ~ '\S'),
   -- Último día trabajado; solo lo lleva quien causó baja.
   terminated_on date,
   CHECK ((status = 'terminated') = (terminated_on IS NOT NULL)),
