@@ -50,6 +50,17 @@ test('who creates the company is its Admin, enters it and starts a trial of 30 d
   expect(rows).toEqual([{ email: `${person.userId}@ejemplo.test`, status: 'active', summary: 'Creó la empresa Constructora de Prueba.' }]);
 });
 
+test('the tax regime is optional, and must be one for the RFC of the company', async () => {
+  session.current = await enter();
+  const { status, body } = await create({ rfc: 'COT1503157H9', tax_regime: '601' });
+  expect([status, body.is_same]).toEqual([201, true]);
+  const { rows } = await withOrganization(db, body.id, (tx) => tx.execute(sql`select tax_regime from organizations where id = ${body.id}`));
+  expect(rows).toEqual([{ tax_regime: '601' }]);
+  expect((await create({ id: body.id, rfc: 'COT1503157H9', tax_regime: '626' })).body.is_same).toBe(false);
+  expect(await create({ rfc: 'COT1503157H9', tax_regime: '612' })).toMatchObject({ status: 422, body: { error: { fields: { tax_regime: 'Ese régimen no es para una empresa. Revisa el RFC o elige otro.' } } } });
+  expect((await create({ tax_regime: '' })).status).toBe(201);
+});
+
 test('sending it again creates nothing else, and the id of another company does not open it', async () => {
   const person = (session.current = await enter());
   const id = randomUUID();

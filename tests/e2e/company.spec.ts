@@ -22,8 +22,24 @@ test('a person creates the company with its logo and arrives at the start', asyn
   await page.route('**/api/settings/organization/logo?*', (route) => { uploaded.push(new URL(route.request().url()).search); return route.fulfill({ json: {} }); });
   await page.getByRole('button', { name: 'Crear empresa' }).click();
   await expect(page).toHaveURL('/inicio');
-  expect(created).toEqual([{ id: expect.any(String), name: 'Constructora de Prueba', rfc: '', company_type: 'Casa habitación', address: '' }]);
+  expect(created).toEqual([{ id: expect.any(String), name: 'Constructora de Prueba', rfc: '', tax_regime: '', company_type: 'Casa habitación', address: '' }]);
   expect(uploaded).toEqual([`?version=1&organization_id=${created[0]!.id}`]);
+});
+
+test('the RFC says which tax regimes can be chosen', async ({ page }) => {
+  await open(page);
+  const regime = page.getByLabel('Régimen fiscal (opcional)');
+  const keys = () => regime.locator('option').evaluateAll((all) => all.map((one) => (one as HTMLOptionElement).value));
+  expect(await keys()).toEqual(['', '601', '612', '626', '620', '621']);
+  await regime.selectOption('612');
+  await page.getByLabel('RFC (opcional)').fill('COT1503157H9');
+  await expect.poll(keys).toEqual(['', '601', '626', '620']);
+  await expect(regime).toHaveValue('');
+  await regime.selectOption('601');
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  const sent = page.waitForRequest('**/api/organizations');
+  await page.getByRole('button', { name: 'Crear empresa' }).click();
+  expect((await sent).postDataJSON()).toMatchObject({ rfc: 'COT1503157H9', tax_regime: '601' });
 });
 
 test('trying again sends the same company, and says what failed', async ({ page }) => {

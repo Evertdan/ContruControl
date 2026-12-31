@@ -4,6 +4,7 @@ import { openCompany } from '@/components/navigation/company-change';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
+import { TaxRegimeField } from '@/components/ui/tax-regime-field';
 import { LogoField } from './logo-field';
 import { goToSignIn } from '@/components/navigation/remembered';
 
@@ -17,6 +18,7 @@ export function CompanyForm() {
   /** What the person must know of the company that was created. */
   const [notice, setNotice] = useState<string>();
   const [problem, setProblem] = useState<Problem>();
+  const [rfc, setRfc] = useState('');
   const [logo, setLogo] = useState<File>();
   useEffect(() => {
     fetch('/api/me', { cache: 'no-store' }).then(({ status }) => status === 401 && goToSignIn(), () => {});
@@ -62,7 +64,8 @@ export function CompanyForm() {
       {problem && <Alert tone="error">{problem.message}</Alert>}
       <LogoField file={logo} onChange={setLogo} />
       <TextField label="Nombre de la empresa" autoComplete="organization" name="name" error={fields.name} />
-      <TextField label="RFC (opcional)" name="rfc" placeholder="XAXX010101000" autoCapitalize="characters" error={fields.rfc} />
+      <TextField label="RFC (opcional)" name="rfc" placeholder="XAXX010101000" autoCapitalize="characters" value={rfc} onChange={(event) => setRfc(event.target.value)} error={fields.rfc} />
+      <TaxRegimeField label="Régimen fiscal (opcional)" rfc={rfc} error={fields.tax_regime} />
       <SelectField label="Tipo de obra" name="company_type" error={fields.company_type}>
         {['Casa habitación', 'Comercial', 'Industrial', 'Remodelación'].map((kind) => <option key={kind}>{kind}</option>)}
       </SelectField>
