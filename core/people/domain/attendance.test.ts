@@ -14,3 +14,8 @@ test('overtime needs a worked day and a worker who is paid for it', () => {
   expect(dayProblem('Ana', day('1', '2'), '0', false)).toBe('Ana no cobra horas extra. Deja 0.');
   expect(dayProblem('Ana', day('0.5', '2'), '0', true)).toBeUndefined();
 });
+
+test('extra hours do not fit in a holiday that was not worked', () => {
+  expect(dayProblem('Ana', { ...day('0', '2'), is_holiday: true }, '0', true)).toBe('Marcaste que Ana no trabajó el festivo. Quita las horas extra.');
+  expect(dayProblem('Ana', { ...day('0.5', '2'), is_holiday: true }, '0.5', true)).toBeUndefined();
+});
