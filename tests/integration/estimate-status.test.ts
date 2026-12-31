@@ -9,6 +9,8 @@ import { POST as SEND } from '@/app/api/estimates/[id]/send/route';
 import { POST as SIGN } from '@/app/api/estimates/[id]/signatures/route';
 import { GET as LIST, POST } from '@/app/api/estimates/route';
 import { POST as PAY } from '@/app/api/receivables/[id]/payments/route';
+import { cancelReceivable } from '@/core/finance/application/cancel-receivable';
+import { getAuthContext } from '@/core/access/application/get-auth-context';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -231,4 +233,25 @@ test('what was sent is what is seen and signed, also when the budget changes lat
   // Going back to draft is what brings the budget of now.
   await ask(REOPEN, id, { version: (await sign(id, 'contractor')).version });
   expect(await seen()).toMatchObject({ name: 'Otro concepto', unit: 'pza' });
+});
+
+test('an advance that an estimate already returned is not cancelled', async () => {
+  await run(sql`update projects set advance_rate = 0.3 where id = ${company.project}`);
+  const advance = randomUUID();
+  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${advance}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', 3000000, 480000, 3480000)`);
+  await ask(PAY, advance, payment(34_800_00));
+  const { id } = await sent();
+  // The check bounced: the client owes the advance again, and the estimate already took its part.
+  await run(sql`update receivable_payments set cancelled_at = now(), cancel_reason = 'Cheque devuelto' where receivable_id = ${advance}`);
+  await run(sql`update receivables set paid_cents = 0, status = 'open' where id = ${advance}`);
+  const admin = await getAuthContext(await signIn(company, 'admin'));
+  const cancel = async () => {
+    const [{ version }] = (await run(sql`select version from receivables where id = ${advance}`)) as [{ version: number }];
+    return cancelReceivable(admin, advance, { version, reason: 'Ya no habrá anticipo' }, db);
+  };
+  await expect(cancel()).rejects.toMatchObject({ code: 'INVALID_TRANSITION', message: 'Una estimación ya descontó este anticipo. Cancela primero la estimación.' });
+  expect(await run(sql`select status from receivables where id = ${advance}`)).toEqual([{ status: 'open' }]);
+  const [{ version }] = (await run(sql`select version from estimates where id = ${id}`)) as [{ version: number }];
+  expect((await ask(CANCEL, id, { version, reason: 'Se rehace sin anticipo' })).status).toBe(200);
+  expect(await cancel()).toMatchObject({ status: 'cancelled' });
 });

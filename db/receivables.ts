@@ -69,6 +69,13 @@ export const hasOpenAccount = async (tx: Transaction, projectId: string, source:
 /** An estimate that the client has not answered yet. */
 export const waitsForAnswer = async (tx: Transaction, projectId: string): Promise<boolean> =>
   (await tx.execute(sql`select 1 from estimates where project_id = ${projectId} and status = 'sent' limit 1`)).rowCount === 1;
+/** Whether what was sent to the client already took more advance than what would be left without this account. */
+export async function isAdvanceTaken(tx: Transaction, projectId: string, accountId: string): Promise<boolean> {
+  const { rows } = await tx.execute<{ taken: boolean }>(sql`
+    select (select coalesce(sum(amortization_cents), 0) from estimates where project_id = ${projectId} and status in ('sent', 'approved', 'paid'))
+      > (select coalesce(sum(subtotal_cents), 0) from receivables where project_id = ${projectId} and source_type = 'advance' and status <> 'cancelled' and id <> ${accountId}) as taken`);
+  return rows[0]!.taken;
+}
 export const collectedAdvance = (tx: Transaction, projectId: string) => collectedOf(tx, projectId, 'advance');
 
 /** What the client owes for an estimate that was approved. Its unique source prevents charging it twice. */
