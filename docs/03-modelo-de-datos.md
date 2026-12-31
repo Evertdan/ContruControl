@@ -758,11 +758,14 @@ CREATE TABLE payroll_items (LIKE _base INCLUDING ALL,
 CREATE TABLE payroll_item_lines (LIKE _base INCLUDING ALL,
   payroll_item_id uuid NOT NULL,
   position integer NOT NULL CHECK (position > 0),
-  -- full, half u overtime. Sin lista cerrada: vendrán otros, como el descanso y el festivo.
+  -- full, half y overtime; con las reglas de la ley, también rest, overtime_double, overtime_triple y overtime_difference. Sin lista cerrada: vendrá el festivo.
   kind text NOT NULL CHECK (kind ~ '\S'),
   quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
   rate_cents bigint NOT NULL CHECK (rate_cents >= 0),
   amount_cents bigint NOT NULL CHECK (amount_cents >= 0),
+  -- Una diferencia dice qué día corrige y si es de otra obra que la del periodo, sin decir cuál.
+  work_date date,
+  is_other_project boolean NOT NULL DEFAULT false,
   UNIQUE (payroll_item_id, position),
   FOREIGN KEY (organization_id, payroll_item_id) REFERENCES payroll_items(organization_id, id)
 );
@@ -797,6 +800,23 @@ BEGIN
   RETURN NEW;
 END $$;
 CREATE TRIGGER attendance_day BEFORE INSERT OR UPDATE ON attendance FOR EACH ROW EXECUTE FUNCTION check_attendance_day();
+
+-- Lo que un recibo pagó por cada día con las reglas de la ley. Así, una lista tardía que sube al triple horas ya pagadas al doble
+-- deja una diferencia, que se paga una vez. Los días pagados antes no tienen y nunca dejan diferencia (CC-807).
+CREATE TABLE payroll_item_days (LIKE _base INCLUDING ALL,
+  payroll_item_id uuid NOT NULL,
+  attendance_id uuid NOT NULL,
+  day_cents bigint NOT NULL CHECK (day_cents >= 0),
+  rest_cents bigint NOT NULL CHECK (rest_cents >= 0),
+  double_cents bigint NOT NULL CHECK (double_cents >= 0),
+  triple_cents bigint NOT NULL CHECK (triple_cents >= 0),
+  -- De horas extra que ya había pagado otro recibo.
+  difference_cents bigint NOT NULL CHECK (difference_cents >= 0),
+  UNIQUE (payroll_item_id, attendance_id),
+  FOREIGN KEY (organization_id, payroll_item_id) REFERENCES payroll_items(organization_id, id),
+  FOREIGN KEY (organization_id, attendance_id) REFERENCES attendance(organization_id, id)
+);
+CREATE INDEX payroll_item_days_of_attendance ON payroll_item_days (attendance_id);
 
 CREATE TABLE salary_advances (LIKE _base INCLUDING ALL,
   employee_id uuid NOT NULL,
@@ -1370,7 +1390,7 @@ BEGIN
     WHERE c.table_schema = 'public' AND c.column_name = 'version' AND x.table_type = 'BASE TABLE' AND c.table_name <> 'organizations'
   LOOP
     EXECUTE format('ALTER TABLE %I ADD FOREIGN KEY (organization_id) REFERENCES organizations(id)', t);
-    IF t IN ('audit_log','cost_entries','payroll_item_lines','stock_movements','daily_log_notes','product_prices','asset_events','sync_operations') THEN
+    IF t IN ('audit_log','cost_entries','payroll_item_lines','payroll_item_days','stock_movements','daily_log_notes','product_prices','asset_events','sync_operations') THEN
       EXECUTE format('CREATE TRIGGER no_change BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION forbid_change()', t);
     ELSE
       EXECUTE format('CREATE TRIGGER touch BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION touch_row()', t);

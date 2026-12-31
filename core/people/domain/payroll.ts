@@ -1,8 +1,9 @@
 import { attendancePay } from '@/core/shared/money';
 import { deductAdvances, type OpenAdvance } from './advance';
+import { dayPays, type LaborRules, overtimeParts, type OvertimePart, restParts, rulesOn } from './labor';
 
 /** One day of a list that nobody has paid yet, with the wage that it had. */
-export type UnpaidDay = { id: string; employee_id: string; project_id: string; budget_category_id: string | null; day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number };
+export type UnpaidDay = { id: string; employee_id: string; date: string; project_id: string; budget_category_id: string | null; day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number };
 export type Pay = {
   full_days: number; half_days: number; overtime_hours: string; gross_cents: number; deductions_cents: number; net_cents: number;
   /** What is still owed of the advances after this pay. */
@@ -10,25 +11,72 @@ export type Pay = {
 };
 export type Charge = { project_id: string; budget_category_id: string | null; amount_cents: number };
 
-/** What a worker is paid for these days. Each day goes to the project and budget line where it was worked, so the charges add up to the gross. */
-export function payOf(days: UnpaidDay[], advances: OpenAdvance[], asked?: number): { pay: Pay; charges: Charge[]; deductions: { id: string; amount_cents: number }[] } {
+/** A day of the weeks of a worker. `paid_overtime_cents` is what its extra hours got by law, or null if no receipt says it. */
+export type WeekDay = UnpaidDay & { is_paid: boolean; paid_overtime_cents: number | null };
+/**
+ * What the law needs to value some days: `days` holds the whole weeks that they touch, from every project, paid or not. Those of
+ * one date that are already paid come in the order in which they were paid. `includes_rest` is null while nobody has answered.
+ */
+export type Weeks = { rules: LaborRules[]; includes_rest: boolean | null; days: WeekDay[] };
+/** What a receipt pays for one day by law. Of a day that another receipt paid, only the difference of its extra hours. */
+export type DayPay = { id: string; date: string; project_id: string; budget_category_id: string | null; day_cents: number; rest_cents: number; double: OvertimePart; triple: OvertimePart; difference_cents: number };
+
+const lineOf = ({ project_id, budget_category_id }: Pick<UnpaidDay, 'project_id' | 'budget_category_id'>) => `${project_id} ${budget_category_id}`;
+const none: OvertimePart = { hours: '0', rate_cents: 0, amount_cents: 0 };
+
+function payByLaw(days: UnpaidDay[], { rules, includes_rest, days: weeks }: Weeks): DayPay[] {
+  const mine = new Set(days.map(({ id }) => id));
+  // In one date, what was paid goes first and then what is paid now, so what comes later never moves it.
+  const rank = (one: WeekDay) => (one.is_paid ? 0 : mine.has(one.id) ? 1 : 2);
+  const all = weeks.filter(({ date }) => rulesOn(rules, date)).sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
+  const worked = all.map((one) => ({ ...one, holiday: false })); // no list says it yet
+  const [overtime, pays] = [overtimeParts(worked, rules), dayPays(worked)];
+  // A paid day is only corrected by the lists that this payroll pays: one still unpaid can change, and its own payroll corrects it.
+  const settled = worked.filter((one) => rank(one) < 2);
+  const corrected = new Map(overtimeParts(settled, rules).map((one, i) => [settled[i]!.id, one!.double.amount_cents + one!.triple.amount_cents]));
+  const parts = all.flatMap((one, i): DayPay[] => {
+    const { id, date, project_id, budget_category_id, paid_overtime_cents } = one;
+    const { double, triple } = overtime[i]!;
+    if (mine.has(id)) return [{ id, date, project_id, budget_category_id, day_cents: pays[i]!.day_cents, rest_cents: 0, double, triple, difference_cents: 0 }];
+    const difference_cents = paid_overtime_cents === null ? 0 : (corrected.get(id) ?? 0) - paid_overtime_cents;
+    return difference_cents > 0 ? [{ id, date, project_id, budget_category_id, day_cents: 0, rest_cents: 0, double: none, triple: none, difference_cents }] : [];
+  });
+  if (includes_rest !== false) return parts;
+  // With the days of each project and budget line together, each one gets the same as if the rest was split among them.
+  const grouped = [...Map.groupBy(parts, lineOf).values()].flat();
+  const rests = restParts(grouped.map(({ day_cents }) => day_cents));
+  return grouped.map((one, i) => ({ ...one, rest_cents: rests[i]! }));
+}
+
+/**
+ * What a worker is paid for these days. Each day goes to the project and budget line where it was worked, so the charges add up to
+ * the gross. A day before the first rules is paid at the captured rate, without rest; `by_law` has all the others.
+ */
+export function payOf(days: UnpaidDay[], advances: OpenAdvance[], asked?: number, weeks: Weeks = { rules: [], includes_rest: true, days: [] }): { pay: Pay; charges: Charge[]; deductions: { id: string; amount_cents: number }[]; by_law: DayPay[] } {
   const charges = new Map<string, Charge>();
   let gross = 0;
-  for (const { project_id, budget_category_id, day_fraction, daily_wage_cents, overtime_hours, overtime_rate_cents } of days) {
-    const amount = Number(attendancePay({ fraction: day_fraction, wage: BigInt(daily_wage_cents), overtimeHours: overtime_hours, overtimeRate: BigInt(overtime_rate_cents) }));
+  const charge = (day: Pick<UnpaidDay, 'project_id' | 'budget_category_id'>, amount: number) => {
+    const { project_id, budget_category_id } = day;
     gross += amount;
-    const key = `${project_id} ${budget_category_id}`;
-    charges.set(key, { project_id, budget_category_id, amount_cents: (charges.get(key)?.amount_cents ?? 0) + amount });
+    charges.set(lineOf(day), { project_id, budget_category_id, amount_cents: (charges.get(lineOf(day))?.amount_cents ?? 0) + amount });
+  };
+  for (const day of days.filter(({ date }) => !rulesOn(weeks.rules, date))) {
+    charge(day, Number(attendancePay({ fraction: day.day_fraction, wage: BigInt(day.daily_wage_cents), overtimeHours: day.overtime_hours, overtimeRate: BigInt(day.overtime_rate_cents) })));
   }
+  const by_law = payByLaw(days, weeks);
+  for (const one of by_law) charge(one, one.day_cents + one.rest_cents + one.double.amount_cents + one.triple.amount_cents + one.difference_cents);
   const { deductions, deducted_cents, net_cents, pending_cents } = deductAdvances(advances, gross, asked);
   const count = (fraction: string) => days.filter((one) => one.day_fraction === fraction).length;
   // Hours have at most two decimals, so they are added as hundredths.
   const overtime = days.reduce((all, one) => all + Math.round(Number(one.overtime_hours) * 100), 0) / 100;
   return {
     pay: { full_days: count('1'), half_days: count('0.5'), overtime_hours: String(overtime), gross_cents: gross, deductions_cents: deducted_cents, net_cents, pending_advances_cents: pending_cents },
-    charges: [...charges.values()].filter(({ amount_cents }) => amount_cents > 0), deductions,
+    charges: [...charges.values()].filter(({ amount_cents }) => amount_cents > 0), deductions, by_law,
   };
 }
+
+/** Whether somebody has to say first if the wage of these days already includes the rest. */
+export const needsRestAnswer = (days: UnpaidDay[], { rules, includes_rest }: Weeks): boolean => includes_rest === null && days.some(({ date }) => rulesOn(rules, date));
 
 /** The same pay when it was agreed to take less of the advances. */
 export function withDeduction(pay: Pay, asked: number): Pay {

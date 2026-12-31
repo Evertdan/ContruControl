@@ -11,7 +11,7 @@ import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { paymentMethods } from '@/core/finance/domain/expense';
 import type { Pay } from '@/core/people/domain/payroll';
-import type { ReceiptDay, ReceiptLine } from '@/core/people/domain/receipt';
+import { differenceName, type ReceiptDay, type ReceiptLine } from '@/core/people/domain/receipt';
 import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money, type Period, type PeriodStatus, spanOf } from '../../payroll';
@@ -21,9 +21,14 @@ export type Receipt = Pay & Pick<Period, 'starts_on' | 'ends_on' | 'project_name
   id: string; period_id: string; period_status: PeriodStatus; name: string; category: string; signed_at: string | null; paid_at: string | null;
   payment: { folio: string; payment_method: 'cash' | 'transfer' } | null; days: ReceiptDay[]; lines: ReceiptLine[];
 };
-const lineName = ({ kind, quantity, rate_cents }: ReceiptLine) => {
+const lineName = (line: ReceiptLine) => {
+  const { kind, quantity, rate_cents } = line;
   const rate = money(rate_cents);
+  if (kind === 'rest') return 'Descanso semanal';
+  if (kind === 'overtime_difference') return differenceName(line);
   if (kind === 'overtime') return `${quantity} h extra × ${rate}`;
+  if (kind === 'overtime_double') return `${quantity} h extra al doble × ${rate}`;
+  if (kind === 'overtime_triple') return `${quantity} h extra al triple × ${rate}`;
   if (kind === 'half') return `${quantity === '1' ? '1 medio día' : `${quantity} medios días`} de ${rate}`;
   return `${quantity === '1' ? '1 día' : `${quantity} días`} × ${rate}`;
 };

@@ -676,6 +676,7 @@ tabla	employee_projects	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	payroll_periods	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	payroll_items	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	payroll_item_lines	CC-807	2	planeado	Renglones de cada recibo, como se calcularon al cerrar.
+tabla	payroll_item_days	CC-807	3	planeado	Lo que un recibo pagó por cada día con las reglas de la ley.
 tabla	attendance	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	salary_advances	CC-003	3	planeado	Incluida en el esquema de la guía 03.
 tabla	salary_advance_deductions	CC-003	3	planeado	Incluida en el esquema de la guía 03.

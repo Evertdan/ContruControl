@@ -37,18 +37,34 @@ export async function listPeriods(tx: Transaction, { after, limit }: Page, { pro
 }
 
 export type Unpaid = {
-  id: string; employee_id: string; name: string; category: string; project_id: string; budget_category_id: string | null;
-  day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number;
+  id: string; employee_id: string; date: string; name: string; category: string; project_id: string; budget_category_id: string | null;
+  day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number; /** As the worker has it, or else the company. */ includes_rest: boolean | null;
 };
+const worked = sql`a.id, a.employee_id, a.work_date::text as date, a.project_id, a.budget_category_id, trim_scale(a.day_fraction)::text as day_fraction, trim_scale(a.overtime_hours)::text as overtime_hours,
+  a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents`;
 type Scope = { projectId?: string | undefined; projectIds?: string[] | undefined; employeeId?: string | undefined; from?: string | undefined; to?: string | undefined };
 /** The days in lists that no period has paid. */
 export async function unpaidDays(tx: Transaction, { projectId, projectIds, employeeId, from, to }: Scope): Promise<Unpaid[]> {
   const { rows } = await tx.execute<Unpaid>(sql`
-    select a.id, a.employee_id, e.name, e.category, a.project_id, a.budget_category_id, trim_scale(a.day_fraction)::text as day_fraction, trim_scale(a.overtime_hours)::text as overtime_hours,
-      a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents
-    from attendance a join employees e on e.id = a.employee_id
+    select ${worked}, e.name, e.category, coalesce(e.wage_includes_rest, o.wage_includes_rest) as includes_rest
+    from attendance a join employees e on e.id = a.employee_id join organizations o on o.id = a.organization_id
     where a.payroll_item_id is null ${projectIds ? sql`and a.project_id = any(${sql.param(projectIds)}::uuid[])` : sql``} ${projectId ? sql`and a.project_id = ${projectId}` : sql``} ${employeeId ? sql`and a.employee_id = ${employeeId}` : sql``} ${from ? sql`and a.work_date >= ${from}` : sql``} ${to ? sql`and a.work_date <= ${to}` : sql``}
     order by lower(e.name), e.id, a.work_date, a.id`);
+  return rows;
+}
+
+export type WeekDay = Omit<Unpaid, 'name' | 'category' | 'includes_rest'> & { is_paid: boolean; /** What its extra hours got by law, or null if no receipt says it. */ paid_overtime_cents: number | null };
+/** Every day of these weeks, by date, whoever paid it. Those of one date come in the order in which they were paid. */
+export async function weekDays(tx: Transaction, weeks: { employee_id: string; monday: string }[]): Promise<WeekDay[]> {
+  if (weeks.length === 0) return [];
+  const { rows } = await tx.execute<WeekDay>(sql`
+    select ${worked}, a.payroll_item_id is not null as is_paid, paid.cents::float8 as paid_overtime_cents
+    from unnest(${sql.param(weeks.map((one) => one.employee_id))}::uuid[], ${sql.param(weeks.map((one) => one.monday))}::date[]) w(employee_id, monday)
+    join attendance a on a.employee_id = w.employee_id and a.work_date between w.monday and w.monday + 6
+    cross join lateral (
+      select sum(d.double_cents + d.triple_cents + d.difference_cents) as cents, min(d.created_at) as since
+      from payroll_item_days d join payroll_items i on i.id = d.payroll_item_id join payroll_periods p on p.id = i.period_id where d.attendance_id = a.id and p.status <> 'cancelled') paid
+    order by a.work_date, paid.since nulls first, a.id`);
   return rows;
 }
 
@@ -113,6 +129,14 @@ export async function publishDays(tx: Transaction, periodId: string): Promise<vo
     select organization_id, project_id, 'attendance', id, 'upsert' from attendance where payroll_item_id in ${inPeriod(periodId)} order by id`);
 }
 
+/** Whether another period, still valid, paid a difference of days of this one. */
+export async function isCorrected(tx: Transaction, id: string): Promise<boolean> {
+  const { rows } = await tx.execute(sql`
+    select 1 from attendance a join payroll_item_days d on d.attendance_id = a.id join payroll_items i on i.id = d.payroll_item_id join payroll_periods p on p.id = i.period_id
+    where a.payroll_item_id in ${inPeriod(id)} and d.difference_cents > 0 and p.id <> ${id} and p.status <> 'cancelled' limit 1`);
+  return rows.length > 0;
+}
+
 /** Gives back everything that closing took. The slips stay as history, and a reversal compensates each charge. */
 export async function releasePeriod(tx: Transaction, { organizationId, userId }: Owner, id: string): Promise<void> {
   await tx.execute(sql`
@@ -150,21 +174,33 @@ export async function receiptDays(tx: Transaction, id: string): Promise<ReceiptD
   return rows;
 }
 
-export type SavedLine = { kind: 'full' | 'half' | 'overtime'; quantity: string; rate_cents: number; amount_cents: number };
+export type SavedLine = { kind: 'full' | 'half' | 'overtime' | 'rest' | 'overtime_double' | 'overtime_triple' | 'overtime_difference'; quantity: string; rate_cents: number; amount_cents: number; date?: string; is_other_project?: true };
 /** Keeps the lines of a receipt for good, in this order. */
 export async function addLines(tx: Transaction, { organizationId, userId }: Owner, { id, gross_cents }: { id: string; gross_cents: number }, lines: SavedLine[]): Promise<void> {
   if (lines.reduce((total, one) => total + one.amount_cents, 0) !== gross_cents) throw new Error('The lines of a receipt do not add up to what was earned.');
   if (lines.length === 0) return;
   await tx.execute(sql`
-    insert into payroll_item_lines (id, organization_id, created_by, payroll_item_id, position, kind, quantity, rate_cents, amount_cents)
-    values ${sql.join(lines.map((one, index) => sql`(${crypto.randomUUID()}, ${organizationId}, ${userId}, ${id}, ${index + 1}, ${one.kind}, ${one.quantity}::numeric, ${one.rate_cents}, ${one.amount_cents})`), sql`, `)}`);
+    insert into payroll_item_lines (id, organization_id, created_by, payroll_item_id, position, kind, quantity, rate_cents, amount_cents, work_date, is_other_project)
+    values ${sql.join(lines.map((one, index) => sql`(${crypto.randomUUID()}, ${organizationId}, ${userId}, ${id}, ${index + 1}, ${one.kind}, ${one.quantity}::numeric, ${one.rate_cents}, ${one.amount_cents}, ${one.date ?? null}, ${one.is_other_project ?? false})`), sql`, `)}`);
+}
+
+type PaidDay = { id: string; day_cents: number; rest_cents: number; double: { amount_cents: number }; triple: { amount_cents: number }; difference_cents: number };
+/** Keeps what a receipt paid for each day by law. */
+export async function addPaidDays(tx: Transaction, { organizationId, userId }: Owner, id: string, days: PaidDay[]): Promise<void> {
+  if (days.length === 0) return;
+  // The time of the clock and not of the transaction: one that began before could have waited for another to close.
+  await tx.execute(sql`
+    with clock as materialized (select clock_timestamp() as now)
+    insert into payroll_item_days (id, organization_id, created_by, created_at, payroll_item_id, attendance_id, day_cents, rest_cents, double_cents, triple_cents, difference_cents)
+    values ${sql.join(days.map((one) => sql`(${crypto.randomUUID()}, ${organizationId}, ${userId}, (select now from clock), ${id}, ${one.id}, ${one.day_cents}, ${one.rest_cents}, ${one.double.amount_cents}, ${one.triple.amount_cents}, ${one.difference_cents})`), sql`, `)}`);
 }
 
 /** None for a receipt closed before they were kept, or with only absences. */
 export async function savedLines(tx: Transaction, id: string): Promise<SavedLine[]> {
-  const { rows } = await tx.execute<SavedLine>(sql`
-    select kind, trim_scale(quantity)::text as quantity, rate_cents::float8 as rate_cents, amount_cents::float8 as amount_cents from payroll_item_lines where payroll_item_id = ${id} order by position`);
-  return rows;
+  const { rows } = await tx.execute<Omit<SavedLine, 'date' | 'is_other_project'> & { date: string | null; is_other_project: boolean }>(sql`
+    select kind, trim_scale(quantity)::text as quantity, rate_cents::float8 as rate_cents, amount_cents::float8 as amount_cents, work_date::text as date, is_other_project from payroll_item_lines where payroll_item_id = ${id} order by position`);
+  // Only the lines of a difference have the last two: with them in the others, every PDF would be drawn again.
+  return rows.map(({ date, is_other_project, ...line }) => ({ ...line, ...(date && { date }), ...(is_other_project && { is_other_project }) }));
 }
 
 export async function signReceipt(tx: Transaction, id: string, fileId: string): Promise<void> {
