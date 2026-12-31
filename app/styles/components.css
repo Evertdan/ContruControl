@@ -915,3 +915,24 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-work-table .cc-table thead { background: var(--cc-surface-subtle); }
   .cc-work-table .cc-table :is(th, td) { padding-inline: var(--cc-space-4); }
 }
+/* The start of a desktop: a white summary, the projects beside what needs attention, and what is to authorize below. */
+@media (min-width: 1024px) {
+  .cc-flow.cc-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, auto) 1fr; gap: var(--cc-space-1) 0; padding: var(--cc-space-5); border: 1px solid var(--cc-border); background: var(--cc-surface); color: var(--cc-text); }
+  .cc-summary > :not(dl) { grid-column: 1; padding-right: var(--cc-space-4); }
+  .cc-summary > h2, .cc-summary dt { color: var(--cc-text-secondary); font-size: 0.875rem; }
+  .cc-summary > p, .cc-summary .cc-figures__note { color: var(--cc-text-secondary); font-size: 0.875rem; }
+  .cc-flow.cc-summary .cc-figures { grid-column: 2 / -1; grid-row: 1 / -1; gap: 0; margin: 0; padding: 0; border: 0; }
+  .cc-summary .cc-figures > div { align-content: start; min-width: 0; padding: 0 var(--cc-space-4); border-left: 1px solid var(--cc-border); overflow-wrap: anywhere; }
+  .cc-summary .cc-figures dd { font-size: 1.5rem; }
+  .cc-summary .cc-figures .cc-figures__note { font-size: 0.875rem; }
+  .cc-home__tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--cc-space-4); }
+  .cc-home__tools .cc-row { align-items: end; }
+  .cc-home__top { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); gap: var(--cc-space-4); align-items: start; }
+  .cc-work-table.cc-home__table .cc-table :is(th, td) { padding-inline: var(--cc-space-3); }
+  .cc-home__table .cc-progress { min-width: 6.5rem; gap: var(--cc-space-2); }
+  .cc-home__table .cc-progress strong { min-width: 2.75rem; }
+  .cc-home__table .cc-progress progress { width: 3rem; }
+  .cc-list.cc-home__attention .cc-links a > svg, .cc-list.cc-home__attention .cc-links a > .cc-list__icon { display: none; }
+  .cc-home__attention .cc-badge { order: -1; }
+  .cc-home__actions { display: flex; flex-wrap: wrap; gap: var(--cc-space-2); }
+}

@@ -30,9 +30,9 @@ function titleOf(one: Matter, today: string): string {
 }
 
 /** What cannot wait, the most serious first, and each one leads to its record. */
-export function Attention({ attention: { count, items }, today }: { attention: { count: number; items: Matter[] }; today: string }) {
+export function Attention({ attention: { count, items }, today, className = '' }: { attention: { count: number; items: Matter[] }; today: string; className?: string }) {
   return (
-    <section className="cc-card cc-list" aria-labelledby="attention">
+    <section className={`cc-card cc-list ${className}`} aria-labelledby="attention">
       <h2 id="attention">Requiere tu atención</h2>
       {items.length === 0 && <p className="cc-list__empty">Todo está al día.</p>}
       {items.length > 0 && (

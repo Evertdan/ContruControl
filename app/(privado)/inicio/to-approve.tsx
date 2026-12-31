@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
 import { useLoad } from '@/components/use-load';
@@ -10,6 +10,8 @@ import { canDecide, useDecision } from '../finanzas/[id]/decide';
 import type { Detail } from '../finanzas/[id]/movement-detail';
 import type { Order } from '../pedidos/order';
 
+const headers = ['Concepto', 'Solicita', 'Obra', 'Importe con IVA', 'Acción'];
+
 /** On a desktop an expense is decided without leaving the start. A phone opens it from what needs attention. */
 export function ToApprove({ items, onDecide }: { items: Matter[]; onDecide: () => void }) {
   const [notice, setNotice] = useState<string>();
@@ -17,14 +19,24 @@ export function ToApprove({ items, onDecide }: { items: Matter[]; onDecide: () =
   const orders = items.filter(({ kind }) => kind === 'order').slice(0, 5);
   if (expenses.length === 0 && orders.length === 0 && !notice) return null;
   return (
-    <section className="cc-card cc-section cc-only-desktop" aria-labelledby="to-approve">
-      <h2 id="to-approve">Por autorizar</h2>
-      {notice && <Alert tone="success">{notice}</Alert>}
-      <ul className="cc-stack cc-divided">
-        {expenses.map((one) => <Expense key={one.id} matter={one} onDone={(text) => { setNotice(text); onDecide(); }} />)}
-        {orders.map((one) => <PendingOrder key={one.id} matter={one} />)}
-      </ul>
-    </section>
+    // Apart, because the rule of the card would show it on a phone.
+    <div className="cc-only-desktop">
+      <section className="cc-card cc-work cc-work-table" aria-labelledby="to-approve">
+        <div className="cc-split"><h2 id="to-approve">Por autorizar</h2></div>
+        {notice && <Alert tone="success">{notice}</Alert>}
+        {(expenses.length > 0 || orders.length > 0) && (
+          // Not DataTable: each row loads its own record, which two of its cells and its actions share.
+          <table className="cc-table">
+            <caption>Por autorizar</caption>
+            <thead><tr>{headers.map((one) => <th key={one} scope="col" data-numeric={one === 'Importe con IVA'}>{one}</th>)}</tr></thead>
+            <tbody>
+              {expenses.map((one) => <Expense key={one.id} matter={one} onDone={(text) => { setNotice(text); onDecide(); }} />)}
+              {orders.map((one) => <PendingOrder key={one.id} matter={one} />)}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -34,13 +46,10 @@ function Expense({ matter, onDone }: { matter: Matter; onDone: (notice: string) 
   const { data, reload } = useLoad<Detail>(`/api/transactions/${matter.id}`);
   const { buttons, panel } = useDecision(data, { onDone, onReload: reload });
   return (
-    <li aria-label={matter.title}>
-      <div className="cc-split">
-        <div><Link href={`/finanzas/${matter.id}`}><strong>{matter.title}</strong></Link><span className="cc-note cc-block">{[data?.names.author, matter.project_name ?? 'Sin obra'].filter(Boolean).join(' · ')}</span></div>
-        <div className="cc-row"><strong>{formatMxn(BigInt(matter.amount_cents ?? 0))}</strong>{data && canDecide(data, { userId, role }) && buttons}</div>
-      </div>
+    <Row matter={matter} href={`/finanzas/${matter.id}`} author={data?.names.author}>
+      {data && canDecide(data, { userId, role }) && <div className="cc-home__actions">{buttons}</div>}
       {panel}
-    </li>
+    </Row>
   );
 }
 
@@ -48,9 +57,20 @@ function Expense({ matter, onDone }: { matter: Matter; onDone: (notice: string) 
 function PendingOrder({ matter }: { matter: Matter }) {
   const { data } = useLoad<Order>(`/api/purchase-orders/${matter.id}`); // who asks for it
   return (
-    <li aria-label={matter.title} className="cc-split">
-      <div><Link href={`/pedidos/${matter.id}`}><strong>{matter.title}</strong></Link><span className="cc-note cc-block">{[data?.author, matter.project_name ?? 'Sin obra'].filter(Boolean).join(' · ')}</span></div>
-      <strong>{formatMxn(BigInt(matter.amount_cents ?? 0))}</strong>
-    </li>
+    <Row matter={matter} href={`/pedidos/${matter.id}`} author={data?.author}>
+      <Link className="cc-btn cc-btn--secondary" href={`/pedidos/${matter.id}`}>Revisar</Link>
+    </Row>
+  );
+}
+
+function Row({ matter: { title, project_name, amount_cents }, href, author, children }: { matter: Matter; href: string; author?: string | null; children: ReactNode }) {
+  return (
+    <tr aria-label={title}>
+      <td><Link href={href}><strong>{title}</strong></Link></td>
+      <td>{author}</td>
+      <td>{project_name ?? 'Sin obra'}</td>
+      <td data-numeric>{formatMxn(BigInt(amount_cents ?? 0))}</td>
+      <td>{children}</td>
+    </tr>
   );
 }

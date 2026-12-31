@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const [ana, one] = ['50000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000001'];
 const matter = (kind: string, severity: string, more = {}) => ({ kind, severity, id: `m-${kind}`, project_id: 'p1', project_name: 'Casa García', title: 'EST-2026-003', amount_cents: null, date: null, ...more });
@@ -26,10 +26,10 @@ async function open(page: Page, answer: () => object | null, role = 'admin', pro
   return asked;
 }
 
-test('the start says how the money goes, what cannot wait and how the projects are', async ({ page }) => {
+test('the start says how the money goes, what cannot wait and how the projects are', async ({ page, isMobile }) => {
   const asked = await open(page, () => home);
-  await expect(page.getByRole('heading', { name: 'Hola, Roberto' })).toBeVisible();
-  const amounts = page.getByRole('region', { name: 'Flujo de enero 2026' });
+  await expect(page.getByRole('heading', { name: isMobile ? 'Hola, Roberto' : 'Resumen de enero' })).toBeVisible();
+  const amounts = page.getByRole('region', { name: isMobile ? 'Flujo de enero 2026' : 'Flujo del mes' });
   for (const text of ['$173,000.00', '$27,000.00 menos que el periodo anterior', '$485,000.00', '$312,000.00', '$175,044.00', 'Lo próximo vence el 30 ene 2026']) await expect(amounts.getByText(text)).toBeVisible();
   const attention = page.getByRole('region', { name: 'Requiere tu atención' });
   await expect(attention.getByRole('link', { name: /Cobro vence en 2 días/ })).toHaveAttribute('href', '/finanzas/cobro/m-receivable');
@@ -38,13 +38,79 @@ test('the start says how the money goes, what cannot wait and how the projects a
   await expect(attention.getByText('Y 9 más.')).toBeVisible();
   const projects = page.getByRole('region', { name: 'Obras activas' });
   await expect(projects.getByText('Desfasada')).toBeVisible();
-  await expect(projects.getByText('Utilidad estimada: $106,250.00')).toBeVisible();
-  await expect(projects.getByText('Utilidad estimada: Sin presupuesto')).toBeVisible();
+  if (isMobile) {
+    await expect(projects.getByText('Utilidad estimada: $106,250.00')).toBeVisible();
+    await expect(projects.getByText('Utilidad estimada: Sin presupuesto')).toBeVisible();
+    await expect(page.getByRole('table')).toHaveCount(0);
+  }
   await expect(projects.getByRole('link', { name: 'Ver las 5' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Personal' }).getByText('$12,500.00')).toBeVisible();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Año' }).click();
   await expect.poll(() => asked.at(-1)).toBe('?period=year');
+});
+
+/** Where something is painted, to compare positions. */
+const box = async (one: Locator) => (await one.boundingBox())!;
+
+test('the desktop start follows its mockup, and nothing spills at 1280', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Only a desktop is laid out this way');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const long = 'Remodelación integral de la casa habitación de la familia García Hernández';
+  const order = matter('order', 'warning', { id: 'o1', title: 'PED-2026-0047 · Concretos y materiales del Norte', amount_cents: 44_080_00 });
+  await page.route('**/api/purchase-orders/o1', (route) => route.fulfill({ json: { id: 'o1', author: 'María Pérez' } }));
+  const [first, second] = home.projects.latest;
+  await open(page, () => ({ ...home, projects: { count: 2, latest: [{ ...first!, name: long }, second!] }, attention: { count: 2, items: [...home.attention.items.slice(0, 1), order] } }));
+  await expect(page.getByRole('heading', { name: 'Resumen de enero' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hola, Roberto' })).toHaveCount(0);
+
+  // A white card with four figures side by side.
+  const summary = page.getByRole('region', { name: 'Flujo del mes' });
+  await expect(summary).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(summary.getByText('Cobrado menos gastado')).toBeVisible();
+  const columns = [await box(summary.getByRole('heading', { name: 'Flujo del mes' }))];
+  for (const name of ['Cobrado', 'Gastado', 'Por cobrar']) columns.push(await box(summary.getByRole('term').filter({ hasText: new RegExp(`^${name}$`) })));
+  for (const [index, one] of columns.slice(1).entries()) {
+    expect(Math.abs(one.y - columns[0]!.y)).toBeLessThan(8);
+    expect(one.x).toBeGreaterThan(columns[index]!.x + 100);
+  }
+
+  const projects = page.getByRole('region', { name: 'Obras activas' });
+  await expect(projects.getByRole('columnheader')).toHaveText(['Obra', 'Ejecutado', 'Cobrado', 'Utilidad est.', 'Estado']);
+  const row = projects.getByRole('row', { name: new RegExp(long) });
+  for (const text of ['38%', '50%', '$106,250.00', 'Desfasada']) await expect(row.getByText(text)).toBeVisible();
+  await expect(row.getByRole('link', { name: long })).toHaveAttribute('href', '/proyectos/p1');
+  await expect(projects.getByRole('row', { name: /Nave Sur/ }).getByText('Sin presupuesto')).toHaveCount(2);
+
+  // What needs attention goes beside the projects, narrower, with the badge over the title.
+  const attention = page.getByRole('region', { name: 'Requiere tu atención' });
+  const [left, right] = [await box(projects), await box(attention)];
+  expect(right.x).toBeGreaterThan(left.x + left.width);
+  expect(left.width).toBeGreaterThan(right.width * 1.5);
+  const item = attention.getByRole('link', { name: /Cobro vence en 2 días/ });
+  expect((await box(item.getByText('Crítico'))).y).toBeLessThan((await box(item.getByText('Cobro vence en 2 días'))).y);
+
+  const approve = page.getByRole('region', { name: 'Por autorizar' });
+  await expect(approve.getByRole('columnheader')).toHaveText(['Concepto', 'Solicita', 'Obra', 'Importe con IVA', 'Acción']);
+  await expect(approve.getByRole('link', { name: 'Revisar' })).toHaveAttribute('href', '/pedidos/o1');
+
+  // The order of the mockup, and what it does not have goes after.
+  const tops = [];
+  for (const one of [summary, projects, approve, page.getByRole('region', { name: 'Personal' })]) tops.push((await box(one)).y);
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  const filters = await box(page.getByRole('group', { name: 'Periodo' }));
+  expect(filters.y).toBeGreaterThan(tops[0]!);
+
+  for (const region of [projects, approve]) expect(await region.evaluate((one) => one.scrollWidth - one.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1280);
+  expect(await violations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Trimestre' }).click();
+  await expect(page.getByRole('heading', { name: 'Resumen de enero a marzo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Flujo del trimestre' })).toBeVisible();
+  await page.getByRole('button', { name: 'Año' }).click();
+  await expect(page.getByRole('heading', { name: 'Resumen de 2026' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Flujo del año' })).toBeVisible();
 });
 
 test('without a signal it shows the last data and says of when it is', async ({ page }) => {
@@ -84,11 +150,14 @@ test('the first time on a phone, the download does not leave it without the last
   await expect(page.getByText('$173,000.00')).toBeVisible();
 });
 
-test('who does not see amounts gets none, not a zero', async ({ page }) => {
+test('who does not see amounts gets none, not a zero', async ({ page, isMobile }) => {
   await open(page, () => ({ ...home, money: null, people: { ...home.people, payroll_to_pay_cents: null }, projects: { count: 1, latest: [{ ...home.projects.latest[0], money: null }] }, attention: { count: 0, items: [] } }), 'manager');
   await expect(page.getByText('Todo está al día.')).toBeVisible();
   await expect(page.getByText('Casa García')).toBeVisible();
   await expect(page.getByText(/\$\d/)).toHaveCount(0);
+  if (isMobile) return;
+  await expect(page.getByRole('region', { name: 'Obras activas' }).getByRole('columnheader')).toHaveText(['Obra']);
+  await expect(page.getByRole('region', { name: /^Flujo/ })).toHaveCount(0);
 });
 
 test('one project alone, its latest activity, and an expense decided from the desktop', async ({ page }, { project }) => {
@@ -106,9 +175,10 @@ test('one project alone, its latest activity, and an expense decided from the de
   await expect(page.getByRole('region', { name: 'Actividad reciente' }).getByText(/^Ana Ruiz · hoy/)).toBeVisible();
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
   await expect.poll(() => asked.at(-1)).toBe('?project_id=p1');
-  const row = page.getByRole('listitem', { name: 'Renta de retroexcavadora' });
+  const row = page.getByRole('row', { name: 'Renta de retroexcavadora' });
   if (project.name !== 'desktop') return expect(row).toBeHidden();
-  await expect(row.getByText('Luis Hernández · Casa García')).toBeVisible();
+  await expect(row.getByRole('cell')).toContainText(['Renta de retroexcavadora', 'Luis Hernández', 'Casa García', '$24,350.00']);
+  await expect(row.getByRole('button')).toHaveText(['Rechazar', 'Autorizar']);
   expect(await violations(page)).toEqual([]);
   await row.getByRole('button', { name: 'Autorizar' }).click();
   await expect(page.getByText('Gasto autorizado. Se cargó a Casa García.')).toBeVisible();
@@ -124,10 +194,10 @@ test('the orders that this person may authorize join the expenses, and each one 
   const region = page.getByRole('region', { name: 'Por autorizar' });
   if (isMobile) return expect(region).toBeHidden();
   await expect(region.getByRole('link', { name: 'PED-o1 · Ferretería' })).toHaveAttribute('href', '/pedidos/o1');
-  await expect(region.getByText('María Pérez · Casa García')).toBeVisible();
+  await expect(region.getByRole('row', { name: 'PED-o1 · Ferretería' }).getByRole('cell')).toContainText(['PED-o1 · Ferretería', 'María Pérez', 'Casa García', '$44,080.00', 'Revisar']);
   // One that does not load its author does not hide, nor hides the others.
-  await expect(region.getByRole('listitem', { name: 'PED-o2 · Ferretería' }).getByText('$44,080.00')).toBeVisible();
-  await expect(region.getByRole('listitem')).toHaveCount(2);
+  await expect(region.getByRole('row', { name: 'PED-o2 · Ferretería' }).getByText('$44,080.00')).toBeVisible();
+  await expect(region.getByRole('row')).toHaveCount(3); // with the headers
   expect(await violations(page)).toEqual([]);
 });
 
