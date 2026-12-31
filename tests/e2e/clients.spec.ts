@@ -47,7 +47,7 @@ test('the list shows the clients with what they owe, by pages, and finds one', a
   await search.pressSequentially('norte');
   await expect(seen(page, 'Familia García')).toHaveCount(0);
   await expect(seen(page, 'Logística del Norte')).toBeVisible();
-  expect(asked.at(-1)).toBe('q=norte');
+  await expect.poll(() => asked.at(-1)).toBe('q=norte');
   await search.fill('nadie');
   await expect(page.getByText('Ningún cliente coincide')).toBeVisible();
 });

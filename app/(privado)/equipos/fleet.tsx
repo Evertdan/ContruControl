@@ -52,7 +52,7 @@ export function Fleet() {
                     <span className="cc-note cc-block">{[placeOf(one), meterOf(one.meter_value, one), one.failures[0]?.description].filter(Boolean).join(' · ')}</span>
                     <Badge {...states[one.status]}>{states[one.status].label}</Badge>
                   </span>
-                  {Boolean(one.hourly_cost?.total_cents) && <strong>{perHour(one.hourly_cost?.total_cents)}/h</strong>}
+                  {one.hourly_cost && <strong>{perHour(one.hourly_cost.total_cents)}{one.hourly_cost.total_cents !== null && '/h'}</strong>}
                   <Icon name="chevron" />
                 </Link>
               </li>

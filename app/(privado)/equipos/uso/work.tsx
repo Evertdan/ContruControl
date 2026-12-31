@@ -11,13 +11,15 @@ export function Work() {
   return <Capture title="Uso y combustible" saved="Uso registrado">{(props) => <Choose {...props} />}</Capture>;
 }
 
-function Choose({ machines, chosen, onSaved }: { machines: Machine[]; chosen: string; onSaved: (operation: string) => void }) {
+type Props = { machines: Machine[]; chosen: string; onSaved: (operation: string) => void; footer: HTMLElement | null; back: string };
+
+function Choose({ machines, chosen, onSaved, footer, back }: Props) {
   const [id, setId] = useState(chosen || (machines.length === 1 ? machines[0]!.id : ''));
   const asked = useAskedId('registro');
   const [kind, setKind] = useState<'usage' | 'fuel'>(asked === 'combustible' ? 'fuel' : 'usage');
   const machine = machines.find((one) => one.id === id);
   return (
-    <>
+    <div className="cc-form cc-record">
       {!chosen && (
         <SelectField label="Equipo" value={id} onChange={(event) => setId(event.target.value)}>
           <option value="">Elige uno</option>
@@ -26,12 +28,12 @@ function Choose({ machines, chosen, onSaved }: { machines: Machine[]; chosen: st
       )}
       <fieldset className="cc-choices">
         <legend>¿Qué registras?</legend>
-        <div className="cc-options">
+        <div className="cc-options cc-options--two">
           <label className="cc-choice"><input type="radio" name="kind" checked={kind === 'usage'} onChange={() => setKind('usage')} />Horas de uso</label>
           <label className="cc-choice"><input type="radio" name="kind" checked={kind === 'fuel'} onChange={() => setKind('fuel')} />Combustible</label>
         </div>
       </fieldset>
-      {machine && (kind === 'usage' ? <Hours key={id} machine={machine} onSaved={onSaved} /> : <Fuel key={id} machine={machine} />)}
-    </>
+      {machine && (kind === 'usage' ? <Hours key={id} machine={machine} onSaved={onSaved} footer={footer} back={back} /> : <Fuel key={id} machine={machine} footer={footer} back={back} />)}
+    </div>
   );
 }

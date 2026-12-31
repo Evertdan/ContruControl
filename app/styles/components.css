@@ -820,3 +820,13 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-report { padding-bottom: 5rem; }
   .cc-report__send { position: fixed; z-index: 1; inset: auto 0 0; grid-template-columns: minmax(0, 1fr); padding: var(--cc-space-3) var(--cc-space-4) calc(var(--cc-space-3) + env(safe-area-inset-bottom)); background: var(--cc-surface); border-top: 1px solid var(--cc-border); }
 }
+
+/* Registering use, fuel or a service: the narrow panel of the design as a page. Two dates fit side by side in a sheet. */
+@media (min-width: 1024px) { .cc-form.cc-record { max-width: 30rem; } }
+/* The hidden radio takes no room, so the words stay in the middle. */
+.cc-record .cc-options--two .cc-choice { gap: 0; }
+.cc-record .cc-options--two input { margin: 0; }
+.cc-usage { display: grid; gap: var(--cc-space-3); }
+.cc-usage .cc-facts__total dd { font-size: 1.25rem; font-weight: 700; }
+.cc-dates .cc-field { grid-template-columns: minmax(0, 1fr); }
+.cc-dates .cc-control { min-width: 0; }

@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const [digger, truck, project, structure] = ['e0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001'];
 const change = (type: string, record: { id: string } & Record<string, unknown>) => ({ type, id: record.id, operation: 'upsert', record });
@@ -9,6 +9,18 @@ const changes = [
   change('project', { id: project, name: 'Casa García', status: 'active' }), change('budget', { id: project, categories: [{ id: structure, name: 'Estructura' }] }),
 ];
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+
+const footer = (page: Page) => page.getByRole('region', { name: 'Acción principal' });
+/** Both say what they save on a phone; a desktop only says «Registrar», beside «Cancelar». */
+const save = (page: Page, isMobile: boolean, what = 'Guardar uso') => page.getByRole('button', { name: isMobile ? what : 'Registrar', exact: true });
+const top = async (one: Locator) => (await one.boundingBox())!.y;
+/** How far the words of an option are from its middle: its hidden radio takes no room. */
+const offCenter = (option: Locator) => option.evaluate((label) => {
+  const words = document.createRange();
+  words.selectNode(label.lastChild!);
+  const [text, box] = [words.getBoundingClientRect(), label.getBoundingClientRect()];
+  return Math.abs(text.left + text.right - box.left - box.right) / 2;
+});
 
 async function open(page: Page, id: string) {
   const phone = { isOffline: false, sent: [] as Record<string, unknown>[], events: [] as Record<string, unknown>[] };
@@ -29,76 +41,95 @@ async function open(page: Page, id: string) {
   return phone;
 }
 
-test('eight hours of a machine that costs $250 charge $2,000 to the project', async ({ page }) => {
+test('eight hours of a machine that costs $250 charge $2,000 to the project', async ({ page, isMobile }) => {
   const phone = await open(page, digger);
-  await expect(page.getByLabel('Contador inicial')).toHaveValue('2500');
+  await expect(page.getByLabel('Contador inicial')).toHaveValue('2,500');
+  expect(await top(page.getByLabel('Contador final'))).toBe(await top(page.getByLabel('Contador inicial')));
+  expect(await top(page.getByText('Combustible', { exact: true }))).toBe(await top(page.getByText('Horas de uso', { exact: true })));
+  expect(await offCenter(page.locator('label').filter({ hasText: 'Horas de uso' }))).toBeLessThan(1);
+  if (isMobile) {
+    await expect(footer(page).getByRole('button', { name: 'Guardar uso' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Foto del contador' })).toBeVisible();
+  } else await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', `/equipos/${digger}`);
   await page.getByLabel('Contador final').fill('2,490');
-  await page.getByRole('button', { name: 'Guardar uso' }).click();
+  await save(page, isMobile).click();
   await expect(page.getByText('Debe marcar más que al empezar.')).toBeVisible();
   await page.getByLabel('Contador final').fill('2,508');
   await page.getByLabel('Partida').selectOption('Estructura');
-  await expect(page.getByText('$2,000.00')).toBeVisible();
+  const card = page.getByRole('status').filter({ hasText: 'la obra' });
+  await expect(card.locator('dl > div')).toHaveText(isMobile ? ['Cargo a la obra$2,000.00'] : ['Horas8', 'Costo para la obra$2,000.00']);
+  await expect(card).toContainText(isMobile ? '8 h × $250.00' : '8 h × $250.00, solo el equipo.');
+  await expect(card).toContainText('El operador se carga en la prenómina y el diésel, al registrarlo.');
+  // The charge comes right after the counters, as designed; the date, which the design lacks, at the end.
+  expect(await top(page.getByLabel('Fecha'))).toBeGreaterThan(await top(card));
   expect(await violations(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Guardar uso' }).click();
+  await save(page, isMobile).click();
   await expect(page.getByText('La ficha del equipo ya se actualizó.')).toBeVisible();
   expect(phone.sent).toEqual([{ id: expect.any(String), type: 'usage', equipment_id: digger, meter_start: '2500', meter_value: '2508', occurred_on: '2026-01-27', project_id: project, budget_category_id: structure }]);
 });
 
-test('one in kilometers asks for its hours, and is kept without a signal', async ({ page }) => {
+test('one in kilometers asks for its hours, and is kept without a signal', async ({ page, isMobile }) => {
   const phone = await open(page, truck);
+  await expect(page.getByLabel('Contador inicial')).toHaveValue('85,000');
   await page.getByLabel('Contador final').fill('85120');
-  await page.getByRole('button', { name: 'Guardar uso' }).click();
+  await save(page, isMobile).click();
   await expect(page.getByText('Escribe cuántas horas trabajó.')).toBeVisible();
   await page.getByLabel('Horas que trabajó').fill('3');
   await expect(page.getByText(/no tiene costo por hora/)).toBeVisible();
   phone.isOffline = true;
-  await page.getByRole('button', { name: 'Guardar uso' }).click();
+  await save(page, isMobile).click();
   await expect(page.getByText('Guardado en este dispositivo. Se sube solo al volver la señal.')).toBeVisible();
 });
 
-test('fuel is one expense of the project', async ({ page }) => {
+test('fuel is one expense of the project', async ({ page, isMobile }) => {
   const phone = await open(page, digger);
   await page.getByLabel('Combustible').check();
-  await page.getByRole('button', { name: 'Guardar combustible' }).click();
+  expect(await top(page.getByLabel('¿Cuánto pagaste?'))).toBe(await top(page.getByLabel('Litros')));
+  if (isMobile) await expect(footer(page).getByRole('button', { name: 'Guardar combustible' })).toBeVisible();
+  else await expect(page.getByRole('link', { name: 'Cancelar' })).toBeVisible();
+  await save(page, isMobile, 'Guardar combustible').click();
   await expect(page.getByText('Escribe cuánto pagaste.')).toBeVisible();
   await page.getByLabel('Litros').fill('200');
   await page.getByLabel('¿Cuánto pagaste?').fill('5,600');
   await page.getByLabel('Tengo factura').check();
   expect(await violations(page)).toEqual([]);
-  await page.getByRole('button', { name: 'Guardar combustible' }).click();
+  await save(page, isMobile, 'Guardar combustible').click();
   await expect(page.getByText('Combustible registrado')).toBeVisible();
   expect(phone.events).toEqual([{ id: expect.any(String), type: 'fuel', liters: '200', total_cents: 5_600_00, payment_method: 'cash', has_invoice: true, meter_value: '', occurred_on: '2026-01-27', project_id: project, budget_category_id: null }]);
 });
 
-test('the shortcut of the fuel opens its form', async ({ page }) => {
+test('the shortcut of the fuel opens its form', async ({ page, isMobile }) => {
   await open(page, `${digger}&registro=combustible`);
   await expect(page.getByLabel('Combustible')).toBeChecked();
-  await expect(page.getByRole('button', { name: 'Guardar combustible' })).toBeVisible();
+  await expect(save(page, isMobile, 'Guardar combustible')).toBeVisible();
 });
 
-test('«2,5» liters are two and a half, and the server answers for what cannot be read', async ({ page }) => {
+test('«2,5» liters are two and a half, and the server answers for what cannot be read', async ({ page, isMobile }) => {
   const phone = await open(page, `${digger}&registro=combustible`);
   await page.getByLabel('¿Cuánto pagaste?').fill('70');
   await page.getByLabel('Litros').fill('1,2,3');
   await page.getByLabel('Contador').fill('2,502.5');
-  await page.getByRole('button', { name: 'Guardar combustible' }).click();
+  await save(page, isMobile, 'Guardar combustible').click();
   await expect(page.getByText('Combustible registrado')).toBeVisible();
   await page.goto(`/equipos/uso?equipo=${digger}&registro=combustible`);
   await page.getByLabel('¿Cuánto pagaste?').fill('70');
   await page.getByLabel('Litros').fill('2,5');
-  await page.getByRole('button', { name: 'Guardar combustible' }).click();
+  await save(page, isMobile, 'Guardar combustible').click();
   await expect(page.getByText('Combustible registrado')).toBeVisible();
   expect(phone.events).toMatchObject([{ liters: '1,2,3', meter_value: '2502.5' }, { liters: '2.5', meter_value: '' }]);
 });
 
-test('without a project the use is charged to none', async ({ page }) => {
+test('without a project the use is charged to none', async ({ page, isMobile }) => {
   const phone = await open(page, digger);
   await page.getByLabel('Contador final').fill('2502,5');
-  await expect(page.getByText('Cargo a la obra: $625.00')).toBeVisible();
+  const charged = page.getByText(isMobile ? 'Cargo a la obra' : 'Costo para la obra');
+  await expect(charged).toBeVisible();
+  await expect(page.getByText('$625.00')).toBeVisible();
   await page.getByLabel('Obra', { exact: true }).selectOption('Sin obra');
   await expect(page.getByText('2.5 h × $250.00 = $625.00. Sin obra, no se carga a ninguna.')).toBeVisible();
-  await expect(page.getByText('Cargo a la obra')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Guardar uso' }).click();
+  await expect(charged).toHaveCount(0);
+  await save(page, isMobile).click();
   await expect(page.getByText('La ficha del equipo ya se actualizó.')).toBeVisible();
   expect(phone.sent).toMatchObject([{ meter_value: '2502.5', project_id: null }]);
 });
