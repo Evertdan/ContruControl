@@ -82,7 +82,7 @@ async function projectReport(tx: Transaction, { project_id, note, with_collected
     const [result] = await projectResults(tx, { project_id }, true);
     const { contract_cents, budget_cents, spent_cents, committed_cents } = result!;
     const profit = estimatedProfit(result!);
-    sections.push({ title: 'Costos y utilidad sin IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', contract_cents], ['Presupuesto', budget_cents], ['Ejercido', spent_cents], ['Comprometido', committed_cents], ['Utilidad estimada', profit]].map(([name, cents]) => [name as string, cents === null ? 'Sin presupuesto' : money(cents as number)]) });
+    sections.push({ title: 'Costos y utilidad', columns: ['Concepto', 'Importe'], rows: [['Contrato sin IVA', contract_cents], ['Presupuesto', budget_cents], ['Ejercido', spent_cents], ['Comprometido', committed_cents], ['Utilidad estimada', profit]].map(([name, cents]) => [name as string, cents === null ? 'Sin presupuesto' : money(cents as number)]) });
   }
   const photos = with_photos ? (await listPhotos(tx, { limit: 2 }, { project_id })).slice(0, 2).map(({ id }) => id) : [];
   return { title: 'Reporte de avance', about: project.name, ...(with_costs && { tag: 'Solo para uso interno' }), sections, bars, photos, notes: [isExempt && with_costs && ownMoney, note].filter((one) => Boolean(one)) as string[] };

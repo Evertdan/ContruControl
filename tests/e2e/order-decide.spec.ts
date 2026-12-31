@@ -65,9 +65,10 @@ test('an approved order goes back to draft or is cancelled, until something arri
   await expect(page.getByText(/tendrá que autorizarse otra vez/)).toBeVisible();
   await button(page, 'Regresar a borrador').click();
   await expect(page.getByRole('link', { name: 'Editar', exact: true })).toHaveAttribute('href', '/pedidos/nuevo?id=o1');
-  await open(page, { status: 'approved' });
+  // An exempt project had also committed the VAT.
+  await open(page, { status: 'approved', committed_cents: 10_730_00 });
   await (await cancel(page)).click();
-  await expect(page.getByText(/Se liberan \$9,250\.00 del presupuesto/)).toBeVisible();
+  await expect(page.getByText(/Se liberan \$10,730\.00 del presupuesto/)).toBeVisible();
   await page.getByLabel('Motivo').fill('Ya no hace falta');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancelar pedido' }).click();
   await expect(page.getByText('Motivo: Ya no hace falta')).toBeVisible();

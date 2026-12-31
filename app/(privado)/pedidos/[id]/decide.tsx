@@ -21,7 +21,7 @@ const asks = {
 };
 const reasons = {
   reject: { title: 'Rechazar pedido', confirm: 'Rechazar pedido', detail: () => 'Quien lo hizo verá el motivo y podrá corregirlo.' },
-  cancel: { title: 'Cancelar pedido', confirm: 'Cancelar pedido', detail: ({ status, project_id, subtotal_cents }: Order) => (status === 'approved' ? `${project_id ? `Se liberan ${money(subtotal_cents)} del presupuesto. ` : ''}Avisa al proveedor: no le llega ningún mensaje automático.` : 'No se puede deshacer.') },
+  cancel: { title: 'Cancelar pedido', confirm: 'Cancelar pedido', detail: ({ status, project_id, subtotal_cents, committed_cents = subtotal_cents }: Order) => (status === 'approved' ? `${project_id ? `Se liberan ${money(committed_cents)} del presupuesto. ` : ''}Avisa al proveedor: no le llega ningún mensaje automático.` : 'No se puede deshacer.') },
 };
 
 // Once it is approved, only whoever approves orders changes it.

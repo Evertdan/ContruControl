@@ -48,7 +48,7 @@ export function LineDetail({ id, line }: { id: string; line: string }) {
         <>
           {isSaved && <Alert tone="success">Guardamos el nuevo presupuesto.</Alert>}
           {data.line.status === 'over' && <Alert tone="error">Excede su presupuesto por {money(-data.line.available_cents)}.</Alert>}
-          <section className="cc-card cc-section" aria-label="Importes, sin IVA"><p><LineBadge status={data.line.status} /></p><Used line={data.line} /><LineAmounts line={data.line} isDetail />{data.line.id && permissions['budget.update'][organization.role] && <Button variant="secondary" onClick={() => { setIsSaved(false); setIsAdjusting(true); }}>Ajustar presupuesto</Button>}</section>
+          <section className="cc-card cc-section" aria-label="Importes"><p><LineBadge status={data.line.status} /></p><Used line={data.line} /><LineAmounts line={data.line} isDetail />{data.line.id && permissions['budget.update'][organization.role] && <Button variant="secondary" onClick={() => { setIsSaved(false); setIsAdjusting(true); }}>Ajustar presupuesto</Button>}</section>
           {isAdjusting && <Adjust project={id} line={line} onClose={() => setIsAdjusting(false)} onDone={() => { setIsAdjusting(false); setIsSaved(true); reload(); }} />}
           {data.line.id && <Items project={id} line={{ id: data.line.id, name: data.line.name }} onChanged={reload} />}
           <section className="cc-card cc-list" aria-labelledby="latest">

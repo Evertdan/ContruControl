@@ -13,7 +13,7 @@ export type Reception = {
 };
 export type Order = {
   id: string; version: number; folio: string | null; status: OrderStatus; status_reason: string | null; created_by: string; submitted_by: string | null; required_approver: 'manager' | 'admin' | null;
-  supplier_id: string; project_id: string | null; place_name: string; required_date: string | null; notes: string | null; tax_rate: string; subtotal_cents: number; tax_cents: number; total_cents: number;
+  supplier_id: string; project_id: string | null; place_name: string; committed_cents?: number; required_date: string | null; notes: string | null; tax_rate: string; subtotal_cents: number; tax_cents: number; total_cents: number;
   supplier: { name: string; contact_name: string | null; phone: string | null; email: string | null; credit_days: number };
   created_at: string; author: string | null; approved_at: string | null; approver: string | null; shared: { at: string; by: string | null; channel: string } | null; items: Item[]; receptions: Reception[];
 };

@@ -212,7 +212,7 @@ La pantalla del simulador puede mostrar el precio sugerido sin centavos ($5,653)
 | Avance físico | Σ (cantidad estimada aprobada × precio) ÷ Σ (cantidad presupuestada × precio) |
 | Avance financiero | (Cobrado sin IVA + ISR retenido) ÷ contrato sin IVA |
 | Costo ejercido | Σ `cost_entries` |
-| Comprometido | Pedidos aprobados pendientes de recibir, sin IVA: el total de cada renglón menos lo ya registrado en sus recepciones |
+| Comprometido | Pedidos aprobados pendientes de recibir, sin IVA: el total de cada renglón menos lo ya registrado en sus recepciones. En una obra exenta se suma el IVA de lo que falta de cada renglón. Es una previsión: al recibir, ejercido más comprometido puede variar hasta un centavo por renglón del pedido |
 | Costo presupuestado | Σ costo de conceptos + Σ `budget_categories.adjustment_cents` |
 | Disponible | Costo presupuestado − ejercido − comprometido |
 | Flujo | Entradas aprobadas − salidas aprobadas, con IVA |
@@ -235,7 +235,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - El tipo solo cambia en borrador: una cotización enviada queda como está.
 - Lo que viene del simulador es General; se puede cambiar en el borrador.
 - Una IA preparó estas reglas a petición del dueño. **Antes de cobrar a clientes, debe revisarlas un contador titulado** ([decisión 0004](decisiones/0004-reglas-del-product-owner.md)).
-- Los montos de contrato, presupuesto y utilidad se guardan **sin IVA**. El costo solo incluye el IVA que la empresa no recupera.
+- El contrato se guarda **sin IVA**. El presupuesto y el costo solo incluyen el IVA que la empresa no recupera.
 - Lo que se cobra y paga se guarda **con IVA** y su desglose.
 - En un gasto la persona captura el **total pagado** y si tiene factura. El servidor calcula el resto.
 - Un gasto sin factura tiene IVA cero: su costo es el total pagado.
@@ -264,6 +264,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 ### Material
 
 - Lo que llega a una obra desde fuera se le carga una vez: al recibir un pedido, a su precio; al trasladarlo, al último costo. Usarlo ahí no carga nada.
+- Lo que se recibe de un pedido en una obra General se carga sin IVA. En una **Exenta** se carga con el IVA del pedido, también lo que llega de más y se confirma: la obra carga lo mismo que se le debe al proveedor por cada entrega. Ese IVA se reparte entre los renglones redondeando lo acumulado, en el orden del pedido, así que la suma siempre coincide. Los costos registrados antes de esta regla no cambian, y al anular se compensa lo que se cargó.
 - Lo que llega de más de un pedido no se debe ni se carga hasta que alguien confirma que sí llegó. Entonces se suma cantidad × precio del pedido a la cuenta por pagar de esa entrega, con su IVA, y a la partida del renglón, con la fecha de la entrega.
 - Una entrega anulada por estar registrada dos veces no cuenta: ni en lo recibido, ni en lo que se debe, ni en lo comprometido. Su costo se compensa con un `reversal` por renglón. Lo que llega después se cobra como si nunca se hubiera registrado.
 - Lo que estaba de más en otra entrega y, al anular, cabe **entero** en su renglón se debe y se carga como material pedido, sin límite del gerente: el pedido ya estaba autorizado. Una entrega se toma solo si cabe todo lo que tiene por decidir, y primero la que llegó antes. Si algo no cabe, toda espera respuesta; si llegó, se carga completo y solo lo que pasa del pedido cuenta para el límite.

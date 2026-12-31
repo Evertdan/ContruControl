@@ -200,3 +200,16 @@ test('the start of a resident is the day of the work, with only their own expens
   const manager = (await ask()).body;
   expect(manager).toMatchObject({ day: null, organization_id: company.id, user_id: user });
 });
+
+test('an order goes over the budget of an exempt project with its VAT, and not over the one of a general project', async () => {
+  const line = await add('budget_categories', { project_id: company.project, name: 'Cimentación', adjustment_cents: 110_00 });
+  const supplier_id = await add('suppliers', { name: 'Materiales del Centro' });
+  const product_id = await add('products', { supplier_id, name: 'Cemento', unit: 'bulto', current_price_cents: 10_00 });
+  const [{ id: location_id }] = (await run(sql`select id from inventory_locations where project_id = ${company.project}`)) as [{ id: string }];
+  const order_id = await add('purchase_orders', { supplier_id, project_id: company.project, location_id, tax_rate: 0.16, status: 'approved', folio: 'PED-2026-0001', subtotal_cents: 100_00, tax_cents: 16_00, total_cents: 116_00 });
+  await add('purchase_order_items', { order_id, product_id, budget_category_id: line, product_name: 'Cemento', unit: 'bulto', quantity: 10, unit_price_cents: 10_00, total_cents: 100_00 });
+  expect(kinds((await ask()).body)).toEqual([]);
+  await run(sql`update projects set tax_kind = 'exempt', tax_rate = 0 where id = ${company.project}`);
+  const { items } = (await ask()).body.attention;
+  expect(items.find(({ kind }: { kind: string }) => kind === 'budget')).toMatchObject({ id: line, amount_cents: 6_00 });
+});

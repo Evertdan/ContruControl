@@ -358,8 +358,9 @@ test('a project has its drawing and sections as rows on a phone, and its header 
     await expect(page.locator('img[src="/ilustraciones/casa.svg"]')).toHaveCount(0);
     await expect(tabs.getByRole('link')).toHaveCount(8);
     await expect(seen(page, 'Familia García · Pachuca · Inició el 5 ene 2026 · 90 días')).toBeVisible();
-    for (const name of ['Avance', 'Dinero de la obra, sin IVA', 'Presupuesto por partida']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
-    await expect(seen(page, 'Importes en MXN, sin IVA')).toBeVisible();
+    for (const name of ['Avance', 'Dinero de la obra', 'Presupuesto por partida']) await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    await expect(seen(page, 'Importes en MXN')).toBeVisible();
+    await expect(page.getByText('El contrato va sin IVA. El presupuesto y el costo solo suman el IVA que no se recupera.')).toBeVisible();
     const state = await seen(page, 'Activa').boundingBox();
     expect(state!.y).toBeLessThan((await tabs.boundingBox())!.y);
     await expect(page.getByRole('link', { name: /personas asignadas/ })).toHaveCount(0);
