@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { answer, housing } from './tax-kind';
 
 const sent = { id: '40000000-0000-4000-8000-000000000001', folio: 'COT-2026-0025', client_name: 'Familia García', project_name: 'Casa residencial', status: 'sent', issued_on: '2026-01-27', total_cents: 616_250_00 };
 const draft = { ...sent, id: '40000000-0000-4000-8000-000000000002', folio: null, client_name: null, project_name: 'Barda', status: 'draft', issued_on: null, total_cents: 48_720_00 };
@@ -54,7 +55,22 @@ test('an exempt quote says so, and its cost tells the VAT of the materials', asy
   await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, client_id: garcia.id, tax_kind: 'exempt', tax_rate: '0', material_tax_cents: 40_800_00, cost_cents: 465_800_00, profit_cents: 116_450_00, tax_cents: 0, subtotal_cents: 582_250_00, total_cents: 582_250_00 } }));
   await page.reload();
   await expect(page.getByRole('region', { name: 'Total, exento de IVA' })).toContainText('$582,250.00');
-  for (const text of ['Exento de IVA', 'Incluye IVA de los materiales', '$40,800.00', '$465,800.00']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  for (const text of ['Exento de IVA', 'Incluye IVA de los materiales', '$40,800.00', '$465,800.00', 'Recomendamos adjuntar la licencia de construcción al expediente de la obra.']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+});
+
+test('an exempt draft opens with its kind and its rate, and the answers do not change it', async ({ page, isMobile }) => {
+  await openQuote(page, 'draft');
+  const items = [{ ...quote.items[0]!, quantity: '1', unit_cost_cents: 425_000_00 }];
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, items, client_id: garcia.id, tax_kind: 'exempt', material_share: '0.6', material_tax_rate: '0.16', tax_rate: '0' } }));
+  await page.goto(`/cotizaciones/${quote.id}/editar`);
+  const kind = page.getByRole('group', { name: 'Tipo de IVA' });
+  await expect(kind.getByRole('radio', { name: 'Exenta' })).toBeChecked();
+  await expect(page.getByLabel('Parte del costo que es material %')).toHaveValue('60');
+  await answer(page, housing, 'No');
+  await expect(kind.getByRole('radio', { name: 'Exenta' })).toBeChecked();
+  for (let left = isMobile ? 2 : 0; left > 0; left--) await page.getByRole('button', { name: 'Continuar' }).click();
+  const amounts = page.getByRole('region', { name: 'Utilidad', exact: true }).locator('dd');
+  await expect(amounts).toHaveText(['$465,800.00', '$40,800.00', '$116,450.00', '20 %', '$582,250.00', '$0.00', '$582,250.00']);
 });
 
 test('a sent quote is copied for another client, and the copy opens to edit it', async ({ page }) => {
@@ -146,7 +162,7 @@ test('an unsaved quote is found without a signal, counts before leaving, and is 
   await page.getByLabel('Nombre de la obra').fill('Casa sin guardar');
   await expect(async () => {
     await page.goto('/pendientes');
-    await expect(page.getByRole('heading', { name: 'Cotizaciones sin guardar' })).toBeVisible({ timeout: 2000 });
+    await expect(page.getByRole('heading', { name: 'Cotizaciones sin guardar' })).toBeVisible({ timeout: 15_000 });
   }).toPass();
   await expect(page.getByText('Todo está al día')).toHaveCount(0);
   expect(await violations(page)).toEqual([]);

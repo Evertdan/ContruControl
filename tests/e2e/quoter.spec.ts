@@ -3,6 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 import type * as Records from '@/lib/offline/records';
 import type * as Store from '@/lib/offline/store';
 import { loadOffline } from './offline';
+import { answer, builder, housing } from './tax-kind';
 
 declare const offline: typeof Records & typeof Store;
 
@@ -185,7 +186,7 @@ test('the profit, the margin and the price of the guide, and its conditions are 
   expect(await violations(page)).toEqual([]);
   await press(page, 'Guardar borrador');
   await expect(page.getByText('Total para el cliente: $616,250.00')).toBeVisible();
-  expect(quote).toMatchObject({ markup_rate: '0.25', advance_rate: '0.5', payment_terms: 'Quincenal', validity_days: 30, notes: 'No incluye mobiliario' });
+  expect(quote).toMatchObject({ tax_kind: 'general', markup_rate: '0.25', advance_rate: '0.5', payment_terms: 'Quincenal', validity_days: 30, notes: 'No incluye mobiliario' });
 });
 
 test('it is quoted without a signal with what the phone downloaded', async ({ page, isMobile }) => {
@@ -217,5 +218,80 @@ test('it is quoted without a signal with what the phone downloaded', async ({ pa
   await expect(page.getByRole('textbox', { name: 'Cantidad de Muro de block' })).toHaveValue('203');
   if (isMobile) await press(page, 'Continuar');
   await page.getByLabel('Utilidad sobre costo %').fill('25');
+  await expect(page.getByText('IVA 16 %')).toBeVisible();
+});
+
+test('two «sí» propose an exempt quote, with the VAT of its materials in the cost', async ({ page, isMobile }) => {
+  await open(page, `/cotizaciones/nueva?cliente=${garcia.id}`);
+  const sent: object[] = [];
+  await page.route(/\/api\/quotes(\/.*)?$/, (route) => {
+    sent.push(route.request().postDataJSON());
+    if (sent.length === 1) return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos de la cotización.', fields: { material_share: 'Escribe qué parte del costo es material, de 0 a 100 %.' } } } });
+    return route.fulfill({ status: 201, json: { version: 1, total_cents: 582_250_00 } });
+  });
+  const kind = page.getByRole('group', { name: 'Tipo de IVA' });
+  await expect(kind.getByRole('radio', { name: 'General' })).toBeChecked();
+  await expect(page.getByLabel('Parte del costo que es material %')).toHaveCount(0);
+  await page.getByLabel('Nombre de la obra').fill('Casa García');
+  await answer(page, housing, 'Sí');
+  await expect(kind.getByRole('radio', { name: 'General' })).toBeChecked();
+  await answer(page, builder, 'Sí');
+  await expect(kind.getByRole('radio', { name: 'Exenta' })).toBeChecked();
+  await expect(page.getByText('Recomendamos adjuntar la licencia de construcción al expediente de la obra.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  if (isMobile) await press(page, 'Continuar');
+  await press(page, 'Concepto nuevo');
+  const sheet = page.getByRole('dialog');
+  for (const [label, value] of [['Partida', 'General'], ['Unidad', 'lote'], ['Costo unitario', '425,000']] as const) await sheet.getByLabel(label).fill(value);
+  await sheet.getByRole('textbox', { name: 'Concepto' }).fill('Obra completa');
+  await sheet.getByLabel('Guardar en mi catálogo').uncheck();
+  await sheet.getByRole('button', { name: 'Agregar', exact: true }).click();
+  if (isMobile) await press(page, 'Continuar');
+  await page.getByLabel('Utilidad sobre costo %').fill('25');
+  await expect(page.getByText('Revisa la parte del costo que es material')).toBeVisible();
+  await press(page, 'Guardar borrador');
+  if (isMobile) await press(page, 'Ver qué corregir');
+  const share = page.getByLabel('Parte del costo que es material %');
+  await expect(share).toHaveAccessibleDescription(/Escribe qué parte del costo es material, de 0 a 100 %/);
+  await share.fill('60');
+  for (let left = isMobile ? 2 : 0; left > 0; left--) await press(page, 'Continuar');
+  const amounts = page.getByRole('region', { name: 'Utilidad', exact: true });
+  await expect(amounts.locator('dd')).toHaveText(['$465,800.00', '$40,800.00', '$116,450.00', '20 %', '$582,250.00', '$0.00', '$582,250.00']);
+  await expect(amounts.getByText('Exento de IVA', { exact: true })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await press(page, 'Guardar borrador');
+  await expect(page.getByText('Total para el cliente: $582,250.00')).toBeVisible();
+  expect([sent[0], sent[1]]).toMatchObject([{ tax_kind: 'exempt', material_share: null }, { tax_kind: 'exempt', material_share: '0.6' }]);
+  expect(JSON.stringify(sent)).not.toMatch(/is_housing|builds_it_all|by_hand/);
+});
+
+test('a kind chosen by hand stays, and the answers only propose', async ({ page }) => {
+  await open(page, `/cotizaciones/nueva?cliente=${garcia.id}`);
+  const kind = page.getByRole('group', { name: 'Tipo de IVA' });
+  await kind.getByText('General', { exact: true }).click();
+  await answer(page, housing, 'Sí');
+  await answer(page, builder, 'Sí');
+  await expect(kind.getByRole('radio', { name: 'General' })).toBeChecked();
+  await expect(kind).toContainText('Por tus respuestas, proponemos «Exenta».');
+  await kind.getByText('Exenta', { exact: true }).click();
+  await answer(page, housing, 'No');
+  await expect(kind.getByRole('radio', { name: 'Exenta' })).toBeChecked();
+  await expect(kind).toContainText('Por tus respuestas, proponemos «General».');
+});
+
+test('a quote kept on the phone before the kinds of VAT still opens', async ({ page, isMobile }) => {
+  await open(page);
+  await expect(page.getByRole('button', { name: /Familia García/ })).toBeVisible();
+  await loadOffline(page);
+  await page.evaluate(async () => {
+    const store = await offline.LocalStore.open({ userId: 'luis', organizationId: 'a' });
+    const draft = { id: '40000000-0000-4000-8000-000000000001', project_name: 'Casa vieja', location: '', surface_m2: '', levels: '1', lines: [], markup: '25', advance: '', payment_terms: '', validity_days: '30', notes: '', client: { id: '10000000-0000-4000-8000-000000000001', name: 'Familia García' } };
+    try { await store.write(['drafts'], async (stores) => void stores('drafts').put({ id: 'quote:new', content: { draft, taxRate: '0.16' } })); } finally { store.close(); }
+  });
+  await page.reload();
+  await press(page, 'Seguir con esos cambios');
+  await expect(page.getByLabel('Nombre de la obra')).toHaveValue('Casa vieja');
+  await expect(page.getByRole('group', { name: 'Tipo de IVA' }).getByRole('radio', { name: 'General' })).toBeChecked();
+  for (let left = isMobile ? 2 : 0; left > 0; left--) await press(page, 'Continuar');
   await expect(page.getByText('IVA 16 %')).toBeVisible();
 });

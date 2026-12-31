@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { answer, builder, housing } from './tax-kind';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', client_name: 'Familia García', location: 'Pachuca', status: 'active', is_out_of_step: true, physical_progress: '0.38', financial_progress: '0.5', contract_cents: 531_250_00, estimated_profit_cents: 106_250_00 };
 const nave = { ...garcia, id: '30000000-0000-4000-8000-000000000002', name: 'Nave Sur', client_name: 'Remodelaciones del Norte', location: 'Tula', status: 'suspended', is_out_of_step: false, physical_progress: null, financial_progress: '1.2', contract_cents: 640_000_00, estimated_profit_cents: null };
@@ -81,6 +82,7 @@ test('without projects, or without a signal, it says what to do', async ({ page 
   await expect(page.getByRole('link', { name: 'Ver cotizaciones' })).toHaveCount(0);
 });
 
+const licence = 'Recomendamos adjuntar la licencia de construcción al expediente de la obra.';
 const detail = { ...garcia, version: 3, status_reason: null, description: null, start_date: '2026-01-05', execution_days: 90, payment_terms: null };
 const maria = { id: '40000000-0000-4000-8000-000000000001', name: 'María Pérez', role: 'manager', status: 'active' };
 const luis = { ...maria, id: '40000000-0000-4000-8000-000000000002', name: 'Luis Hernández', role: 'resident' };
@@ -199,11 +201,34 @@ test('a project is created once with its client, its advance and its people', as
   expect(await violations(page)).toEqual([]);
   await save();
   await expect(page).toHaveURL(`/proyectos/${sent[0]!.id}`);
-  expect(sent[1]).toEqual({ id: sent[0]!.id, client_id: client.id, name: 'Casa Ortega', location: 'Pachuca, Hidalgo', start_date: '2026-02-09', execution_days: 90, contract_cents: 480_000_00, advance_rate: '0.125', payment_terms: '', description: '', members: [maria.id, luis.id] });
+  expect(sent[1]).toEqual({ id: sent[0]!.id, client_id: client.id, name: 'Casa Ortega', location: 'Pachuca, Hidalgo', start_date: '2026-02-09', execution_days: 90, contract_cents: 480_000_00, advance_rate: '0.125', tax_kind: 'general', payment_terms: '', description: '', members: [maria.id, luis.id] });
 
   await page.goto(`/proyectos/nuevo?cliente=${client.id}`);
   await expect(page.getByRole('button', { name: 'Cambiar cliente' })).toBeVisible();
   if (isMobile) await expect(page.getByRole('button', { name: 'Crear obra' }).filter({ visible: true })).toHaveCount(1);
+  const kind = page.getByRole('group', { name: 'Tipo de IVA' });
+  await expect(kind.getByRole('radio', { name: 'General' })).toBeChecked();
+  await answer(page, housing, 'Sí');
+  await answer(page, builder, 'Sí');
+  await expect(kind.getByRole('radio', { name: 'Exenta' })).toBeChecked();
+  await expect(page.getByText(licence)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await save();
+  await expect.poll(() => sent.length).toBe(3);
+  expect(sent[2]).toMatchObject({ tax_kind: 'exempt' });
+  expect(Object.keys(sent[2]!)).toEqual(expect.not.arrayContaining(['is_housing', 'builds_it_all', 'material_share']));
+});
+
+test('an exempt project recommends its licence, and a general one does not', async ({ page }) => {
+  await enter(page);
+  let tax_kind = 'exempt';
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: { ...detail, tax_kind } }));
+  await page.goto(`/proyectos/${garcia.id}`);
+  await expect(page.getByText(licence)).toBeVisible();
+  tax_kind = 'general';
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Datos de la obra' })).toBeVisible();
+  await expect(page.getByText(licence)).toHaveCount(0);
 });
 
 test('the data of a project is edited with its version', async ({ page }) => {

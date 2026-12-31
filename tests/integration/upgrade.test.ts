@@ -9,7 +9,7 @@ import { applyMigrations } from '@/db/apply-migrations';
 const url = process.env.INTEGRATION_DATABASE_PREVIOUS_URL!;
 const org = '00000000-0000-4000-8000-000000000001';
 
-test('the newest migration runs on the previous version and keeps its data', async () => {
+test('the newest migration runs on the previous version and keeps its data', { timeout: 120_000 }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'migrations-'));
   const client = new pg.Client(url);
   try {

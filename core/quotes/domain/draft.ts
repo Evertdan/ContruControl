@@ -1,6 +1,7 @@
-import { mul, quote, type TemplateRule, templateQuantity } from '@/core/shared/money';
+import { materialBurden, mul, quote, type TemplateRule, templateQuantity } from '@/core/shared/money';
 import { numberText } from '@/core/shared/number';
 import { toPercent, toRate } from '@/core/shared/percent';
+import type { TaxChoice, TaxKind } from '@/core/shared/tax-kind';
 
 export type Line = {
   id: string;
@@ -18,7 +19,8 @@ export type Line = {
 };
 export type Template = { id: string; name: string; items: (TemplateRule & { concept_id: string; name: string; category: string; unit: string; cost_cents: number })[] };
 /** What a person writes while they quote, as text. The server reads it again and calculates every amount. */
-export type Draft = {
+/** One kept on the phone by an older version has no kind of VAT: it is general. */
+export type Draft = TaxChoice & {
   id: string;
   /** Empty until it is saved for the first time. */
   version?: number;
@@ -35,12 +37,14 @@ export type Draft = {
   payment_terms: string;
   validity_days: string;
   notes: string;
+  /** Percentage of the cost, only in an exempt quote. */
+  material_share?: string;
 };
 
 /** A quote as the API gives it. */
 export type SavedQuote = {
   id: string; version: number; client_id: string | null; project_name: string; location: string | null; surface_m2: string | null; levels: number | null; validity_days: number;
-  payment_terms: string | null; advance_rate: string; markup_rate: string; notes: string | null;
+  payment_terms: string | null; advance_rate: string; markup_rate: string; notes: string | null; tax_kind?: TaxKind; material_share?: string | null;
   items: { id: string; concept_id: string | null; name: string; category: string | null; unit: string; quantity: string; quantity_is_manual: boolean; unit_cost_cents: number; total_cents: number }[];
 };
 
@@ -49,12 +53,13 @@ export const draftOf = (quote: SavedQuote, client?: Draft['client']): Draft => (
   id: quote.id, version: quote.version, client, project_name: quote.project_name, location: quote.location ?? '', surface_m2: quote.surface_m2 ?? '', levels: String(quote.levels ?? ''),
   lines: quote.items.map(({ id, concept_id, name, category, unit, unit_cost_cents, quantity, quantity_is_manual }) => ({ id, concept_id, name, category: category ?? '', unit, unit_cost_cents, quantity, isManual: quantity_is_manual })),
   markup: toPercent(quote.markup_rate), advance: quote.advance_rate === '0' ? '' : toPercent(quote.advance_rate), payment_terms: quote.payment_terms ?? '', validity_days: String(quote.validity_days), notes: quote.notes ?? '',
+  tax_kind: quote.tax_kind ?? 'general', is_kind_by_hand: true, material_share: quote.material_share ? toPercent(quote.material_share) : '',
 });
 
 /** Another quote with the same content: the one in the server stays as somebody else left it. */
 export const asCopy = ({ version: _, ...draft }: Draft, newId: () => string): Draft => ({ ...draft, id: newId(), project_name: `${draft.project_name} (copia)`.slice(-200), lines: draft.lines.map((line) => ({ ...line, id: newId() })) });
 
-export const newDraft = (id: string): Draft => ({ id, project_name: '', location: '', surface_m2: '', levels: '1', lines: [], markup: '', advance: '', payment_terms: '', validity_days: '', notes: '' });
+export const newDraft = (id: string): Draft => ({ id, project_name: '', location: '', surface_m2: '', levels: '1', lines: [], markup: '', advance: '', payment_terms: '', validity_days: '', notes: '', tax_kind: 'general' });
 
 /** `1,200.50` as the server reads it, or nothing when it is empty. With commas that cannot be read it goes as it was written. */
 const amount = (text: string) => (text.includes(',') ? numberText(text) : text.replace(/\s/g, '')) || null;
@@ -99,10 +104,19 @@ export function costOf({ quantity, unit_cost_cents }: Line): bigint | undefined 
 }
 export const totalCost = ({ lines }: Draft): bigint => lines.reduce((sum, line) => sum + (costOf(line) ?? 0n), 0n);
 
+/** Whether the part of the cost that is material can be read and is not more than the whole. */
+export const hasShare = (written = ''): boolean => {
+  const share = toRate(amount(written) ?? '');
+  return /^\d+(\.\d+)?$/.test(share) && Number(share) <= 1;
+};
+
 /** The price as the server will calculate it, or nothing while something cannot be read. */
-export function priceOf({ lines, markup }: Draft, taxRate: string) {
+export function priceOf({ lines, markup, tax_kind, material_share }: Draft, taxRate: string) {
   try {
-    return quote(lines.map(({ quantity, unit_cost_cents }) => ({ quantity: amount(quantity) ?? '0', unitCost: BigInt(unit_cost_cents) })), toRate(amount(markup) ?? ''), taxRate);
+    const isExempt = tax_kind === 'exempt';
+    if (isExempt && !hasShare(material_share)) return undefined;
+    const burden = isExempt ? materialBurden(toRate(amount(material_share ?? '') ?? ''), taxRate) : undefined;
+    return quote(lines.map(({ quantity, unit_cost_cents }) => ({ quantity: amount(quantity) ?? '0', unitCost: BigInt(unit_cost_cents) })), toRate(amount(markup) ?? ''), isExempt ? '0' : taxRate, undefined, burden);
   } catch { return undefined; }
 }
 
@@ -110,5 +124,6 @@ export const bodyOf = (draft: Draft) => ({
   client_id: draft.client?.id ?? null, project_name: draft.project_name, location: draft.location, surface_m2: amount(draft.surface_m2), levels: whole(draft.levels),
   payment_terms: draft.payment_terms, notes: draft.notes, validity_days: whole(draft.validity_days) ?? undefined,
   advance_rate: toRate(amount(draft.advance) ?? '0'), markup_rate: toRate(amount(draft.markup) ?? ''),
+  tax_kind: draft.tax_kind, material_share: draft.tax_kind === 'exempt' ? toRate(amount(draft.material_share ?? '') ?? '') || null : undefined,
   items: draft.lines.map(({ rule: _, isManual, quantity, ...line }) => ({ ...line, quantity: amount(quantity) ?? '0', quantity_is_manual: isManual })),
 });

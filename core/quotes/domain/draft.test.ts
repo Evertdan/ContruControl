@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { asCopy, bodyOf, costOf, draftOf, newDraft, priceOf, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
+import { asCopy, bodyOf, costOf, draftOf, hasShare, newDraft, priceOf, step, totalCost, withLine, withoutLine, withQuantity, withTemplate, withWork } from './draft.ts';
 
 test('what is written travels as the server reads it', () => {
   const draft = { ...newDraft('q'), client: { id: 'c', name: 'García' }, project_name: 'Casa', surface_m2: ' 1,200.50 ', levels: '2' };
@@ -63,6 +63,26 @@ test('the price of the guide: 25 % over a cost of $425,000', () => {
   expect([priceOf({ ...draft, markup: '' }, '0.16'), priceOf({ ...draft, markup: 'mucho' }, '0.16'), priceOf({ ...draft, lines: [{ ...line, quantity: 'dos' }] }, '0.16')]).toEqual([undefined, undefined, undefined]);
 });
 
+test('an exempt price has the VAT of the materials in its cost, and needs their share', () => {
+  const line = { id: 'one', concept_id: null, name: 'Obra', category: '', unit: 'lote', unit_cost_cents: 425_000_00, quantity: '1', isManual: true };
+  const draft = { ...newDraft('q'), lines: [line], markup: '25', tax_kind: 'exempt' as const, material_share: '60' };
+  expect(priceOf(draft, '0.16')).toMatchObject({ materialTax: 40_800_00n, cost: 465_800_00n, profit: 116_450_00n, tax: 0n, total: 582_250_00n });
+  expect(bodyOf(draft)).toMatchObject({ tax_kind: 'exempt', material_share: '0.6' });
+  expect([priceOf({ ...draft, material_share: '' }, '0.16'), bodyOf({ ...draft, material_share: '' }).material_share, bodyOf({ ...draft, tax_kind: 'general' }).material_share]).toEqual([undefined, null, undefined]);
+});
+
+test.each([['0', 531_250_00n], ['100', 616_250_00n], ['150', undefined], ['60 %', undefined], ['mucho', undefined]])('with %s %% of material the preview answers as the server', (material_share, total) => {
+  const line = { id: 'one', concept_id: null, name: 'Obra', category: '', unit: 'lote', unit_cost_cents: 425_000_00, quantity: '1', isManual: true };
+  expect(priceOf({ ...newDraft('q'), lines: [line], markup: '25', tax_kind: 'exempt', material_share }, '0.16')?.total).toBe(total);
+  expect(hasShare(material_share)).toBe(total !== undefined);
+});
+
+test('a draft kept before the kinds of VAT is general, and does not say it', () => {
+  const { tax_kind: _, ...old } = { ...newDraft('q'), markup: '25', lines: [] };
+  expect(priceOf(old, '0.16')).toMatchObject({ total: 0n });
+  expect(JSON.stringify(bodyOf(old))).not.toMatch(/tax_kind|material_share/);
+});
+
 test('the conditions travel as the server reads them', () => {
   const draft = { ...newDraft('q'), markup: '25', advance: '50', payment_terms: 'Quincenal', validity_days: '15', notes: 'Sin mobiliario' };
   expect(bodyOf(draft)).toMatchObject({ markup_rate: '0.25', advance_rate: '0.5', payment_terms: 'Quincenal', validity_days: 15, notes: 'Sin mobiliario' });
@@ -71,7 +91,7 @@ test('the conditions travel as the server reads them', () => {
 });
 
 test('a saved quote opens as it was, and saving it again changes nothing', () => {
-  const body = { client_id: 'c', project_name: 'Casa', location: 'Pachuca, Hidalgo', surface_m2: '120.5', levels: 2, validity_days: 15, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.255', notes: 'Sin mobiliario' };
+  const body = { client_id: 'c', project_name: 'Casa', location: 'Pachuca, Hidalgo', surface_m2: '120.5', levels: 2, validity_days: 15, payment_terms: 'Quincenal', advance_rate: '0.5', markup_rate: '0.255', notes: 'Sin mobiliario', tax_kind: 'exempt' as const, material_share: '0.6' };
   const item = { id: 'one', concept_id: null, name: 'Muro', category: 'Albañilería', unit: 'm²', quantity: '2.5', quantity_is_manual: false, unit_cost_cents: 420_00 };
   const draft = draftOf({ ...body, id: 'q', version: 3, items: [{ ...item, total_cents: 1 }] }, { id: 'c', name: 'García' });
   expect([bodyOf(draft), draft.version]).toEqual([{ ...body, items: [item] }, 3]);

@@ -25,7 +25,7 @@ type Named = { id: string; name: string };
 type Company = { tax_rate: string; quote_validity_days: number };
 type Saved = { version: number; total_cents: number };
 /** The step where each thing is corrected. */
-const stepOf = (field: string) => (field === 'client_id' ? 0 : field.startsWith('items') ? 2 : ['project_name', 'location', 'surface_m2', 'levels'].includes(field) ? 1 : 3);
+const stepOf = (field: string) => (field === 'client_id' ? 0 : field.startsWith('items') ? 2 : ['project_name', 'location', 'surface_m2', 'levels', 'tax_kind', 'material_share'].includes(field) ? 1 : 3);
 
 type Start = { clientId?: string; templateId?: string };
 /** The one that was being written on this phone goes first, also without a signal. */
@@ -61,10 +61,10 @@ function NewQuote({ clientId, templateId }: Start) {
 
 /** Goes on with a draft. What was already sent is not edited: it is copied. */
 function SavedDraft({ id, place }: { id: string; place: string }) {
-  const { status, data: quote, reload } = useLoad<SavedQuote & { status: string; tax_rate: string }>(`/api/quotes/${id}`);
+  const { status, data: quote, reload } = useLoad<SavedQuote & { status: string; tax_rate: string; /** Of an exempt quote: the rate it was calculated with. */ material_tax_rate?: string | null }>(`/api/quotes/${id}`);
   const client = useLoad<Named>(quote?.client_id ? `/api/clients/${quote.client_id}` : '/api/me');
   const back = `/cotizaciones/${id}`;
-  if (quote?.status === 'draft' && client.data) return <Wizard from={draftOf(quote, quote.client_id ? { id: client.data.id, name: client.data.name } : undefined)} taxRate={quote.tax_rate} place={place} back={back} />;
+  if (quote?.status === 'draft' && client.data) return <Wizard from={draftOf(quote, quote.client_id ? { id: client.data.id, name: client.data.name } : undefined)} taxRate={quote.material_tax_rate ?? quote.tax_rate} place={place} back={back} />;
   return (
     <Screen title="Editar cotización" back={back} needs="quote.update">
       {quote && quote.status !== 'draft' ? <Message title="Esta cotización ya no se puede editar" detail="Ábrela y duplícala para cambiarla." />

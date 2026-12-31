@@ -56,6 +56,8 @@ for (const [answer, option, effect, said] of [
     await decide(page).click();
     await expect(sheet(page).getByText('10 bultos de más de Cemento gris')).toBeVisible();
     await expect(sheet(page).getByText(effect)).toBeVisible();
+    // A clipped title still counts as visible.
+    await expect(sheet(page).locator('legend')).toHaveCSS('clip-path', 'none');
     await sheet(page).getByRole('radio', { name: option }).check();
     await save(page).click();
     await expect(sheet(page)).toHaveCount(0);

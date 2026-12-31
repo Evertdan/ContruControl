@@ -69,7 +69,7 @@ export function Quotes() {
                 { key: 'client', header: 'Cliente', cell: client },
                 { key: 'work', header: 'Obra', cell: (one) => one.project_name },
                 { key: 'issued', header: 'Emitida', cell: (one) => (one.issued_on ? formatDay(one.issued_on) : 'Sin enviar') },
-                { key: 'total', header: 'Total con IVA', numeric: true, cell: (one) => money(one.total_cents) },
+                { key: 'total', header: 'Total', numeric: true, cell: (one) => money(one.total_cents) },
                 { key: 'status', header: 'Estado', cell: (one) => <StatusBadge status={one.status} /> },
               ]}
             />
