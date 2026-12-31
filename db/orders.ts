@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
 import type { Letterhead } from '@/lib/server/pdf';
@@ -128,15 +128,52 @@ export async function lastShared(tx: Transaction, id: string): Promise<Shared | 
   return rows[0] ?? null;
 }
 
+/** The price of a line `i` of the product `p` that counts for the limits, and the total of the lines with one price. */
+const highest = (userId: string) => sql`greatest(i.unit_price_cents, p.current_price_cents, (select h.price_cents from product_prices h where h.product_id = p.id and h.created_by <> ${userId} order by h.created_at desc, h.id desc limit 1))`;
+const sumOf = (price: SQL) => sql`round(coalesce(sum(round(i.quantity * ${price})), 0) * (1 + o.tax_rate))`;
+
 /**
  * What an order counts for the limits: its total, or with the prices of the catalog if someone wrote lower ones.
  * The last price that somebody else recorded counts too, or lowering the catalog first would avoid the approval.
  */
 const worth = (userId: string) => sql`greatest(o.total_cents, (
-  select round(coalesce(sum(round(i.quantity * greatest(i.unit_price_cents, p.current_price_cents, (select h.price_cents from product_prices h where h.product_id = p.id and h.created_by <> ${userId} order by h.created_at desc, h.id desc limit 1)))), 0) * (1 + o.tax_rate)) from purchase_order_items i join products p on p.id = i.product_id where i.order_id = o.id))::float8`;
+  select ${sumOf(highest(userId))} from purchase_order_items i join products p on p.id = i.product_id where i.order_id = o.id))::float8`;
 export async function worthOf(tx: Transaction, id: string, userId: string): Promise<number> {
   const { rows } = await tx.execute<{ worth: number }>(sql`select ${worth(userId)} as worth from purchase_orders o where o.id = ${id}`);
   return rows[0]!.worth;
+}
+/**
+ * Whether a manager who did not make this order raised it, and nobody has taken it back since to what it was. The activity has the
+ * lines before and after each correction. Both the total as written and what it counts for the limits are looked at, or a low price would hide it.
+ */
+export async function isRaisedByManager(tx: Transaction, id: string, userId: string): Promise<boolean> {
+  // The places in each line are the ones that `linesOf` writes.
+  const totals = (side: 'from' | 'to') => sql`(
+    select array[${sumOf(sql`i.unit_price_cents`)}, ${sumOf(highest(userId))}] from jsonb_array_elements((a.changes->'lines'->>${side}::text)::jsonb) l
+      cross join lateral (select (l->>1)::uuid as product_id, (l->>5)::numeric as quantity, (l->>6)::bigint as unit_price_cents) i join products p on p.id = i.product_id)`;
+  const { rows } = await tx.execute<{ raised: boolean }>(sql`
+    with edits as materialized (
+      select a.created_by, a.created_at, o.created_by as author, ${totals('from')} as before, ${totals('to')} as after
+      from purchase_orders o join audit_log a on a.entity_type = 'purchase_order' and a.entity_id = o.id and a.action = 'order.update' and jsonb_exists(a.changes, 'lines') where o.id = ${id})
+    select exists (select 1 from edits e, generate_series(1, 2) as way
+      where e.after[way] > e.before[way] and e.created_by <> e.author and not exists (select 1 from team_members m where m.user_id = e.created_by and m.role = 'admin')
+        and not exists (select 1 from edits l where l.created_at > e.created_at and l.after[way] <= e.before[way])) as raised`);
+  return rows[0]!.raised;
+}
+
+/**
+ * Whether it has a product that who made, corrected or sends the order registered, and whose price nobody else confirmed: by
+ * recording one, or by authorizing an order at a price that the catalog had. Or registering a material again, cheaper, would avoid the approval.
+ */
+export async function hasOwnPrice(tx: Transaction, id: string, userId: string): Promise<boolean> {
+  const { rows } = await tx.execute(sql`
+    select 1 from purchase_orders o join purchase_order_items i on i.order_id = o.id join products p on p.id = i.product_id
+    where o.id = ${id} and (p.created_by in (o.created_by, ${userId})
+        or exists (select 1 from audit_log a where a.entity_type = 'purchase_order' and a.entity_id = o.id and a.action = 'order.update' and a.created_by = p.created_by and jsonb_exists(a.changes, 'lines')))
+      and not exists (select 1 from product_prices h where h.product_id = p.id and h.created_by <> p.created_by)
+      and not exists (select 1 from purchase_order_items x join purchase_orders d on d.id = x.order_id
+        where x.product_id = p.id and x.unit_price_cents in (select h.price_cents from product_prices h where h.product_id = p.id and h.price_cents <= p.current_price_cents) and d.required_approver is not null and d.approved_by <> p.created_by) limit 1`);
+  return rows.length > 0;
 }
 /** What this person already ordered that day for the same project, without what was refused or cancelled. */
 export async function orderedOn(tx: Transaction, { userId, projectId, day }: { userId: string; projectId: string | null; day: string }): Promise<number> {

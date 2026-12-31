@@ -7,7 +7,7 @@ const supplier = { id: 's1', version: 1, name: 'Materiales del Centro', contact_
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, more: object = {}, role = 'admin') {
-  const server = { products: [cement, gravel], sent: [] as { path: string; body: Record<string, unknown> }[], refuse: '' };
+  const server = { products: [cement, gravel], sent: [] as { path: string; body: Record<string, unknown> }[], refuse: '', isLower: false };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route('**/api/suppliers/s1', (route) => route.fulfill({ json: { ...supplier, ...more } }));
   await page.route('**/api/materials?*', (route) => route.fulfill({ json: { data: [{ id: 'm3', name: 'Varilla 3/8', unit: 'pza' }], next_cursor: null } }));
@@ -16,6 +16,7 @@ async function open(page: Page, more: object = {}, role = 'admin') {
     if (route.request().method() === 'GET') return route.fulfill({ json: { data: server.products, next_cursor: null } });
     const body = route.request().postDataJSON();
     server.sent.push({ path, body });
+    if (server.isLower) return route.fulfill({ status: 403, json: { error: { code: 'FORBIDDEN', message: 'Solo un gerente o un Admin puede bajar un precio.', fields: { price_cents: 'Solo un gerente o un Admin puede bajar un precio.' } } } });
     if (server.refuse && path.includes(server.refuse)) return route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa el precio.', fields: { price_cents: 'Escribe un precio mayor que cero.' } } } });
     server.products = path === '/api/products' ? [...server.products, { ...cement, ...body, current_price_cents: body.price_cents, change_cents: null }] : server.products.map((one) => (path.includes(one.id) ? { ...one, change_cents: body.price_cents - one.current_price_cents, current_price_cents: body.price_cents } : one));
     return route.fulfill({ json: {} });
@@ -48,6 +49,18 @@ test('several prices are updated at once, and one that fails does not repeat the
   await expect(page.getByText('Actualizamos 2 precios.')).toBeVisible();
   expect(server.sent.map(({ path, body }) => [path, body.price_cents])).toEqual([['/api/products/p1/prices', 180_00], ['/api/products/p2/prices', 0], ['/api/products/p2/prices', 460_50]]);
   await expect(shown(page, 'Bajó $5.00')).toBeVisible();
+});
+
+test('a resident knows who lowers a price, and which one was refused', async ({ page }) => {
+  const server = await open(page, {}, 'resident');
+  await page.getByRole('button', { name: 'Actualizar precios' }).click();
+  await expect(page.getByText('Para bajar un precio, pídelo a un gerente o a un Admin.')).toBeVisible();
+  server.isLower = true;
+  await page.getByLabel('Grava 3/4, m³').fill('440');
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByLabel('Grava 3/4, m³')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByLabel('Cemento gris, bulto')).not.toHaveAttribute('aria-invalid', 'true');
+  expect(await violations(page)).toEqual([]);
 });
 
 test('a product tied to a material takes its unit', async ({ page }) => {

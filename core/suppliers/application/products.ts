@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { formatMxn } from '@/core/shared/money';
-import { authorize } from '@/core/shared/permissions';
+import { authorize, permissions } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { materials } from '@/db/materials';
@@ -15,6 +15,7 @@ import { optional, readFields, requiredText, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 
 const invalid = 'Revisa los datos del producto.';
+const onlyOffice = 'Solo un gerente o un Admin puede bajar un precio.';
 const uuid = z.uuid().toLowerCase();
 const price = z.int('Escribe el precio.').positive('Escribe un precio mayor que cero.').max(100_000_000_00, 'Revisa el precio: es demasiado grande.');
 const fields = { name: requiredText(200), unit: text(20).min(1, 'Escribe la unidad.') };
@@ -98,6 +99,7 @@ export async function updatePrice(person: AuthContext, productId: string, input:
     // One that was already saved is answered as saved, whatever happened to the product since.
     const created = await addPrice(tx, person, id, product.id, price_cents);
     if (created) refuseArchived(product);
+    if (created && price_cents < product.current_price_cents && !permissions['product.lower_price'][person.role]) throw new AppError('FORBIDDEN', onlyOffice, { price_cents: onlyOffice });
     if (created && price_cents !== product.current_price_cents) await setCurrentPrice(tx, product.id, price_cents);
     if (created) {
       await recordChange(tx, {

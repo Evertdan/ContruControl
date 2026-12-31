@@ -127,7 +127,7 @@ export function OrderForm({ draft, suppliers, products, places, slots, onSaved }
                 <div><dt>IVA {toPercent(taxRate)}%</dt><dd>{formatMxn(amounts.tax)}</dd></div>
                 <div className="cc-facts__total"><dt>Total</dt><dd>{formatMxn(amounts.total)}</dd></div>
               </dl>
-              {amounts.total > 0n && <Alert tone="info">{notice || (role === 'admin' ? 'Como Admin, queda autorizado al crearlo.' : 'Queda autorizado al crearlo si, con lo que ya pediste hoy, no pasas tu límite.')}</Alert>}
+              {amounts.total > 0n && <Alert tone="info">{notice || (role === 'admin' ? 'Como Admin, queda autorizado al crearlo.' : 'Queda autorizado al crearlo si, con lo que ya pediste hoy, no pasas tu límite. Si registraste tú un producto, alguien más debe confirmar su precio.')}</Alert>}
             </section>
           )}
           <div className="cc-only-phone">{save(true)}</div>

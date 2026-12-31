@@ -64,6 +64,8 @@ test('losing the signal with a screen open is said over it, until it comes back'
 test('opening without an answer and then uploading takes the notice away', async ({ page }) => {
   const phone = await open(page);
   const band = page.getByRole('status').filter({ hasText: 'Sin conexión. Tus capturas se guardan aquí.' });
+  // Until this page has failed, leaving it would cancel its upload and look like the failure of the next one.
+  await expect(page.getByRole('heading', { name: 'Esperan señal' })).toBeVisible();
   let isCut = true;
   // The device never loses its network: it is the server that does not answer.
   await page.route('**/api/me', (route) => (isCut ? route.abort() : route.fallback()));

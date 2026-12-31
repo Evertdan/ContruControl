@@ -7,7 +7,7 @@ import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { nextFolio } from '@/db/folios';
 import { notify } from '@/db/notifications';
-import { orderedOn, orderItems, orders, saveSubmission, saveOrderDecision, worthOf, type Order } from '@/db/orders';
+import { hasOwnPrice, isRaisedByManager, orderedOn, orderItems, orders, saveSubmission, saveOrderDecision, worthOf, type Order } from '@/db/orders';
 import { findOrganization } from '@/db/organizations';
 import { findProject } from '@/db/projects';
 import { todayOf } from '@/db/quotes';
@@ -47,9 +47,10 @@ export async function submitOrder(person: AuthContext, id: string, input: unknow
     if (order.status !== 'draft') throw new AppError('INVALID_TRANSITION', 'Este pedido ya se envió.', undefined, await complete(tx, order));
     if ((await orderItems(tx, id)).length === 0) throw new AppError('VALIDATION_FAILED', 'Revisa los datos del pedido.', { items: 'Agrega al menos un material.' });
     const today = await todayOf(tx, organizationId);
-    const needed = approverOf(role, await worthOf(tx, id, userId), await orderedOn(tx, { userId, projectId, day: today }), await findOrganization(tx, organizationId));
-    // As with an expense, a manager only approves what belongs to a project.
-    const required_approver = needed && !projectId ? 'admin' : needed;
+    const needed = approverOf(role, await worthOf(tx, id, userId), await orderedOn(tx, { userId, projectId, day: today }), await findOrganization(tx, organizationId))
+      ?? (role !== 'admin' && (await hasOwnPrice(tx, id, userId)) ? (role === 'manager' ? 'admin' : 'manager') : null);
+    // As with an expense, a manager only approves what belongs to a project. Nor what a manager raised: nobody approves their own.
+    const required_approver = needed && (!projectId || (await isRaisedByManager(tx, id, userId))) ? 'admin' : needed;
     const folio = order.folio ?? (await nextFolio(tx, organizationId, 'purchaseOrder', today));
     await saveSubmission(tx, id, { folio, required_approver, userId, today });
     await log(tx, person, order, 'order.create', required_approver ? `Envió el pedido ${folio} a autorización.` : `Creó el pedido ${folio}, dentro del límite.`, { status: required_approver ? 'pending_approval' : 'approved', status_reason: null });

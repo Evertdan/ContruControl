@@ -6,8 +6,11 @@ import { POST as DECIDE } from '@/app/api/purchase-orders/[id]/decide/route';
 import { POST as REOPEN } from '@/app/api/purchase-orders/[id]/reopen/route';
 import { GET as READ, PATCH as EDIT } from '@/app/api/purchase-orders/[id]/route';
 import { POST as SUBMIT } from '@/app/api/purchase-orders/[id]/submit/route';
+import { POST as CREATE } from '@/app/api/purchase-orders/route';
+import { POST as PUSH } from '@/app/api/sync/push/route';
 import { watchAll } from '@/core/notifications/application/watch';
 import type { Role } from '@/core/shared/permissions';
+import { schemaVersion } from '@/core/sync/domain/protocol';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { currentIdentity } from '@/lib/server/session';
@@ -182,6 +185,76 @@ test('the manager approves up to the limit, and nobody their own', async () => {
   expect(await send(14_000_00)).toMatchObject({ required_approver: 'manager' });
 });
 
+/** Drafts written through the app, of cement at $100 and without VAT, so that each correction leaves its trace. */
+async function written() {
+  await run(sql`update products set current_price_cents = 10000`);
+  await company.run((tx) => tx.execute(sql`update organizations set tax_rate = 0 where id = ${company.id}`));
+  const body = (quantity: number, unit_price_cents = 100_00) => ({ supplier_id: supplier, location_id: site, required_date: null, notes: null, items: [{ id: randomUUID(), product_id: cement, budget_category_id: part, quantity: String(quantity), unit_price_cents }] });
+  const create = async (quantity: number, cents?: number) => (await (await CREATE(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: randomUUID(), ...body(quantity, cents) }) }))).json()) as { id: string; version: number };
+  const edit = async (id: string, version: number, quantity: number, cents?: number) => (await ask(EDIT as typeof SUBMIT, id, { version, ...body(quantity, cents) })).body;
+  return { body, create, edit };
+}
+
+test('an order that a manager corrects over the direct limit is for an Admin', async () => {
+  const { create, edit } = await written();
+  const [resident, manager] = [await as('resident'), await as('manager')];
+  back(resident);
+  const { id } = await create(19);
+  back(manager);
+  await edit(id, 1, 20);
+  await edit(id, 2, 21);
+  back(resident);
+  // What the resident changes later does not make it theirs.
+  await edit(id, 3, 22);
+  const sent = await submit(id, 4);
+  expect(sent).toMatchObject({ status: 'pending_approval', required_approver: 'admin', total_cents: 2_200_00 });
+  for (const one of [manager, await as('manager')]) { back(one); expect((await decide(id, sent.version)).body.error).toMatchObject({ code: 'FORBIDDEN', message: 'Este pedido lo autoriza un Admin.' }); }
+  await as('admin');
+  expect((await decide(id, sent.version)).body.status).toBe('approved');
+});
+
+test('neither a low price nor a phone hides that a manager raised it', async () => {
+  const { body, create, edit } = await written();
+  const [resident, manager] = [await as('resident'), await as('manager')];
+  back(resident);
+  const [cheap, offline] = [await create(10), await create(10)];
+  back(manager);
+  expect(await edit(cheap.id, 1, 100, 1)).toMatchObject({ total_cents: 1_00 });
+  const operation = { id: randomUUID(), type: 'purchase_order.upsert', created_at: new Date().toISOString(), payload: { id: offline.id, version: 1, ...body(30) } };
+  const pushed = await (await PUSH(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ schema_version: schemaVersion, device_id: 'phone', user_id: manager.userId, organization_id: company.id, operations: [operation] }) }))).json();
+  expect(pushed.results).toMatchObject([{ status: 'applied' }]);
+  back(resident);
+  for (const { id } of [cheap, offline]) expect(await submit(id, 2)).toMatchObject({ required_approver: 'admin' });
+});
+
+test('a manager still corrects and authorizes what the resident took over the limit', async () => {
+  const { create, edit } = await written();
+  const [resident, manager, admin] = [await as('resident'), await as('manager'), await as('admin')];
+  /** What each one leaves, one after the other, and who has to authorize it. */
+  const approver = async (...steps: [typeof resident, number][]) => {
+    back(resident);
+    await run(sql`update purchase_orders set submitted_on = '2026-01-01' where submitted_by = ${resident.userId}`);
+    const { id } = await create(steps[0]![1]);
+    for (const [index, [who, quantity]] of steps.slice(1).entries()) { back(who); await edit(id, index + 1, quantity); }
+    back(resident);
+    const sent = await submit(id, steps.length);
+    return [sent.required_approver, id, sent.version] as const;
+  };
+  const [needed, id, version] = await approver([resident, 50], [manager, 40]);
+  expect(needed).toBe('manager');
+  back(manager);
+  expect((await decide(id, version)).body.status).toBe('approved');
+  // Within the limit nobody is needed, and one that went back under it starts again.
+  expect((await approver([resident, 10], [manager, 20]))[0]).toBeNull();
+  expect((await approver([resident, 10], [manager, 30], [resident, 10], [resident, 30]))[0]).toBe('manager');
+  expect((await approver([resident, 50], [manager, 10], [manager, 30]))[0]).toBe('admin');
+  // What an Admin raised is not the manager's own.
+  expect((await approver([resident, 10], [admin, 30]))[0]).toBe('manager');
+  // Any raise counts, also of one that was already over the limit.
+  expect((await approver([resident, 50], [manager, 60]))[0]).toBe('admin');
+  expect((await approver([resident, 50], [manager, 60], [resident, 50]))[0]).toBe('manager');
+});
+
 test('who can approve is told while it waits', async () => {
   const [manager, admin] = [await as('manager'), await as('admin')];
   await as('resident');
@@ -242,4 +315,83 @@ test('what was already received is neither edited nor cancelled', async () => {
   const order = await send(5_000_00);
   await add('receptions', { order_id: order.id, received_at: '2026-01-30T16:00:00Z', received_by: 'user' });
   for (const route of [REOPEN, CANCEL]) expect((await ask(route, order.id, { version: order.version, ...(route === CANCEL && { reason: 'Tarde' }) })).body.error.code).toBe('INVALID_TRANSITION');
+});
+
+test('what was ordered before that day does not hide that a manager raised another order', async () => {
+  const { create, edit } = await written();
+  const [resident, manager] = [await as('resident'), await as('manager')];
+  back(resident);
+  expect(await submit((await create(19)).id)).toMatchObject({ required_approver: null });
+  const { id } = await create(1);
+  back(manager);
+  await edit(id, 1, 5);
+  back(resident);
+  expect(await submit(id, 2)).toMatchObject({ status: 'pending_approval', required_approver: 'admin' });
+});
+
+test('an order with a product that the same person registered waits until somebody else confirms its price', async () => {
+  const [resident, manager, admin] = [await as('resident'), await as('manager'), await as('admin')];
+  const registered = (who: typeof resident) => run(sql`update products set created_by = ${who.userId}, current_price_cents = 100 where id = ${cement}`);
+  await registered(resident);
+  await add('product_prices', { product_id: cement, price_cents: 100, created_by: resident.userId });
+  back(resident);
+  const first = await draft(100);
+  const sent = await submit(first);
+  expect(sent).toMatchObject({ status: 'pending_approval', required_approver: 'manager' });
+  // What somebody else orders does not wait for it, and approves nothing.
+  back(await as('resident'));
+  expect(await send(100)).toMatchObject({ status: 'approved' });
+  back(resident);
+  expect(await send(100)).toMatchObject({ required_approver: 'manager' });
+  back(manager);
+  await decide(first, sent.version, { decision: 'rejected', reason: 'Revisa el precio.' });
+  back(resident);
+  const second = await send(100);
+  back(manager);
+  expect((await decide(second.id, second.version)).body.status).toBe('approved');
+  back(resident);
+  expect(await send(100)).toMatchObject({ status: 'approved', required_approver: null });
+  // A price lower than the one that was authorized is not confirmed. One that somebody else records is.
+  await run(sql`update products set current_price_cents = 50 where id = ${cement}`);
+  expect(await send(50)).toMatchObject({ required_approver: 'manager' });
+  await add('product_prices', { product_id: cement, price_cents: 50, created_by: manager.userId });
+  expect(await send(50)).toMatchObject({ status: 'approved' });
+
+  // A manager needs an Admin for theirs, and an Admin nobody.
+  cement = await add('products', { supplier_id: supplier, name: 'Mortero', unit: 'bulto', current_price_cents: 100 });
+  await registered(manager);
+  await add('product_prices', { product_id: cement, price_cents: 100, created_by: manager.userId });
+  back(manager);
+  expect(await send(100)).toMatchObject({ required_approver: 'admin' });
+  // Nobody confirms their own price.
+  await run(sql`update purchase_orders set approved_by = ${manager.userId}`);
+  expect(await send(100)).toMatchObject({ required_approver: 'admin' });
+  await registered(admin);
+  back(admin);
+  expect(await send(100)).toMatchObject({ status: 'approved', required_approver: null });
+});
+
+test('authorizing an order written below the catalog does not confirm the price of its product', async () => {
+  const [resident, manager] = [await as('resident'), await as('manager')];
+  await run(sql`update products set created_by = ${resident.userId}, current_price_cents = 100 where id = ${cement}`);
+  await add('product_prices', { product_id: cement, price_cents: 100, created_by: resident.userId });
+  back(resident);
+  const low = await send(1);
+  back(manager);
+  expect((await decide(low.id, low.version)).body.status).toBe('approved');
+  back(resident);
+  expect(await send(100)).toMatchObject({ status: 'pending_approval', required_approver: 'manager' });
+});
+
+test('a manager does not put their own product in the order of a resident to avoid the approval', async () => {
+  const { create, edit } = await written();
+  const [resident, manager] = [await as('resident'), await as('manager')];
+  await run(sql`update products set created_by = ${manager.userId} where id = ${cement}`);
+  back(resident);
+  const { id } = await create(1);
+  expect(await submit((await create(1)).id)).toMatchObject({ status: 'approved' });
+  back(manager);
+  await edit(id, 1, 2);
+  back(resident);
+  expect(await submit(id, 2)).toMatchObject({ status: 'pending_approval', required_approver: 'admin' });
 });

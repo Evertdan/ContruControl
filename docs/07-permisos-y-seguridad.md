@@ -40,12 +40,13 @@ La matriz cambia cuatro permisos frente a los documentos:
 - **Precio y costo del presupuesto.** El residente no ve costo, precio, contrato ni utilidad. En una estimación captura cantidades; el gerente revisa importes.
 - **Editar una estimación.** El residente edita las que creó, mientras estén en borrador. Enviar y firmar corresponde a Gerente o Admin.
 - **Pedidos.** El residente ve el precio del catálogo del proveedor, porque lo necesita para pedir.
+- **Precios del catálogo.** El residente registra el primer precio de un producto, lo confirma o lo sube. Solo un gerente o un Admin lo baja, para que nadie evite así la autorización de un pedido.
 - **Cotizaciones del gerente.** Ve todas las de la empresa y edita solo las propias.
 - **Mano de obra y uso de equipo.** Se pueden ligar a una partida; el residente elige la partida por nombre, sin ver su importe.
 - **Pedir corrección de un gasto aprobado.** Admin, o el gerente si el importe está dentro de su límite.
 - **Proyecto nuevo.** Quien lo crea queda asignado.
 - **Material de más.** Lo decide un gerente de la obra o un Admin. Si el nuevo total del pedido pasa del límite del gerente, solo un Admin confirma que sí llegó. También si el gerente hizo el pedido y ese total necesita autorización.
-- **Aprobar.** Nadie aprueba lo propio, excepto el Admin.
+- **Aprobar.** Nadie aprueba lo propio, excepto el Admin. Un gerente corrige y autoriza el pedido de un residente, pero si lo aumenta, lo autoriza un Admin. Tampoco se evita la autorización con un producto recién registrado por quien pide.
 - **Actividad.** Cada quien ve solo eventos de registros que puede consultar.
 
 ## Implementación
