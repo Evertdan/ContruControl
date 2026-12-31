@@ -1,4 +1,5 @@
 import { formatDay } from '@/core/shared/dates';
+import { taxLabel } from '@/core/shared/tax-kind';
 import type { PrintedQuote } from '@/db/quotes';
 import { drawCompany, drawFooters, drawTable, drawTotals, ink, margin, money, percent, readable, soft, startPdf, width } from '@/lib/server/pdf';
 
@@ -33,7 +34,7 @@ export function drawQuote(saved: PrintedQuote, logo?: Buffer): Promise<Uint8Arra
 
   drawTable(pdf, columns, company.color, quote.items.map((item) => [item.name, item.unit, item.quantity, money(item.unit_price_cents), money(item.total_cents)]));
 
-  const totals: [string, number][] = [['Subtotal', quote.subtotal_cents], [`IVA ${percent(quote.tax_rate)}`, quote.tax_cents]];
+  const totals: [string, number][] = [['Subtotal', quote.subtotal_cents], [taxLabel(quote), quote.tax_cents]];
   if (quote.rounding_cents !== 0) totals.unshift(['Ajuste por redondeo', quote.rounding_cents]);
   drawTotals(pdf, company.color, totals, quote.total_cents);
 

@@ -16,7 +16,7 @@ import { openAdvance } from './open-advance.ts';
 import { newProject, projectChanges, projectQuery } from './project-input.ts';
 
 const invalid = 'Revisa los datos de la obra.';
-const money = ['contract_cents', 'rounding_cents', 'tax_rate', 'advance_rate', 'payment_terms'] as const;
+const money = ['contract_cents', 'rounding_cents', 'tax_kind', 'tax_rate', 'advance_rate', 'payment_terms'] as const;
 type ShownProject = Omit<SavedProject, (typeof money)[number]> & Partial<SavedProject>;
 
 /** A resident sees the work, not what it is worth. */
@@ -36,7 +36,7 @@ export async function createNewProject(person: AuthContext, input: unknown, db: 
     });
     // A repeated request keeps the tax rate that the project already has.
     const saved = await findRecord(tx, projects, id).catch((error) => { if (!(error instanceof AppError)) throw error; });
-    const { tax_rate } = saved ?? (await findOrganization(tx, organizationId));
+    const { tax_rate } = fields.tax_kind === 'exempt' ? { tax_rate: '0' } : saved ?? (await findOrganization(tx, organizationId));
     const owner = { organizationId, userId, projectId: id };
     const { record, created } = await createRecord(tx, projects, owner, id, { ...fields, tax_rate }, `Creó la obra ${fields.name}.`);
     if (created) {

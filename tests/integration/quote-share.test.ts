@@ -128,13 +128,20 @@ test('the client sees exactly the fields of the contract, never a cost', async (
   expect(await open(token)).toEqual({ status: 200, body: {
     folio: quote.folio, company: { name: 'Constructora ficticia', phone: '7715550100', logo_url: null }, client_name: 'Familia García', project_name: 'Casa',
     issued_on: day, expires_on: quote.expires_on, status: 'sent', items: [{ name: 'Obra', unit: 'lote', quantity: '1', unit_price_cents: 125, total_cents: 125 }],
-    rounding_cents: 0, subtotal_cents: 125, tax_rate: '0.16', tax_cents: 20, total_cents: 145, advance_rate: '0.5', payment_terms: 'Quincenal', notes: 'Sin permisos',
+    rounding_cents: 0, subtotal_cents: 125, tax_kind: 'general', tax_rate: '0.16', tax_cents: 20, total_cents: 145, advance_rate: '0.5', payment_terms: 'Quincenal', notes: 'Sin permisos',
   } });
   const seen = async () => (await run(sql`select first_viewed_at::text as at from quote_share_links where quote_id = ${id}`)).rows[0]!.at;
   const first = await seen();
   expect(first).not.toBeNull();
   await open(token);
   expect(await seen()).toBe(first);
+});
+
+test('the client sees that a quote is exempt, but not the share of materials nor their VAT', async () => {
+  const id = await create({ tax_kind: 'exempt', material_share: '0.6', items: [{ ...data().items[0]!, unit_cost_cents: 42_500_000 }] });
+  const { body } = await open((await act(share, id)).body.token);
+  expect(body).toMatchObject({ tax_kind: 'exempt', tax_rate: '0', tax_cents: 0, subtotal_cents: 58_225_000, total_cents: 58_225_000, items: [{ unit_price_cents: 58_225_000 }] });
+  expect(JSON.stringify(body)).not.toMatch(/material|cost|profit|margin|markup|4080000|46580000|42500000/);
 });
 
 test('a link that is wrong, old, revoked or cancelled answers the same', async () => {

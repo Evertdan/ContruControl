@@ -18,3 +18,7 @@ test('without a contact it still can be sent', () => {
 test('the reminder asks and says until when it is valid', () => {
   expect(quoteReminder(quote, 'Juan García')).toBe('Hola, Juan. ¿Pudiste revisar la cotización COT-2026-0025? Es válida hasta el 26 feb 2026.');
 });
+
+test('an exempt quote does not say that its price has VAT', () => {
+  expect(quoteMessage({ ...quote, tax_kind: 'exempt' }, 'https://app.test/cotizacion/x').text).toContain('$616,250.00, exento de IVA.');
+});

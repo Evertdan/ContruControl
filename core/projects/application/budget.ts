@@ -165,6 +165,8 @@ export async function editItem(person: AuthContext, asked: string, lineId: strin
     const line = await lineOf(tx, budgetItems, projectId, lineId);
     await checkCategory(tx, projectId, item.budget_category_id);
     const wanted = priced(item);
+    // The one of an exempt project has the VAT of its materials, which its unit cost only has rounded.
+    if (item.quantity === line.quantity && item.unit_cost_cents === line.unit_cost_cents) wanted.total_cost_cents = line.total_cost_cents;
     if (await isBelowEstimated(tx, line.id, wanted)) throw new AppError('VALIDATION_FAILED', invalidItem, { quantity: 'Ya se estimó más que esto. El concepto no puede valer menos.' });
     const edited = await editRecord(tx, budgetItems, author, line.id, seen, { project_id: projectId, ...wanted }, `Editó ${item.name} del presupuesto.`);
     await checkBudget(tx, projectId);

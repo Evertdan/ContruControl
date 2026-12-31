@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { PATCH } from '@/app/api/projects/[id]/budget-items/[lineId]/route';
 import { POST as convert } from '@/app/api/quotes/[id]/convert/route';
 import { POST } from '@/app/api/quotes/route';
 import type { Role } from '@/core/shared/permissions';
@@ -55,7 +56,7 @@ test('an accepted quote becomes a project with its budget and its advance', asyn
   const id = await accepted();
   const { status, body } = await turn(id, { ...work, name: 'Casa del lago', members: [other, other] });
   expect([status, body]).toEqual([201, {
-    id: expect.any(String), version: 1, status: 'active', client_id: client, quote_id: id, name: 'Casa del lago', contract_cents: 53_125_000, rounding_cents: 0, tax_rate: '0.16', advance_rate: '0.5', payment_terms: 'Mitad y mitad', ...work,
+    id: expect.any(String), version: 1, status: 'active', client_id: client, quote_id: id, name: 'Casa del lago', contract_cents: 53_125_000, rounding_cents: 0, tax_kind: 'general', tax_rate: '0.16', advance_rate: '0.5', payment_terms: 'Mitad y mitad', ...work,
   }]);
   const people = await run(sql`select team_member_id as id from project_members where project_id = ${body.id}`);
   expect(people.rows.map((row) => row.id).sort()).toEqual([me, other].sort());
@@ -72,6 +73,28 @@ test('an accepted quote becomes a project with its budget and its advance', asyn
   expect(accounts.rows).toEqual([{ client_id: client, debtor_name: 'Familia García', source_type: 'advance', source_id: null, description: 'Anticipo de Casa del lago', due_date: '2026-02-09', subtotal: 26_562_500, tax: 4_250_000, total: 30_812_500, status: 'open' }]);
   const activity = await run(sql`select action, project_id from audit_log where project_id = ${body.id} order by created_at, action desc`);
   expect(activity.rows).toEqual([{ action: 'project.create', project_id: body.id }, { action: 'income.create', project_id: body.id }]);
+});
+
+test('an exempt quote becomes an exempt project: no VAT in its advance, and the VAT of the materials in its budget', async () => {
+  const id = await accepted({ tax_kind: 'exempt', material_share: '0.6' });
+  const { status, body } = await turn(id);
+  expect([status, body]).toMatchObject([201, { tax_kind: 'exempt', tax_rate: '0', contract_cents: 58_225_000 }]);
+  const accounts = await run(sql`select subtotal_cents::int as subtotal, tax_cents::int as tax, total_cents::int as total from receivables where project_id = ${body.id}`);
+  expect(accounts.rows).toEqual([{ subtotal: 29_112_500, tax: 0, total: 29_112_500 }]);
+  const budget = await run(sql`select sum(total_cost_cents)::int as cost, sum(total_price_cents)::int as price from budget_items where project_id = ${body.id}`);
+  expect(budget.rows).toEqual([{ cost: 46_580_000, price: 58_225_000 }]);
+});
+
+test('the budget of an exempt project costs the same as its quote to the cent, also after renaming a concept', async () => {
+  const one = guide()[0]!;
+  const of = (quantity: string, unit_cost_cents: number) => ({ ...one, id: randomUUID(), quantity, unit_cost_cents });
+  const id = await accepted({ tax_kind: 'exempt', material_share: '0.6', items: [of('1', 100), of('1', 100), of('1000', 12_555)] });
+  const project = (await turn(id)).body.id;
+  const costs = async () => (await run(sql`select (select sum(total_cost_cents)::int from budget_items where project_id = ${project}) as budget, (select cost_cents::int from quotes where id = ${id}) as quote`)).rows[0]!;
+  expect(await costs()).toEqual({ budget: 13_760_499, quote: 13_760_499 });
+  const { version, budget_category_id, unit, quantity, unit_cost_cents, unit_price_cents, id: item } = (await run(sql`select id, version, budget_category_id, unit, trim_scale(quantity)::text as quantity, unit_cost_cents::int as unit_cost_cents, unit_price_cents::int as unit_price_cents from budget_items where project_id = ${project} and quantity = 1000`)).rows[0]!;
+  const changed = await PATCH(new Request('https://app.test/', { method: 'PATCH', body: JSON.stringify({ version, budget_category_id, name: 'Otro nombre', unit, quantity, unit_cost_cents, unit_price_cents }) }), { params: Promise.resolve({ id: project, lineId: item as string }) });
+  expect(await changed.json()).toMatchObject({ name: 'Otro nombre', total_cost_cents: 13_760_280 });
 });
 
 test('two people converting at once get one project, and asking again too', async () => {

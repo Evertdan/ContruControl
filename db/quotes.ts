@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
+import type { TaxKind } from '@/core/shared/tax-kind';
 import type { Letterhead } from '@/lib/server/pdf';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
@@ -22,6 +23,10 @@ export type QuoteFields = {
   rounding_cents: number;
   target_subtotal_cents: number | null;
   subtotal_cents: number;
+  tax_kind: TaxKind;
+  /** Only in an exempt quote: the part of the cost that is materials, and the rate of the VAT that they carry. The client never sees them. */
+  material_share: string | null;
+  material_tax_rate: string | null;
   tax_rate: string;
   tax_cents: number;
   total_cents: number;
@@ -46,13 +51,13 @@ export const quotes: Kind<QuoteFields> = {
   action: 'quote.update',
   fields: [
     'client_id', 'project_name', 'location', 'surface_m2', 'levels', 'validity_days', 'payment_terms', 'advance_rate', 'markup_rate', 'notes',
-    'cost_cents', 'items_cents', 'rounding_cents', 'target_subtotal_cents', 'subtotal_cents', 'tax_rate', 'tax_cents', 'total_cents',
+    'cost_cents', 'items_cents', 'rounding_cents', 'target_subtotal_cents', 'subtotal_cents', 'tax_kind', 'material_share', 'material_tax_rate', 'tax_rate', 'tax_cents', 'total_cents',
   ],
   // Amounts fit in a number: the application refuses larger ones.
   columns: sql.raw(`id, version, null as archived_at, status, folio, expires_on::text as expires_on, created_by, client_id, project_name, location, trim_scale(surface_m2)::text as surface_m2, levels,
     validity_days, payment_terms, trim_scale(advance_rate)::text as advance_rate, trim_scale(markup_rate)::text as markup_rate, notes,
     cost_cents::float8 as cost_cents, items_cents::float8 as items_cents, rounding_cents::float8 as rounding_cents, target_subtotal_cents::float8 as target_subtotal_cents,
-    subtotal_cents::float8 as subtotal_cents, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents`),
+    subtotal_cents::float8 as subtotal_cents, tax_kind, trim_scale(material_share)::text as material_share, trim_scale(material_tax_rate)::text as material_tax_rate, trim_scale(tax_rate)::text as tax_rate, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents`),
   messages: { missing: 'No encontramos esta cotización.', duplicate: 'Esa cotización ya existe con otros datos.', changed: 'Alguien cambió esta cotización. Revisa los datos actuales.' },
 };
 
@@ -150,14 +155,14 @@ export async function conceptCosts(tx: Transaction, ids: string[]): Promise<Map<
 
 export type SharedQuote = {
   id: string; link_id: string; folio: string; status: 'draft' | 'sent' | 'accepted' | 'rejected'; company_name: string; company_phone: string | null; logo_key: string | null; client_name: string; project_name: string;
-  issued_on: string; expires_on: string; rounding_cents: number; subtotal_cents: number; tax_rate: string; tax_cents: number; total_cents: number; advance_rate: string; payment_terms: string | null; notes: string | null;
+  issued_on: string; expires_on: string; rounding_cents: number; subtotal_cents: number; tax_kind: TaxKind; tax_rate: string; tax_cents: number; total_cents: number; advance_rate: string; payment_terms: string | null; notes: string | null;
 };
 /** Names each column that the client may see, so a new one never gets out by accident. */
 export async function findSharedQuote(tx: Transaction, hash: string): Promise<SharedQuote | undefined> {
   const { rows } = await tx.execute<SharedQuote>(sql`
     select q.id, l.id as link_id, q.folio, q.status, o.name as company_name, o.phone as company_phone, (select storage_key from files where id = o.logo_file_id and status = 'ready') as logo_key, c.name as client_name, q.project_name,
       (coalesce(q.sent_at, l.created_at) at time zone o.timezone)::date::text as issued_on, q.expires_on::text as expires_on,
-      q.rounding_cents::float8 as rounding_cents, q.subtotal_cents::float8 as subtotal_cents, trim_scale(q.tax_rate)::text as tax_rate,
+      q.rounding_cents::float8 as rounding_cents, q.subtotal_cents::float8 as subtotal_cents, q.tax_kind, trim_scale(q.tax_rate)::text as tax_rate,
       q.tax_cents::float8 as tax_cents, q.total_cents::float8 as total_cents, trim_scale(q.advance_rate)::text as advance_rate, q.payment_terms, q.notes
     from quote_share_links l join quotes q on q.id = l.quote_id join clients c on c.id = q.client_id join organizations o on o.id = q.organization_id
     where l.token_hash = ${hash} and l.revoked_at is null and l.expires_at > now() and q.status in ('draft', 'sent', 'accepted', 'rejected')`);
@@ -223,7 +228,7 @@ export type PrintedQuote = {
   folio: string | null; issued_on: string; expires_on: string | null; validity_days: number; project_name: string; client_name: string | null;
   company: Letterhead;
   items: { name: string; unit: string; quantity: string; unit_price_cents: number; total_cents: number }[];
-  rounding_cents: number; subtotal_cents: number; tax_rate: string; tax_cents: number; total_cents: number; advance_rate: string; payment_terms: string | null; notes: string | null;
+  rounding_cents: number; subtotal_cents: number; tax_kind: TaxKind; tax_rate: string; tax_cents: number; total_cents: number; advance_rate: string; payment_terms: string | null; notes: string | null;
 };
 
 export async function findPrintedQuote(tx: Transaction, quoteId: string): Promise<PrintedQuote | undefined> {
@@ -233,7 +238,7 @@ export async function findPrintedQuote(tx: Transaction, quoteId: string): Promis
       ${letterhead} as company,
       (select coalesce(json_agg(json_build_object('name', i.name, 'unit', i.unit, 'quantity', trim_scale(i.quantity)::text, 'unit_price_cents', i.unit_price_cents, 'total_cents', i.total_cents) order by i.position), '[]')
         from quote_items i where i.quote_id = q.id) as items,
-      q.rounding_cents::float8 as rounding_cents, q.subtotal_cents::float8 as subtotal_cents, trim_scale(q.tax_rate)::text as tax_rate, q.tax_cents::float8 as tax_cents, q.total_cents::float8 as total_cents, trim_scale(q.advance_rate)::text as advance_rate, q.payment_terms, q.notes
+      q.rounding_cents::float8 as rounding_cents, q.subtotal_cents::float8 as subtotal_cents, q.tax_kind, trim_scale(q.tax_rate)::text as tax_rate, q.tax_cents::float8 as tax_cents, q.total_cents::float8 as total_cents, trim_scale(q.advance_rate)::text as advance_rate, q.payment_terms, q.notes
     from quotes q left join clients c on c.id = q.client_id join organizations o on o.id = q.organization_id where q.id = ${quoteId}`);
   return rows[0];
 }

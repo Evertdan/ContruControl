@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { LoadingList, StatePanel } from '@/components/ui/states';
 import type { PublicQuote } from '@/core/quotes/domain/public-quote';
 import { formatMxn } from '@/core/shared/money';
+import { withTax } from '@/core/shared/tax-kind';
 import { QuoteDocument } from '../document';
 import { openPdf } from '@/components/files/pdf';
 
@@ -96,7 +97,7 @@ function Actions({ token, quote, onChange }: { token: string; quote: PublicQuote
         )}
       </div>
       <ConfirmDialog open={open} title={accepts ? '¿Aceptar la cotización?' : '¿Rechazar la cotización?'} confirm={accepts ? 'Sí, aceptar' : 'Sí, rechazar'} danger={!accepts} busy={busy} onConfirm={() => void send()} onClose={() => setOpen(false)}>
-        <p>{accepts ? `Avisaremos a ${quote.company.name} que aceptas ${money(quote.total_cents)} con IVA.` : `Avisaremos a ${quote.company.name} que no te interesa.`}</p>
+        <p>{accepts ? `Avisaremos a ${quote.company.name} que aceptas ${money(quote.total_cents)}${withTax(quote.tax_kind)}.` : `Avisaremos a ${quote.company.name} que no te interesa.`}</p>
       </ConfirmDialog>
     </>
   );

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
+import type { TaxKind } from '@/core/shared/tax-kind';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
 import { doneOfBudget } from './progress';
@@ -9,7 +10,7 @@ import type { Transaction } from './tenant';
 
 type Owner = { organizationId: string; userId: string; projectId: string };
 export type ProjectFields = {
-  client_id: string; quote_id: string | null; name: string; location: string; contract_cents: number; rounding_cents: number; tax_rate: string; advance_rate: string;
+  client_id: string; quote_id: string | null; name: string; location: string; contract_cents: number; rounding_cents: number; tax_kind: TaxKind; tax_rate: string; advance_rate: string;
   start_date: string; execution_days: number; payment_terms: string | null;
 };
 export type Project = ProjectFields & { id: string; version: number; status: string };
@@ -19,7 +20,7 @@ export type BudgetItem = {
 
 export async function findProjectOfQuote(tx: Transaction, quoteId: string): Promise<Project | undefined> {
   const { rows } = await tx.execute<Project>(sql`
-    select id, version, status, client_id, quote_id, name, location, contract_cents::float8 as contract_cents, rounding_cents::float8 as rounding_cents, trim_scale(tax_rate)::text as tax_rate,
+    select id, version, status, client_id, quote_id, name, location, contract_cents::float8 as contract_cents, rounding_cents::float8 as rounding_cents, tax_kind, trim_scale(tax_rate)::text as tax_rate,
       trim_scale(advance_rate)::text as advance_rate, start_date::text as start_date, execution_days, payment_terms
     from projects where quote_id = ${quoteId}`);
   return rows[0];
@@ -29,8 +30,8 @@ const baseOf = ({ organizationId, userId }: Owner, id: string = randomUUID()) =>
 
 export async function createProject(tx: Transaction, owner: Owner, project: ProjectFields): Promise<void> {
   await tx.execute(sql`
-    insert into projects (id, organization_id, created_by, client_id, quote_id, name, location, contract_cents, rounding_cents, tax_rate, advance_rate, start_date, execution_days, payment_terms)
-    values (${baseOf(owner, owner.projectId)}, ${project.client_id}, ${project.quote_id}, ${project.name}, ${project.location}, ${project.contract_cents}, ${project.rounding_cents}, ${project.tax_rate},
+    insert into projects (id, organization_id, created_by, client_id, quote_id, name, location, contract_cents, rounding_cents, tax_kind, tax_rate, advance_rate, start_date, execution_days, payment_terms)
+    values (${baseOf(owner, owner.projectId)}, ${project.client_id}, ${project.quote_id}, ${project.name}, ${project.location}, ${project.contract_cents}, ${project.rounding_cents}, ${project.tax_kind}, ${project.tax_rate},
       ${project.advance_rate}, ${project.start_date}, ${project.execution_days}, ${project.payment_terms})`);
 }
 
@@ -85,19 +86,19 @@ export async function addAdvance(tx: Transaction, owner: Owner, advance: Advance
 }
 
 type Details = { name: string; description: string | null; location: string; start_date: string; execution_days: number; payment_terms: string | null };
-type Agreed = Details & { client_id: string; contract_cents: number; tax_rate: string; advance_rate: string };
+type Agreed = Details & { client_id: string; contract_cents: number; tax_kind: TaxKind; tax_rate: string; advance_rate: string };
 export type SavedProject = Omit<Saved<Agreed>, 'archived_at'> & { quote_id: string | null; client_name: string; rounding_cents: number; status: 'active' | 'suspended' | 'completed' | 'cancelled'; status_reason: string | null; status_changed_at: Date | null };
 
 const base = {
   table: 'projects',
   entityType: 'project' as const,
   columns: sql`id, version, status, status_reason, status_changed_at, client_id, (select c.name from clients c where c.id = projects.client_id) as client_name, quote_id, name, description, location,
-    start_date::text as start_date, execution_days, contract_cents::float8 as contract_cents, rounding_cents::float8 as rounding_cents, trim_scale(tax_rate)::text as tax_rate, trim_scale(advance_rate)::text as advance_rate, payment_terms`,
+    start_date::text as start_date, execution_days, contract_cents::float8 as contract_cents, rounding_cents::float8 as rounding_cents, tax_kind, trim_scale(tax_rate)::text as tax_rate, trim_scale(advance_rate)::text as advance_rate, payment_terms`,
   messages: { missing: 'No encontramos esta obra.', duplicate: 'Esa obra ya existe con otros datos.', changed: 'Alguien cambió esta obra. Revisa los datos actuales.' },
 };
 const details: (keyof Details)[] = ['name', 'description', 'location', 'start_date', 'execution_days', 'payment_terms'];
 /** What is agreed when the project is created. */
-export const projects: Kind<Agreed> = { ...base, action: 'project.create', fields: [...details, 'client_id', 'contract_cents', 'tax_rate', 'advance_rate'] };
+export const projects: Kind<Agreed> = { ...base, action: 'project.create', fields: [...details, 'client_id', 'contract_cents', 'tax_kind', 'tax_rate', 'advance_rate'] };
 /** What can change later. */
 export const projectDetails: Kind<Details> = { ...base, action: 'project.update', fields: details };
 

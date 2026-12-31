@@ -45,8 +45,9 @@ test('the newest migration runs on the previous version and keeps its data', asy
     await client.query("insert into employees (id, organization_id, created_by, name, category, daily_wage_cents, status) values ($2, $1, 'user', 'Eva', 'Albañil', 40000, 'sick')", [other, randomUUID()]);
     await client.query("select set_config('app.organization_id', $1, false)", [org]);
 
-    await upTo(journal.entries.length - 1);
-    expect(await applied()).toBe(journal.entries.length - 1);
+    // Before 0039, a delivery did not say what came over its order.
+    await upTo(39);
+    expect(await applied()).toBe(39);
     // 50 were ordered: 30 arrived, then 30 more, and then 5.
     const [supplier, product, place, order, line] = Array.from({ length: 5 }, () => randomUUID());
     await client.query("insert into suppliers (id, organization_id, created_by, name) values ($2, $1, 'user', 'Proveedor')", [org, supplier]);
@@ -63,6 +64,8 @@ test('the newest migration runs on the previous version and keeps its data', asy
     expect(await applied()).toBe(journal.entries.length);
     expect((await client.query('select excess_quantity::float as excess from reception_items order by created_at')).rows).toEqual([{ excess: 0 }, { excess: 10 }, { excess: 5 }]);
     expect((await client.query("select count(*)::int as n from pg_class where relname in ('receptions', 'reception_items', 'purchase_order_items') and relforcerowsecurity")).rows).toEqual([{ n: 3 }]);
+    // What was agreed before the kinds of VAT keeps its rate.
+    expect((await client.query('select tax_kind, tax_rate::float as rate from projects')).rows).toEqual([{ tax_kind: 'general', rate: 0.16 }]);
     // A project of before also is a place to deliver, and once.
     expect((await client.query('select name, kind, project_id from inventory_locations where project_id is not null')).rows).toEqual([{ name: 'Casa', kind: 'project', project_id: project }]);
     // The 10 was his last day, until midnight in Mexico City.

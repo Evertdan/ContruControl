@@ -102,7 +102,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `CRUD /api/concepts` | Catálogo; `?q=` busca en el nombre y la partida, y `?archived=true` lista los archivados |
 | `POST /api/concepts/import` | El cuerpo es el archivo, Excel o CSV, de hasta 5 MB y 1,000 conceptos. Agrega las filas correctas y responde `rows`, `valid`, `imported` y `problems` por fila; `?dry_run=true` solo valida |
 | `CRUD /api/quote-templates` | Plantillas |
-| `CRUD /api/quotes` | Cotizaciones; solo se edita en borrador. Al consultar una, `tracking` dice cuándo se creó, envió, vio y respondió, y si ya tiene obra, y `can_update`, si quien pregunta puede cambiarla |
+| `CRUD /api/quotes` | Cotizaciones; solo se edita en borrador. Al consultar una, `tracking` dice cuándo se creó, envió, vio y respondió, y si ya tiene obra, y `can_update`, si quien pregunta puede cambiarla. `tax_kind` es `general` (el inicial) o `exempt`, que exige `material_share`, la parte del costo que es material (`"0.6"`); responde además `material_tax_cents`. Al editar, si no llegan, se quedan como estaban |
 | `POST /api/quote-timings` | Segundos y toques de cada uno de los cuatro pasos de una cotización nueva: `{ "steps": [{ "seconds", "taps" }] }`. Solo queda en los registros, sin decir de qué cotización ni de qué cliente |
 | `POST /api/quotes/:id/duplicate` | Nuevo borrador |
 | `POST /api/quotes/:id/share` | Asigna folio la primera vez y crea el enlace; sigue en borrador |
@@ -112,7 +112,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/quotes/:id/decide` | Aceptar o rechazar a mano. Cuerpo: `decision` (`accepted` o `rejected`); al rechazar, `reason` (`price`, `time`, `competitor` u `other`) y `note` opcional |
 | `POST /api/quotes/:id/convert` | Crear proyecto; repetir devuelve el mismo. Cuerpo: `location`, `start_date`, `execution_days` y, opcionales, `name` y `members` |
 | `GET /api/quotes/:id/pdf` | PDF. No asigna folio. Responde 202 con `Retry-After` mientras se genera; cuando está listo, `{ "status": "ready", "url" }` con una dirección que dura 5 minutos |
-| `GET /api/public/quotes/:token` | Vista del cliente, sin sesión |
+| `GET /api/public/quotes/:token` | Vista del cliente, sin sesión. Lleva `tax_kind`, nunca la parte de material ni su IVA |
 | `GET /api/public/quotes/:token/pdf` | El mismo PDF para el cliente, mientras el enlace funcione. Responde igual que el anterior |
 | `POST /api/public/quotes/:token/decide` | Decisión del cliente. Cuerpo: `decision`. Responde la cotización pública actualizada; una vencida responde 404 |
 | `CRUD /api/simulations` | Simulador: `name`, `price_cents`, `target_margin` (0.25 = 25 % sobre la venta) e `items`. La ficha trae `result`, con el margen, el precio sugerido y el costo máximo. `DELETE` la elimina y lleva `version`. La lista acepta `q` |
@@ -122,7 +122,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
-| `CRUD /api/projects` | Proyectos visibles para el usuario. Filtros `q`, `status`, `client_id` y `order=recent`, `progress` o `value`; la lista incluye `counts` por estado y `estimated_profit_cents` de cada obra (`null` sin presupuesto). El residente no recibe importes, avance ni utilidad, y no puede ordenar por ellos |
+| `CRUD /api/projects` | Proyectos visibles para el usuario. Filtros `q`, `status`, `client_id` y `order=recent`, `progress` o `value`; la lista incluye `counts` por estado y `estimated_profit_cents` de cada obra (`null` sin presupuesto). El residente no recibe importes, avance ni utilidad, y no puede ordenar por ellos. Al crear acepta `tax_kind`, `general` (el inicial) o `exempt`, que no cambia después |
 | `POST /api/projects/:id/status` | Cambiar estado: `status` y `reason`. Repetir el estado actual no cambia nada |
 | `GET, PUT /api/projects/:id/members` | Personas asignadas. `PUT` recibe `version` y la lista completa en `members`; quien puede cambiarla recibe también `available` |
 | `GET /api/projects/:id/summary` | Contrato, presupuesto, ejercido por categoría, comprometido, disponible, utilidad estimada (`estimated_profit_cents`, `null` sin presupuesto; igual en la lista, el inicio y el reporte de flujo, que además deja `cost_cents` y `margin` en `null`), avance físico y financiero (`physical_progress` y `financial_progress`, donde 1 es el total; el físico es `null` sin presupuesto; `is_out_of_step` dice si se separan más de `progress_gap_alert`; también llegan en la lista de obras y en el inicio), flujo, gastos por autorizar y lo que se cobra aparte del contrato sin IVA (`extras_cents`). Una obra cancelada no tiene utilidad estimada y agrega `owed`, lo que falta por cobrar y por pagar. El residente recibe solo estado y fechas |
