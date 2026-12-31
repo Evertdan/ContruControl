@@ -5,21 +5,21 @@ import { formatMxn } from '@/core/shared/money';
 
 type Balance = {
   pending_cents: number; earned_cents: number; needs_rest_answer?: true;
-  /** Only with loans: what paying all those days would take, because the law limits it. */
+  /** Only when it is not all that fits: what paying all those days would take, because the law limits it. */
   deduct_cents?: number;
 };
-/** Of an advance on the day that was asked. Nothing before 2027. */
+/** Of an advance given on the day that was asked. Nothing while it is registered before 2027. */
 type Room = { on_account_room_cents?: number; loan_room_cents?: number };
 /** Beside what the unpaid days are worth, while nobody said if the wage includes the rest. */
 export const riseNote = (data?: Pick<Balance, 'needs_rest_answer'>) => (data?.needs_rest_answer ? 'Lo ganado puede subir: falta decir si el sueldo incluye el descanso.' : '');
 const money = (cents: number) => formatMxn(BigInt(cents));
 export const useBalance = (id: string, givenOn?: string) => useLoad<Balance & Room>(`/api/salary-advances?employee_id=${id}&state=open&limit=1${givenOn ? `&given_on=${givenOn}` : ''}`);
-/** What would be paid now, or what the worker owes if it is negative. `later` stays of the loans for the next pays. */
+/** What would be paid now, or what the worker owes if it is negative. `later` stays for the next pays. */
 export function owedOf({ earned_cents, pending_cents, deduct_cents = Math.min(earned_cents, pending_cents) }: Balance): { owed: number; later: number } {
   const net = earned_cents - deduct_cents;
   return net > 0 ? { owed: net, later: pending_cents - deduct_cents } : { owed: earned_cents - pending_cents, later: 0 };
 }
-export const laterNote = (later: number) => (later > 0 ? `Le quedan ${money(later)} de préstamo para los siguientes pagos.` : '');
+export const laterNote = (later: number) => (later > 0 ? `Le quedan ${money(later)} de adelantos para los siguientes pagos.` : '');
 
 /** What the days that nobody has paid are worth, less what was given in advance. Only for who sees the payroll. */
 export function Owed({ balance: { status, data, reload } }: { balance: ReturnType<typeof useBalance> }) {
@@ -45,5 +45,5 @@ export function Owed({ balance: { status, data, reload } }: { balance: ReturnTyp
 export function OwedNote({ id }: { id: string }) {
   const { data } = useBalance(id);
   const { owed, later } = data ? owedOf(data) : { owed: 0, later: 0 };
-  return <>{owed !== 0 && <strong>{owed > 0 ? `Le debes ${money(owed)}.` : `Te debe ${money(-owed)} de adelantos.`}</strong>} {later > 0 && `Además debe ${money(later)} de préstamo.`} {riseNote(data)}</>;
+  return <>{owed !== 0 && <strong>{owed > 0 ? `Le debes ${money(owed)}.` : `Te debe ${money(-owed)} de adelantos.`}</strong>} {later > 0 && `Además debe ${money(later)} de adelantos.`} {riseNote(data)}</>;
 }

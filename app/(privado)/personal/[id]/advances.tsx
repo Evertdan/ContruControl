@@ -84,7 +84,7 @@ function GiveAdvance({ worker, onDone, onClose }: { worker: Props['worker']; onD
     <Sheet open side title="Registrar adelanto" onClose={() => { if (!busy) onClose(); }}>
       <form className="cc-form" onSubmit={submit} noValidate>
         {message && !fields.amount_cents && !fields.given_on && !fields.notes && <Alert tone="error">{fields.employee_id ?? message}</Alert>}
-        <p>{worker.name}. {data && `Lleva ganado ${money(data.earned_cents)} en días sin pagar. ${riseNote(data)} `}{split?.loan_cents ? 'Lo que va a cuenta se descuenta completo de su próxima prenómina. Del préstamo, cada pago descuenta hasta 30 % de lo que gane arriba del mínimo.' : 'Se descuenta de su próxima prenómina.'}</p>
+        <p>{worker.name}. {data && `Lleva ganado ${money(data.earned_cents)} en días sin pagar. ${riseNote(data)} `}{split?.loan_cents ? 'Lo que va a cuenta se descuenta completo al pagar esos días. Del préstamo, cada pago descuenta hasta 30 % de lo que gane arriba del mínimo.' : 'Se descuenta de su próxima prenómina.'}</p>
         <TextField label="Importe" name="amount" inputMode="decimal" autoComplete="off" value={amount} onChange={(event) => setAmount(event.target.value)}
           hint={split && `Hasta ${money(account! + loan!)}: ${money(account!)} a cuenta de lo ganado y ${money(loan!)} de préstamo.`} error={wrong ?? fields.amount_cents} />
         {split && split.on_account_cents + split.loan_cents > 0 && (

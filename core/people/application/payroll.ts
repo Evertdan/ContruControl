@@ -54,7 +54,7 @@ export async function owedDays(tx: Transaction, scope: Parameters<typeof unpaidD
 
 /**
  * What each person would be paid now. `asked` takes less of the advances of someone, when that was agreed. An advance given after
- * the period waits for the next one, and it is still owed; those from before the first rules never waited.
+ * the period waits for the next one, and it is still owed; those registered before the first rules never waited.
  */
 export async function calculate(tx: Transaction, { project_id, starts_on: from, ends_on: to }: Period, asked: ReadonlyMap<string, number> = new Map()) {
   const projectId = project_id ?? undefined;
@@ -64,7 +64,7 @@ export async function calculate(tx: Transaction, { project_id, starts_on: from, 
   const slips = [...new Set([...owed.keys(), ...missing.keys()])].map((id) => {
     const mine = owed.get(id);
     const { name, category } = (mine?.days[0] ?? missing.get(id)![0])!;
-    const { now = [], later = [] } = Object.groupBy(advances.get(id) ?? [], ({ given_on }) => (given_on > to && rulesOn(mine!.weeks.rules, given_on) ? 'later' : 'now'));
+    const { now = [], later = [] } = Object.groupBy(advances.get(id) ?? [], ({ given_on, loan_cents }) => (given_on > to && loan_cents !== null ? 'later' : 'now'));
     const result = mine ? payOf(mine.days, now, asked.get(id), mine.weeks) : null;
     const pay = result && { ...result.pay, pending_advances_cents: later.reduce((all, one) => all + one.pending_cents, result.pay.pending_advances_cents) };
     const differences = differenceLines(result?.by_law ?? [], project_id);

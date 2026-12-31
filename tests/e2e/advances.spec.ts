@@ -59,13 +59,13 @@ test('from 2027 it says before saving how much is a loan and how much can be giv
   await page.route('**/api/salary-advances?*', (route) => {
     const day = new URL(route.request().url()).searchParams.get('given_on');
     asked.push(day);
-    const room = day === '2026-12-30' ? {} : { on_account_room_cents: 1_680_00, loan_room_cents: 13_400_00 };
+    const room = { on_account_room_cents: day === '2026-12-30' ? 480_00 : 1_680_00, loan_room_cents: 13_400_00 };
     return route.fulfill({ json: { data: server.advances, next_cursor: null, earned_cents: 3_360_00, pending_cents: 1_000_00, loan_cents: 1_000_00, deduct_cents: 164_64, ...(day && room) } });
   });
   await page.reload();
   const owed = page.getByRole('region', { name: 'Por pagar' });
   await expect(owed.getByText('$3,195.36')).toBeVisible();
-  await expect(owed).toContainText('Le quedan $835.36 de préstamo para los siguientes pagos.');
+  await expect(owed).toContainText('Le quedan $835.36 de adelantos para los siguientes pagos.');
   await expect(page.getByRole('region', { name: 'Adelantos' })).toContainText('Préstamo $1,000.00');
   await page.getByRole('button', { name: 'Registrar adelanto' }).click();
   const sheet = page.getByRole('dialog', { name: 'Registrar adelanto' });
@@ -77,10 +77,9 @@ test('from 2027 it says before saving how much is a loan and how much can be giv
   await expect(sheet).toContainText('A cuenta de lo ganado$1,680.00Préstamo$320.00');
   await expect(sheet).toContainText('Del préstamo, cada pago descuenta hasta 30 % de lo que gane arriba del mínimo.');
   expect(await violations(page)).toEqual([]);
-  // One of before is not split.
+  // Fewer days were worked until another date.
   await sheet.getByLabel('Fecha').fill('2026-12-30');
-  await expect(sheet.getByText(/^Hasta /)).toHaveCount(0);
-  await expect(sheet.getByText('Préstamo')).toHaveCount(0);
+  await expect(sheet).toContainText('A cuenta de lo ganado$480.00Préstamo$1,520.00');
   expect(asked).toContain('2026-12-30');
   await sheet.getByLabel('Importe').fill('20,000');
   await page.route('**/api/salary-advances', (route) => route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos del adelanto.', fields: { amount_cents: 'Sus préstamos no pueden pasar de un mes de sueldo. Puedes darle hasta $15,080.00.' } } } }));

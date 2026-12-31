@@ -16,8 +16,8 @@ import { cancelExpense, companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { rulesOn } from '../domain/labor';
-import { loanRoom, splitAdvance } from '../domain/labor-advance';
-import { needsRestAnswer, payOf } from '../domain/payroll';
+import { type LaborAdvance, loanRoom, splitAdvance } from '../domain/labor-advance';
+import { earnedUntil, needsRestAnswer, payOf } from '../domain/payroll';
 import { owedDays } from './payroll';
 
 const invalid = 'Revisa los datos del adelanto.';
@@ -43,19 +43,20 @@ async function read(tx: Transaction, person: AuthContext, id: string): Promise<A
   return found;
 }
 
+const loansOf = (owed: LaborAdvance[]) => owed.reduce((all, one) => all + one.loan_cents, 0);
+const onAccountOf = (owed: LaborAdvance[]) => owed.reduce((all, one) => all + one.on_account_cents, 0);
 type Room = { on_account_room_cents: number; loan_room_cents: number };
 /**
  * How much of an advance given that day would be on account, for what was earned until then and nobody has paid, and how much
- * more could be lent. Nothing before the first rules. What is already on account, or from before them, uses up what was earned.
+ * more could be lent. Nothing when it is registered before the first rules, whatever its date. The days that back other
+ * advances do not back this one, and what no day backs any more counts as lent.
  */
-async function roomOf(tx: Transaction, { id, daily_wage_cents }: Pick<Employee, 'id' | 'daily_wage_cents'>, given_on: string): Promise<Room | undefined> {
-  if (!rulesOn(await readLaborRules(tx), given_on)) return undefined;
-  const [owed] = (await owedDays(tx, { employeeId: id, to: given_on })).values();
-  const earned = owed ? payOf(owed.days, [], undefined, owed.weeks).pay.gross_cents : 0;
-  const open = await openAdvances(tx, [id]);
-  const loans = open.reduce((all, one) => all + one.loan_cents, 0);
-  const onAccount = open.reduce((all, one) => all + one.pending_cents, 0) - loans;
-  return { on_account_room_cents: Math.max(0, earned - onAccount), loan_room_cents: loanRoom(daily_wage_cents, loans) };
+async function roomOf(tx: Transaction, { id, daily_wage_cents }: Pick<Employee, 'id' | 'daily_wage_cents'>, given_on: string, today: string): Promise<Room | undefined> {
+  if (!rulesOn(await readLaborRules(tx), today)) return undefined;
+  const [unpaid] = (await owedDays(tx, { employeeId: id })).values();
+  const { by_law, owed } = payOf(unpaid?.days ?? [], await openAdvances(tx, [id]), undefined, unpaid?.weeks);
+  const earned = unpaid ? earnedUntil(unpaid.days, by_law, unpaid.weeks, given_on) : 0;
+  return { on_account_room_cents: Math.max(0, earned - onAccountOf(owed)), loan_room_cents: loanRoom(daily_wage_cents, loansOf(owed)) };
 }
 /** The part that is a loan, if it fits in what can be lent. */
 function loanOf(amount_cents: number, { on_account_room_cents, loan_room_cents }: Room): number {
@@ -80,9 +81,10 @@ export async function createAdvance(person: AuthContext, input: unknown, db: Dat
     const { today } = await companyDays(tx, organizationId, null);
     // Sent again, it keeps the split of the first time.
     const [saved] = await findRecords(tx, advances, [id]);
+    if (saved && saved.amount_cents !== fields.amount_cents) throw new AppError('IDEMPOTENCY_CONFLICT', advances.messages.duplicate);
     if (!saved && fields.given_on > today) throw wrong('given_on', 'La fecha no puede ser futura.');
     if (!saved && status === 'terminated' && fields.given_on > terminated_on!) throw wrong('employee_id', `${name} ya no trabaja en la empresa. No habría pago del cual descontarlo.`);
-    const room = saved ? undefined : await roomOf(tx, worker, fields.given_on);
+    const room = saved ? undefined : await roomOf(tx, worker, fields.given_on, today);
     const loan_cents = saved ? saved.loan_cents : room ? loanOf(fields.amount_cents, room) : null;
     const { created } = await createRecord(tx, advances, person, id, { ...fields, loan_cents }, `Registró un adelanto a ${name}.`);
     if (!created) {
@@ -106,15 +108,18 @@ export async function getAdvance(person: AuthContext, id: string, db: Database =
 
 /**
  * What the days that nobody has paid are worth, the same as in a payroll. With `needs_rest_answer`, the rest could still be missing.
- * Whoever has loans does not return them at once: `loan_cents` is what they owe of them and `deduct_cents` what paying all those days would take.
+ * `loan_cents` is what they owe that none of their days backs, also the days out of reach. `deduct_cents` is what paying the days
+ * in reach would take, when it is not all that fits.
  */
 async function earnedBy(tx: Transaction, employeeId: string, reach: EmployeeReach, pending_cents: number): Promise<{ earned_cents: number; needs_rest_answer?: true; loan_cents?: number; deduct_cents?: number }> {
-  const [owed] = (await owedDays(tx, { employeeId, projectIds: reach.assignedOnly ? reach.projectIds : undefined })).values();
+  const [unpaid] = (await owedDays(tx, { employeeId, projectIds: reach.assignedOnly ? reach.projectIds : undefined })).values();
   // Nothing pending also means a worker out of reach.
   const open = pending_cents > 0 ? await openAdvances(tx, [employeeId]) : [];
-  const loan_cents = open.reduce((all, one) => all + one.loan_cents, 0);
-  const pay = owed && payOf(owed.days, open, undefined, owed.weeks).pay;
-  return { earned_cents: pay?.gross_cents ?? 0, ...(owed && needsRestAnswer(owed.days, owed.weeks) && { needs_rest_answer: true }), ...(loan_cents > 0 && { loan_cents, deduct_cents: pay?.deductions_cents ?? 0 }) };
+  const { pay, owed } = payOf(unpaid?.days ?? [], open, undefined, unpaid?.weeks);
+  const [all] = reach.assignedOnly && open.length > 0 ? (await owedDays(tx, { employeeId })).values() : [];
+  const loan_cents = loansOf(all ? payOf(all.days, open, undefined, all.weeks).owed : owed);
+  const isLimited = pay.deductions_cents < Math.min(pay.gross_cents, pending_cents);
+  return { earned_cents: pay.gross_cents, ...(unpaid && needsRestAnswer(unpaid.days, unpaid.weeks) && { needs_rest_answer: true }), ...(loan_cents > 0 && { loan_cents }), ...((loan_cents > 0 || isLimited) && { deduct_cents: pay.deductions_cents }) };
 }
 
 /** `pending_cents` is what is still owed in all the pages: the balance of the worker when the list is of one. Then `earned_cents` is what the days that nobody has paid are worth and, for who can give an advance, `given_on` asks how much could be given that day. */
@@ -128,7 +133,7 @@ export async function getAdvances(person: AuthContext, query: URLSearchParams, d
     return {
       ...toPage(await listAdvances(tx, page, filter, reach), page, (one) => one.given_on), pending_cents,
       ...(employee_id && (await earnedBy(tx, employee_id, reach, pending_cents))),
-      ...(employee_id && given_on && permissions['payroll.write'][person.role] && (await roomOf(tx, (await findRecord(tx, employees, employee_id)) as unknown as Employee, given_on))),
+      ...(employee_id && given_on && permissions['payroll.write'][person.role] && (await roomOf(tx, (await findRecord(tx, employees, employee_id)) as unknown as Employee, given_on, (await companyDays(tx, person.organizationId, null)).today))),
     };
   });
 }

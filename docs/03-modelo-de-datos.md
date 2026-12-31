@@ -838,7 +838,7 @@ CREATE TABLE salary_advances (LIKE _base INCLUDING ALL,
   recovered_cents bigint NOT NULL DEFAULT 0,
   notes text,
   cancelled_at timestamptz,
-  -- La parte que pasa de lo ganado al entregarlo. NULL: de antes de 2027, se descuenta completo.
+  -- La parte que pasa de lo ganado al entregarlo; no cambia. NULL: registrado antes de 2027, se descuenta completo.
   loan_cents bigint CHECK (loan_cents BETWEEN 0 AND amount_cents),
   CHECK (recovered_cents BETWEEN 0 AND amount_cents),
   FOREIGN KEY (organization_id, employee_id) REFERENCES employees(organization_id, id)

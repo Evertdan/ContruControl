@@ -328,14 +328,19 @@ La prenómina paga la hora extra, la semana y el descanso con estas reglas en ca
 - **Lista tardía:** si sube al triple horas ya pagadas al doble, la diferencia se paga una vez, en la prenómina que paga esa lista, con un renglón por día, y se carga a la obra de ese día.
 - **Festivo:** sin trabajar, el día. Trabajado, el día más 2 × sueldo × la parte trabajada. Lo no trabajado se paga una vez.
 - **Mínimo con descanso incluido:** mínimo × 7 ÷ 6, hacia arriba: $401.60 da $468.54.
-- **Adelanto:** al registrarlo se compara con los días trabajados hasta esa fecha que nadie ha pagado, menos los adelantos que ya se deben a cuenta. Hasta ahí es pago a cuenta y se descuenta completo; el resto es préstamo. Esa división se guarda y no cambia después.
+- **Adelanto:** al registrarlo se compara con los días trabajados hasta esa fecha que nadie ha pagado y que no respaldan otro adelanto. Hasta ahí es pago a cuenta; el resto es préstamo. Esa división se guarda y no cambia después.
+- **A cuenta:** cada prenómina lo descuenta completo hasta lo que ella paga por días trabajados hasta la fecha del adelanto. Un día respalda un solo adelanto, del más antiguo al más reciente. Lo que ya no tiene días sin pagar que lo respalden se descuenta como préstamo, dentro del mismo límite.
 - **Préstamo:** cada pago descuenta hasta 30 % × (días + descanso − mínimo de los mismos días), hacia abajo y nunca negativo. El mínimo es el de la zona o el del oficio, el mayor. No cuentan las horas extra ni los días de antes de 2027. Con días de dos años se usa el mínimo más alto.
 - **Orden:** primero todo lo que va a cuenta y después los préstamos, cada uno del más antiguo al más reciente. Si se acuerda descontar menos, se respeta ese orden; nunca se descuenta más del límite.
-- **Deuda:** los préstamos de un trabajador llegan a 30 días de su sueldo actual. Uno mayor no se registra. Lo que va a cuenta no se suma.
+- **Deuda:** los préstamos de un trabajador llegan a 30 días de su sueldo actual. Uno mayor no se registra. También cuenta lo que se dio a cuenta y ya no tiene días sin pagar que lo respalden.
 - **Fecha:** un periodo solo descuenta adelantos entregados hasta su último día. Los posteriores siguen pendientes para el siguiente.
-- **Adelantos de antes de 2027:** se descuentan completos, sin límite ni comparación de fechas, como hasta entonces.
+- **Adelantos registrados antes de 2027:** se descuentan completos, sin límite ni comparación de fechas, como hasta entonces. Uno registrado desde 2027 sigue las reglas nuevas aunque su fecha sea de 2026; los días de 2026 cuentan con lo que se paga por ellos.
 
 Ejemplo: un oficial gana $3,360.00 en la semana y su mínimo suma $2,811.20. De un préstamo de $1,000.00 se descuentan $164.64 y quedan $835.36.
+
+Ejemplo: gana $3,360.00 del 4 al 9 de enero y recibe $3,360.00 el lunes 11, antes de cobrar. El periodo del 4 al 9 no descuenta nada. El del 11 al 16 descuenta $560.00 del lunes, con su descanso, y $164.64 como préstamo: $724.64. Quedan $2,635.36.
+
+Límite conocido: dos prenóminas de la misma semana pueden descontar juntas un poco más que una sola, si algunos días están por debajo del mínimo del oficio.
 
 Límites de las diferencias:
 
