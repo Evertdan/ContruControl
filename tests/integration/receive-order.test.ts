@@ -89,7 +89,7 @@ test('two people who receive the same at once do not go over the order without k
   expect(answers.map(({ status }) => status).sort()).toEqual([201, 422]);
   expect(answers.find(({ status }) => status === 422)!.body.error.fields).toEqual({ 'items.0.ok_quantity': 'Solo faltan 20 bultos.' });
   const { body } = await receive([some(cementLine, '30')], { accepts_excess: true });
-  expect(body).toMatchObject({ reception: { needs_review: true, items: [{ missing_quantity: '0' }] }, order: { status: 'partial' } });
+  expect(body).toMatchObject({ reception: { needs_review: true, items: [{ missing_quantity: '0', excess_quantity: '10', excess_decision: null }] }, order: { status: 'partial' } });
   expect(await stock()).toEqual([['Cemento', '60']]);
   expect((await receive([some(cementLine, '1')])).body.error.fields).toEqual({ 'items.0.ok_quantity': 'Este material ya se recibió completo.' });
   expect((await receive([some(gravelLine, '5', { damaged_quantity: '1' })])).body.error.fields).toEqual({ 'items.0.ok_quantity': 'Solo faltan 5 m³.' });

@@ -47,10 +47,24 @@ test('the newest migration runs on the previous version and keeps its data', asy
 
     await upTo(journal.entries.length - 1);
     expect(await applied()).toBe(journal.entries.length - 1);
+    // 50 were ordered: 30 arrived, then 30 more, and then 5.
+    const [supplier, product, place, order, line] = Array.from({ length: 5 }, () => randomUUID());
+    await client.query("insert into suppliers (id, organization_id, created_by, name) values ($2, $1, 'user', 'Proveedor')", [org, supplier]);
+    await client.query("insert into products (id, organization_id, created_by, supplier_id, name, unit, current_price_cents) values ($2, $1, 'user', $3, 'Cemento', 'bulto', 100)", [org, product, supplier]);
+    await client.query("insert into inventory_locations (id, organization_id, created_by, name, kind) values ($2, $1, 'user', 'Bodega', 'warehouse')", [org, place]);
+    await client.query("insert into purchase_orders (id, organization_id, created_by, supplier_id, location_id) values ($2, $1, 'user', $3, $4)", [org, order, supplier, place]);
+    await client.query("insert into purchase_order_items (id, organization_id, created_by, order_id, product_id, product_name, unit, quantity, unit_price_cents, total_cents) values ($2, $1, 'user', $3, $4, 'Cemento', 'bulto', 50, 100, 5000)", [org, line, order, product]);
+    for (const [ok, needsReview] of [[30, false], [30, true], [5, true]]) {
+      const reception = randomUUID();
+      await client.query("insert into receptions (id, organization_id, created_by, order_id, received_at, received_by, needs_review) values ($2, $1, 'user', $3, now(), 'user', $4)", [org, reception, order, needsReview]);
+      await client.query("insert into reception_items (id, organization_id, created_by, reception_id, order_item_id, ok_quantity) values ($2, $1, 'user', $2, $3, $4)", [org, reception, line, ok]);
+    }
     await applyMigrations(url);
     expect(await applied()).toBe(journal.entries.length);
+    expect((await client.query('select excess_quantity::float as excess from reception_items order by created_at')).rows).toEqual([{ excess: 0 }, { excess: 10 }, { excess: 5 }]);
+    expect((await client.query("select count(*)::int as n from pg_class where relname in ('receptions', 'reception_items', 'purchase_order_items') and relforcerowsecurity")).rows).toEqual([{ n: 3 }]);
     // A project of before also is a place to deliver, and once.
-    expect((await client.query('select name, kind, project_id from inventory_locations')).rows).toEqual([{ name: 'Casa', kind: 'project', project_id: project }]);
+    expect((await client.query('select name, kind, project_id from inventory_locations where project_id is not null')).rows).toEqual([{ name: 'Casa', kind: 'project', project_id: project }]);
     // The 10 was his last day, until midnight in Mexico City.
     expect((await client.query('select removed_at from employee_projects')).rows).toEqual([{ removed_at: new Date('2026-01-11T05:59:59Z') }]);
     expect((await client.query("select count(*)::int as n from pg_class where relname in ('employees', 'employee_projects', 'projects', 'inventory_locations') and relforcerowsecurity")).rows).toEqual([{ n: 4 }]);

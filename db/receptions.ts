@@ -1,15 +1,19 @@
 import { sql } from 'drizzle-orm';
+import { updateOwed } from './payables';
 import type { Transaction } from './tenant';
 
 type Owner = { organizationId: string; userId: string };
-export type ReceivedItem = { id: string; order_item_id: string; ok_quantity: string; missing_quantity: string; damaged_quantity: string; reason: string | null };
+export type ReceivedItem = { id: string; order_item_id: string; ok_quantity: string; missing_quantity: string; damaged_quantity: string; reason: string | null; excess_quantity: string };
+export type ExcessDecision = 'duplicate' | 'arrived' | 'returned';
+type DecidedExcess = { excess_decision: ExcessDecision | null; excess_decided_by: string | null; excess_decider: string | null; excess_decided_at: string | null };
 export type ReceptionFile = { id: string; name: string; type: string; status: 'pending' | 'ready' | 'failed' };
-export type Reception = { id: string; order_id: string; received_at: string; received_by: string; receiver: string | null; created_by: string; needs_review: boolean; notes: string | null; items: (ReceivedItem & { product_name: string; unit: string })[]; files: ReceptionFile[] };
+export type Reception = { id: string; order_id: string; received_at: string; received_by: string; receiver: string | null; created_by: string; needs_review: boolean; notes: string | null; items: (ReceivedItem & DecidedExcess & { product_name: string; unit: string })[]; files: ReceptionFile[] };
 
 const receptions = sql`
   select r.id, r.order_id, to_char(r.received_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as received_at, r.received_by, (select name from team_members m where m.user_id = r.received_by limit 1) as receiver, r.created_by, r.needs_review, r.notes,
     (select json_agg(json_build_object('id', i.id, 'order_item_id', i.order_item_id, 'product_name', o.product_name, 'unit', o.unit, 'ok_quantity', trim_scale(i.ok_quantity)::text, 'missing_quantity', trim_scale(i.missing_quantity)::text,
-      'damaged_quantity', trim_scale(i.damaged_quantity)::text, 'reason', i.reason) order by o.position, o.id) from reception_items i join purchase_order_items o on o.id = i.order_item_id where i.reception_id = r.id) as items,
+      'damaged_quantity', trim_scale(i.damaged_quantity)::text, 'reason', i.reason, 'excess_quantity', trim_scale(i.excess_quantity)::text, 'excess_decision', i.excess_decision, 'excess_decided_by', i.excess_decided_by,
+      'excess_decider', (select name from team_members m where m.user_id = i.excess_decided_by limit 1), 'excess_decided_at', to_char(i.excess_decided_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) order by o.position, o.id) from reception_items i join purchase_order_items o on o.id = i.order_item_id where i.reception_id = r.id) as items,
     (select coalesce(json_agg(json_build_object('id', f.id, 'name', f.original_name, 'type', f.mime_type, 'status', f.status) order by f.created_at, f.id), '[]') from file_links l join files f on f.id = l.file_id where l.entity_type = 'reception' and l.entity_id = r.id) as files
   from receptions r`;
 
@@ -34,9 +38,9 @@ export async function insertReception(tx: Transaction, { organizationId, userId 
     values (${one.id}, ${organizationId}, ${userId}, ${one.order_id}, ${one.received_at}, ${one.received_by}, ${one.needs_review}, ${one.notes}) on conflict (id) do nothing`);
   if (rowCount !== 1) return false;
   await tx.execute(sql`
-    insert into reception_items (id, organization_id, created_by, reception_id, order_item_id, ok_quantity, missing_quantity, damaged_quantity, reason, total_cents)
-    select i.id, ${organizationId}, ${userId}, ${one.id}, i.order_item_id, i.ok_quantity, i.missing_quantity, i.damaged_quantity, i.reason, i.total_cents
-    from jsonb_to_recordset(${JSON.stringify(items)}::jsonb) as i(id uuid, order_item_id uuid, ok_quantity numeric, missing_quantity numeric, damaged_quantity numeric, reason text, total_cents bigint)`);
+    insert into reception_items (id, organization_id, created_by, reception_id, order_item_id, ok_quantity, missing_quantity, damaged_quantity, reason, excess_quantity, total_cents)
+    select i.id, ${organizationId}, ${userId}, ${one.id}, i.order_item_id, i.ok_quantity, i.missing_quantity, i.damaged_quantity, i.reason, i.excess_quantity, i.total_cents
+    from jsonb_to_recordset(${JSON.stringify(items)}::jsonb) as i(id uuid, order_item_id uuid, ok_quantity numeric, missing_quantity numeric, damaged_quantity numeric, reason text, excess_quantity numeric, total_cents bigint)`);
   return true;
 }
 
@@ -71,25 +75,35 @@ export async function saveOrderStatus(tx: Transaction, id: string, status: 'part
   await tx.execute(sql`update purchase_orders set status = ${status}, status_reason = ${reason} where id = ${id}`);
 }
 
-/** What is already owed for each line of an order, without VAT. */
+/** What is already owed for what was ordered in each line, without VAT. What came over the order is not in it. */
 export async function chargedOf(tx: Transaction, orderId: string): Promise<Map<string, bigint>> {
   const { rows } = await tx.execute<{ id: string; total: string }>(sql`select i.order_item_id as id, sum(i.total_cents)::text as total from reception_items i join receptions r on r.id = i.reception_id where r.order_id = ${orderId} group by i.order_item_id`);
   return new Map(rows.map(({ id, total }) => [id, BigInt(total)]));
 }
 
-/** The VAT of what was received so far, without the one that other receptions of the order already have. */
-export async function taxOwed(tx: Transaction, orderId: string): Promise<bigint> {
-  const { rows } = await tx.execute<{ total: string }>(sql`select coalesce(sum(p.tax_cents), 0)::text as total from payables p join receptions r on r.id = p.reception_id where r.order_id = ${orderId}`);
-  return BigInt(rows[0]!.total);
+/** What all the accounts of an order already add up to, also with what came over it and is owed. */
+export async function owedOf(tx: Transaction, orderId: string): Promise<{ subtotal: bigint; tax: bigint }> {
+  const { rows } = await tx.execute<{ subtotal: string; tax: string }>(sql`
+    select coalesce(sum(p.subtotal_cents), 0)::text as subtotal, coalesce(sum(p.tax_cents), 0)::text as tax from payables p join receptions r on r.id = p.reception_id where r.order_id = ${orderId}`);
+  return { subtotal: BigInt(rows[0]!.subtotal), tax: BigInt(rows[0]!.tax) };
+}
+
+/** Each reception has one account. What is added later opens again one that was paid. */
+export async function oweReception(tx: Transaction, { organizationId, userId }: Owner, id: string, { subtotal, tax }: { subtotal: bigint; tax: bigint }): Promise<void> {
+  if (subtotal + tax === 0n) return;
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    insert into payables as a (id, organization_id, created_by, supplier_id, reception_id, project_id, due_date, subtotal_cents, tax_cents, total_cents)
+    select gen_random_uuid(), ${organizationId}, ${userId}, d.supplier_id, r.id, d.project_id, (r.received_at at time zone c.timezone)::date + s.credit_days, ${subtotal}, ${tax}, ${subtotal + tax}
+    from receptions r join purchase_orders d on d.id = r.order_id join suppliers s on s.id = d.supplier_id join organizations c on c.id = r.organization_id where r.id = ${id}
+    on conflict (reception_id) do update set subtotal_cents = a.subtotal_cents + excluded.subtotal_cents, tax_cents = a.tax_cents + excluded.tax_cents, total_cents = a.total_cents + excluded.total_cents
+    returning id`);
+  await updateOwed(tx, rows[0]!.id);
 }
 
 /** A reception creates one debt with the supplier, and its cost goes once to the budget line of each material. Paying it later adds no cost. */
-export async function chargeReception(tx: Transaction, { organizationId, userId }: Owner, id: string, { subtotal, tax }: { subtotal: bigint; tax: bigint }): Promise<void> {
-  if (subtotal + tax === 0n) return;
-  await tx.execute(sql`
-    insert into payables (id, organization_id, created_by, supplier_id, reception_id, project_id, due_date, subtotal_cents, tax_cents, total_cents)
-    select gen_random_uuid(), ${organizationId}, ${userId}, d.supplier_id, r.id, d.project_id, (r.received_at at time zone c.timezone)::date + s.credit_days, ${subtotal}, ${tax}, ${subtotal + tax}
-    from receptions r join purchase_orders d on d.id = r.order_id join suppliers s on s.id = d.supplier_id join organizations c on c.id = r.organization_id where r.id = ${id}`);
+export async function chargeReception(tx: Transaction, { organizationId, userId }: Owner, id: string, money: { subtotal: bigint; tax: bigint }): Promise<void> {
+  if (money.subtotal + money.tax === 0n) return;
+  await oweReception(tx, { organizationId, userId }, id, money);
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
     select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, i.total_cents, 'reception_item', i.id
