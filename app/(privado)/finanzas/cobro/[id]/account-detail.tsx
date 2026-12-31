@@ -76,7 +76,7 @@ function Received({ payment: { transaction_id, paid_on, amount_cents, payment_me
         <p className="cc-note">{paymentMethods[payment_method]}</p>
         {cancelled_at && <p><Badge tone="neutral" icon="close">Cancelado</Badge> {cancel_reason}</p>}
       </div>
-      <div>
+      <div className="cc-paid__end">
         <strong>{money(amount_cents)}</strong>
         <Button variant="tertiary" aria-label={`Recibo del ${formatDay(paid_on)}`} onClick={onPrint}>Recibo</Button>
         {onCancel && <Button variant="tertiary" aria-label={`Cancelar el cobro del ${formatDay(paid_on)}`} onClick={onCancel}>Cancelar</Button>}

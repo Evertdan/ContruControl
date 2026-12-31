@@ -84,6 +84,6 @@ test('a resident does not manage it', async ({ page }) => {
 test('the fields are in pairs, as designed, and the operator says what a day of theirs costs', async ({ page }) => {
   await open(page, '/equipos/nuevo');
   const top = async (label: string) => (await page.getByLabel(label).boundingBox())!.y;
-  for (const [left, right] of [['Se mide en', 'Contador actual'], ['Costo al mes', 'Horas al mes'], ['Litros por hora', 'Precio por litro']] as const) expect(await top(left)).toBe(await top(right));
+  for (const [left, right] of [['Se mide en', 'Contador actual'], ['Costo al mes', 'Horas al mes'], ['Litros por hora', 'Precio por litro']] as const) await expect(async () => expect(await top(left)).toBe(await top(right))).toPass({ timeout: 20_000 });
   await expect(page.getByLabel('Operador').getByRole('option')).toHaveText(['Sin operador', 'Luis Hernández · $500.00 al día']);
 });

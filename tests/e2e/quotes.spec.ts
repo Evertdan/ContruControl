@@ -193,6 +193,14 @@ test('a desktop has its copy and its preview beside the title, and only you see 
     await expect(one).toHaveCount(1);
     await expect(page.locator('.cc-shell__title').getByText((await one.textContent())!)).toBeVisible({ visible: !isMobile });
   }
+  // A phone draws one line above the total row, and leaves out the columns without a total.
+  if (isMobile) {
+    const total = page.locator('tfoot tr');
+    await expect(total).toHaveCSS('border-top-width', '2px');
+    await expect(total.locator('td').first()).toHaveCSS('border-top-width', '0px');
+    await expect(total.locator('td:empty')).not.toHaveCount(0);
+    for (const cell of await total.locator('td:empty').all()) await expect(cell).toBeHidden();
+  }
 });
 
 async function openSend(page: Page, { hasFile }: { hasFile: boolean }) {

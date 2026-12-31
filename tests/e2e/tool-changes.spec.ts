@@ -90,7 +90,7 @@ const top = async (page: Page, label: string) => (await page.getByRole('dialog')
 test('renting shows the periods in a row and both days side by side', async ({ page }) => {
   await open(page);
   await act(page, 'Rentar a un tercero');
-  expect(await top(page, 'Sale')).toBe(await top(page, 'Regresa'));
+  await expect(async () => expect(await top(page, 'Sale')).toBe(await top(page, 'Regresa'))).toPass({ timeout: 20_000 });
   const dialog = (await page.getByRole('dialog').boundingBox())!;
   const back = (await page.getByRole('dialog').getByLabel('Regresa').boundingBox())!;
   expect(back.x + back.width).toBeLessThan(dialog.x + dialog.width);

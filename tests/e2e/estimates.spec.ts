@@ -1,9 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const one = (last: number, status: string, more = {}) => ({ id: `e${last}`, version: 1, folio: `EST-2026-000${last}`, status, project_id: 'p1', project_name: 'Casa García', client_name: 'Familia García', issue_date: '2026-01-22', due_date: '2026-01-29', total_cents: 30_044_00, is_overdue: false, ...more });
 const all = [one(4, 'sent', { project_name: 'Bodega Norte' }), one(3, 'approved'), one(2, 'approved', { is_overdue: true, due_date: '2026-01-20' }), one(1, 'draft', { folio: null })];
 const seen = (page: Page, text: string | RegExp) => page.getByText(text, typeof text === 'string' ? { exact: true } : {}).filter({ visible: true });
+
+/** What a badge is wider than what it says: only its own padding. */
+const slack = (badge: Locator) => badge.evaluate((one) => {
+  const words = document.createRange();
+  words.selectNodeContents(one);
+  return one.getBoundingClientRect().width - words.getBoundingClientRect().width;
+});
 
 async function open(page: Page, path: string, { rows = all as object[], role = 'accountant' } = {}) {
   const asked: URLSearchParams[] = [];
@@ -43,6 +50,7 @@ test('a project has its own, and a resident sees them without amounts', async ({
     const [row, first, last] = await Promise.all(['a', 'a > .cc-list__icon', 'a > svg:last-child'].map((part) => page.getByRole('list', { name: 'Estimaciones' }).locator(part).first().boundingBox()));
     expect(first!.x - row!.x, 'the icon opens the row').toBeLessThan(24);
     expect(row!.x + row!.width - last!.x - last!.width, 'the arrow closes it').toBeLessThan(24);
+    expect(await slack(page.getByRole('list', { name: 'Estimaciones' }).locator('.cc-badge').first()), 'as wide as its words').toBeLessThan(30);
   }
   await expect(page.getByRole('link', { name: 'Nueva estimación' })).toHaveAttribute('href', '/estimaciones/nueva?obra=p1');
 });

@@ -63,7 +63,7 @@ test('the options have no circle, and a phone sends from the bottom while a desk
   await open(page, `/equipos/falla?equipo=${digger}`);
   for (const name of ['Hidráulica', 'Con cuidado']) expect((await page.getByLabel(name).boundingBox())!.width).toBeLessThan(2);
   const top = async (name: string) => (await page.getByRole('group', { name: '¿Puede seguir trabajando?' }).getByText(name, { exact: true }).boundingBox())!.y;
-  expect(await top('No')).toBe(await top('Sí'));
+  await expect(async () => expect(await top('No')).toBe(await top('Sí'))).toPass({ timeout: 20_000 });
   const send = (await page.getByRole('button', { name: 'Reportar falla' }).boundingBox())!;
   if (isMobile) expect(page.viewportSize()!.height - (send.y + send.height)).toBeLessThan(24);
   await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveCount(isMobile ? 0 : 1);

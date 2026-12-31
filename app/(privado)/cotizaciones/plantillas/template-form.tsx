@@ -55,10 +55,10 @@ function TemplateForm({ template, onReload }: { template?: Template; onReload?: 
           <fieldset key={one.concept_id} className="cc-card cc-choices">
             <legend className="cc-hidden">{one.name}</legend>
             <div className="cc-member"><span className="cc-grow"><strong>{one.name}</strong><span className="cc-note cc-block">{one.category} · {one.unit}</span></span><Button variant="tertiary" aria-label={`Quitar ${one.name}`} onClick={() => setItems(items.filter((other) => other !== one))}>Quitar</Button></div>
-            <div className="cc-options">
+            <div className="cc-options cc-inset">
               {amounts.map(([key, label]) => <TextField key={key} label={label} inputMode="decimal" value={one[key]} error={fields[`items.${index}.${key}`]} onChange={(event) => change(index, { [key]: event.target.value })} />)}
             </div>
-            {fields[`items.${index}`] && <p className="cc-field__error" role="alert">{fields[`items.${index}`]}</p>}
+            {fields[`items.${index}`] && <p className="cc-field__error cc-inset" role="alert">{fields[`items.${index}`]}</p>}
           </fieldset>
         ))}
         <Button variant="secondary" onClick={() => setIsPicking(true)}>Agregar concepto</Button>

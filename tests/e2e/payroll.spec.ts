@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García' };
 const period = { id: 'a0000000-0000-4000-8000-000000000001', version: 1, project_id: garcia.id, project_name: garcia.name, starts_on: '2026-01-13', ends_on: '2026-01-27', status: 'draft' };
@@ -9,6 +9,12 @@ const jose = slip(1, 'José Martínez');
 const miguel = slip(2, 'Miguel Torres', { pay: pay({ full_days: 10, half_days: 3, overtime_hours: '0', gross_cents: 4_025_00, deductions_cents: 500_00, net_cents: 3_525_00 }) });
 const pedro = slip(3, 'Pedro Sánchez', { pay: null, missing_days: ['2026-01-24'] });
 const totalOf = (employees: ReturnType<typeof slip>[]) => employees.reduce((all, one) => all + (one.pay?.net_cents ?? 0), 0);
+/** What a badge is wider than what it says: only its own padding. */
+const slack = (badge: Locator) => badge.evaluate((one) => {
+  const words = document.createRange();
+  words.selectNodeContents(one);
+  return one.getBoundingClientRect().width - words.getBoundingClientRect().width;
+});
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const seen = (page: Page, text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
 
@@ -163,5 +169,8 @@ test('who cannot pay is not sent to sign, and each line of a phone opens its rec
   await page.reload();
   await expect(page.getByText(/Ya puedes pagar/)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Firmar recibos' })).toHaveCount(0);
-  if (isMobile) await expect(page.getByRole('link', { name: /José Martínez/ })).toHaveAttribute('href', '/personal/nomina/recibo/r1');
+  if (isMobile) {
+    await expect(page.getByRole('link', { name: /José Martínez/ })).toHaveAttribute('href', '/personal/nomina/recibo/r1');
+    expect(await slack(page.getByRole('list', { name: 'Personas' }).locator('.cc-badge'))).toBeLessThan(30);
+  }
 });

@@ -43,8 +43,8 @@ export function ClientBalances() {
           </section>
         </div>
       )}
-      {data && (
-        <div className="cc-only-desktop">
+      {data && data.data.length > 0 && (
+        <section className="cc-card cc-only-desktop">
           <DataTable
             caption="Contratado, cobrado y saldo de cada cliente" rows={data.data} rowKey={({ id }) => id} empty={null}
             columns={[
@@ -56,7 +56,7 @@ export function ClientBalances() {
               { key: 'action', header: 'Estado de cuenta', cell: send },
             ]}
           />
-        </div>
+        </section>
       )}
       {data && data.data.length === 0 && <Message title="Aún no hay clientes con obras o cobros" detail="Aquí verás cuánto contrató, pagó y debe cada uno." />}
       {data && data.data.length > 0 && <p className="cc-note">«Por cobrar» es lo que ya tiene una cuenta, no lo que falta por estimar.</p>}

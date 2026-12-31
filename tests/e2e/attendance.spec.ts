@@ -45,6 +45,7 @@ test('the week shows who has no list, and a day is corrected with its reason', a
   const server = await openWeek(page);
   await expect(page.getByText('A 1 persona le falta la lista de Sáb 24. Sin ella no se cierra la prenómina.')).toBeVisible();
   await expect(page.getByText('Dom 25')).toHaveCount(0);
+  await expect(page.getByText('Casa García · 19 ene 2026 al 24 ene 2026').filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /José Martínez, Lun 19/ })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Raúl Gómez, Sáb 24: Sin lista. Corregir' }).click();
@@ -91,6 +92,16 @@ test('a worker has their days with the totals', async ({ page }) => {
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Anteriores' }).click();
   await expect.poll(() => asked.at(-1)).toContain('from=2026-01-05&to=2026-01-18');
+});
+
+test('a week with work on Sunday ends on that Sunday', async ({ page }) => {
+  await enter(page);
+  const sunday = { date: '2026-01-25', id: 's', version: 1, day_fraction: '1', overtime_hours: '0', is_paid: false };
+  await page.route('**/api/attendance**', (route) => route.fulfill({ json: { days: week, employees: [{ ...jose, days: [sunday], missing: [] }] } }));
+  await page.goto('/personal/asistencia');
+  await expect(page.getByRole('link', { name: 'José Martínez' })).toBeVisible();
+  await expect(page.getByText('Casa García · 26 ene 2026 al 31 ene 2026').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByText(/^Casa García · .* al 25 ene 2026$/).filter({ visible: true })).toBeVisible();
 });
 
 test('the week leads to the payroll for who sees it, and says when nothing is missing', async ({ page }) => {

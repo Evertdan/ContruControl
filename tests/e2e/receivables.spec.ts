@@ -73,6 +73,9 @@ test('an account shows its payments and a reminder that the person can change', 
   const list = page.locator('ul.cc-divided');
   await expect(list).toHaveCSS('list-style-type', 'none');
   for (const side of ['margin-top', 'margin-bottom', 'padding-left']) await expect(list).toHaveCSS(side, '0px');
+  // The method keeps its whole word, and nothing leaves the row.
+  for (const method of await list.locator('p.cc-note').all()) expect((await method.boundingBox())!.height, 'one line').toBeLessThan(30);
+  expect(await list.evaluate((one) => one.scrollWidth - one.clientWidth)).toBeLessThanOrEqual(0);
   await page.getByRole('button', { name: 'Recordar por WhatsApp' }).click();
   const sheet = page.getByRole('dialog', { name: 'Recordar cobro' });
   await sheet.getByLabel('Mensaje').fill('Hola, ¿me confirmas?');

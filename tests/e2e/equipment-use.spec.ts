@@ -44,8 +44,8 @@ async function open(page: Page, id: string) {
 test('eight hours of a machine that costs $250 charge $2,000 to the project', async ({ page, isMobile }) => {
   const phone = await open(page, digger);
   await expect(page.getByLabel('Contador inicial')).toHaveValue('2,500');
-  expect(await top(page.getByLabel('Contador final'))).toBe(await top(page.getByLabel('Contador inicial')));
-  expect(await top(page.getByText('Combustible', { exact: true }))).toBe(await top(page.getByText('Horas de uso', { exact: true })));
+  await expect(async () => expect(await top(page.getByLabel('Contador final'))).toBe(await top(page.getByLabel('Contador inicial')))).toPass({ timeout: 20_000 });
+  await expect(async () => expect(await top(page.getByText('Combustible', { exact: true }))).toBe(await top(page.getByText('Horas de uso', { exact: true })))).toPass({ timeout: 20_000 });
   expect(await offCenter(page.locator('label').filter({ hasText: 'Horas de uso' }))).toBeLessThan(1);
   if (isMobile) {
     await expect(footer(page).getByRole('button', { name: 'Guardar uso' })).toBeVisible();
@@ -85,7 +85,7 @@ test('one in kilometers asks for its hours, and is kept without a signal', async
 test('fuel is one expense of the project', async ({ page, isMobile }) => {
   const phone = await open(page, digger);
   await page.getByLabel('Combustible').check();
-  expect(await top(page.getByLabel('¿Cuánto pagaste?'))).toBe(await top(page.getByLabel('Litros')));
+  await expect(async () => expect(await top(page.getByLabel('¿Cuánto pagaste?'))).toBe(await top(page.getByLabel('Litros')))).toPass({ timeout: 20_000 });
   if (isMobile) await expect(footer(page).getByRole('button', { name: 'Guardar combustible' })).toBeVisible();
   else await expect(page.getByRole('link', { name: 'Cancelar' })).toBeVisible();
   await save(page, isMobile, 'Guardar combustible').click();

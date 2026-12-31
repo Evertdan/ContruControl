@@ -60,7 +60,7 @@ export function Activity({ who: asked }: { who: string }) {
             {events.map((one) => {
               const place = placeOf(one.entity_type, one.entity_id, one.project_id);
               const text = (
-                <span><strong>{one.summary}</strong><span className="cc-note cc-block">{[one.author ?? 'Alguien del equipo', nameOf(one.project_id), clock.format(new Date(one.at))].filter(Boolean).join(' · ')}</span></span>
+                <span className="cc-grow"><strong>{one.summary}</strong><span className="cc-note cc-block">{[one.author ?? 'Alguien del equipo', nameOf(one.project_id), clock.format(new Date(one.at))].filter(Boolean).join(' · ')}</span></span>
               );
               return <li key={one.id}>{place ? <Link href={place}>{text}<Icon name="chevron" /></Link> : <div className="cc-member">{text}</div>}</li>;
             })}

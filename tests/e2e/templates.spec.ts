@@ -33,6 +33,8 @@ test('a template is created with concepts of the catalog and its rules', async (
   await page.getByRole('dialog').getByRole('button', { name: 'Muro de block' }).click();
   await page.getByLabel('Por m² de obra').fill('dos');
   await page.getByLabel('Por nivel').fill('3');
+  const [card, input] = await Promise.all([page.getByRole('group', { name: 'Muro de block' }).boundingBox(), page.getByLabel('Por nivel').boundingBox()]);
+  expect(card!.x + card!.width - input!.x - input!.width, 'the fields stay away from the edge').toBeGreaterThanOrEqual(12);
   await seen(page, 'button', 'Guardar plantilla').click();
   await expect(page.getByLabel('Por m² de obra')).toHaveAccessibleDescription(/6 decimales/);
   expect(await violations(page)).toEqual([]);

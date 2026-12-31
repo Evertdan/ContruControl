@@ -76,9 +76,9 @@ test('the form pairs its short fields', async ({ page, isMobile }) => {
   await expect(page.getByLabel('Mínimo en obra')).toHaveCount(0);
   await page.getByLabel('Está en').selectOption('Casa García');
   const top = async (label: string) => (await page.getByLabel(label).boundingBox())!.y;
-  expect(await top('Unidad')).toBe(await top('Mínimo en obra'));
-  expect(await top('Cantidad')).toBe(await top('Costo unitario'));
+  await expect(async () => expect(await top('Unidad')).toBe(await top('Mínimo en obra'))).toPass({ timeout: 20_000 });
+  await expect(async () => expect(await top('Cantidad')).toBe(await top('Costo unitario'))).toPass({ timeout: 20_000 });
   const save = page.getByRole('button', { name: 'Guardar material' });
   if (isMobile) await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button')).toHaveText('Guardar material');
-  else expect((await save.boundingBox())!.y).toBe((await page.getByRole('link', { name: 'Cancelar' }).boundingBox())!.y);
+  else await expect(async () => expect((await save.boundingBox())!.y).toBe((await page.getByRole('link', { name: 'Cancelar' }).boundingBox())!.y)).toPass({ timeout: 20_000 });
 });

@@ -171,6 +171,8 @@ test('a project is created once with its client, its advance and its people', as
   await page.getByLabel('Anticipo %').fill('12,5');
   await page.getByLabel('Gerente').selectOption('María Pérez');
   await page.getByLabel('Residente').selectOption('Luis Hernández');
+  const tops = await Promise.all(['Inicio', 'Días'].map(async (label) => (await page.getByLabel(label).boundingBox())!.y));
+  expect(tops[1], 'the hint under one field does not move the other').toBe(tops[0]);
   await expect(page.getByRole('button', { name: 'Crear obra' }).filter({ visible: true })).toHaveCount(1);
   if (!isMobile) await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/proyectos');
   await expect(page.getByRole('heading', { name: 'Datos' })).toBeVisible({ visible: !isMobile });
@@ -197,6 +199,8 @@ test('the data of a project is edited with its version', async ({ page }) => {
   await page.goto(`/proyectos/${garcia.id}`);
   await page.getByRole('link', { name: 'Editar datos' }).click();
   await expect(page.getByLabel('Nombre')).toHaveValue('Casa García');
+  const tops = await Promise.all(['Inicio', 'Días'].map(async (label) => (await page.getByLabel(label).boundingBox())!.y));
+  expect(tops[1], 'the hint under one field does not move the other').toBe(tops[0]);
   await page.getByLabel('Días').fill('120');
   await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
   await expect(page).toHaveURL(`/proyectos/${garcia.id}`);
