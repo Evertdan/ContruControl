@@ -363,6 +363,10 @@ CREATE TABLE quotes (LIKE _base INCLUDING ALL,
   -- Precio fijado desde el simulador. NULL: el subtotal es la suma de renglones.
   target_subtotal_cents bigint CHECK (target_subtotal_cents > 0),
   subtotal_cents bigint NOT NULL DEFAULT 0 CHECK (subtotal_cents >= 0),
+  -- Exenta no es 0 %: es un tipo aparte. El IVA de sus materiales es costo y nunca llega al cliente.
+  tax_kind text NOT NULL DEFAULT 'general' CHECK (tax_kind IN ('general','exempt')),
+  material_share numeric(9,6) CHECK (material_share BETWEEN 0 AND 1),
+  material_tax_rate numeric(9,6) CHECK (material_tax_rate >= 0),
   tax_rate numeric(9,6) NOT NULL,
   tax_cents bigint NOT NULL DEFAULT 0 CHECK (tax_cents >= 0),
   total_cents bigint NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
@@ -375,6 +379,8 @@ CREATE TABLE quotes (LIKE _base INCLUDING ALL,
   UNIQUE (organization_id, folio),
   CHECK (subtotal_cents = items_cents + rounding_cents),
   CHECK (total_cents = subtotal_cents + tax_cents),
+  CHECK (tax_kind = 'general' OR tax_rate = 0),
+  CHECK (num_nonnulls(material_share, material_tax_rate) = CASE tax_kind WHEN 'exempt' THEN 2 ELSE 0 END),
   CHECK (target_subtotal_cents IS NULL OR subtotal_cents = target_subtotal_cents),
   CHECK (status IN ('draft','cancelled') OR (folio IS NOT NULL AND client_id IS NOT NULL)),
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id)
@@ -416,6 +422,8 @@ CREATE TABLE projects (LIKE _base INCLUDING ALL,
   contract_cents bigint NOT NULL CHECK (contract_cents > 0),
   -- Ajuste por redondeo heredado de la cotización; se cobra en la última estimación.
   rounding_cents bigint NOT NULL DEFAULT 0,
+  -- El de su cotización. Una obra exenta guarda la tasa en cero.
+  tax_kind text NOT NULL DEFAULT 'general' CHECK (tax_kind IN ('general','exempt')),
   tax_rate numeric(9,6) NOT NULL,
   advance_rate numeric(9,6) NOT NULL DEFAULT 0 CHECK (advance_rate BETWEEN 0 AND 1),
   start_date date NOT NULL,
@@ -425,6 +433,7 @@ CREATE TABLE projects (LIKE _base INCLUDING ALL,
   status_reason text,
   -- Un gasto o una captura sin red anterior a este momento se acepta aunque la obra esté detenida.
   status_changed_at timestamptz,
+  CHECK (tax_kind = 'general' OR tax_rate = 0),
   FOREIGN KEY (organization_id, client_id) REFERENCES clients(organization_id, id),
   FOREIGN KEY (organization_id, quote_id) REFERENCES quotes(organization_id, id)
 );

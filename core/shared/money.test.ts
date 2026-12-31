@@ -9,6 +9,15 @@ test('quote: 25 % markup and 16 % VAT', () => {
   expect(q).toMatchObject({ cost: 42_500_000n, profit: 10_625_000n, subtotal: 53_125_000n, tax: 8_500_000n, total: 61_625_000n, rounding: 0n });
   expect(m.marginBp(q.subtotal, q.cost)).toBe(2000n);
 });
+test('exempt quote: the VAT of the materials is a cost, and the client pays none', () => {
+  const burden = m.materialBurden('0.6', vat);
+  const q = m.quote([{ quantity: '1', unitCost: 42_500_000n }], '0.25', '0', undefined, burden);
+  expect(q).toMatchObject({ materialTax: 4_080_000n, cost: 46_580_000n, profit: 11_645_000n, subtotal: 58_225_000n, tax: 0n, total: 58_225_000n, rounding: 0n });
+  expect(m.marginBp(q.subtotal, q.cost)).toBe(2000n);
+  // It is part of each price: the lines that the client reads add up without an adjustment.
+  const lines = m.quote([{ quantity: '3', unitCost: 100n }, { quantity: '1', unitCost: 200n }], '0.25', '0', undefined, burden).lines;
+  expect(lines.map((one) => one.unitPrice)).toEqual([137n, 274n]);
+});
 test('simulator: margin, suggested price and maximum cost', () => {
   expect(m.marginBp(500_000n, 424_000n)).toBe(1520n);
   expect(m.priceForMargin(424_000n, '0.25')).toBe(565_334n);

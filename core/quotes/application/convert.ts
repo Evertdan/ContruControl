@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { stayWithinPlan } from '@/core/billing/application/subscription';
 import { AppError } from '@/core/shared/errors';
-import { mul } from '@/core/shared/money';
+import { materialBurden, mul } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { openAdvance } from '@/core/projects/application/open-advance';
 import { projectMembers, projectName as name, workFields } from '@/core/projects/application/project-input';
@@ -54,14 +54,23 @@ export async function convertQuote(person: AuthContext, quoteId: string, input: 
     const owner = { organizationId, userId, projectId };
     await createProject(tx, owner, {
       client_id: quote.client_id!, quote_id: quote.id, name: projectName, location: fields.location, start_date: fields.start_date, execution_days: fields.execution_days,
-      contract_cents: quote.subtotal_cents, rounding_cents: quote.rounding_cents, tax_rate: quote.tax_rate, advance_rate: quote.advance_rate, payment_terms: quote.payment_terms,
+      contract_cents: quote.subtotal_cents, rounding_cents: quote.rounding_cents, tax_kind: quote.tax_kind, tax_rate: quote.tax_rate, advance_rate: quote.advance_rate, payment_terms: quote.payment_terms,
     });
     await stayWithinPlan(tx, organizationId, 'projects');
     await addMembers(tx, owner, members);
-    const items = (await quoteItems(tx, quote.id)).map((item): BudgetItem => ({
-      category: item.category ?? 'General', name: item.name, unit: item.unit, quantity: item.quantity, unit_cost_cents: item.unit_cost_cents, unit_price_cents: item.unit_price_cents,
-      total_cost_cents: Number(mul(BigInt(item.unit_cost_cents), item.quantity)), total_price_cents: item.total_cents,
-    }));
+    // The VAT of the materials of an exempt project is part of what it costs.
+    const burden = quote.material_share === null ? '0' : materialBurden(quote.material_share, quote.material_tax_rate!);
+    const withMaterialTax = (cost: bigint) => cost + mul(cost, burden);
+    // Rounded on what the lines add up to, as in the quote: the budget costs the same to the cent.
+    let soFar = 0n;
+    const items = (await quoteItems(tx, quote.id)).map((item): BudgetItem => {
+      const before = soFar;
+      soFar += mul(BigInt(item.unit_cost_cents), item.quantity);
+      return {
+        category: item.category ?? 'General', name: item.name, unit: item.unit, quantity: item.quantity, unit_cost_cents: Number(withMaterialTax(BigInt(item.unit_cost_cents))), unit_price_cents: item.unit_price_cents,
+        total_cost_cents: Number(withMaterialTax(soFar) - withMaterialTax(before)), total_price_cents: item.total_cents,
+      };
+    });
     await addBudget(tx, owner, items);
     await recordChange(tx, { ...owner, action: 'project.create', entityType: 'project', entityId: projectId, summary: `Creó la obra ${projectName} desde la cotización ${quote.folio}.` });
 

@@ -17,6 +17,7 @@ import { measure } from '@/core/shared/measure';
 import { formatMxn, mul } from '@/core/shared/money';
 import { toPercent } from '@/core/shared/percent';
 import { permissions } from '@/core/shared/permissions';
+import { type TaxKind, taxLabel, withTax } from '@/core/shared/tax-kind';
 import { type QuoteStatus, StatusBadge } from '../quote-status';
 import { Convert } from './convert';
 import { Duplicate } from './duplicate';
@@ -25,7 +26,7 @@ import { Reject } from './reject';
 import { Remind } from './remind';
 import { type Tracking, TrackingCard } from './tracking';
 
-type Quote = SavedQuote & { /** A manager only changes the quotes they created. */ can_update: boolean; tracking?: Tracking; status: QuoteStatus; folio: string | null; expires_on: string | null; tax_rate: string; margin_bp: number | null } & Record<'cost_cents' | 'profit_cents' | 'rounding_cents' | 'subtotal_cents' | 'tax_cents' | 'total_cents', number>;
+type Quote = SavedQuote & { /** A manager only changes the quotes they created. */ can_update: boolean; tracking?: Tracking; status: QuoteStatus; folio: string | null; expires_on: string | null; tax_kind?: TaxKind; material_tax_cents?: number; tax_rate: string; margin_bp: number | null } & Record<'cost_cents' | 'profit_cents' | 'rounding_cents' | 'subtotal_cents' | 'tax_cents' | 'total_cents', number>;
 const money = (cents: number) => formatMxn(BigInt(cents));
 
 export function QuoteDetail({ id }: { id: string }) {
@@ -64,9 +65,9 @@ export function QuoteDetail({ id }: { id: string }) {
         <>
           {notice && <Alert tone="success">{notice}</Alert>}
           {problem && <Alert tone="error">{problem.message}</Alert>}
-          <section className="cc-card cc-hero" aria-label="Total con IVA">
+          <section className="cc-card cc-hero" aria-label={`Total${withTax(quote.tax_kind)}`}>
             <h2>{quote.project_name}</h2>
-            <p>Total con IVA</p>
+            <p>Total{withTax(quote.tax_kind)}</p>
             <p><strong className="cc-amount">{money(quote.total_cents)}</strong></p>
             {quote.expires_on && <p className="cc-note">Válida hasta el {formatDay(quote.expires_on)}</p>}
             <StatusBadge status={quote.status} />
@@ -76,11 +77,12 @@ export function QuoteDetail({ id }: { id: string }) {
               <h2 id="only-you">Solo tú ves esto</h2>
               <dl className="cc-totals">
                 <dt>Costo</dt><dd>{money(quote.cost_cents)}</dd>
+                {quote.tax_kind === 'exempt' && <><dt>Incluye IVA de los materiales</dt><dd>{money(quote.material_tax_cents ?? 0)}</dd></>}
                 <dt>Utilidad, {toPercent(quote.markup_rate)} % sobre costo</dt><dd>{money(quote.profit_cents)}</dd>
                 <dt>Margen sobre venta</dt><dd>{quote.margin_bp === null ? '—' : `${quote.margin_bp / 100} %`}</dd>
                 {quote.rounding_cents !== 0 && <><dt>Ajuste por redondeo</dt><dd>{money(quote.rounding_cents)}</dd></>}
                 <dt>Subtotal</dt><dd>{money(quote.subtotal_cents)}</dd>
-                <dt>IVA {toPercent(quote.tax_rate)} %</dt><dd>{money(quote.tax_cents)}</dd>
+                <dt>{taxLabel(quote)}</dt><dd>{money(quote.tax_cents)}</dd>
               </dl>
             </section>
             <section className="cc-card cc-company__main">
@@ -89,7 +91,7 @@ export function QuoteDetail({ id }: { id: string }) {
                 columns={[
                   { key: 'name', header: 'Concepto', total: <strong>Total sin IVA</strong>, cell: (one) => <strong>{one.name}</strong> },
                   { key: 'quantity', header: 'Cantidad', numeric: true, cell: (one) => measure(one.quantity, one.unit) },
-                  { key: 'cost', header: 'Costo', numeric: true, total: <strong>{money(quote.cost_cents)}</strong>, cell: (one) => formatMxn(mul(BigInt(one.unit_cost_cents), one.quantity)) },
+                  { key: 'cost', header: 'Costo', numeric: true, total: <strong>{money(quote.cost_cents - (quote.material_tax_cents ?? 0))}</strong>, cell: (one) => formatMxn(mul(BigInt(one.unit_cost_cents), one.quantity)) },
                   { key: 'price', header: 'Precio al cliente', numeric: true, total: <strong>{money(quote.subtotal_cents)}</strong>, cell: (one) => money(one.total_cents) },
                 ]}
               />

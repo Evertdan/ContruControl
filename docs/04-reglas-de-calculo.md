@@ -33,21 +33,27 @@ const sum = (values: bigint[]): bigint => values.reduce((a, b) => a + b, 0n);
 const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 
 // ---------- Cotización
+/** Lo que el IVA de los materiales suma a cada peso de costo en una obra exenta: 60 % de material con 16 % es "0.096". */
+export const materialBurden = (share: string, taxRate: string): string => decimalText(mul(dec(share), taxRate));
+
 export function quote(
   items: { quantity: string; unitCost: bigint }[],
   markup: string,
   taxRate: string,
   targetSubtotal?: bigint,
+  burden = '0',
 ) {
   const lines = items.map((i) => {
-    const unitPrice = divRound(i.unitCost * (SCALE + dec(markup)), SCALE);
+    const unitPrice = divRound(i.unitCost * (SCALE + dec(burden)) * (SCALE + dec(markup)), SCALE * SCALE);
     return { unitPrice, cost: mul(i.unitCost, i.quantity), total: mul(unitPrice, i.quantity) };
   });
-  const cost = sum(lines.map((l) => l.cost));
+  const itemsCost = sum(lines.map((l) => l.cost));
+  const materialTax = mul(itemsCost, burden);
+  const cost = itemsCost + materialTax;
   const itemsTotal = sum(lines.map((l) => l.total));
   const subtotal = targetSubtotal ?? itemsTotal;
   const tax = mul(subtotal, taxRate);
-  return { lines, cost, itemsTotal, rounding: subtotal - itemsTotal, subtotal, profit: subtotal - cost, tax, total: subtotal + tax };
+  return { lines, materialTax, cost, itemsTotal, rounding: subtotal - itemsTotal, subtotal, profit: subtotal - cost, tax, total: subtotal + tax };
 }
 
 /** Utilidad sobre costo que corresponde a un precio; se trunca a 6 decimales. */
@@ -150,6 +156,7 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Caso | Entrada | Resultado |
 | --- | --- | --- |
 | Cotización | Costo $425,000; 25 % sobre costo; IVA 16 % | Utilidad $106,250; subtotal $531,250; IVA $85,000; total $616,250 |
+| Cotización exenta | Costo $425,000; 60 % de material; 25 % sobre costo | IVA de materiales $40,800; costo $465,800; utilidad $116,450; total $582,250, exento de IVA |
 | Margen equivalente | Los mismos valores | 20.00 % sobre venta |
 | Simulador | Costo $4,240; precio $5,000 | Margen 15.20 % |
 | Precio sugerido | Costo $4,240; margen 25 % | $5,653.34 |
@@ -180,12 +187,12 @@ La pantalla del simulador puede mostrar el precio sugerido sin centavos ($5,653)
 
 ### Cotización
 
-- **Costo:** suma de costo unitario por cantidad.
+- **Costo:** suma de costo unitario por cantidad. En una cotización exenta incluye el IVA de los materiales.
 - **Utilidad sobre costo:** porcentaje que captura el usuario. Se incluye dentro de cada precio unitario.
 - **Margen sobre venta:** utilidad entre subtotal. Solo informativo.
 - **Plantilla:** cantidad = fija + por m² × superficie + por nivel × niveles. Al cambiar m² o niveles solo se recalculan renglones que nadie editó a mano.
 - **Desde el simulador:** `utilidad = precio / costo − 1`, truncada a 6 decimales, y el precio se guarda en `target_subtotal_cents`. La diferencia por redondeo se imprime como "Ajuste por redondeo" si no es cero.
-- **Precio fijo:** cambiar conceptos, cantidades, costos o utilidad quita `target_subtotal_cents` y el subtotal vuelve a ser la suma de renglones. La app lo avisa antes de guardar.
+- **Precio fijo:** cambiar conceptos, cantidades, costos, utilidad o tipo de IVA quita `target_subtotal_cents` y el subtotal vuelve a ser la suma de renglones. La app lo avisa antes de guardar.
 - **Precio menor al costo:** el simulador lo muestra con margen negativo, pero no permite convertirlo.
 - **Al crear la obra:** el contrato es el subtotal, incluido el ajuste. El ajuste pasa a `projects.rounding_cents`. Un concepto sin partida entra a "General".
 - El precio del simulador se considera **sin IVA**.
@@ -213,6 +220,12 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 
 ### IVA
 
+- Cada cotización y cada obra guardan su tipo: **General**, con la tasa de la empresa, o **Exenta**. La obra copia el de su cotización. Lo guardado antes de esta regla es General.
+- Exenta no es 0 %: su tasa se guarda en cero, pero los documentos dicen «Exento de IVA».
+- En una cotización exenta, el IVA de los materiales es costo: costo × parte de material × tasa. Se reparte en el precio de todos los conceptos, y la utilidad se calcula sobre el costo con ese IVA. Al crear la obra pasa a su presupuesto. El cliente no ve la parte de material ni su IVA.
+- El tipo solo cambia en borrador: una cotización enviada queda como está.
+- Lo que viene del simulador es General; se puede cambiar en el borrador.
+- Una IA preparó estas reglas a petición del dueño. **Antes de cobrar a clientes, debe revisarlas un contador titulado** ([decisión 0004](decisiones/0004-reglas-del-product-owner.md)).
 - Los montos de contrato, costo, presupuesto y utilidad se guardan **sin IVA**.
 - Lo que se cobra y paga se guarda **con IVA** y su desglose.
 - En un gasto la persona captura el **total pagado** y si tiene factura. El servidor calcula el resto.
@@ -226,7 +239,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 
 ### Anticipos
 
-- Al crear una obra con anticipo mayor a cero se crea una cuenta por cobrar: contrato × porcentaje, más IVA. Vence el día de inicio y se puede ajustar.
+- Al crear una obra con anticipo mayor a cero se crea una cuenta por cobrar: contrato × porcentaje, más IVA si la obra es General. Vence el día de inicio y se puede ajustar.
 - Un anticipo adicional se registra a mano como otra cuenta de tipo `advance`.
 - El saldo por amortizar es lo **cobrado** de los anticipos, sin IVA y con el ISR retenido, menos lo ya amortizado.
 - El IVA en el anticipo y en su amortización es un supuesto; falta la confirmación del contador.
@@ -274,4 +287,4 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 
 ## Validación externa pendiente
 
-Un contador debe confirmar antes de los sprints indicados: hora extra conforme a la Ley Federal del Trabajo (Sprint 8), tratamiento del IVA en anticipos y su amortización (Sprint 9) y acreditamiento de IVA en gastos (Sprint 6).
+Un contador debe confirmar antes de los sprints indicados: hora extra conforme a la Ley Federal del Trabajo (Sprint 8), tipo de IVA de cada obra y su tratamiento en anticipos y amortización (Sprint 9) y acreditamiento de IVA en gastos (Sprint 6).

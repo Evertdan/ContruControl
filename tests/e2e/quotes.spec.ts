@@ -49,6 +49,14 @@ async function openQuote(page: Page, state: string, role = 'manager') {
   await page.goto(`/cotizaciones/${quote.id}`);
 }
 
+test('an exempt quote says so, and its cost tells the VAT of the materials', async ({ page }) => {
+  await openQuote(page, 'draft');
+  await page.route(`**/api/quotes/${quote.id}`, (route) => route.fulfill({ json: { ...quote, client_id: garcia.id, tax_kind: 'exempt', tax_rate: '0', material_tax_cents: 40_800_00, cost_cents: 465_800_00, profit_cents: 116_450_00, tax_cents: 0, subtotal_cents: 582_250_00, total_cents: 582_250_00 } }));
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Total, exento de IVA' })).toContainText('$582,250.00');
+  for (const text of ['Exento de IVA', 'Incluye IVA de los materiales', '$40,800.00', '$465,800.00']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+});
+
 test('a sent quote is copied for another client, and the copy opens to edit it', async ({ page }) => {
   await openQuote(page, 'sent');
   await expect(page.getByText('$616,250.00')).toBeVisible();

@@ -29,6 +29,14 @@ test('the client reads the quote without an account', async ({ page }) => {
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
+test('an exempt quote says so, also before accepting it', async ({ page }) => {
+  await open(page, { json: { ...quote, tax_kind: 'exempt', tax_rate: '0', tax_cents: 0, subtotal_cents: 58_225_000, total_cents: 58_225_000 } });
+  await expect(page.getByText('Exento de IVA', { exact: true })).toBeVisible();
+  await expect(page.getByText('IVA 0 %')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Aceptar cotización' }).click();
+  await expect(page.getByText('Avisaremos a Constructora López que aceptas $582,250.00, exento de IVA.')).toBeVisible();
+});
+
 test('an answered quote says so, with its adjustment and notes', async ({ page }) => {
   await open(page, { json: { ...quote, status: 'accepted', rounding_cents: -34, notes: 'No incluye permisos.' } });
   await expect(page.getByText('Aceptaste esta cotización. Constructora López te contactará para iniciar.')).toBeVisible();

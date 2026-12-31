@@ -10,11 +10,12 @@ import { LoadingList, LoadProblem, Message, StatePanel } from '@/components/ui/s
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { quoteMessage } from '@/core/quotes/domain/quote-message';
+import { type TaxKind, withTax } from '@/core/shared/tax-kind';
 import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import type { QuoteStatus } from '../../quote-status';
 
-type Quote = { id: string; status: QuoteStatus; folio: string | null; expires_on: string | null; client_id: string | null; project_name: string; total_cents: number };
+type Quote = { id: string; status: QuoteStatus; folio: string | null; expires_on: string | null; client_id: string | null; project_name: string; total_cents: number; tax_kind?: TaxKind };
 type Client = { name: string; contact_name?: string | null; phone?: string | null };
 /** What is ready to leave: the link always, and the file if this phone could download it. */
 type Package = { url: string; quote: Quote; file?: File };
@@ -96,7 +97,7 @@ export function SendQuote({ id }: { id: string }) {
       )}
       {now && !sent && (
         <>
-          <section className="cc-card" aria-label="Total con IVA">
+          <section className="cc-card" aria-label={`Total${withTax(now.tax_kind)}`}>
             <h2>{now.project_name}</h2>
             <p>{quote?.client_id ? person?.name : 'Sin cliente'}</p>
             <p><strong className="cc-amount">{money(now.total_cents)}</strong></p>

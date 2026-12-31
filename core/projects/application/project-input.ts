@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { taxKinds } from '@/core/shared/tax-kind';
 import { optional, parsed, requiredText, text } from '@/lib/server/fields';
 
 const days = 'Escribe de 1 a 730 días.';
@@ -22,6 +23,7 @@ export const newProject = z.strictObject({
   ...about,
   contract_cents: z.int(amount).positive(amount).max(100_000_000_000_00, 'Revisa el importe: es demasiado grande.'),
   advance_rate: rate.default('0'),
+  tax_kind: z.enum(taxKinds, 'Elige el tipo de IVA.').default('general'),
   description: notes.description.default(null),
   payment_terms: notes.payment_terms.default(null),
   members: projectMembers,

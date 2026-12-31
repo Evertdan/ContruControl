@@ -5,6 +5,7 @@ import { formatPhone } from '@/core/shared/contact';
 import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { toPercent } from '@/core/shared/percent';
+import { taxLabel } from '@/core/shared/tax-kind';
 
 type Item = PublicQuote['items'][number];
 const money = (cents: number) => formatMxn(BigInt(cents));
@@ -45,7 +46,7 @@ export function QuoteDocument({ quote, isPreview = false }: { quote: ShownQuote;
         <dl>
           {quote.rounding_cents !== 0 && <><dt>Ajuste por redondeo</dt><dd>{money(quote.rounding_cents)}</dd></>}
           <dt>Subtotal</dt><dd>{money(quote.subtotal_cents)}</dd>
-          <dt>IVA {Number((Number(quote.tax_rate) * 100).toFixed(4))} %</dt><dd>{money(quote.tax_cents)}</dd>
+          <dt>{taxLabel(quote)}</dt><dd>{money(quote.tax_cents)}</dd>
           <dt>Total</dt><dd>{money(quote.total_cents)}</dd>
         </dl>
         <footer>

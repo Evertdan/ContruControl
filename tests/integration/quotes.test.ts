@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as duplicate } from '@/app/api/quotes/[id]/duplicate/route';
 import { GET, PATCH } from '@/app/api/quotes/[id]/route';
 import { POST } from '@/app/api/quotes/route';
 import type { Role } from '@/core/shared/permissions';
@@ -137,4 +138,41 @@ test('a manager sees every quote and edits only their own', async () => {
   expect((await GET(request('GET'), on(id))).status).toBe(403);
   await as('admin', await createCompany(db));
   expect([(await GET(request('GET'), on(id))).status, (await edit(id, { version: 1, ...body, client_id: null })).status]).toEqual([404, 404]);
+});
+
+const exempt = { tax_kind: 'exempt', material_share: '0.60' };
+test('an exempt quote adds the VAT of its materials to the cost and charges none', async () => {
+  const body = { id: randomUUID(), ...data(), ...exempt };
+  const first = await create(body);
+  expect(first).toMatchObject({ status: 201, body: {
+    tax_kind: 'exempt', material_share: '0.6', material_tax_rate: '0.16', material_tax_cents: 4_080_000, cost_cents: 46_580_000, profit_cents: 11_645_000, margin_bp: 2000,
+    tax_rate: '0', subtotal_cents: 58_225_000, tax_cents: 0, total_cents: 58_225_000, rounding_cents: 0, items: [{ unit_cost_cents: 42_500_000, unit_price_cents: 58_225_000 }],
+  } });
+  await db.execute(sql`update organizations set tax_rate = 0.08 where id = ${company.id}`);
+  expect(await create(body)).toEqual({ status: 200, body: first.body });
+  expect((await create({ ...body, tax_kind: 'general' })).status).toBe(409);
+  expect((await create({ ...body, id: randomUUID(), material_share: null })).body.error.fields).toEqual({ material_share: 'Escribe qué parte del costo es material, de 0 a 100 %.' });
+  expect((await create({ ...body, id: randomUUID(), tax_kind: 'zero', material_share: '1.1' })).body.error.fields).toEqual({ tax_kind: 'Elige el tipo de IVA.', material_share: 'Escribe qué parte del costo es material, de 0 a 100 %.' });
+});
+
+test('a draft changes its kind of VAT with the rate it had, and drops a fixed price', async () => {
+  const id = randomUUID();
+  const body = { ...data(), validity_days: 30 };
+  expect((await create({ id, ...body })).body).toMatchObject({ tax_kind: 'general', material_share: null, material_tax_cents: 0 });
+  await db.execute(sql`update organizations set tax_rate = 0.08 where id = ${company.id}`);
+  await run(sql`update quotes set target_subtotal_cents = 53125100, subtotal_cents = 53125100, rounding_cents = 100, tax_cents = 8500016, total_cents = 61625116 where id = ${id}`);
+  expect((await edit(id, { version: 2, ...body, ...exempt })).body).toMatchObject({ target_subtotal_cents: null, total_cents: 58_225_000 });
+  // A screen that was already open does not know the kind: it stays.
+  expect((await edit(id, { version: 3, ...body, notes: 'Otra nota' })).body).toMatchObject({ version: 4, tax_kind: 'exempt', material_share: '0.6', total_cents: 58_225_000 });
+  expect((await edit(id, { version: 4, ...body, tax_kind: 'general' })).body).toMatchObject({ tax_kind: 'general', material_share: null, material_tax_rate: null, tax_rate: '0.16', total_cents: 61_625_000 });
+});
+
+test('a copy keeps the kind of VAT, and a sent quote does not change it', async () => {
+  const id = randomUUID();
+  await create({ id, ...data(), ...exempt });
+  const copy = await duplicate(request('POST', { id: randomUUID(), client_id: client }), on(id));
+  expect(await copy.json()).toMatchObject({ tax_kind: 'exempt', material_share: '0.6', total_cents: 58_225_000 });
+  await run(sql`update quotes set status = 'sent', folio = 'COT-2026-0001' where id = ${id}`);
+  expect((await edit(id, { version: 2, ...data(), validity_days: 30, tax_kind: 'general' })).body.error.code).toBe('INVALID_TRANSITION');
+  expect((await run(sql`select tax_kind, total_cents::int as total from quotes where id = ${id}`)).rows).toEqual([{ tax_kind: 'exempt', total: 58_225_000 }]);
 });

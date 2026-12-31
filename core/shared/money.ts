@@ -48,21 +48,27 @@ export function templateQuantity(rule: TemplateRule, surface: string, levels: nu
   return `${units / 10_000n}.${(units % 10_000n).toString().padStart(4, '0')}`.replace(/\.?0+$/, '');
 }
 
+/** What the VAT of the materials adds to each peso of cost when the work is exempt: 60 % of materials at 16 % is "0.096". */
+export const materialBurden = (share: string, taxRate: string): string => decimalText(mul(dec(share), taxRate));
+
 export function quote(
   items: { quantity: string; unitCost: bigint }[],
   markup: string,
   taxRate: string,
   targetSubtotal?: bigint,
+  burden = '0',
 ) {
   const lines = items.map((item) => {
-    const unitPrice = divRound(item.unitCost * (SCALE + dec(markup)), SCALE);
+    const unitPrice = divRound(item.unitCost * (SCALE + dec(burden)) * (SCALE + dec(markup)), SCALE * SCALE);
     return { unitPrice, cost: mul(item.unitCost, item.quantity), total: mul(unitPrice, item.quantity) };
   });
-  const cost = sum(lines.map((line) => line.cost));
+  const itemsCost = sum(lines.map((line) => line.cost));
+  const materialTax = mul(itemsCost, burden);
+  const cost = itemsCost + materialTax;
   const itemsTotal = sum(lines.map((line) => line.total));
   const subtotal = targetSubtotal ?? itemsTotal;
   const tax = mul(subtotal, taxRate);
-  return { lines, cost, itemsTotal, rounding: subtotal - itemsTotal, subtotal, profit: subtotal - cost, tax, total: subtotal + tax };
+  return { lines, materialTax, cost, itemsTotal, rounding: subtotal - itemsTotal, subtotal, profit: subtotal - cost, tax, total: subtotal + tax };
 }
 
 /** Markup over cost that matches a price, truncated to 6 decimals and without the zeros that add nothing, as it is saved. */

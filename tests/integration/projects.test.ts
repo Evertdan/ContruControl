@@ -49,7 +49,7 @@ test('a project that already started is created once, with its people and one ad
   await run(sql`update organizations set tax_rate = 0.08 where id = ${company.id}`);
   const sent = { ...base(), advance_rate: '0.30', description: ' Dos niveles ', members: [resident, resident] };
   const { id, members: _, ...fields } = sent;
-  const record = { ...fields, id, version: 1, status: 'active', status_reason: null, status_changed_at: null, client_name: 'Familia Ortega', quote_id: null, description: 'Dos niveles', payment_terms: null, rounding_cents: 0, tax_rate: '0.08', advance_rate: '0.3' };
+  const record = { ...fields, id, version: 1, status: 'active', status_reason: null, status_changed_at: null, client_name: 'Familia Ortega', quote_id: null, description: 'Dos niveles', payment_terms: null, rounding_cents: 0, tax_kind: 'general', tax_rate: '0.08', advance_rate: '0.3' };
   expect(await create(sent)).toEqual({ status: 201, body: record });
   // The phone lost the answer and asks again, after the company changed its tax.
   await run(sql`update organizations set tax_rate = 0.16 where id = ${company.id}`);
@@ -69,6 +69,16 @@ test('a project that already started is created once, with its people and one ad
   expect(activity.rows).toEqual([{ summary: 'Creó la cuenta por cobrar del anticipo de Casa Ortega.' }, { summary: 'Creó la obra Casa Ortega.' }]);
 });
 
+test('an exempt project created by hand has an advance without VAT', async () => {
+  const sent = { ...base(), tax_kind: 'exempt', advance_rate: '0.5' };
+  const first = await create(sent);
+  expect(first).toMatchObject({ status: 201, body: { tax_kind: 'exempt', tax_rate: '0' } });
+  expect(await create(sent)).toEqual({ status: 200, body: first.body });
+  expect((await create({ ...sent, tax_kind: 'general' })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect((await create({ ...base(), tax_kind: 'zero' })).body.error.fields).toEqual({ tax_kind: 'Elige el tipo de IVA.' });
+  expect((await run(sql`select tax_cents::int as tax, total_cents::int as total from receivables where project_id = ${sent.id}`)).rows).toEqual([{ tax: 0, total: 24_000_000 }]);
+});
+
 test('without an advance there is no account, and each wrong field says what to do', async () => {
   const { body } = await create(base());
   expect((await run(sql`select 1 from receivables where project_id = ${body.id}`)).rows).toEqual([]);
@@ -86,7 +96,7 @@ test('without an advance there is no account, and each wrong field says what to 
 
 test('manager and resident see only their projects, and the resident sees no amounts', async () => {
   const { body } = await create({ ...base(), payment_terms: '30 % de anticipo' });
-  const hidden = ['contract_cents', 'rounding_cents', 'tax_rate', 'advance_rate', 'payment_terms'];
+  const hidden = ['contract_cents', 'rounding_cents', 'tax_kind', 'tax_rate', 'advance_rate', 'payment_terms'];
   for (const [role, sees] of [['admin', 2], ['accountant', 2], ['manager', 0], ['resident', 0]] as const) {
     await as(role);
     const { status, body: found } = await search();
