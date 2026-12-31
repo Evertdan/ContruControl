@@ -14,7 +14,7 @@ export const useOffline = () => useContext(Context);
 
 /** Sends what is waiting and downloads what changed while the app is open. */
 export function SyncProvider({ children }: { children: ReactNode }) {
-  const { userId, organization: { id: organizationId } } = useMember();
+  const { userId, organization: { id: organizationId }, isOffline, reload } = useMember();
   const [offline, setOffline] = useState<Offline>({ syncNow: () => {} });
   useEffect(() => {
     let isCurrent = true;
@@ -33,6 +33,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }, () => { if (isCurrent) setOffline({ isUnavailable: true, syncNow: () => {} }); });
     return () => { isCurrent = false; end(); };
   }, [userId, organizationId]);
+  // The server answers again although the device never lost its network, so the browser said nothing.
+  useEffect(() => { if (offline.state === 'synced' && isOffline) reload(); }, [offline.state, isOffline, reload]);
   return <Context value={offline}>{children}</Context>;
 }
 
