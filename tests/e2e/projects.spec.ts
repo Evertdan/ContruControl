@@ -129,6 +129,24 @@ test('a project without a budget says so in place of the estimated profit', asyn
   await expect(page.locator('.cc-facts__total', { hasText: 'Utilidad estimada' })).toContainText('Sin presupuesto');
 });
 
+test('a cancelled project shows what came in, went out and is owed, and an active one what its profit leaves out', async ({ page }) => {
+  await enter(page);
+  let [one, amounts]: object[] = [detail, { ...money, extras_cents: 45_000_00 }];
+  await page.route(`**/api/projects/${garcia.id}`, (route) => route.fulfill({ json: one }));
+  await page.route(`**/api/projects/${garcia.id}/summary`, (route) => route.fulfill({ json: amounts }));
+  await page.route(`**/api/projects/${garcia.id}/members`, (route) => route.fulfill({ json: { version: 3, members: [maria] } }));
+  await page.goto(`/proyectos/${garcia.id}`);
+  await expect(page.getByText('No suma $45,000.00 de trabajos que se cobran aparte del contrato.')).toBeVisible();
+  one = { ...detail, status: 'cancelled', status_reason: 'El cliente se fue', is_out_of_step: false };
+  amounts = { ...money, status: 'cancelled', is_out_of_step: false, estimated_profit_cents: null, extras_cents: 45_000_00, owed: { receivable_cents: 12_000_00, payable_cents: 7_500_00 } };
+  await page.goto(`/proyectos/${garcia.id}`);
+  const result = page.getByRole('region', { name: 'Resultado, con IVA' });
+  for (const text of ['Cobrado$300,000.00', 'Gastado$200,000.00', 'Por cobrar$12,000.00', 'Por pagar$7,500.00']) await expect(result).toContainText(text);
+  await expect(result).toContainText('Hay 2 gastos por autorizar');
+  await expect(page.getByText(/Utilidad estimada|Flujo de efectivo/)).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('a resident sees the project without money, and one of somebody else is not found', async ({ page }) => {
   await enter(page, 'resident');
   const asked: string[] = [];

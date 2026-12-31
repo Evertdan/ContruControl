@@ -133,6 +133,23 @@ test('the panel shows the flow of a period next to the one before', async () => 
   expect((await panel(january)).status).toBe(403);
 });
 
+test('a cancelled project says what came in, went out and is still owed, and no estimated profit', async () => {
+  await plan(425_000_00);
+  await movement('income', 300_000_00);
+  await movement('expense', 200_000_00);
+  const debt = (fields: object) => add('receivables', { debtor_name: 'Familia García', source_type: 'other', description: 'Barda', project_id: company.project, due_date: '2026-01-01', subtotal_cents: 100_00, tax_cents: 16_00, total_cents: 116_00, ...fields });
+  await debt({ paid_cents: 16_00, status: 'partial' });
+  await debt({ status: 'cancelled' });
+  await add('payables', { supplier_id: await add('suppliers', { name: 'Ferretería' }), project_id: company.project, due_date: '2026-01-01', subtotal_cents: 50_00, tax_cents: 8_00, total_cents: 58_00 });
+  const active = (await summary()).body;
+  // What is charged apart from the contract is not in the estimated profit.
+  expect(active).toMatchObject({ estimated_profit_cents: 106_250_00, extras_cents: 100_00 });
+  expect(active).not.toHaveProperty('owed');
+  await run(sql`update projects set status = 'cancelled', status_reason = 'El cliente se fue' where id = ${company.project}`);
+  await as('manager');
+  expect((await summary()).body).toMatchObject({ estimated_profit_cents: null, cash: { in_cents: 300_000_00, out_cents: 200_000_00 }, owed: { receivable_cents: 100_00, payable_cents: 58_00 } });
+});
+
 test('the panel shows what is owed today, whatever the period', async () => {
   const debt = (fields: object) => add('receivables', { debtor_name: 'Familia García', source_type: 'other', description: 'Renta', project_id: company.project, due_date: '2020-01-01', subtotal_cents: 100_00, total_cents: 100_00, ...fields });
   await debt({ paid_cents: 40_00, status: 'partial' });

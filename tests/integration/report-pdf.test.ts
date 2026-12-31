@@ -108,10 +108,13 @@ describe('of a project and of a client', () => {
     const collected = await read(project({ with_collected: true }));
     for (const part of ['Contrato $1,160,000.00', 'Cobrado $500,000.00', 'Cobrado del contrato: 43 %']) expect(collected).toContain(part);
     expect(collected).not.toMatch(/Utilidad|Presupuesto|uso interno/);
+    const active = await read(project({ with_costs: true }));
+    for (const part of ['Solo para uso interno', 'Presupuesto $709.30', 'Utilidad estimada $999,290.70']) expect(active).toContain(part);
     await run(sql`update projects set status = 'cancelled' where id = ${company.project}`);
     expect(await read(project({ with_collected: true, note: 'Cancelada' }))).toContain('Cobrado $500,000.00');
-    const inside = await read(project({ with_costs: true }));
-    for (const part of ['Solo para uso interno', 'Presupuesto $709.30', 'Utilidad estimada $999,290.70']) expect(inside).toContain(part);
+    const inside = await read(project({ with_costs: true, note: 'Cancelada' }));
+    for (const part of ['Solo para uso interno', 'Cobrado $500,000.00', 'Gastado $0.00', 'Por cobrar $0.00', 'Por pagar $0.00']) expect(inside).toContain(part);
+    expect(inside).not.toContain('Utilidad');
   });
 
   test('the report has the two latest photos of the project, only for who can see them', async () => {

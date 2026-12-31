@@ -1,12 +1,18 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { authorizeProject, permissions } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
-import { projectMoney } from '@/db/finance';
+import { chargedApart, owed, projectMoney } from '@/db/finance';
 import { progressOf } from '@/db/progress';
 import { projectResults } from '@/db/reports';
 import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { estimatedProfit } from '../domain/profit';
+
+/** What the client still owes of a project, and what it owes to its suppliers. */
+export async function owedOf(tx: Transaction, project_id: string) {
+  const [receivable, payable] = [await owed(tx, 'receivables', null, { project_id }), await owed(tx, 'payables', null, { project_id })];
+  return { receivable_cents: receivable.total_cents, payable_cents: payable.total_cents };
+}
 
 /** The money of a project, with the profit that it would leave and how much of it was done and collected. */
 export async function readProjectSummary(tx: Transaction, id: string) {
@@ -37,7 +43,9 @@ export async function getProjectSummary(person: AuthContext, asked: string, db: 
     if (!permissions['project.read_costs'][person.role]) return work;
     const { cash_in_cents, cash_out_cents, ...costs } = await readProjectSummary(tx, id);
     return {
-      ...work, ...costs,
+      ...work, ...costs, extras_cents: await chargedApart(tx, id),
+      // It will not be finished, so there is nothing to estimate: what counts is the money that moved and what is missing.
+      ...(status === 'cancelled' && { estimated_profit_cents: null, owed: await owedOf(tx, id) }),
       available_cents: costs.budget_cents - costs.spent_cents - costs.committed_cents,
       cash: { in_cents: cash_in_cents, out_cents: cash_out_cents, flow_cents: cash_in_cents - cash_out_cents },
     };
