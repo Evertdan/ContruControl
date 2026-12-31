@@ -14,6 +14,7 @@ import { addDays, formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../movement-status';
 import { type Payment, stateOf, type WholeAccount } from '../account';
+import { LateAdvanceNotice } from '../late-advance';
 import { Remind } from '../remind';
 import { Cancel } from './cancel';
 import { EditAccount } from './edit-account';
@@ -37,6 +38,7 @@ export function AccountDetail({ id }: { id: string }) {
       {status !== undefined && status !== 404 && !account && <LoadProblem status={status} title="No pudimos cargar la cuenta" onRetry={reload} />}
       {account && state && (
         <>
+          {account.late_advance && account.late_advance.collected_cents > 0 && <LateAdvanceNotice late={account.late_advance} />}
           <section className="cc-card" aria-label="Saldo">
             <Badge {...state}>{state.label}</Badge>
             <dl className="cc-facts">

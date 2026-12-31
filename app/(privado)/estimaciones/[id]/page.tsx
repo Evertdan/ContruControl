@@ -3,6 +3,6 @@ import { EstimateDetail } from './estimate-detail';
 
 export const metadata: Metadata = { title: 'Estimación · ContruControl' };
 
-export default async function EstimatePage({ params }: { params: Promise<{ id: string }> }) {
-  return <EstimateDetail id={(await params).id} />;
+export default async function EstimatePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ cancelar?: string | string[] }> }) {
+  return <EstimateDetail id={(await params).id} isCancelling={(await searchParams).cancelar === '1'} />;
 }

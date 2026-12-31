@@ -258,7 +258,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - El saldo por amortizar es lo **cobrado** de los anticipos, sin IVA y con el ISR retenido, menos lo ya amortizado.
 - El IVA de una estimación es (estimación − anticipo descontado) × la tasa de la obra. En una obra exenta, el anticipo, las estimaciones y todo lo que se cobra van sin IVA, y los documentos dicen «Exento de IVA». Una obra General de una empresa con tasa 0 dice «IVA 0 %».
 - La última estimación descuenta todo el anticipo pendiente, sin importar su porcentaje y sin pasar de lo que vale. Es la que llega al contrato: completar un presupuesto que se captura por partes no basta. Si después de ella queda anticipo, la pantalla lo avisa.
-- Si se cobra anticipo después de guardar la última, hay que guardarla de nuevo antes de enviarla. Lo que se cobra después de enviarla ya no se descuenta.
+- Si se cobra anticipo después de guardar la última, hay que guardarla de nuevo antes de enviarla. Lo que se cobra después de enviarla ya no se descuenta: la app avisa que el cliente pagaría de más y ofrece cancelar esa estimación para hacerla de nuevo, si la obra sigue activa, la estimación no tiene cobros y todavía puede descontar algo. Volver a cobrar un anticipo que ya se descontó, porque el primer cobro no llegó, no da aviso.
 - El IVA en el anticipo y en su amortización es un supuesto. Un contador titulado debe revisar estas reglas antes de cobrar a clientes.
 
 ### Material

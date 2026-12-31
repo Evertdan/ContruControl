@@ -101,3 +101,38 @@ test('who corrects incomes cancels a payment with its reason, and the client owe
   await expect(page.getByRole('link', { name: 'Registrar cobro' })).toBeVisible();
   expect(server.sent.at(-1)).toMatchObject({ body: { version: 1, reason: 'El banco lo rechazó' } });
 });
+
+test('an advance that no estimate can return is warned before and after collecting it, and offers to cancel the last one', async ({ page }) => {
+  const server = await open(page, '/finanzas/cobro/r1', 'manager');
+  Object.assign(server.account, { late_advance: { estimate_id: 'e9', folio: 'EST-2026-0009', collected_cents: 0, obstacle: null } });
+  await page.goto('/finanzas/cobro/r1/registrar');
+  await expect(page.getByText('La última estimación, EST-2026-0009, ya se envió sin descontar este anticipo. Si lo cobras, tu cliente pagaría de más.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // The server answers what it is worth after collecting it.
+  Object.assign(server.account, { late_advance: { estimate_id: 'e9', folio: 'EST-2026-0009', collected_cents: 25_900_00, obstacle: null } });
+  await page.getByRole('button', { name: 'Registrar cobro' }).click();
+  await expect(page.getByText('Cobro registrado')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Cancelar EST-2026-0009' })).toHaveAttribute('href', '/estimaciones/e9?cancelar=1');
+  await expect(page.getByText('Cancélala y hazla de nuevo: descontará el anticipo hasta donde alcance su importe.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // It stays in the account until it is solved.
+  await page.goto('/finanzas/cobro/r1');
+  await expect(page.getByText('La última estimación, EST-2026-0009, se envió sin descontar $25,900.00 que ya cobraste de anticipo, sin contar el IVA. Tu cliente pagaría de más.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Cancelar EST-2026-0009' })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+for (const [who, role, obstacle, said] of [
+  ['an accountant', 'accountant', null, 'Pide a un gerente o a un Admin que la cancele para hacerla de nuevo.'],
+  ['a project that takes no more estimates', 'manager', 'project', 'La obra no está activa, así que no se puede hacer otra estimación. Acuerda la diferencia con tu cliente.'],
+  ['a last estimate with payments', 'manager', 'payments', 'Esa estimación ya tiene cobros, así que no se puede cancelar. Acuerda la diferencia con tu cliente.'],
+  ['a last estimate that returns all it can', 'manager', 'full', 'Esa estimación ya descuenta todo lo que vale. Acuerda la diferencia con tu cliente.'],
+] as const) {
+  test(`${who}: the late advance is told and nothing is offered`, async ({ page }) => {
+    const server = await open(page, '/finanzas/cobro/r1', role);
+    Object.assign(server.account, { late_advance: { estimate_id: 'e9', folio: 'EST-2026-0009', collected_cents: 100_00, obstacle } });
+    await page.goto('/finanzas/cobro/r1');
+    await expect(page.getByText(said)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Cancelar EST-2026-0009' })).toHaveCount(0);
+  });
+}

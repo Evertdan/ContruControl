@@ -20,9 +20,12 @@ import { Photos } from './photos';
 import { SignatureSheet } from './signature-sheet';
 
 /** What was built, what it is worth and what the client answered. A resident sees no amount. */
-export function EstimateDetail({ id }: { id: string }) {
+export function EstimateDetail({ id, isCancelling = false }: { id: string; isCancelling?: boolean }) {
+  const [isAsked, setIsAsked] = useState(isCancelling);
   const { status, data: estimate, reload } = useLoad<Estimate>(`/api/estimates/${id}`);
   const project = useLoad<{ name: string }>(estimate ? `/api/projects/${estimate.project_id}` : '/api/me').data;
+  // Once: neither a change that arrives later nor opening the page again asks for it.
+  const forget = () => { setIsAsked(false); window.history.replaceState(null, '', window.location.pathname); };
   const [isPrinting, setIsPrinting] = useState(false);
   const seesMoney = estimate?.total_cents !== undefined;
   const title = estimate ? (estimate.folio ?? 'Borrador') : 'Estimación';
@@ -64,7 +67,7 @@ export function EstimateDetail({ id }: { id: string }) {
               <Photos estimate={estimate} onChange={reload} />
             </div>
           </div>
-          <Decide key={estimate.version + estimate.status} estimate={estimate} onChange={reload} />
+          <Decide key={estimate.version + estimate.status} estimate={estimate} isCancelling={isAsked} onAsked={forget} onChange={reload} />
           {isPrinting && <PdfSheet title="Estimación en PDF" address={`/api/estimates/${id}/pdf`} gone="No encontramos esta estimación." name={[title, project?.name].filter(Boolean).join(' ')} onClose={() => setIsPrinting(false)} />}
         </>
       )}

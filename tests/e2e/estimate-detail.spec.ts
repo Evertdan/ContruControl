@@ -79,6 +79,24 @@ test('one with payments is not cancelled, and says why', async ({ page }) => {
   await expect(sheet.getByText(server.refuse)).toBeVisible();
 });
 
+test('it opens asking to cancel it when a late advance sends here, and only once', async ({ page }) => {
+  const server = await open(page, {}, 'manager');
+  await page.goto('/estimaciones/e1?cancelar=1');
+  const sheet = page.getByRole('dialog', { name: 'Cancelar estimación' });
+  await expect(sheet.getByLabel('Motivo')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // Whoever goes back is not asked again, although it is read again.
+  await sheet.getByRole('button', { name: 'Volver' }).click();
+  await expect(page).toHaveURL('/estimaciones/e1');
+  await page.reload();
+  await page.getByRole('button', { name: 'Cancelar estimación' }).click();
+  await sheet.getByLabel('Motivo').fill('Se cobró un anticipo después');
+  await sheet.getByRole('button', { name: 'Cancelar estimación' }).click();
+  await expect(page.getByText('Cancelada', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  expect(server.sent).toMatchObject([{ path: 'cancel', body: { reason: 'Se cobró un anticipo después' } }]);
+});
+
 test('a resident only edits the own draft, without amounts', async ({ page }) => {
   const items = base.items.map(({ total_cents: _, ...one }) => one);
   const hidden = { subtotal_cents: undefined, amortization_cents: undefined, tax_cents: undefined, total_cents: undefined, items, signatures: [] };

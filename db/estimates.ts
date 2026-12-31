@@ -65,6 +65,21 @@ export async function estimatedMoney(tx: Transaction, projectId: string, except?
   return { amortized: BigInt(rows[0]!.amortized), subtotal: BigInt(rows[0]!.subtotal), rounding: rows[0]!.rounding };
 }
 
+/** Why another estimate cannot take its place: the project takes no more, it has payments, or it already returns all that it is worth. */
+export type RedoObstacle = 'project' | 'payments' | 'full';
+/** The one that closed the contract, when none is left to save again and return an advance. */
+export async function closingEstimate(tx: Transaction, projectId: string): Promise<{ id: string; folio: string; obstacle: RedoObstacle | null } | undefined> {
+  const { rows } = await tx.execute<{ id: string; folio: string; obstacle: RedoObstacle | null }>(sql`
+    select e.id, e.folio, case when p.status <> 'active' then 'project'
+      when exists (select 1 from receivables r where r.source_type = 'estimate' and r.source_id = e.id and r.paid_cents > 0) then 'payments'
+      when e.amortization_cents >= e.subtotal_cents then 'full' end as obstacle
+    from estimates e join projects p on p.id = e.project_id
+    where p.id = ${projectId} and e.status in ('sent', 'approved', 'paid') and not exists (select 1 from estimates o where o.project_id = p.id and o.status in ('draft', 'rejected'))
+      and (select sum(subtotal_cents) from estimates o where o.project_id = p.id and o.status <> 'cancelled') >= p.contract_cents
+    order by e.created_at desc, e.id limit 1`);
+  return rows[0];
+}
+
 /** Whether what the estimates already took from a concept is more than this. */
 export async function isBelowEstimated(tx: Transaction, itemId: string, { quantity, total_price_cents }: { quantity: string; total_price_cents: number }): Promise<boolean> {
   const { rows } = await tx.execute<{ below: boolean }>(sql`
