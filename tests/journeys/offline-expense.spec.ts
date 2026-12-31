@@ -38,6 +38,8 @@ test('an expense with its photo without a signal, its upload, the authorization 
   await resident.getByRole('radio', { name: 'Materiales' }).check();
   await resident.getByLabel('Descripción').fill(description);
   await resident.getByLabel('¿Tienes factura?').selectOption('Sí, IVA $480.19');
+  // Over $2,000 in cash its VAT would be a cost too.
+  await resident.getByLabel('Forma de pago').selectOption('Transferencia');
   await resident.getByLabel('Partida (opcional)').selectOption('Obra negra');
   const receipts = resident.getByRole('region', { name: 'Comprobantes' });
   await receipts.getByLabel(isMobile ? 'Tomar foto' : 'Elegir archivo').setInputFiles(photo);

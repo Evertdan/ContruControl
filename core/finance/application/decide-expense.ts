@@ -7,7 +7,7 @@ import { database, type Database } from '@/db/client';
 import { notify } from '@/db/notifications';
 import { findProject } from '@/db/projects';
 import { withOrganization } from '@/db/tenant';
-import { chargeProject, saveExpenseDecision, type Expense } from '@/db/transactions';
+import { chargeProject, isFuelExpense, saveExpenseDecision, type Expense } from '@/db/transactions';
 import { readFields, text } from '@/lib/server/fields';
 import { findExpense } from './expenses';
 
@@ -25,7 +25,7 @@ export async function decideExpense(person: AuthContext, id: string, input: unkn
   return withOrganization(db, organizationId, async (tx) => {
     // The project is locked first, in the same order as when an expense is saved.
     const { project_id } = await findExpense(tx, person, id);
-    if (project_id) await findProject(tx, project_id, true);
+    const project = project_id ? await findProject(tx, project_id, true) : undefined;
     const expense = await findExpense(tx, person, id, true);
     if (!reaches(person, 'expense.approve', { projectId: expense.project_id, createdBy: expense.created_by })) throw new AppError('FORBIDDEN', 'Este gasto lo autoriza un Admin.');
     const reason = answer.decision === 'rejected' ? answer.reason : null;
@@ -36,7 +36,7 @@ export async function decideExpense(person: AuthContext, id: string, input: unkn
     // Someone moved it to another project while this waited: that project is not locked.
     if (expense.version !== answer.version || expense.project_id !== project_id) throw new AppError('VERSION_CONFLICT', 'Alguien cambió este gasto. Revisa los datos actuales.', undefined, expense);
     await saveExpenseDecision(tx, expense.id, { status: answer.decision, reason, userId });
-    if (!reason && project_id) await chargeProject(tx, { organizationId, userId }, expense);
+    if (!reason && project) await chargeProject(tx, { organizationId, userId }, expense, { tax_kind: project.tax_kind, is_fuel: await isFuelExpense(tx, expense.id) });
     await recordChange(tx, {
       organizationId, userId, projectId: project_id ?? undefined, action: 'expense.approve', entityType: 'expense', entityId: expense.id,
       summary: `${reason ? 'Rechazó' : 'Autorizó'} el gasto ${expense.folio}: ${expense.description}.`,

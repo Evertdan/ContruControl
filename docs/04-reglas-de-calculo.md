@@ -175,6 +175,11 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Renta de herramienta | 10 días; $500 por semana | 2 semanas × $500 = $1,000 |
 | Gasto con factura | Total $9,250; IVA 16 % | Subtotal $7,974.14; IVA $1,275.86 |
 | Gasto sin factura | Total $9,250 | Subtotal $9,250; IVA $0 |
+| Costo de un gasto | $1,160 con factura y transferencia, obra con 16 % | Carga $1,000 a la obra |
+| Costo en obra exenta | $1,160 con factura y transferencia | Carga $1,160 |
+| Costo sin factura | $1,160 | Carga $1,160 |
+| Costo pagado en efectivo | $3,480 con factura | Carga $3,480; con $2,000 exactos cargaría $1,724.14 |
+| Combustible en efectivo | $580 con factura | Carga $580 |
 | Anticipo | Contrato $531,250; 50 %; IVA 16 % | Subtotal $265,625; IVA $42,500; total $308,125 |
 | Cobro en 3 partes | Cuenta de $100 (subtotal $86.21); pagos de $33.33, $33.33 y $33.34 | Los subtotales suman $86.21 y el IVA $13.79 |
 | Cobro con ISR retenido | Cuenta de $11,600 (subtotal $10,000); recibe $11,475 y le retienen $125 | Pagada; ingreso de $11,475: subtotal $9,875 e IVA $1,600 |
@@ -230,12 +235,17 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - El tipo solo cambia en borrador: una cotización enviada queda como está.
 - Lo que viene del simulador es General; se puede cambiar en el borrador.
 - Una IA preparó estas reglas a petición del dueño. **Antes de cobrar a clientes, debe revisarlas un contador titulado** ([decisión 0004](decisiones/0004-reglas-del-product-owner.md)).
-- Los montos de contrato, costo, presupuesto y utilidad se guardan **sin IVA**.
+- Los montos de contrato, presupuesto y utilidad se guardan **sin IVA**. El costo solo incluye el IVA que la empresa no recupera.
 - Lo que se cobra y paga se guarda **con IVA** y su desglose.
 - En un gasto la persona captura el **total pagado** y si tiene factura. El servidor calcula el resto.
 - Un gasto sin factura tiene IVA cero: su costo es el total pagado.
 - Con factura, el IVA propuesto sale de separar el total con la tasa de la empresa. Se puede corregir para igualar la factura, por ejemplo si incluye productos con tasa 0 %; debe ser menor al total.
-- Un gasto con factura carga a la obra el subtotal. Se supone que la empresa acredita el IVA; falta la confirmación del contador.
+- Un gasto carga a la obra el subtotal solo si se cumplen las tres condiciones; si falla una, carga el total (`core/shared/cost-vat.ts`):
+  1. La obra cobra IVA.
+  2. Hay factura.
+  3. Se pagó con transferencia, cheque o tarjeta. El efectivo solo sirve hasta $2,000 de total, y nunca para combustible.
+- La app solo sabe que un gasto es combustible si se registró como carga en la ficha de un equipo; la copia que lo corrige también cuenta. Tampoco detecta una compra dividida en varios gastos.
+- El movimiento conserva su subtotal y su IVA; lo que cambia es el costo de la obra. Un gasto por autorizar muestra lo que costará. Cancelar devuelve exactamente lo que se cargó, y lo registrado antes de esta regla no cambia.
 - Un pago parcial se separa en proporción a su cuenta con `splitPayment`. El último se lleva la diferencia, así que la suma siempre coincide.
 - El ISR que retiene el cliente se captura en pesos junto con el cobro; la app no lo calcula. Lo recibido más lo retenido se separa con `splitPayment` y la retención se resta del subtotal, así que el IVA queda completo.
 - La retención baja el saldo y deja pagada la cuenta, pero no es ingreso: no suma a lo cobrado ni al flujo, y se muestra aparte. Lo recibido más lo retenido no supera el saldo.

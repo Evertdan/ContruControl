@@ -1,6 +1,8 @@
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
+import { costOf } from '@/core/shared/cost-vat';
 import { isDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
+import type { TaxKind } from '@/core/shared/tax-kind';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
 import type { Kind, Saved } from './records';
@@ -49,12 +51,23 @@ export async function companyDays(tx: Transaction, organizationId: string, stopp
   return rows[0]!;
 }
 
+/** Whether an expense is a load of fuel of a machine, or a copy that corrects one: a copy only knows what it replaces. */
+export const isFuel = (id: SQL) => sql`exists (
+  with recursive origin as (
+    select id, replaces_id, source_type, source_id from transactions where id = ${id}
+    union all select o.id, o.replaces_id, o.source_type, o.source_id from transactions o join origin on o.id = origin.replaces_id)
+  select 1 from origin join equipment_events e on e.id = origin.source_id where origin.source_type = 'equipment_event' and e.type = 'fuel')`;
+export async function isFuelExpense(tx: Transaction, id: string): Promise<boolean> {
+  const { rows } = await tx.execute<{ is_fuel: boolean }>(sql`select ${isFuel(sql`${id}::uuid`)} as is_fuel`);
+  return rows[0]!.is_fuel;
+}
+
 type Owner = { organizationId: string; userId: string };
-/** Charges an approved expense to its project, without VAT. The unique source prevents charging it twice. */
-export async function chargeProject(tx: Transaction, { organizationId, userId }: Owner, expense: { id: string } & ExpenseFields): Promise<void> {
+/** Charges an approved expense to its project, with the VAT that is not recovered. The unique source prevents charging it twice. */
+export async function chargeProject(tx: Transaction, { organizationId, userId }: Owner, expense: { id: string } & ExpenseFields, of: { tax_kind: TaxKind; is_fuel: boolean }): Promise<void> {
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
-    values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${expense.project_id}, ${expense.budget_category_id}, ${expense.category}, ${expense.occurred_on}, ${expense.subtotal_cents}, 'transaction', ${expense.id})`);
+    values (${crypto.randomUUID()}, ${organizationId}, ${userId}, ${expense.project_id}, ${expense.budget_category_id}, ${expense.category}, ${expense.occurred_on}, ${costOf({ ...expense, ...of })}, 'transaction', ${expense.id})`);
 }
 
 export async function saveExpenseDecision(tx: Transaction, id: string, { status, reason, userId }: { status: 'approved' | 'rejected'; reason: string | null; userId: string }): Promise<void> {

@@ -15,10 +15,10 @@ const firstName = (name: string | null) => name?.split(/\s+/)[0] ?? 'quien lo re
 export const canDecide = ({ type, status, created_by, required_approver, project_id }: Detail, { userId, role }: { userId: string; role: Role }): boolean =>
   type === 'expense' && status === 'pending' && (role === 'admin' || (role === 'manager' && required_approver === 'manager' && created_by !== userId && project_id !== null));
 
-/** What approving it does to its line of the budget. The amounts of a budget do not have VAT. */
-export function Impact({ movement: { budget_line: line, subtotal_cents } }: { movement: Detail }) {
+/** What approving it does to its line of the budget, with what it will cost. */
+export function Impact({ movement: { budget_line: line, total_cents, cost_cents = total_cents } }: { movement: Detail }) {
   if (!line) return null;
-  const [over, after] = [line.spent_cents - line.budget_cents, line.spent_cents + subtotal_cents - line.budget_cents];
+  const [over, after] = [line.spent_cents - line.budget_cents, line.spent_cents + cost_cents - line.budget_cents];
   return (
     <section className="cc-card cc-section" aria-labelledby="impact">
       <h2 id="impact">Impacto en {line.name}</h2>

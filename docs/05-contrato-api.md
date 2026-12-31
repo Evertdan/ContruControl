@@ -148,7 +148,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | Ruta | Uso |
 | --- | --- |
 | `CRUD /api/transactions` | Gastos e ingresos; un gasto se edita por autorizar o rechazado. La lista se filtra con `type`, `status`, `category`, `project_id`, `budget_category_id`, `from`, `to`, `min_cents`, `max_cents` y `q`, que busca en la descripción y el folio |
-| `POST /api/transactions/:id/decide` | Aprobar o rechazar. Cuerpo: `version`, `decision` (`approved` o `rejected`) y, al rechazar, `reason`. `GET /api/transactions/:id` trae `names` (obra, proveedor, quien registró y quien decidió) y `budget_line`, con el presupuesto y lo ejercido de la partida, para quien ve costos |
+| `POST /api/transactions/:id/decide` | Aprobar o rechazar. Cuerpo: `version`, `decision` (`approved` o `rejected`) y, al rechazar, `reason`. `GET /api/transactions/:id` trae `names` (obra, proveedor, quien registró y quien decidió) y `budget_line`, con el presupuesto y lo ejercido de la partida, para quien ve costos. Si espera autorización, trae también `cost_cents`: lo que se cargará a la obra |
 | `POST /api/transactions/:id/resubmit` | De rechazado a por autorizar. Recibe el gasto corregido completo, con `version`; `PATCH /api/transactions/:id` recibe lo mismo, de Admin o contador |
 | `POST /api/transactions/:id/request-correction` | Cancela un gasto aprobado y crea su copia por corregir, que es la respuesta. Cuerpo: `version`, `wrong` (`amount`, `project`, `budget_category` o `receipt`) y `note` opcional |
 | `POST /api/transactions/:id/cancel` | Cancelar un gasto autorizado o un ingreso. Cuerpo: `version` y `reason`. Lo hace Admin o contador, y el costo regresa a la obra |
