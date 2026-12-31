@@ -833,6 +833,7 @@ ruta	POST /api/purchase-orders/:id/close	CC-1201	1	planeado	Cerrar con faltantes
 ruta	POST /api/purchase-orders/:id/cancel	CC-1104	2	planeado	Cancelar.
 ruta	POST /api/purchase-orders/:id/receptions	CC-1201	1	planeado	Recibir.
 ruta	POST /api/purchase-orders/:id/excess	CC-1201	1	planeado	Decidir qué pasó con el material de más.
+ruta	POST /api/purchase-orders/:id/receptions/:receptionId/void	CC-1206	1	planeado	Anular una entrega con motivo.
 ruta	CRUD /api/inventory/locations	CC-1103	1	planeado	Alta y edición de bodegas y obras.
 ruta	PUT /api/materials/:id/minimums	CC-1203	1	planeado	Mínimo por ubicación.
 ruta	CRUD /api/materials	CC-1102	1	planeado	CRUD de materiales.

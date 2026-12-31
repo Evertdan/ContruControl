@@ -3,9 +3,12 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as UNPAY } from '@/app/api/payables/[id]/payments/[paymentId]/cancel/route';
 import { POST as PAY } from '@/app/api/payables/[id]/payments/route';
+import { POST as CANCEL } from '@/app/api/purchase-orders/[id]/cancel/route';
 import { POST as CLOSE } from '@/app/api/purchase-orders/[id]/close/route';
 import { POST as RESOLVE } from '@/app/api/purchase-orders/[id]/excess/route';
+import { POST as VOID } from '@/app/api/purchase-orders/[id]/receptions/[receptionId]/void/route';
 import { POST as RECEIVE } from '@/app/api/purchase-orders/[id]/receptions/route';
+import { POST as REOPEN } from '@/app/api/purchase-orders/[id]/reopen/route';
 import { GET as READ } from '@/app/api/purchase-orders/[id]/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -512,4 +515,130 @@ test.each(['exempt', 'general'] as const)('voiding gives back what was charged w
   expect((await resolve(item!, 'duplicate')).status).toBe(200);
   expect((await costs()).slice(2).sort((a, b) => Number(a) - Number(b))).toEqual([-second, 4_292_00]);
   expect(await budget()).toEqual([first + 4_292_00, 2_610_00]);
+});
+
+const receptionOf = async (item: { id: string }) => (await run(sql`select reception_id as id from reception_items where id = ${item.id}`))[0]!.id as string;
+const wrong = 'Era de otra obra';
+async function annul(item: { id: string }, reason = wrong, id = order) {
+  const answer = await VOID(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ reason }) }), { params: Promise.resolve({ id, receptionId: await receptionOf(item) }) });
+  return { status: answer.status, body: await answer.json() };
+}
+const left = async () => (await stock()).filter(([, quantity]) => quantity !== '0');
+
+test('any delivery is voided with a reason: it stays in the history and counts for nothing', async () => {
+  const [item] = await receive('30', '2');
+  const file_id = await add('files', { storage_key: randomUUID(), original_name: 'remision.jpg', mime_type: 'image/jpeg', size_bytes: 10, status: 'ready' });
+  await add('file_links', { file_id, entity_type: 'reception', entity_id: await receptionOf(item!) });
+  const { status, body } = await annul(item!);
+  expect([status, body.status, await received()]).toEqual([200, 'approved', ['0', '0']]);
+  expect(body.receptions).toMatchObject([{ voided_by: me, void_reason: wrong, needs_review: false, files: [{ id: file_id }], items: [{ ok_quantity: '30', excess_decision: null }, { ok_quantity: '2' }] }]);
+  expect(body.receptions[0].voided_at).toMatch(/^\d{4}-.*Z$/);
+  expect(await left()).toEqual([]);
+  expect(await run(sql`select type, trim_scale(quantity)::text as quantity, reason, created_by from stock_movements where from_location_id = ${site} order by quantity desc`)).toEqual(['30', '2'].map((quantity) => ({ type: 'adjustment', quantity, reason: 'Entrega anulada: PED-2026-0001', created_by: me })));
+  expect((await debts()).map((one) => one.status)).toEqual(['cancelled']);
+  expect([await costs(), await budget()]).toEqual([[900_00, 5_550_00, -5_550_00, -900_00], [0, 11_500_00]]);
+  expect(await run(sql`select summary, project_id, changes->'reason'->>'to' as reason from audit_log where action in ('order.approve', 'payable.cancel') order by action`)).toEqual([
+    { summary: `Anuló una entrega: 30 bultos de Cemento, 2 m³ de Grava. Pedido PED-2026-0001. Motivo: ${wrong}`, project_id: company.project, reason: wrong },
+    { summary: 'Canceló la cuenta por pagar de PED-2026-0001 de Materiales del Centro.', project_id: company.project, reason: `Entrega anulada: ${wrong}` }]);
+});
+
+test('a complete order waits for what was voided, and what arrives later adds up to it', async () => {
+  await receive('30');
+  const [item] = await receive('20', '5');
+  expect((await annul(item!)).body.status).toBe('partial');
+  expect([await received(), await budget()]).toEqual([['30', '0'], [5_550_00, 5_950_00]]);
+  await receive('20', '5');
+  expect([total(await debts(), 'subtotal'), total(await debts(), 'tax'), await budget()]).toEqual([11_500_00, 1_840_00, [11_500_00, 0]]);
+  expect((await ask(READ as typeof RECEIVE, order)).body.status).toBe('received');
+});
+
+test('one that was closed stays closed, also with its project stopped, and what was used leaves the place below zero', async () => {
+  const [item] = await receive('30');
+  await ask(CLOSE, order, { version: (await ask(READ as typeof RECEIVE, order)).body.version });
+  await add('stock_movements', { material_id: cement, type: 'consumption', from_location_id: site, quantity: 25, occurred_on: '2026-01-31' });
+  await run(sql`update projects set status = 'suspended'`);
+  expect((await annul(item!)).body.status).toBe('closed');
+  expect([await stock(), await budget()]).toEqual([[['Cemento', '-25']], [0, 0]]);
+});
+
+test('one with payments or with something already decided is not voided, and it says why', async () => {
+  const [item] = await receive('30');
+  const [account] = (await run(sql`select id from payables`)) as [{ id: string }];
+  await as('admin');
+  const paid = await ask(PAY, account.id, { id: randomUUID(), amount_cents: 100_00, paid_on: '2026-01-31', payment_method: 'transfer' });
+  expect((await annul(item!)).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Esta entrega ya tiene pagos. Cancélalos primero en su cuenta por pagar.' });
+  const [over] = await receive('30');
+  await resolve(over!, 'arrived');
+  expect((await annul(over!)).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'Ya se decidió qué pasó con el material de más de esta entrega. No se puede anular.' });
+  expect(await stock()).toEqual([['Cemento', '60']]);
+  const [{ id: paymentId, version }] = paid.body.payments;
+  await UNPAY(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ version, reason: 'No pasó' }) }), { params: Promise.resolve({ id: account.id, paymentId }) });
+  expect((await annul(item!)).status).toBe(200);
+});
+
+test('repeating it voids it once, and another reason or another person is told that it was already voided', async () => {
+  const [item] = await receive('60');
+  const same = await Promise.all([annul(item!), annul(item!)]);
+  expect(same.map(({ status }) => status)).toEqual([200, 200]);
+  expect(same[1].body).toEqual(same[0].body);
+  const already = { code: 'INVALID_TRANSITION', message: 'Esta entrega ya está anulada.' };
+  expect((await annul(item!, 'Otro motivo')).body.error).toMatchObject(already);
+  expect((await resolve(item!, 'arrived')).body.error).toMatchObject(already);
+  await as('admin');
+  expect((await annul(item!)).body.error).toMatchObject(already);
+  expect([await left(), (await debts()).length, await budget()]).toEqual([[], 1, [0, 11_500_00]]);
+  expect(await run(sql`select 1 from audit_log where action = 'order.approve'`)).toHaveLength(1);
+  // The phone did not know that it had arrived, and sends it again.
+  const { id, received_at, ...rest } = same[0].body.receptions[0];
+  await run(sql`update receptions set created_by = ${me}, received_by = ${me}`);
+  expect((await ask(RECEIVE, order, { id, received_at, notes: rest.notes, accepts_excess: true, items: [{ order_item_id: cementLine, ok_quantity: '60' }] })).status).toBe(200);
+  expect(await received()).toEqual(['0', '0']);
+  // One that was registered twice was already voided too.
+  await receive('30');
+  const [twice] = await receive('30');
+  await resolve(twice!, 'duplicate');
+  expect((await annul(twice!)).body.error).toMatchObject(already);
+});
+
+test('only a manager of the project or an Admin voids, with a reason and a delivery of that order', async () => {
+  const [item] = await receive('30');
+  expect((await annul(item!, 'no')).body.error.fields).toEqual({ reason: 'Escribe el motivo, de al menos 3 letras.' });
+  const other = await add('purchase_orders', { supplier_id: (await run(sql`select id from suppliers`))[0]!.id, project_id: company.project, location_id: site, status: 'partial' });
+  expect((await annul(item!, wrong, other)).status).toBe(404);
+  for (const [role, projects, status] of [['resident', undefined, 403], ['accountant', undefined, 403], ['manager', [], 404]] as const) {
+    await as(role, projects && [...projects]);
+    expect((await annul(item!)).status).toBe(status);
+  }
+  expect(await stock()).toEqual([['Cemento', '30']]);
+  // The order of a warehouse is of every manager.
+  await run(sql`update purchase_orders set project_id = null where id = ${order}`);
+  expect((await annul(item!)).status).toBe(200);
+});
+
+test('what fits again is owed, and another delivery at the same time is kept', async () => {
+  const [item] = await receive('30');
+  await receive('30');
+  const [{ status, body }] = await Promise.all([annul(item!), receive('0', '5')]);
+  expect(status).toBe(200);
+  expect(body.receptions.flatMap(({ items }: { items: { excess_decision: string }[] }) => items.map((one) => one.excess_decision))).toContain('arrived');
+  expect([await received(), await budget()]).toEqual([['30', '5'], [7_800_00, 3_700_00]]);
+});
+
+test('an order whose deliveries were all voided is cancelled, but not edited: its history needs its lines', async () => {
+  const [item] = await receive('30');
+  const { version } = (await annul(item!)).body;
+  expect((await ask(REOPEN, order, { version })).body.error.code).toBe('INVALID_TRANSITION');
+  expect((await ask(CANCEL, order, { version, reason: 'Ya no hace falta' })).body.status).toBe('cancelled');
+  expect(await budget()).toEqual([0, 0]);
+});
+
+test('one that only brought damaged material is voided too, and a delivery that does not exist is not found', async () => {
+  const { body } = await ask(RECEIVE, order, { id: randomUUID(), received_at: '2026-01-30T16:00:00.000Z', items: [{ order_item_id: cementLine, damaged_quantity: '3' }] });
+  expect((await annul(body.reception.items[0])).body).toMatchObject({ status: 'approved', receptions: [{ void_reason: wrong }] });
+  expect(await run(sql`select summary from audit_log where action = 'order.approve'`)).toEqual([{ summary: `Anuló una entrega que llegó dañada. Pedido PED-2026-0001. Motivo: ${wrong}` }]);
+  expect([await stock(), await debts()]).toEqual([[], []]);
+  for (const receptionId of [randomUUID(), 'x']) {
+    const answer = await VOID(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ reason: wrong }) }), { params: Promise.resolve({ id: order, receptionId }) });
+    expect(answer.status).toBe(404);
+  }
 });

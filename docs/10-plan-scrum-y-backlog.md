@@ -4,7 +4,7 @@ Versión del 27 de diciembre de 2026. Los PRs, pantallas, rutas y reglas de cada
 
 ## Resumen
 
-El plan entrega ContruControl en 4 releases y 15 sprints de dos semanas: 82 historias y 324 puntos. Después se agregaron [seis historias](#historias-agregadas-el-30-de-diciembre-de-2026), todavía sin puntos. El primer release útil es el cotizador, al cierre del Sprint 4.
+El plan entrega ContruControl en 4 releases y 15 sprints de dos semanas: 82 historias y 324 puntos. Después se agregaron [siete historias](#historias-agregadas-el-30-de-diciembre-de-2026), todavía sin puntos. El primer release útil es el cotizador, al cierre del Sprint 4.
 
 - **Orden:** cotizar, controlar la obra, cobrar, abastecer. Sigue los dolores que declara Roberto, el usuario de prioridad alta.
 - **Capacidad supuesta:** un desarrollador de tiempo completo con unos 20 puntos por sprint. Es una hipótesis: se recalibra con la velocidad real de los Sprints 1 y 2.
@@ -359,7 +359,7 @@ La regla de la hora extra cambió: se paga al menos al doble y después al tripl
 
 ### Historias agregadas el 30 de diciembre de 2026
 
-Salen de la [decisión 0004](decisiones/0004-reglas-del-product-owner.md). Las primeras cuatro van antes de la prueba de uso diario (CC-1406); CC-1008, antes de cobrar al primer cliente.
+Salen de la [decisión 0004](decisiones/0004-reglas-del-product-owner.md). Las primeras cuatro van antes de la prueba de uso diario (CC-1406); CC-1008, antes de cobrar al primer cliente. CC-1206 la decidió el Product Owner el 31 de diciembre de 2026.
 
 | ID | Historia | Criterios de aceptación |
 | --- | --- | --- |
@@ -369,6 +369,7 @@ Salen de la [decisión 0004](decisiones/0004-reglas-del-product-owner.md). Las p
 | CC-1007 | Registrar la retención de ISR con un cobro | Una factura de $11,600 con retención de 1.25 % queda pagada con $11,475 |
 | CC-1106 | Que nadie baje un precio para evitar la autorización | Solo un gerente o un Admin baja un precio. Quien corrige un pedido por encima del límite no lo autoriza |
 | CC-1008 | Facturar cada cobro de la suscripción | Cada cobro genera su CFDI en las siguientes 24 horas. Falta elegir el proveedor autorizado |
+| CC-1206 | Anular una entrega con motivo | Un Admin o un gerente anula cualquier entrega sin pagos ni material de más ya decidido. Sigue en el historial, y el pedido, el inventario, lo que se debe y el costo quedan correctos |
 
 ### Después del lanzamiento
 

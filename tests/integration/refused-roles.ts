@@ -156,6 +156,7 @@ export const refused: Record<string, string[]> = {
     'POST projects/[id]/status',
     'POST purchase-orders/[id]/decide',
     'POST purchase-orders/[id]/excess',
+    'POST purchase-orders/[id]/receptions/[receptionId]/void',
     'POST quote-templates',
     'POST quote-templates/[id]/archive',
     'POST quote-templates/[id]/unarchive',

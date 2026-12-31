@@ -9,10 +9,11 @@ export type ReceivedItem = { id: string; order_item_id: string; ok_quantity: str
 export type ExcessDecision = 'duplicate' | 'arrived' | 'returned';
 type DecidedExcess = { excess_decision: ExcessDecision | null; excess_decided_by: string | null; excess_decider: string | null; excess_decided_at: string | null };
 export type ReceptionFile = { id: string; name: string; type: string; status: 'pending' | 'ready' | 'failed' };
-export type Reception = { id: string; order_id: string; received_at: string; received_by: string; receiver: string | null; created_by: string; needs_review: boolean; notes: string | null; items: (ReceivedItem & DecidedExcess & { product_name: string; unit: string })[]; files: ReceptionFile[] };
+export type Reception = { id: string; order_id: string; received_at: string; received_by: string; receiver: string | null; created_by: string; needs_review: boolean; notes: string | null; voided_at: string | null; voided_by: string | null; voider: string | null; void_reason: string | null; items: (ReceivedItem & DecidedExcess & { product_name: string; unit: string })[]; files: ReceptionFile[] };
 
 const receptions = sql`
   select r.id, r.order_id, to_char(r.received_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as received_at, r.received_by, (select name from team_members m where m.user_id = r.received_by limit 1) as receiver, r.created_by, r.needs_review, r.notes,
+    to_char(r.voided_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as voided_at, r.voided_by, (select name from team_members m where m.user_id = r.voided_by limit 1) as voider, r.void_reason,
     (select json_agg(json_build_object('id', i.id, 'order_item_id', i.order_item_id, 'product_name', o.product_name, 'unit', o.unit, 'ok_quantity', trim_scale(i.ok_quantity)::text, 'missing_quantity', trim_scale(i.missing_quantity)::text,
       'damaged_quantity', trim_scale(i.damaged_quantity)::text, 'reason', i.reason, 'excess_quantity', trim_scale(i.excess_quantity)::text, 'excess_decision', i.excess_decision, 'excess_decided_by', i.excess_decided_by,
       'excess_decider', (select name from team_members m where m.user_id = i.excess_decided_by limit 1), 'excess_decided_at', to_char(i.excess_decided_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) order by o.position, o.id) from reception_items i join purchase_order_items o on o.id = i.order_item_id where i.reception_id = r.id) as items,
@@ -137,6 +138,11 @@ export async function waitingExcesses(tx: Transaction, orderId: string): Promise
 export async function linesOfReception(tx: Transaction, id: string): Promise<Excess[]> {
   await tx.execute(sql`select 1 from materials where id in (select s.material_id from stock_movements s join reception_items i on i.id = s.reception_item_id where i.reception_id = ${id}) order by id for update`);
   return (await tx.execute<Excess>(sql`${excesses} where r.id = ${id} order by o.position, i.id`)).rows;
+}
+
+/** Nothing of it waits for an answer any more. */
+export async function saveVoid(tx: Transaction, id: string, { reason, userId }: { reason: string; userId: string }): Promise<void> {
+  await tx.execute(sql`update receptions set voided_at = now(), voided_by = ${userId}, void_reason = ${reason}, needs_review = false where id = ${id}`);
 }
 
 /** Whether the same line of the order also arrived in another delivery that counts. */
