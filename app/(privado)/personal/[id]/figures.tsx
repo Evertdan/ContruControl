@@ -1,6 +1,6 @@
 import { formatMxn } from '@/core/shared/money';
 import type { Worker } from '../worker';
-import type { useBalance } from './owed';
+import { riseNote, type useBalance } from './owed';
 import type { usePeriod } from './period-summary';
 
 const money = (cents: number) => formatMxn(BigInt(cents));
@@ -17,7 +17,7 @@ export function Figures({ worker: { daily_wage_cents, overtime_rate_cents }, per
     const extra = Number(totals.overtime_hours) > 0 ? `, ${count(totals.overtime_hours, 'hora extra', 'horas extra')}` : '';
     figures.push([`Días ${period.name.replace('Del', 'del')}`, totals.full_days + totals.half_days / 2, `${count(totals.full_days, 'completo', 'completos')}, ${count(totals.half_days, 'medio', 'medios')}${extra}`]);
   }
-  if (balance?.data) figures.push([owed! < 0 ? 'Te debe' : 'Por pagar', money(Math.abs(owed!)), `Días sin pagar ${money(balance.data.earned_cents)}, adelantos por descontar ${money(balance.data.pending_cents)}`]);
+  if (balance?.data) figures.push([owed! < 0 ? 'Te debe' : 'Por pagar', money(Math.abs(owed!)), `Días sin pagar ${money(balance.data.earned_cents)}, adelantos por descontar ${money(balance.data.pending_cents)}. ${riseNote(balance.data)}`.trim()]);
   if (figures.length === 0) return null;
   return (
     <div className="cc-only-desktop">

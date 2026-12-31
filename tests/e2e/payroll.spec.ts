@@ -87,6 +87,13 @@ test('a draft shows what each person is paid and which lists are missing', async
   expect(server.sent[0]).toMatchObject({ method: 'PATCH', body: { version: 1, starts_on: '2026-01-13', ends_on: '2026-01-25', project_id: garcia.id } });
 });
 
+test('a draft says which paid days it corrects', async ({ page }) => {
+  const difference = { kind: 'overtime_difference', quantity: '1', rate_cents: 120_00, amount_cents: 120_00 };
+  await open(page, [slip(1, 'José Martínez', { differences: [{ ...difference, date: '2027-01-05' }, { ...difference, date: '2027-01-06', is_other_project: true }] }), miguel]);
+  for (const text of ['Diferencia del 5 ene 2027: $120.00', 'Diferencia del 6 ene 2027, otra obra: $120.00']) await expect(seen(page, text)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
 test('the manager reads it without changing it', async ({ page }) => {
   await open(page, [jose], undefined, 'manager');
   await expect(page.getByText('José Martínez').filter({ visible: true })).toBeVisible();
@@ -102,6 +109,30 @@ test('without all the lists it does not close, and says whose are missing', asyn
   await expect(sheet.getByRole('link', { name: 'Completar listas' })).toHaveAttribute('href', '/personal/asistencia');
   expect(await violations(page)).toEqual([]);
   expect(server.sent).toEqual([]);
+});
+
+test('without an answer about the rest it is calculated, does not close and leads to the answer', async ({ page }) => {
+  const server = await open(page, [jose], undefined, 'admin');
+  Object.assign(server.payroll, { needs_rest_answer: true });
+  await page.reload();
+  await expect(seen(page, '$5,300.00').first()).toBeVisible();
+  await expect(page.getByText('Falta decir si el sueldo por día ya incluye el descanso. Si no lo incluye, el total sube.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar periodo' }).filter({ visible: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Cerrar periodo' });
+  await expect(sheet.getByText('No se puede cerrar todavía.')).toBeVisible();
+  await expect(sheet.getByRole('link', { name: 'Jornada y descanso' })).toHaveAttribute('href', '/ajustes/jornada');
+  expect(await violations(page)).toEqual([]);
+  expect(server.sent).toEqual([]);
+});
+
+test('an accountant, who cannot open that setting, reads who answers and gets no link', async ({ page }) => {
+  const server = await open(page, [jose]);
+  Object.assign(server.payroll, { needs_rest_answer: true });
+  await page.reload();
+  await expect(page.getByText('Falta decir si el sueldo por día ya incluye el descanso.')).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar periodo' }).filter({ visible: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Cerrar periodo' }).getByText('Lo contesta un Admin.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Jornada y descanso' })).toHaveCount(0);
 });
 
 test('a deduction that was taken away can be put back', async ({ page }) => {

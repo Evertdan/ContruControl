@@ -147,6 +147,23 @@ test('the record says what is owed, and leaving asks for the last day', async ({
   expect(phone.sent).toEqual([{ status: 'terminated', last_day: '2026-01-05' }, { status: 'terminated', last_day: '2026-01-24' }, { status: 'active' }, { status: 'resting' }]);
 });
 
+test('what is owed says that it may rise while nobody said if the wage includes the rest', async ({ page }) => {
+  await openOne(page);
+  const note = 'Lo ganado puede subir: falta decir si el sueldo incluye el descanso.';
+  await expect(page.getByText(note)).toHaveCount(0);
+  await page.route('**/api/salary-advances?*', (route) => route.fulfill({ json: { data: [], next_cursor: null, pending_cents: 0, earned_cents: 400_00, needs_rest_answer: true } }));
+  await page.reload();
+  await expect(page.getByText(note).filter({ visible: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Dar de baja' }).click();
+  await expect(page.getByRole('dialog', { name: 'Dar de baja' })).toContainText(`Le debes $400.00. ${note}`);
+  // A manager reads what is owed, and only who keeps the books gives an advance.
+  await enter(page, 'accountant');
+  await page.goto(`/personal/${jose.id}`);
+  await page.getByRole('button', { name: 'Registrar adelanto' }).click();
+  await expect(page.getByRole('dialog', { name: 'Registrar adelanto' })).toContainText(`Lleva ganado $400.00 en días sin pagar. ${note}`);
+  expect(await violations(page)).toEqual([]);
+});
+
 test('a worker who owes is said so, with one day and one hour', async ({ page, isMobile }) => {
   await openOne(page);
   await page.route('**/api/attendance?*', (route) => route.fulfill({ json: { ...worked, totals: { full_days: 1, half_days: 0, absences: 0, overtime_hours: '1' } } }));

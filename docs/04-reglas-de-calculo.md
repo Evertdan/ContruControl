@@ -166,7 +166,8 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Contrato completo | $100,000; anticipo de 30 %; dos estimaciones de $50,000; IVA 16 % | $34,800 + $40,600 + $40,600 = $116,000 |
 | Última estimación | $50,000; pendiente $15,000, con cualquier porcentaje | Amortiza $15,000; IVA $5,600; total $40,600 |
 | Tope de anticipo | $37,000; amortiza 30 %; pendiente $5,000 | Amortiza $5,000; total $37,120 |
-| Prenómina José | 12 días, 1 medio, $400; 6 h extra a $50 | $5,300 |
+| Prenómina José, antes de 2027 | 12 días, 1 medio, $400; 6 h extra a $50 | $5,300 |
+| Prenómina José, desde 2027 | 12 días, 1 medio, $480 con descanso incluido; 6 h extra al doble, a $120 | $6,720 |
 | Prenómina Miguel | 10 días, 3 medios, $350 | $4,025 |
 | Adelanto mayor al pago | Bruto $4,025; adelanto $5,000 | Descuenta $4,025; neto $0; quedan $975 |
 | Equipo | $250 base + $62.50 operador + $175 combustible | $487.50 por hora |
@@ -301,19 +302,30 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Se usa el sueldo guardado en cada asistencia, no el actual.
 - Cada día pagado se carga a la obra y partida indicadas en la asistencia. La partida es opcional; sin ella, el costo aparece como "Sin partida" en el reporte y cuenta en el total de la obra.
 - El descuento de adelantos nunca deja un neto negativo; el saldo pasa al siguiente periodo, del adelanto más antiguo al más reciente.
-- La tarifa de hora extra es la capturada por la empresa. La app no calcula ISR, IMSS ni prestaciones.
+- La app no calcula ISR, IMSS ni prestaciones.
+- **Días antes de 2027:** la hora extra se paga a la tarifa capturada por la empresa y no se suma descanso.
 
-### Prenómina conforme a la ley
+### Prenómina conforme a la ley, desde 2027
 
-`core/people/domain/labor.ts` y `labor-advance.ts` ya calculan estas reglas (CC-807), pero la prenómina todavía no las usa: hasta conectarlas rige la sección anterior. Las cantidades de cada año llegan como parámetro con su fecha de inicio; antes de la primera no hay regla.
+La prenómina paga la hora extra, la semana y el descanso con estas reglas en cada día trabajado desde el 1 de enero de 2027 (CC-807). Un periodo puede tener días de antes y de después. Las cantidades de cada año salen de `labor_rules`, con su fecha de inicio. El festivo, el mínimo y las reglas de adelanto y préstamo ya están calculadas en `core/people/domain/`, pero todavía no se usan.
 
 - **Hora extra:** sueldo por día ÷ 8 × 2 en las primeras horas de la semana (9 en 2027) y × 3 en las demás. La tarifa capturada solo cuenta si es mayor. Se redondea el importe, no la hora.
 - **Semana:** de lunes a domingo, por fecha, con las horas de todas las obras y las ya pagadas. El día que cruza el límite se divide.
 - **Descanso aparte:** lo ganado en días ÷ 6, sin horas extra ni el doble del festivo. Las partes de cada obra suman el total exacto.
+- **Lista tardía:** si sube al triple horas ya pagadas al doble, la diferencia se paga una vez, en la prenómina que paga esa lista, con un renglón por día, y se carga a la obra de ese día.
 - **Festivo:** sin trabajar, el día. Trabajado, el día más 2 × sueldo × la parte trabajada. Lo no trabajado se paga una vez.
 - **Mínimo con descanso incluido:** mínimo × 7 ÷ 6, hacia arriba: $401.60 da $468.54.
 - **Adelanto:** hasta lo ganado en la semana es pago a cuenta y se descuenta completo; el resto es préstamo.
 - **Préstamo:** cada pago descuenta hasta 30 % × (días + descanso − mínimo de los mismos días), hacia abajo y nunca negativo. La deuda llega a 30 días de sueldo.
+
+Límites de las diferencias:
+
+- Un periodo no se puede cancelar si un recibo posterior ya firmado pagó una diferencia de sus días. Si no está firmado, se cancela primero ese otro periodo.
+- Las horas de un periodo cuentan las listas sin pagar de otras obras en esa semana. Si después una de ellas baja sus horas, lo pagado de más no se recupera.
+- Una diferencia puede ser de un centavo, por el redondeo al dividir las horas de un día.
+- El costo de una diferencia lleva la fecha en que termina el periodo que la pagó, también en la obra que corrige.
+- En una semana con más de 9 horas extra, si dos recibos comparten una fecha y uno se cancela y se paga de nuevo, hasta 9 horas pueden pagarse al triple en lugar del doble. Nunca se paga menos.
+- Los días de 2027 que se cerraron antes de este cambio no reciben diferencia.
 
 ## Validación externa pendiente
 

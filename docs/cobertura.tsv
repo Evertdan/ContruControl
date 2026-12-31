@@ -942,7 +942,8 @@ requisito	04:Caso Precio sugerido	CC-1401	1	planeado
 requisito	04:Caso Costo máximo	CC-1401	1	planeado	Costo máximo $3,750.
 requisito	04:Caso Estimación	CC-901	3	planeado	$30,044.
 requisito	04:Caso Tope de anticipo	CC-901	1,3	planeado	No excede pendiente.
-requisito	04:Caso Prenómina José	CC-802	1	planeado	$5,300.
+requisito	04:Caso Prenómina José, antes de 2027	CC-802	1	planeado	$5,300.
+requisito	04:Caso Prenómina José, desde 2027	CC-807	3	planeado	$6,720.
 requisito	04:Caso Prenómina Miguel	CC-802	1	planeado	$4,025.
 requisito	04:Caso Adelanto mayor al pago	CC-801	1	planeado	Neto $0 y saldo $975.
 requisito	04:Caso Equipo	CC-1302	1	planeado	$487.50.
