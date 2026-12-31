@@ -3,10 +3,12 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { lacking } from '@/core/shared/measure';
 import { dec, decimalText, mul, partialLine } from '@/core/shared/money';
-import { authorize } from '@/core/shared/permissions';
+import { authorize, permissions } from '@/core/shared/permissions';
+import { activeMembers } from '@/db/access';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { linkPhoto } from '@/db/files';
+import { notify } from '@/db/notifications';
 import { orderItems, type Order } from '@/db/orders';
 import { findProject } from '@/db/projects';
 import { chargedOf, chargeReception, findReception, insertReception, isOfTeam, receptionsOf, saveOrderStatus, stockReception, taxOwed, unstocked, type ReceivedItem, type Reception } from '@/db/receptions';
@@ -97,8 +99,21 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
     // Always, so whoever closes the order without having seen this delivery finds out.
     await saveOrderStatus(tx, id, status, status_reason);
     await log(tx, person, order, 'order.receive', `${isComplete ? 'Recibió completo el' : 'Recibió parte del'} pedido ${order.folio}${needs_review ? ', con material por revisar' : ''}.`, { status, status_reason });
+    if (needs_review) await askForReview(tx, person, order, asked.id);
     return { record: await answerOf(tx, person, id, (await findReception(tx, asked.id))!), created: true };
   });
+}
+
+/** Tells who captured it, whose phone could not know, and whoever approves the orders of that place. */
+async function askForReview(tx: Transaction, { organizationId, userId }: AuthContext, { id, folio, status, project_id }: Order, receptionId: string): Promise<void> {
+  const approves = ({ role, projectIds }: Awaited<ReturnType<typeof activeMembers>>[number]) => {
+    const scope = permissions['order.approve'][role];
+    return scope === 'organization' || (Boolean(scope) && (!project_id || projectIds.includes(project_id)));
+  };
+  const body = `${folio}: ${status === 'closed' ? 'llegó material después de cerrar el pedido' : 'llegó más de lo que faltaba'}.`;
+  for (const one of await activeMembers(tx)) {
+    if (one.userId === userId || approves(one)) await notify(tx, { organizationId, userId: one.userId, type: 'approvals', severity: 'warning', title: 'Entrega por revisar', body, entityType: 'purchase_order', entityId: id, period: receptionId });
+  }
 }
 
 /** What is still missing will not come. It is no longer committed in the budget. */
