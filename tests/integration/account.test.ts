@@ -163,6 +163,11 @@ test('after 30 days nothing of the company is left, not even its evidence, and t
   const [log, day] = [randomUUID(), '2026-01-20'];
   await run(sql`insert into daily_logs (id, organization_id, created_by, project_id, log_date, weather, status, closed_at, closed_by) values (${log}, ${company.id}, 'user', ${company.project}, ${day}, 'sunny', 'closed', now(), 'user')`);
   await run(sql`insert into daily_log_notes (id, organization_id, created_by, daily_log_id, body) values (${randomUUID()}, ${company.id}, 'user', ${log}, 'Nota')`);
+  const [employee, period, item] = [randomUUID(), randomUUID(), randomUUID()];
+  await run(sql`insert into employees (id, organization_id, created_by, name, category, daily_wage_cents) values (${employee}, ${company.id}, 'user', 'José', 'Albañil', 40000)`);
+  await run(sql`insert into payroll_periods (id, organization_id, created_by, starts_on, ends_on, status) values (${period}, ${company.id}, 'user', ${day}, ${day}, 'closed')`);
+  await run(sql`insert into payroll_items (id, organization_id, created_by, period_id, employee_id, full_days, half_days, overtime_hours, gross_cents, net_cents) values (${item}, ${company.id}, 'user', ${period}, ${employee}, 1, 0, 0, 40000, 40000)`);
+  await run(sql`insert into payroll_item_lines (id, organization_id, created_by, payroll_item_id, position, kind, quantity, rate_cents, amount_cents) values (${randomUUID()}, ${company.id}, 'user', ${item}, 1, 'full', 1, 40000, 40000)`);
   // Neither before asking nor before its date, whoever calls it.
   expect(await reason(run(sql`select erase_organization(${company.id})`))).toBe('CLOSURE_NOT_DUE');
   await goBack(29);

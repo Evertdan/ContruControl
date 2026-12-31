@@ -7,7 +7,7 @@ import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { missingDays } from '@/db/attendance';
 import { database, type Database } from '@/db/client';
-import { addSlip, findPeriod, listPeriods, lockPayroll, openAdvances, periods, publishDays, readSlips, releasePeriod, setPeriodStatus, unpaidDays, type Period, type PeriodFields, type Slip } from '@/db/payroll';
+import { addLines, addSlip, findPeriod, listPeriods, lockPayroll, openAdvances, periods, publishDays, readSlips, receiptDays, releasePeriod, setPeriodStatus, unpaidDays, type Period, type PeriodFields, type Slip } from '@/db/payroll';
 import { findProject } from '@/db/projects';
 import { createRecord, editRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -15,6 +15,7 @@ import { companyDays } from '@/db/transactions';
 import { optional, readFields } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { payOf, type Pay } from '../domain/payroll';
+import { receiptLines } from '../domain/receipt';
 
 const invalid = 'Revisa el periodo.';
 const uuid = z.uuid().toLowerCase();
@@ -144,7 +145,11 @@ export async function closePeriod(person: AuthContext, id: string, input: unknow
     if (asked.seen !== undefined && asked.seen !== seenOf(asked.deductions.length ? await calculate(tx, period) : slips)) {
       throw new AppError('VERSION_CONFLICT', 'Cambiaron los días o los adelantos de alguien. Revísalos antes de cerrar.', undefined, await read(tx, period));
     }
-    for (const { employee_id: employeeId, pay, days, charges, deductions } of slips) await addSlip(tx, person, { periodId: period.id, endsOn: period.ends_on, employeeId, pay: pay!, days, charges, deductions });
+    for (const { employee_id: employeeId, pay, days, charges, deductions } of slips) {
+      const receipt = await addSlip(tx, person, { periodId: period.id, endsOn: period.ends_on, employeeId, pay: pay!, days, charges, deductions });
+      // From the days as the receipt reads them, so its lines keep their order.
+      await addLines(tx, person, { id: receipt, gross_cents: pay!.gross_cents }, receiptLines(await receiptDays(tx, receipt)));
+    }
     await publishDays(tx, period.id);
     await setPeriodStatus(tx, period.id, 'closed');
     await recordChange(tx, { ...authorOf(person, period.project_id), action: 'payroll.close', entityType: 'payroll_period', entityId: period.id, summary: 'Cerró una prenómina.', before: { status: 'draft' }, after: { status: 'closed', net_cents: net } });

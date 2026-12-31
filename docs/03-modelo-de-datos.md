@@ -754,6 +754,19 @@ CREATE TABLE payroll_items (LIKE _base INCLUDING ALL,
   FOREIGN KEY (organization_id, signature_file_id) REFERENCES files(organization_id, id)
 );
 
+-- Los renglones de un recibo, como se calcularon al cerrar: no cambian aunque cambien las reglas. Los recibos cerrados antes no tienen (CC-807).
+CREATE TABLE payroll_item_lines (LIKE _base INCLUDING ALL,
+  payroll_item_id uuid NOT NULL,
+  position integer NOT NULL CHECK (position > 0),
+  -- full, half u overtime. Sin lista cerrada: vendrán otros, como el descanso y el festivo.
+  kind text NOT NULL CHECK (kind ~ '\S'),
+  quantity numeric(14,4) NOT NULL CHECK (quantity > 0),
+  rate_cents bigint NOT NULL CHECK (rate_cents >= 0),
+  amount_cents bigint NOT NULL CHECK (amount_cents >= 0),
+  UNIQUE (payroll_item_id, position),
+  FOREIGN KEY (organization_id, payroll_item_id) REFERENCES payroll_items(organization_id, id)
+);
+
 -- El sueldo se copia al pasar lista: cambiarlo después no altera el pasado.
 CREATE TABLE attendance (LIKE _base INCLUDING ALL,
   employee_id uuid NOT NULL,
@@ -1357,7 +1370,7 @@ BEGIN
     WHERE c.table_schema = 'public' AND c.column_name = 'version' AND x.table_type = 'BASE TABLE' AND c.table_name <> 'organizations'
   LOOP
     EXECUTE format('ALTER TABLE %I ADD FOREIGN KEY (organization_id) REFERENCES organizations(id)', t);
-    IF t IN ('audit_log','cost_entries','stock_movements','daily_log_notes','product_prices','asset_events','sync_operations') THEN
+    IF t IN ('audit_log','cost_entries','payroll_item_lines','stock_movements','daily_log_notes','product_prices','asset_events','sync_operations') THEN
       EXECUTE format('CREATE TRIGGER no_change BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION forbid_change()', t);
     ELSE
       EXECUTE format('CREATE TRIGGER touch BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION touch_row()', t);
@@ -1437,6 +1450,7 @@ La base protege la integridad de cada fila. Estas reglas cruzan tablas y se vali
 - Lo estimado por concepto, sin contar rechazadas ni canceladas, no supera lo presupuestado. Se bloquea el proyecto.
 - La amortización acumulada no supera el anticipo **cobrado**, sin IVA. Se bloquea el proyecto.
 - La suma de pagos vigentes coincide con `paid_cents`. Se bloquea la cuenta.
+- Los renglones de un recibo suman su `gross_cents`. Se comprueba al guardarlos, en el cierre.
 - Una asistencia con `payroll_item_id` no se edita ni se paga otra vez. Se bloquean las asistencias del periodo.
 - La cantidad recibida se actualiza bloqueando el renglón del pedido. Si excede lo pedido, se guarda con `needs_review = true` y `excess_quantity` dice cuánto pasó en cada renglón. Decidirlo bloquea la obra, el pedido, la cuenta y el material, en ese orden.
 - Al completar la cantidad presupuestada de un concepto, su importe es lo que resta del renglón; al completar todos, la estimación suma `projects.rounding_cents`. Así, estimar 100 % iguala el presupuesto aprobado.

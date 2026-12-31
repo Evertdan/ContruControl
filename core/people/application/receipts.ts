@@ -8,7 +8,7 @@ import { employees } from '@/db/employees';
 import { database, type Database } from '@/db/client';
 import { findFile, isUsedElsewhere } from '@/db/files';
 import { nextFolio } from '@/db/folios';
-import { findReceipt, listPayslips, payReceipt, receiptDays, setPeriodStatus, signReceipt, type SavedReceipt } from '@/db/payroll';
+import { findReceipt, listPayslips, payReceipt, receiptDays, savedLines, setPeriodStatus, signReceipt, type SavedReceipt } from '@/db/payroll';
 import { findProject } from '@/db/projects';
 import { createRecord, findRecord } from '@/db/records';
 import { lockOperation } from '@/db/sync';
@@ -25,6 +25,15 @@ const paying = z.strictObject({ payment_method: z.enum(['cash', 'transfer'], 'El
 /** An internal receipt: it is no CFDI, and the screens and the paper say so. */
 export type Receipt = SavedReceipt & { project_id: string | null; starts_on: string; ends_on: string; project_name: string | null; period_status: string; days: ReceiptDay[]; lines: ReceiptLine[]; /** What the worker still owes today, after this and any other receipt. */ pending_advances_cents: number };
 
+/**
+ * The lines as they were when the period was closed. A receipt from before they were kept has none and is calculated from its days.
+ * So is a cancelled one: its days are free, and it only shows its amounts.
+ */
+export async function linesOf(tx: Transaction, id: string, days: ReceiptDay[], isCancelled: boolean): Promise<ReceiptLine[]> {
+  const saved = isCancelled ? [] : await savedLines(tx, id);
+  return saved.length > 0 ? saved : receiptLines(days);
+}
+
 /** With `lock`, nobody signs, pays or cancels meanwhile: all of them take the period first. */
 export async function readReceipt(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<Receipt> {
   const missing = () => new AppError('NOT_FOUND', 'No encontramos este recibo.');
@@ -35,7 +44,7 @@ export async function readReceipt(tx: Transaction, person: AuthContext, id: stri
   const days = await receiptDays(tx, found.id);
   // The whole debt of the worker, also for who only sees some projects: the draft of the payroll shows it too.
   const pending = await pendingAdvances(tx, { employee_id: found.employee_id, state: 'open' }, { assignedOnly: false });
-  return { ...(lock ? (await findReceipt(tx, found.id))! : found), project_id, starts_on, ends_on, project_name, period_status: status, days, lines: receiptLines(days), pending_advances_cents: pending };
+  return { ...(lock ? (await findReceipt(tx, found.id))! : found), project_id, starts_on, ends_on, project_name, period_status: status, days, lines: await linesOf(tx, found.id, days, status === 'cancelled'), pending_advances_cents: pending };
 }
 
 export async function getReceipt(person: AuthContext, id: string, db: Database = database()): Promise<Receipt> {
