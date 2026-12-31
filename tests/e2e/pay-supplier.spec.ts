@@ -4,13 +4,13 @@ import { expect, type Page, test } from '@playwright/test';
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const pay = (page: Page) => page.getByRole('button', { name: 'Registrar pago' }).click();
 
-async function open(page: Page, path: string) {
+async function open(page: Page, path: string, role = 'accountant') {
   const server = {
     account: { id: 'a1', version: 1, supplier_id: 's1', supplier: 'Concretos Hidalgo', project_id: 'p1', project_name: 'Casa García', order_id: 'o1', order_folio: 'PED-2026-0043', due_date: '2026-01-31', subtotal_cents: 25_000_00, tax_cents: 4_000_00, total_cents: 29_000_00, paid_cents: 0, pending_cents: 29_000_00, status: 'open', payments: [] as Record<string, unknown>[] },
     problem: undefined as object | undefined, sent: [] as { path: string; body: Record<string, unknown> }[],
   };
   await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
-  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'accountant', project_ids: [], limits: {} } } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route(/\/api\/payables\/a1/, (route) => {
     const { account } = server;
     if (route.request().method() === 'GET') return route.fulfill({ json: account });
@@ -22,6 +22,7 @@ async function open(page: Page, path: string) {
       Object.assign(account, { paid_cents: paid, pending_cents: account.total_cents - paid, status: paid === account.total_cents ? 'paid' : 'partial', payments: [{ ...body, version: 1, transaction_id: '70000000-0000-4000-8000-000000000001', cancelled_at: null, cancel_reason: null }, ...account.payments] });
       return route.fulfill({ status: 201, json: account });
     }
+    if (path === '/cancel') return route.fulfill({ json: Object.assign(account, { status: 'cancelled', pending_cents: 0 }) });
     Object.assign(account.payments[0]!, { cancelled_at: '2026-01-27T18:00:00Z', cancel_reason: body.reason });
     Object.assign(account, { paid_cents: 0, pending_cents: account.total_cents, status: 'open' });
     return route.fulfill({ json: account });
@@ -108,4 +109,23 @@ test('each payment of a phone uses the width of its card, with the method on one
   expect(line!.height).toBeLessThan(30);
   expect(row!.x).toBe(heading!.x);
   expect(row!.width).toBe(heading!.width);
+});
+
+test('an Admin cancels an account without payments, and is told that the cost stays', async ({ page }) => {
+  const server = await open(page, '/finanzas/pagar/a1', 'admin');
+  await page.getByRole('button', { name: 'Cancelar cuenta' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Cancelar cuenta' });
+  await expect(sheet).toContainText('Ya no le deberás $29,000.00 a Concretos Hidalgo. El material y su costo se quedan en la obra.');
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByLabel('Motivo').fill('Perdonó la deuda');
+  await sheet.getByRole('button', { name: 'Cancelar cuenta' }).click();
+  await expect(sheet).toHaveCount(0);
+  expect(server.sent).toEqual([{ path: '/cancel', body: { version: 1, reason: 'Perdonó la deuda' } }]);
+  for (const name of ['Cancelar cuenta', 'Registrar pago']) await expect(page.getByRole('button', { name }).or(page.getByRole('link', { name }))).toHaveCount(0);
+});
+
+test('Accounting is not offered to cancel an account', async ({ page }) => {
+  await open(page, '/finanzas/pagar/a1');
+  await expect(page.getByRole('link', { name: 'Registrar pago' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancelar cuenta' })).toHaveCount(0);
 });

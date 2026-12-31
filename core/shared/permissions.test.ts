@@ -87,6 +87,7 @@ const reviewed = `
   order.receive                 A - a -
   order.pay                     A - - A
   payable.read                  A - - A
+  payable.cancel                A - - -
   material.read                 A A A A
   material.write                A A - -
   inventory.read                A a a A

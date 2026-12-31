@@ -7,8 +7,9 @@ import { recordChange } from '@/db/activity';
 import { payments } from '@/db/advances';
 import { database, type Database } from '@/db/client';
 import { nextFolio } from '@/db/folios';
-import { cancelOutgoing, outgoing, updateOwed, validPayments, type Payable } from '@/db/payables';
+import { cancelOutgoing, cancelPayableAccount, outgoing, updateOwed, validPayments, type Payable } from '@/db/payables';
 import { findProject } from '@/db/projects';
+import { wasCancelledBy } from '@/db/receivables';
 import { createRecord, findRecords } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
@@ -64,6 +65,29 @@ export async function payPayable(person: AuthContext, id: string, input: unknown
     }, `Registró la salida ${folio}: pago de ${nameOf(account)}.`);
     await updateOwed(tx, account.id);
     return { record: await withPayments(tx, account.id), created: true };
+  });
+}
+
+/** A debt that nobody will pay, because the supplier forgave it. The project keeps the cost of what arrived. */
+export async function cancelPayable(person: AuthContext, id: string, input: unknown, db: Database = database()) {
+  authorize(person, 'payable.cancel');
+  const asked = readFields(cancellation, input, 'Revisa la cancelación.');
+  const { organizationId, userId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    const account = await lockPayable(tx, id);
+    if (account.status === 'cancelled') {
+      // The same request again: nothing else changed since what it saw, and its reason is the one that stayed.
+      if (account.version === asked.version + 1 && (await wasCancelledBy(tx, account.id, userId, asked.reason, 'payable'))) return withPayments(tx, account.id);
+      throw new AppError('INVALID_TRANSITION', 'Esta cuenta ya está cancelada.', undefined, account);
+    }
+    if (account.paid_cents > 0) throw new AppError('INVALID_TRANSITION', 'Esta cuenta tiene pagos. Cancélalos primero.', undefined, account);
+    if (account.version !== asked.version) throw new AppError('VERSION_CONFLICT', 'Alguien cambió esta cuenta. Revisa los datos actuales.', undefined, account);
+    await cancelPayableAccount(tx, account.id);
+    await recordChange(tx, {
+      organizationId, userId, projectId: account.project_id ?? undefined, action: 'payable.cancel', entityType: 'payable', entityId: account.id,
+      summary: `Canceló la cuenta por pagar de ${nameOf(account)}.`, before: { status: account.status, reason: null }, after: { status: 'cancelled', reason: asked.reason },
+    });
+    return withPayments(tx, account.id);
   });
 }
 

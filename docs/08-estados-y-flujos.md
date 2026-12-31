@@ -92,6 +92,8 @@ stateDiagram-v2
   approved --> cancelled: sin recepciones
 ```
 
+**Cancelar una cuenta por pagar.** Solo un Admin, con motivo y sin pagos vigentes. Se deja de deber al proveedor; el material y su costo se quedan. Una entrega mal registrada no se corrige así.
+
 **Recibir.** En una transacción se registra la recepción, se suma la cantidad correcta, se crea la cuenta por pagar y se mueve el inventario. Si el destino es una obra, también se carga el costo a la partida del renglón.
 
 - Lo faltante y dañado queda pendiente de surtir.
