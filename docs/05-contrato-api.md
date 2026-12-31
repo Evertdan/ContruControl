@@ -161,10 +161,10 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/receivables/:id/payments` | Registrar cobro: `amount_cents` es lo recibido y `withheld_cents`, opcional, el ISR retenido. Los dos bajan el saldo, pero solo lo recibido crea un ingreso |
 | `GET /api/receivables/:id/payments/:payment_id/pdf` | Recibo de un cobro, no fiscal; `202` mientras se prepara |
 | `POST /api/receivables/:id/payments/:payment_id/cancel` | Cancelar cobro con `version` y `reason`. Su ingreso y su retención se cancelan con él y el saldo vuelve a la cuenta |
-| `GET /api/payables` | Cuentas por pagar, que nacen al recibir un pedido. Ordena por vencimiento, admite `view`, `project_id`, `supplier_id` y `q`, y trae los totales de hoy, como las cuentas por cobrar. `GET /:id` trae los pagos |
-| `POST /api/payables/:id/payments` | Registrar un pago con `id`, `amount_cents`, `paid_on` y `payment_method`, hasta el saldo. Crea la salida de dinero, sin sumar costo a la obra: el costo se cargó al recibir |
+| `GET /api/payables` | Cuentas por pagar, que nacen al recibir un pedido. Ordena por vencimiento, admite `view`, `project_id`, `supplier_id` y `q`, y trae los totales de hoy, como las cuentas por cobrar. `tax_kind` es el tipo de IVA de la obra, o nulo si es de una bodega. `GET /:id` trae los pagos |
+| `POST /api/payables/:id/payments` | Registrar un pago con `id`, `amount_cents`, `paid_on`, `payment_method` y `has_invoice`, hasta el saldo. Crea la salida de dinero. El costo se cargó al recibir: el pago solo le suma a la obra su IVA si no se recupera. Sin `has_invoice`, como lo manda una pantalla vieja, se toma que hay factura |
 | `POST /api/payables/:id/cancel` | Cancelar una cuenta sin pagos con `version` y `reason`. Solo un Admin. El inventario y el costo de la obra no cambian |
-| `POST /api/payables/:id/payments/:payment_id/cancel` | Cancelar pago con `version` y `reason`. Su salida se cancela con él y el saldo vuelve a la cuenta |
+| `POST /api/payables/:id/payments/:payment_id/cancel` | Cancelar pago con `version` y `reason`. Su salida se cancela con él, el saldo vuelve a la cuenta y la obra recupera el IVA que ese pago le sumó |
 | `GET /api/reports/flow` | Flujo de un periodo por categoría, con IVA, y resultado estimado de cada obra activa, sin IVA. Filtros `from`, `to` y `project_id`; sin fechas, este mes |
 | `GET /api/reports/clients` | Contratado, cobrado, ISR retenido y saldo por cliente, con IVA |
 | `POST /api/reports` | PDF por `kind`: `flow` (`from`, `to`, `project_id`), `project` (`project_id`, `note`, `with_collected`, `with_costs`) o `client` (`client_id`, `note`; nunca lleva costos). Responde 202 mientras se genera |

@@ -1,17 +1,19 @@
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
+import type { TaxKind } from '@/core/shared/tax-kind';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
 import type { receivableViews } from './receivables';
 import type { Kind } from './records';
 import type { Transaction } from './tenant';
+import { type Owner, returnCost } from './transactions';
 
-/** What the company owes to a supplier for something that it received. What is overdue is not a status: the date says it. */
+/** What the company owes to a supplier for something that it received. What is overdue is not a status: the date says it. `tax_kind` is the one of the project; a warehouse has none. */
 export type Payable = {
-  id: string; version: number; supplier_id: string; supplier: string; project_id: string | null; project_name: string | null; order_id: string | null; order_folio: string | null; due_date: string;
+  id: string; version: number; supplier_id: string; supplier: string; project_id: string | null; project_name: string | null; tax_kind: TaxKind | null; order_id: string | null; order_folio: string | null; due_date: string;
   subtotal_cents: number; tax_cents: number; total_cents: number; paid_cents: number; pending_cents: number; status: 'open' | 'partial' | 'paid' | 'cancelled';
 };
 const payables = sql`
-  select a.id, a.version, a.supplier_id, s.name as supplier, a.project_id, p.name as project_name, o.id as order_id, o.folio as order_folio, a.due_date::text as due_date, a.subtotal_cents::float8 as subtotal_cents, a.tax_cents::float8 as tax_cents,
+  select a.id, a.version, a.supplier_id, s.name as supplier, a.project_id, p.name as project_name, p.tax_kind, o.id as order_id, o.folio as order_folio, a.due_date::text as due_date, a.subtotal_cents::float8 as subtotal_cents, a.tax_cents::float8 as tax_cents,
     a.total_cents::float8 as total_cents, a.paid_cents::float8 as paid_cents, (case when a.status = 'cancelled' then 0 else a.total_cents - a.paid_cents end)::float8 as pending_cents, a.status`;
 const from = sql`from payables a join suppliers s on s.id = a.supplier_id left join projects p on p.id = a.project_id left join receptions r on r.id = a.reception_id left join purchase_orders o on o.id = r.order_id`;
 
@@ -82,8 +84,31 @@ export async function cancelPayableAccount(tx: Transaction, id: string): Promise
   await tx.execute(sql`update payables set status = 'cancelled' where id = ${id}`);
 }
 
-/** The payment and the money that went out stay, each one with the reason. */
-export async function cancelOutgoing(tx: Transaction, userId: string, id: string, reason: string): Promise<void> {
+/** What was answered about the invoice of a payment. */
+export async function hadInvoice(tx: Transaction, id: string): Promise<boolean> {
+  return (await tx.execute<{ has_invoice: boolean }>(sql`select has_invoice from transactions where source_type = 'payable_payment' and source_id = ${id}`)).rows[0]!.has_invoice;
+}
+
+/**
+ * Charges to the project the VAT of a payment that is not recovered. Each part of the budget takes it as its delivery cost, also with what came over the order.
+ * Rounding what is accumulated, the parts always add up to it. The unique source prevents charging it twice.
+ */
+export async function chargePaidVat(tx: Transaction, { organizationId, userId }: Owner, { id, project_id }: Payable, paid: { transaction_id: string; paid_on: string; tax_cents: number }): Promise<void> {
+  const partOf = (accumulated: SQL) => sql`round(${paid.tax_cents}::numeric * (${accumulated}) / sum(cents) over ())`;
+  const upTo = sql`sum(cents) over (order by position, line)`;
+  await tx.execute(sql`
+    with lines as (select e.budget_category_id as line, sum(e.amount_cents) as cents, min(o.position) as position
+        from payables a join reception_items r on r.reception_id = a.reception_id join purchase_order_items o on o.id = r.order_item_id
+          join cost_entries e on e.source_type = 'reception_item' and e.source_id in (r.id, r.excess_decision_id)
+        where a.id = ${id} group by e.budget_category_id),
+      parts as (select line, ${partOf(upTo)} - ${partOf(sql`${upTo} - cents`)} as cents from lines)
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    select gen_random_uuid(), ${organizationId}, ${userId}, ${project_id}, line, 'materials', ${paid.paid_on}, cents, 'transaction', ${paid.transaction_id} from parts where cents <> 0`);
+}
+
+/** The payment and the money that went out stay, each one with the reason. The project gets back the VAT that it added. */
+export async function cancelOutgoing(tx: Transaction, { organizationId, userId }: Owner, id: string, reason: string): Promise<void> {
   await tx.execute(sql`update payable_payments set cancelled_at = now(), cancel_reason = ${reason} where id = ${id}`);
-  await tx.execute(sql`update transactions set status = 'cancelled', decision_reason = ${reason}, decided_by = ${userId}, decided_at = now() where source_type = 'payable_payment' and source_id = ${id}`);
+  const { rows } = await tx.execute<{ id: string }>(sql`update transactions set status = 'cancelled', decision_reason = ${reason}, decided_by = ${userId}, decided_at = now() where source_type = 'payable_payment' and source_id = ${id} returning id`);
+  await returnCost(tx, { organizationId, userId }, rows[0]!.id);
 }

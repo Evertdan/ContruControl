@@ -181,6 +181,8 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Costo sin factura | $1,160 | Carga $1,160 |
 | Costo pagado en efectivo | $3,480 con factura | Carga $3,480; con $2,000 exactos cargaría $1,724.14 |
 | Combustible en efectivo | $580 con factura | Carga $580 |
+| Pago a proveedor en efectivo | Cuenta de $2,320 con factura; $1,000 en efectivo y $1,320 por transferencia | Al recibir carga $2,000; el pago en efectivo suma $137.93 |
+| Pago a proveedor sin factura | Cuenta de $116 por transferencia | Al recibir carga $100; el pago suma $16 |
 | Anticipo | Contrato $531,250; 50 %; IVA 16 % | Subtotal $265,625; IVA $42,500; total $308,125 |
 | Cobro en 3 partes | Cuenta de $100 (subtotal $86.21); pagos de $33.33, $33.33 y $33.34 | Los subtotales suman $86.21 y el IVA $13.79 |
 | Cobro con ISR retenido | Cuenta de $11,600 (subtotal $10,000); recibe $11,475 y le retienen $125 | Pagada; ingreso de $11,475: subtotal $9,875 e IVA $1,600 |
@@ -245,8 +247,11 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
   1. La obra cobra IVA.
   2. Hay factura.
   3. Se pagó con transferencia, cheque o tarjeta. El efectivo solo sirve hasta $2,000 de total, y nunca para combustible.
-- La app solo sabe que un gasto es combustible si se registró como carga en la ficha de un equipo; la copia que lo corrige también cuenta. Tampoco detecta una compra dividida en varios gastos.
+- Un gasto es combustible si su categoría es «Combustible» o si se registró como carga en la ficha de un equipo; la copia que corrige una carga también cuenta. La app no detecta una compra dividida en varios gastos ni el combustible comprado con un pedido: a ese solo se le aplica el límite de $2,000.
 - El movimiento conserva su subtotal y su IVA; lo que cambia es el costo de la obra. Un gasto por autorizar muestra lo que costará. Cancelar devuelve exactamente lo que se cargó, y lo registrado antes de esta regla no cambia.
+- Lo que se recibe de un pedido se carga sin IVA en una obra General. Al registrar cada pago al proveedor se suma el IVA **de ese pago** si no se recupera: no hay factura, o se pagó en efectivo y el total de la cuenta pasa de $2,000. Se carga con la fecha del pago y se reparte entre las partidas en proporción al costo de esa entrega, redondeando lo acumulado.
+- El límite de $2,000 se mide con el total que tiene la cuenta al registrar el pago, aunque se pague en partes. Cada entrega tiene su cuenta. Lo que se sume después a la cuenta no cambia los pagos ya registrados.
+- En una obra Exenta el pago no suma nada, porque la entrega ya cargó su IVA. Una cuenta de bodega tampoco le suma a ninguna obra. Cancelar el pago devuelve lo que sumó, y los pagos registrados antes de esta regla no cambian.
 - Un pago parcial se separa en proporción a su cuenta con `splitPayment`. El último se lleva la diferencia, así que la suma siempre coincide.
 - El ISR que retiene el cliente se captura en pesos junto con el cobro; la app no lo calcula. Lo recibido más lo retenido se separa con `splitPayment` y la retención se resta del subtotal, así que el IVA queda completo.
 - La retención baja el saldo y deja pagada la cuenta, pero no es ingreso: no suma a lo cobrado ni al flujo, y se muestra aparte. Lo recibido más lo retenido no supera el saldo.

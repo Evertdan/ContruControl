@@ -12,6 +12,7 @@ import { LoadingList, LoadProblem, Message, StatePanel } from '@/components/ui/s
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { type PaymentMethod, paymentMethods } from '@/core/finance/domain/expense';
+import { recoversVat } from '@/core/shared/cost-vat';
 import { centsOf } from '@/core/shared/money';
 import { attach, type Prepared } from '@/lib/offline/photos';
 import { money } from '../../../movement-status';
@@ -48,17 +49,21 @@ function Form({ account, onDone, onReload }: { account: WholePayable; onDone: (d
   const [id] = useState(() => crypto.randomUUID());
   const [amount, setAmount] = useState(() => money(account.pending_cents).slice(1));
   const [method, setMethod] = useState<PaymentMethod>('transfer');
+  const [hasInvoice, setHasInvoice] = useState<boolean>();
   const [files, setFiles] = useState<Prepared[]>([]);
-  const [wrong, setWrong] = useState<string>();
+  const [wrong, setWrong] = useState<{ amount?: string | undefined; invoice?: string | undefined }>({});
+  // The server decides it with the same rule. An exempt project already has its VAT, and a warehouse is no project.
+  const addsVat = account.tax_kind === 'general' && account.tax_cents > 0;
+  const isLost = !recoversVat({ tax_kind: 'general', has_invoice: true, payment_method: method, total_cents: account.total_cents });
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const cents = centsOf(amount) ?? 0;
-    const problemOfAmount = cents <= 0 ? 'Escribe un monto mayor a cero.' : cents > account.pending_cents ? 'El monto es mayor a lo que debes.' : undefined;
-    setWrong(problemOfAmount);
-    if (problemOfAmount) return;
+    const wrongAmount = cents <= 0 ? 'Escribe un monto mayor a cero.' : cents > account.pending_cents ? 'El monto es mayor a lo que debes.' : undefined;
+    setWrong({ amount: wrongAmount, invoice: hasInvoice === undefined ? 'Indica si tienes la factura.' : undefined });
+    if (wrongAmount || hasInvoice === undefined) return;
     const paid_on = String(new FormData(event.currentTarget).get('paid_on') ?? '');
-    const saved = await send<WholePayable>('POST', `/api/payables/${account.id}/payments`, { id, amount_cents: cents, paid_on, payment_method: method });
+    const saved = await send<WholePayable>('POST', `/api/payables/${account.id}/payments`, { id, amount_cents: cents, paid_on, payment_method: method, has_invoice: hasInvoice });
     if (saved) onDone({ account: saved, amount: cents, lostFiles: files.length > 0 && !(await keepFiles(saved.payments.find((one) => one.id === id)?.transaction_id)) });
   }
   /** They belong to the money that went out, and wait in the phone like any other receipt. */
@@ -80,7 +85,7 @@ function Form({ account, onDone, onReload }: { account: WholePayable; onDone: (d
         {account.order_folio && <div><dt>Pedido</dt><dd>{account.order_folio}</dd></div>}
         <div className="cc-facts__total"><dt>Saldo</dt><dd>{money(account.pending_cents)}</dd></div>
       </dl>
-      <TextField label="¿Cuánto pagaste?" inputMode="decimal" autoComplete="off" value={amount} error={wrong ?? fields.amount_cents} hint="Puedes registrar un pago parcial." onChange={(event) => { setAmount(event.target.value); setWrong(undefined); }} />
+      <TextField label="¿Cuánto pagaste?" inputMode="decimal" autoComplete="off" value={amount} error={wrong.amount ?? fields.amount_cents} hint="Puedes registrar un pago parcial." onChange={(event) => { setAmount(event.target.value); setWrong({ ...wrong, amount: undefined }); }} />
       <div className="cc-pay__when">
         <TextField label="Fecha" type="date" name="paid_on" max={today} defaultValue={today} error={fields.paid_on} />
         <div className="cc-only-desktop">
@@ -95,6 +100,12 @@ function Form({ account, onDone, onReload }: { account: WholePayable; onDone: (d
           <div className="cc-options cc-pay__methods">{methods.map((one) => <label key={one} className="cc-choice"><input type="radio" name="payment_method" checked={method === one} onChange={() => setMethod(one)} />{paymentMethods[one]}</label>)}</div>
         </fieldset>
       </div>
+      <fieldset className="cc-choices" aria-describedby={[wrong.invoice && 'no-invoice', addsVat && 'invoice-effect'].filter(Boolean).join(' ') || undefined}>
+        <legend>¿Tienes la factura?</legend>
+        <div className="cc-options cc-pay__methods">{([[true, 'Sí'], [false, 'No']] as const).map(([value, label]) => <label key={label} className="cc-choice"><input type="radio" name="has_invoice" checked={hasInvoice === value} onChange={() => { setHasInvoice(value); setWrong({ ...wrong, invoice: undefined }); }} />{label}</label>)}</div>
+        {addsVat && <p id="invoice-effect" className="cc-note">{isLost ? 'Cuenta de más de $2,000 en efectivo: el IVA no se recupera y se suma al costo.' : 'Sin factura, el IVA de este pago no se recupera y se suma al costo.'}</p>}
+        {wrong.invoice && <p id="no-invoice" className="cc-field__error" role="alert">{wrong.invoice}</p>}
+      </fieldset>
       <Receipts files={files} disabled={busy} onChange={setFiles} />
       <div className="cc-row cc-row--fill">
         <div className="cc-only-desktop"><Link className="cc-btn cc-btn--secondary" href={`/finanzas/pagar/${account.id}`}>Cancelar</Link></div>

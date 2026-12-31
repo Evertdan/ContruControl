@@ -5,6 +5,7 @@ export const expenseCategories = {
   labor: 'Mano de obra',
   tools: 'Equipos y herramienta',
   machinery_rental: 'Renta de maquinaria',
+  fuel: 'Combustible',
   transport: 'Transporte',
   permits: 'Permisos',
   services: 'Servicios',

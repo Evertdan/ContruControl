@@ -70,7 +70,7 @@ stateDiagram-v2
 - Un ingreso no requiere aprobación.
 - Se edita solo `pending` o `rejected`. Corregir uno rechazado siempre lo regresa a `pending`.
 - **Pedir corrección** de un gasto aprobado, en una transacción: lo cancela con el motivo y crea una copia en `rejected`, ligada por `replaces_id` y con los mismos comprobantes, para que quien lo capturó la corrija. El original no se altera.
-- Un movimiento generado por un cobro o pago se cancela desde ese cobro o pago.
+- Un movimiento generado por un cobro o pago se cancela desde ese cobro o pago. Si el pago a un proveedor le sumó IVA a la obra, cancelarlo se lo devuelve.
 
 ## Pedido
 
