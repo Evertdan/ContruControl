@@ -26,7 +26,8 @@ function withAgreed(payroll: Payroll, agreed: Agreed): Payroll {
 /** A draft always shows the lists as they are now. Once closed, its amounts stay. */
 export function PayrollDetail({ id }: { id: string }) {
   const { status, data: payroll, reload } = useLoad<Payroll>(`/api/payroll-periods/${id}`);
-  const canWrite = Boolean(permissions['payroll.write'][useMember().organization.role]);
+  const { role } = useMember().organization;
+  const canWrite = Boolean(permissions['payroll.write'][role]);
   const [isChanging, setIsChanging] = useState(false);
   const [open, setOpen] = useState<'close' | 'cancel' | Payslip>();
   const [agreed, setAgreed] = useState<Agreed>({});
@@ -65,6 +66,7 @@ export function PayrollDetail({ id }: { id: string }) {
           {notice && <Alert tone="warning">{notice}</Alert>}
           {payroll.status === 'closed' && <Alert tone="info" action={sign('tertiary') || undefined}>{hasStarted ? 'Ya hay recibos firmados. Si falta corregir algo, haz el ajuste en el siguiente periodo.' : 'Periodo cerrado. Ya puedes pagar y recoger firmas.'}</Alert>}
           <Summary payroll={shown!} />
+          {payroll.needs_rest_answer && <Alert tone="warning" action={permissions['organization.read'][role] && <Link className="cc-btn cc-btn--secondary" href="/ajustes/jornada">Jornada y descanso</Link>}>Falta decir si el sueldo por día ya incluye el descanso. Si no lo incluye, el total sube.</Alert>}
           {payroll.employees.length === 0 ? <Message title="No hay días por pagar" detail="En estas fechas nadie tiene días sin pagar. Elige otras o pasa lista." /> : <Payslips payroll={shown!} canDeduct={(one) => canClose && agreeable(payroll, one)} onDeduct={(one) => setOpen(payroll.employees.find(({ employee_id }) => employee_id === one.employee_id))} />}
           <p className="cc-note">Es un control interno. No sustituye el recibo fiscal CFDI de nómina.</p>
           {canClose && <div className="cc-only-desktop"><div className="cc-row">{closeButton(isLate ? 'secondary' : 'primary')}</div></div>}

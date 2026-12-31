@@ -6,9 +6,11 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
+import { useMember } from '@/components/navigation/member';
 import { useSend } from '@/components/use-send';
 import { formatDay } from '@/core/shared/dates';
 import { centsOf } from '@/core/shared/money';
+import { permissions } from '@/core/shared/permissions';
 import { money, type Payroll, type Payslip } from '../payroll';
 
 /** What was agreed to take from someone, when it is less than all, by their id. */
@@ -18,6 +20,7 @@ type Done = { onClose: () => void; onDone: () => void };
 /** From here the days, advances and costs do not change. With days without a list it says which ones, and does not close. */
 export function ClosePeriod({ payroll, agreed, onClose, onDone, onChanged }: Done & { payroll: Payroll; agreed: Agreed; onChanged: (message: string) => void }) {
   const { busy, problem, send } = useSend();
+  const canAnswer = Boolean(permissions['organization.read'][useMember().organization.role]);
   const late = payroll.employees.filter(({ missing_days }) => missing_days.length > 0);
   if (late.length > 0) {
     return (
@@ -27,6 +30,17 @@ export function ClosePeriod({ payroll, agreed, onClose, onDone, onChanged }: Don
         <div className="cc-row">
           <Button variant="secondary" onClick={onClose}>Volver</Button>
           <Link className="cc-btn cc-btn--primary" href="/personal/asistencia">Completar listas</Link>
+        </div>
+      </Sheet>
+    );
+  }
+  if (payroll.needs_rest_answer) {
+    return (
+      <Sheet open title="Cerrar periodo" onClose={onClose}>
+        <Alert tone="error">No se puede cerrar todavía. Falta decir si el sueldo por día ya incluye el descanso. Lo contesta un Admin.</Alert>
+        <div className="cc-row">
+          <Button variant="secondary" onClick={onClose}>Volver</Button>
+          {canAnswer && <Link className="cc-btn cc-btn--primary" href="/ajustes/jornada">Jornada y descanso</Link>}
         </div>
       </Sheet>
     );

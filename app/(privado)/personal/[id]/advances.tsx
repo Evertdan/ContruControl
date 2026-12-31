@@ -10,12 +10,12 @@ import { LoadMore } from '@/components/ui/load-more';
 import { LoadProblem } from '@/components/ui/states';
 import { Sheet } from '@/components/ui/sheet';
 import { useList } from '@/components/use-list';
-import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { paymentMethods } from '@/core/finance/domain/expense';
 import { formatDay } from '@/core/shared/dates';
 import { centsOf, formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
+import { riseNote, useBalance } from './owed';
 
 type Advance = { id: string; version: number; amount_cents: number; recovered_cents: number; given_on: string; payment_method: 'cash' | 'transfer'; notes: string | null; cancelled_at: string | null; cancel_reason: string | null };
 const money = (cents: number) => formatMxn(BigInt(cents));
@@ -61,7 +61,7 @@ export function Advances({ worker, canGive, isGiving, onGive, onChange }: Props)
 
 function GiveAdvance({ worker, onDone, onClose }: { worker: Props['worker']; onDone: () => void; onClose: () => void }) {
   const { busy, problem, send } = useSend();
-  const earned = useLoad<{ earned_cents: number }>(`/api/salary-advances?employee_id=${worker.id}&state=open&limit=1`).data?.earned_cents;
+  const { data } = useBalance(worker.id);
   const today = useToday();
   // The same while it is open: a lost answer does not take the money out twice.
   const [id] = useState(() => crypto.randomUUID());
@@ -79,7 +79,7 @@ function GiveAdvance({ worker, onDone, onClose }: { worker: Props['worker']; onD
     <Sheet open side title="Registrar adelanto" onClose={() => { if (!busy) onClose(); }}>
       <form className="cc-form" onSubmit={submit} noValidate>
         {message && !fields.amount_cents && !fields.given_on && !fields.notes && <Alert tone="error">{fields.employee_id ?? message}</Alert>}
-        <p>{worker.name}. {earned !== undefined && `Lleva ganado ${money(earned)} en días sin pagar. `}Se descuenta de su próxima prenómina.</p>
+        <p>{worker.name}. {data && `Lleva ganado ${money(data.earned_cents)} en días sin pagar. ${riseNote(data)} `}Se descuenta de su próxima prenómina.</p>
         <TextField label="Importe" name="amount" inputMode="decimal" autoComplete="off" error={wrong ?? fields.amount_cents} />
         <TextField label="Fecha" name="given_on" type="date" max={today} defaultValue={today} error={fields.given_on} />
         <fieldset className="cc-choices">
