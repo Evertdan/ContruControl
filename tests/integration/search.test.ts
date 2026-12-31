@@ -46,7 +46,7 @@ test('it finds clients, projects, quotes and suppliers by text, folio or phone',
   await client('García archivado', { archived_at: '2026-01-01' });
   const { body } = await search(' GARCIA ');
   expect(body).toEqual({
-    projects: { data: [{ id, name: 'Casa del lago', client_name: 'Familia García', status: 'active' }], has_more: false },
+    projects: { data: [{ id, name: 'Casa del lago', client_name: 'Familia García', status: 'active', physical_progress: null }], has_more: false },
     clients: { data: [{ id: garcia, name: 'Familia García', phone: '7715550101' }], has_more: false },
     quotes: { data: [{ id: expect.any(String), folio: 'COT-2026-0025', project_name: 'Casa residencial', client_name: 'Familia García', status: 'accepted', total_cents: 116 }], has_more: false },
     suppliers: { data: [{ id: expect.any(String), name: 'Materiales Garcia', phone: '7715550199', city: 'Pachuca' }], has_more: false },
@@ -102,7 +102,10 @@ test('it finds estimates and orders by folio, and hides what the resident cannot
   const order = await add('purchase_orders', { supplier_id, location_id: place!.id, project_id: company.project, folio: 'PED-2026-0007', status: 'approved', subtotal_cents: 100, tax_cents: 16, total_cents: 116, tax_rate: '0.16' });
   expect((await search('est-2026')).body.estimates.data).toHaveLength(2);
   expect((await search('0007')).body.orders.data).toEqual([expect.objectContaining({ id: order, folio: 'PED-2026-0007', supplier: 'Aceros del norte', status: 'approved', total_cents: 116 })]);
+  await run(sql`update projects set name = 'Casa García' where id = ${company.project}`);
   await as('resident');
+  // How much is done tells what was agreed, which a resident does not see.
+  expect((await search('casa garc')).body.projects.data).toEqual([{ id: company.project, name: 'Casa García', client_name: expect.any(String), status: 'active' }]);
   const { data } = (await search('est-2026')).body.estimates;
   expect(data).toEqual([expect.objectContaining({ id: mine, folio: 'EST-2026-0003' })]);
   expect(data[0]).not.toHaveProperty('total_cents');

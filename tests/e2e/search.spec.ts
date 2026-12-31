@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 const none = { data: [], has_more: false };
 const garcia = {
-  projects: { data: [{ id: 'p1', name: 'Casa García', client_name: 'Familia García', status: 'active' }], has_more: false }, clients: { data: [{ id: 'c1', name: 'Familia García', phone: '7715550101' }], has_more: true },
+  projects: { data: [{ id: 'p1', name: 'Casa García', client_name: 'Familia García', status: 'active', physical_progress: '0.384' }, { id: 'p2', name: 'Barda García', client_name: 'Familia García', status: 'active' }], has_more: false }, clients: { data: [{ id: 'c1', name: 'Familia García', phone: '7715550101' }], has_more: true },
   quotes: { data: [{ id: 'q1', folio: 'COT-2026-0025', project_name: 'Casa residencial', client_name: 'Familia García', status: 'sent', total_cents: 616_250_00 }], has_more: false },
   estimates: { data: [{ id: 'e1', folio: 'EST-2026-0003', project_name: 'Casa García', status: 'approved', is_overdue: false }], has_more: false }, orders: none, suppliers: none,
 };
@@ -54,7 +54,7 @@ test('a desktop says what was searched, and how many there are only when all cam
   await expect(heading).toHaveCount(isMobile ? 0 : 1);
   await expect(page.getByText(/^\d+ resultados?$/)).toHaveCount(0);
   await page.getByRole('searchbox').fill('casa');
-  await expect(page.getByText('4 resultados')).toBeVisible({ visible: !isMobile });
+  await expect(page.getByText('5 resultados')).toBeVisible({ visible: !isMobile });
 });
 
 test('each result has its icon or initials, a chevron and an amount of normal size', async ({ page, isMobile }) => {
@@ -67,7 +67,9 @@ test('each result has its icon or initials, a chevron and an amount of normal si
   const client = page.getByRole('link', { name: /771 555 0101/ });
   await expect(client.locator('.cc-avatar')).toHaveText('FG');
   await expect(client.locator(':scope > svg')).toHaveCount(1);
-  await expect(page.getByRole('link', { name: /Casa García.*Obra · Familia García/ })).toBeVisible();
+  // How much is done, as designed; whoever does not see it finds the client.
+  await expect(page.getByRole('link', { name: /^Casa García.*Obra · 38% ejecutado/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Barda García.*Obra · Familia García/ })).toBeVisible();
   await expect(page.locator('.cc-amount')).toHaveCount(0);
   // A phone has a card for each kind; a desktop has one list.
   await expect(page.getByRole('heading', { name: 'Documentos' })).toHaveCount(isMobile ? 1 : 0);
