@@ -128,7 +128,7 @@ async function registerFuel(person: AuthContext, equipmentId: string, input: unk
     if (asked.meter_value && dec(asked.meter_value) < dec(one.meter_value)) throw new AppError('VALIDATION_FAILED', 'Revisa los datos de la carga.', { meter_value: `El contador ya marcaba ${meterOf(one.meter_value, one)}.` });
     // The expense checks its day, its project and its budget line.
     await addExpense(tx, person, {
-      id: crypto.randomUUID(), type: 'expense', category: 'tools', description: `Combustible de ${one.name}: ${asked.liters} L`, occurred_on: asked.occurred_on, total_cents, payment_method, has_invoice, project_id: projectId, budget_category_id: asked.budget_category_id,
+      id: crypto.randomUUID(), type: 'expense', category: 'fuel', description: `Combustible de ${one.name}: ${asked.liters} L`, occurred_on: asked.occurred_on, total_cents, payment_method, has_invoice, project_id: projectId, budget_category_id: asked.budget_category_id,
     }, project, { source_type: 'equipment_event', source_id: asked.id }, true);
     if (!(await addFuel(tx, person, { ...asked, cost_cents: total_cents, equipment_id: one.id, project_id: projectId }))) throw taken();
     if (asked.meter_value) await setMeter(tx, one.id, asked.meter_value);

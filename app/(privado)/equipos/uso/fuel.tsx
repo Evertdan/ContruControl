@@ -42,7 +42,7 @@ export function Fuel({ machine, footer, back }: { machine: Machine; footer: HTML
   }
   if (isDone) {
     return (
-      <StatePanel icon="check" title="Combustible registrado" detail="Quedó como un gasto de «Equipos y herramienta», con los límites de aprobación de siempre.">
+      <StatePanel icon="check" title="Combustible registrado" detail="Quedó como un gasto de «Combustible», con los límites de aprobación de siempre.">
         <Link className="cc-btn cc-btn--primary" href={`/equipos/${machine.id}`}>Volver al equipo</Link>
       </StatePanel>
     );

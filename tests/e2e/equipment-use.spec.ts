@@ -96,6 +96,7 @@ test('fuel is one expense of the project', async ({ page, isMobile }) => {
   expect(await violations(page)).toEqual([]);
   await save(page, isMobile, 'Guardar combustible').click();
   await expect(page.getByText('Combustible registrado')).toBeVisible();
+  await expect(page.getByText('Quedó como un gasto de «Combustible»', { exact: false })).toBeVisible();
   expect(phone.events).toEqual([{ id: expect.any(String), type: 'fuel', liters: '200', total_cents: 5_600_00, payment_method: 'cash', has_invoice: true, meter_value: '', occurred_on: '2026-01-27', project_id: project, budget_category_id: null }]);
 });
 
