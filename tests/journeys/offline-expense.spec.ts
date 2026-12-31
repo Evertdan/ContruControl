@@ -61,7 +61,7 @@ test('an expense with its photo without a signal, its upload, the authorization 
 
   // The signal comes back, and nobody has to touch anything.
   await resident.context().setOffline(false);
-  await expect(resident.getByText('Subimos 2 registros.')).toBeVisible({ timeout: 60_000 });
+  await expect(resident.getByText(/^Subimos 2 registros a las \d\d:\d\d\.$/)).toBeVisible({ timeout: 60_000 });
   await resident.goto('/finanzas');
   await expectOwnExpense(resident, 'Por autorizar');
 

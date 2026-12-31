@@ -42,11 +42,23 @@ test('what waits in the phone is seen, goes up and the screen says so', async ({
   phone.isOffline = false;
   await page.getByRole('button', { name: 'Subir ahora' }).click();
   await expect(page.getByText('Todo está al día')).toBeVisible();
-  await expect(page.getByText('Subimos 1 registro.')).toBeVisible();
+  await expect(page.getByText(/^Subimos 1 registro a las \d\d:\d\d\.$/)).toBeVisible();
   expect(phone.sent).toBe(1);
   expect(await violations(page)).toEqual([]);
   await page.reload();
   await expect(page.getByText('No tienes registros por subir.')).toBeVisible();
+});
+
+test('losing the signal with a screen open is said over it, until it comes back', async ({ page, context }) => {
+  await open(page);
+  const band = page.getByRole('status').filter({ hasText: 'Sin conexión. Tus capturas se guardan aquí.' });
+  await expect(band).toHaveCount(0);
+  await context.setOffline(true);
+  await expect(band).toBeVisible();
+  expect((await band.boundingBox())!.y).toBeLessThan((await page.getByRole('banner').boundingBox())!.y);
+  expect(await violations(page)).toEqual([]);
+  await context.setOffline(false);
+  await expect(band).toHaveCount(0);
 });
 
 test('what the server refused says why, is sent again or is discarded after asking', async ({ page }) => {

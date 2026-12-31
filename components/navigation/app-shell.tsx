@@ -13,7 +13,7 @@ import { currentPlace, currentTab, quickActions, roleNames, sideBar, tabs, type 
 
 export type Member = { name: string; company: string; companies?: number; role: Role; /** Notices without reading. */ unread?: number };
 /** `back` is for a screen inside another: on a phone the way back and its main action (`footer`) take the place of the bars. */
-type Props = { member: Member; title?: string; subtitle?: string; back?: string; footer?: ReactNode; /** Beside the title of a desktop. */ action?: ReactNode; children: ReactNode };
+type Props = { member: Member; title?: string; subtitle?: string; back?: string; /** There is no signal. */ isCut?: boolean; footer?: ReactNode; /** Beside the title of a desktop. */ action?: ReactNode; children: ReactNode };
 
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
 const account = (companies?: number): Destination[] => [
@@ -31,7 +31,7 @@ function Tool({ href, label, icon }: { href: string; label: string; icon: IconNa
  * The frame of every private screen: a bar at the bottom of a phone, on the left of a desktop.
  * A phone shows the title in its header; a desktop, over the content.
  */
-export function AppShell({ member: { name, company, companies, role, unread = 0 }, title, subtitle, back, footer, action, children }: Props) {
+export function AppShell({ member: { name, company, companies, role, unread = 0 }, title, subtitle, back, isCut, footer, action, children }: Props) {
   const pathname = usePathname();
   useCompanyChange();
   const [open, setOpen] = useState<'actions' | 'account'>();
@@ -49,6 +49,7 @@ export function AppShell({ member: { name, company, companies, role, unread = 0 
         {sideBar(role).map((each) => link(each, currentPlace(sideBar(role), pathname) ?? ''))}
       </nav>
       <div className="cc-shell__body">
+        {isCut && <p className="cc-offline" role="status"><Icon name="cloud" size={18} />Sin conexión. Tus capturas se guardan aquí.</p>}
         <header className="cc-appbar">
           {back && <span className="cc-appbar__phone cc-appbar__back"><Tool href={back} label="Regresar" icon="back" /></span>}
           <div className="cc-appbar__phone">
