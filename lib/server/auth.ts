@@ -1,6 +1,6 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { betterAuth } from 'better-auth';
-import { emailOTP } from 'better-auth/plugins';
+import { emailOTP, twoFactor } from 'better-auth/plugins';
 import pg from 'pg';
 import { sendMail } from './mail.ts';
 import { reportError } from './monitor.ts';
@@ -8,6 +8,9 @@ import { reportError } from './monitor.ts';
 export const CODE_MINUTES = 10;
 const DAY = 86_400;
 const dates = { createdAt: 'created_at', updatedAt: 'updated_at' };
+
+/** `abcde-23456`, without the letters and numbers that look alike on paper. */
+const recoveryCode = () => Array.from({ length: 10 }, (_, at) => (at === 5 ? '-' : '') + 'abcdefghjkmnpqrstuvwxyz23456789'[randomInt(31)]).join('');
 
 /** Nobody waits for the email: the time of the answer would tell who has an account. */
 const send = (to: string, subject: string, lines: string[]): void => void sendMail({ to, subject, text: lines.join('\n\n') }).catch(reportError);
@@ -68,6 +71,15 @@ const create = () =>
         sendVerificationOTP: async ({ email, otp, type }) => {
           const [subject, use] = type === 'forget-password' ? ['Código para cambiar tu contraseña', 'cambiar tu contraseña'] : ['Código para verificar tu correo', 'terminar de crear tu cuenta'];
           send(email, `${subject}: ${otp}`, [`Tu código para ${use} es ${otp}.`, `Vence en ${CODE_MINUTES} minutos. No lo compartas con nadie.`, 'Si no lo pediste, ignora este correo.']);
+        },
+      }),
+      // It keeps the key and the recovery codes encrypted with our secret. It only stops who enters with a password: any other way to open a session has to ask for the second step itself.
+      twoFactor({
+        issuer: 'ContruControl',
+        backupCodeOptions: { customBackupCodesGenerate: () => Array.from({ length: 10 }, recoveryCode) },
+        schema: {
+          user: { fields: { twoFactorEnabled: 'two_factor_enabled' } },
+          twoFactor: { modelName: 'auth_two_factors', fields: { userId: 'user_id', backupCodes: 'recovery_codes', failedVerificationCount: 'failed_count', lockedUntil: 'locked_until' } },
         },
       }),
     ],

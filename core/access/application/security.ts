@@ -9,11 +9,14 @@ import { deviceName } from '../domain/device.ts';
 import { changePasswordFields } from './account-input.ts';
 import type { Identity } from './get-auth-context.ts';
 
+/** Why the library refused something, or nothing when it is a failure. */
+export const codeOf = (error: unknown) => (error instanceof APIError ? error.body?.code : undefined);
+
 /** Who has the phone of somebody else in their hand must not try passwords without end. */
-const limit = createLimit(10, 600_000);
+export const limit = createLimit(10, 600_000);
 
 /** It is of the person, not of a company: it also works without one, or when its plan ended. */
-function known(identity: Identity | null): { userId: string; sessionId: string } {
+export function known(identity: Identity | null): { userId: string; sessionId: string } {
   if (!identity?.sessionId) throw new AppError('UNAUTHENTICATED', 'Inicia sesión para continuar.');
   return { userId: identity.userId, sessionId: identity.sessionId };
 }
@@ -36,7 +39,7 @@ export async function changePassword(identity: Identity | null, input: unknown, 
   const { current_password, password } = readFields(changePasswordFields, input, 'Revisa los datos marcados.');
   limit(userId);
   const refuse = (error: unknown): never => {
-    if (!(error instanceof APIError) || error.body?.code !== 'INVALID_PASSWORD') throw error;
+    if (codeOf(error) !== 'INVALID_PASSWORD') throw error;
     throw new AppError('VALIDATION_FAILED', 'Revisa los datos marcados.', { current_password: 'Esta no es tu contraseña actual.' });
   };
   // The others close before the change: if this fails, nothing changed and the same form can be sent again.

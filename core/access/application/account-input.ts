@@ -16,6 +16,11 @@ export const signUpFields = z.strictObject({
 export const signInFields = z.strictObject({ email, password: z.string('Escribe tu contraseña.').min(1, 'Escribe tu contraseña.').max(128, 'Máximo 128 caracteres.') });
 export const emailFields = z.strictObject({ email });
 export const verifyFields = z.strictObject({ email, code });
+export const codeFields = z.strictObject({ code });
+export const passwordFields = z.strictObject({ password: z.string('Escribe tu contraseña.').min(1, 'Escribe tu contraseña.').max(128, 'Máximo 128 caracteres.') });
+/** As the person writes it: with or without the dash, and in capitals if they want. */
+const letters = z.string('Escribe el código.').transform((text) => text.toLowerCase().replace(/[^a-z\d]/g, '')).pipe(z.string().length(10, 'Escribe las 10 letras y números del código.')).transform((text) => `${text.slice(0, 5)}-${text.slice(5)}`);
+export const recoveryFields = z.strictObject({ recovery_code: letters });
 export const resetFields = z.strictObject({ email, code, password });
 export const changePasswordFields = z
   .strictObject({ current_password: z.string('Escribe tu contraseña actual.').min(1, 'Escribe tu contraseña actual.').max(128, 'Máximo 128 caracteres.'), password })

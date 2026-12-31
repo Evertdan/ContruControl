@@ -116,6 +116,7 @@ CREATE TABLE auth_users (
   phone text NOT NULL,
   terms_version text NOT NULL,
   terms_accepted_at timestamptz NOT NULL,
+  two_factor_enabled boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -158,6 +159,17 @@ CREATE TABLE auth_verifications (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX auth_verifications_identifier_idx ON auth_verifications (identifier);
+-- Verificación en dos pasos. `secret` y `recovery_codes` se guardan cifrados con BETTER_AUTH_SECRET; `last_step` impide usar un código dos veces.
+CREATE TABLE auth_two_factors (
+  id text PRIMARY KEY,
+  user_id text NOT NULL UNIQUE REFERENCES auth_users ON DELETE CASCADE,
+  secret text NOT NULL,
+  recovery_codes text NOT NULL,
+  verified boolean NOT NULL DEFAULT false,
+  failed_count integer NOT NULL DEFAULT 0,
+  locked_until timestamptz,
+  last_step bigint
+);
 
 -- Preferencias personales: no pertenecen a una empresa.
 CREATE TABLE user_settings (

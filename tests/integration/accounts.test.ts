@@ -2,11 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST } from '@/app/api/auth/[action]/route';
+import { GET as readMe } from '@/app/api/me/route';
+import { DELETE as stopSteps, GET as readSteps, POST as startSteps, PUT as confirmSteps } from '@/app/api/settings/security/two-steps/route';
 import { DELETE as closeOne } from '@/app/api/settings/security/sessions/[id]/route';
 import { GET as listOpen } from '@/app/api/settings/security/sessions/route';
 import { POST as changePassword } from '@/app/api/settings/security/password/route';
+import { exported, internal } from '@/db/account';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { auth } from '@/lib/server/auth';
 import { sendMail } from '@/lib/server/mail';
 import { currentIdentity } from '@/lib/server/session';
 
@@ -245,4 +249,125 @@ test('who finds an open session cannot guess the password without end', async ()
   const answers = [];
   for (let time = 0; time < 11; time += 1) answers.push(await guess());
   expect(answers).toEqual([...Array(10).fill(422), 429]);
+});
+
+const decode = (key: string) => String.fromCharCode(...[...key].map((letter) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0')).join('').match(/.{8}/g)!.map((byte) => parseInt(byte, 2)));
+/** What the application of the phone shows for that key now, made by the library and not by us. */
+const shown = async (key: string) => (await auth().api.generateTOTP({ body: { secret: decode(key) } })).code;
+const nextCode = (seconds = 30) => vi.useFakeTimers({ now: Date.now() + seconds * 1000, toFake: ['Date'] });
+const other = (code: string) => (code === '000000' ? '111111' : '000000');
+/** A person with the two steps on, who already saw another code in the phone. */
+async function protect() {
+  await register();
+  const { key, recovery_codes } = (await ask(startSteps, { body: { password } })).body as { key: string; recovery_codes: string[] };
+  expect((await ask(confirmSteps, { body: { code: await shown(key) } })).status).toBe(204);
+  nextCode();
+  return { key, recovery_codes };
+}
+const isOn = async () => (await ask(readSteps)).body;
+const enter = async (cookies: Map<string, string>, secret = password) => (await call('sign-in', { email, password: secret }, { cookies })).body.next;
+
+test('the two steps count after the first code, and they close no session', async () => {
+  await register();
+  const [phone, before] = [new Map<string, string>(), await who()];
+  expect(await enter(phone)).toBe('home');
+  expect(await ask(startSteps, { body: { password: 'No es 1' } })).toMatchObject({ status: 422, body: { error: { fields: { password: expect.any(String) } } } });
+  const { body: { key, uri, recovery_codes } } = await ask(startSteps, { body: { password } });
+  expect(uri).toMatch(/^otpauth:\/\/totp\/ContruControl/);
+  expect(new Set(recovery_codes).size).toBe(10);
+  const code = await shown(key);
+  expect(await ask(confirmSteps, { body: { code: other(code) } })).toMatchObject({ status: 422, body: { error: { fields: { code: expect.any(String) } } } });
+  expect([await isOn(), await enter(new Map())]).toEqual([{ is_on: false, recovery_codes: 0 }, 'home']);
+  expect((await ask(confirmSteps, { body: { code } })).status).toBe(204);
+  expect(await isOn()).toEqual({ is_on: true, recovery_codes: 10 });
+  expect([await who(), (await who(phone))?.userId]).toEqual([before, before!.userId]);
+  expect((await ask(startSteps, { body: { password } })).status).toBe(409);
+});
+
+test('the password alone opens nothing, and a code works once', async () => {
+  const { key } = await protect();
+  const [laptop, thief] = [new Map<string, string>(), new Map<string, string>()];
+  const { body, set } = await call('sign-in', { email, password }, { cookies: laptop });
+  expect(body).toEqual({ next: 'code' });
+  for (const cookie of set) expect(await who(new Map([cookie.split(';')[0]!.split('=', 2) as [string, string]]))).toBeNull();
+  expect((await db.execute(sql`select 1 from auth_sessions s join auth_users u on u.id = s.user_id where u.email = ${email}`)).rows).toHaveLength(1);
+  const code = await shown(key);
+  expect((await call('second-step', { code }, { cookies: new Map() })).status).toBe(422); // without the password
+  expect(await call('second-step', { code: other(code) }, { cookies: laptop })).toMatchObject({ status: 422, body: { error: { fields: { code: expect.any(String) } } } });
+  await enter(thief);
+  const answers = await Promise.all([laptop, thief].map((cookies) => call('second-step', { code }, { cookies })));
+  expect(answers.map(({ status }) => status).sort()).toEqual([200, 422]);
+  const [inside, outside] = answers[0]!.status === 200 ? [laptop, thief] : [thief, laptop];
+  expect([(await who(inside)) === null, await who(outside)]).toEqual([false, null]);
+  nextCode(); // the one before is still valid for a slow clock, but it was used
+  const disguised = new Map([...outside].map(([name, value]) => [name, value.replace('-', '%2D')])); // the same cookie, written in another way
+  for (const cookies of [disguised, outside]) expect(await call('second-step', { code }, { cookies })).toMatchObject({ status: 422, body: { error: { fields: { code: expect.stringContaining('ya se usó') } } } });
+  expect((await call('second-step', { code: await shown(key) }, { cookies: outside })).status).toBe(200);
+});
+
+test('five wrong codes ask for the password again, and ten lock the second step for everybody', async () => {
+  const { key, recovery_codes } = await protect();
+  for (let round = 0; round < 2; round += 1) {
+    const cookies = new Map<string, string>();
+    await enter(cookies);
+    for (let time = 0; time < 5; time += 1) expect((await call('second-step', time % 2 ? { recovery_code: 'aaaaa-aaaaa' } : { code: other(await shown(key)) }, { cookies })).status).toBe(422);
+    expect((await call('second-step', { recovery_code: recovery_codes[0] }, { cookies })).status).toBe(round ? 429 : 422);
+    expect(await who(cookies)).toBeNull();
+  }
+  const cookies = new Map<string, string>();
+  await enter(cookies);
+  expect((await call('second-step', { code: await shown(key) }, { cookies })).status).toBe(429);
+  nextCode(15 * 60 + 30);
+  await enter(cookies);
+  expect((await call('second-step', { code: await shown(key) }, { cookies })).status).toBe(200);
+});
+
+test('a recovery code opens once', async () => {
+  const { recovery_codes: [first] } = await protect();
+  const use = async (recovery_code: string) => {
+    const cookies = new Map<string, string>();
+    await enter(cookies);
+    return (await call('second-step', { recovery_code }, { cookies })).status;
+  };
+  expect([await use(` ${first!.toUpperCase().replace('-', ' ')}`), await use(first!)]).toEqual([200, 422]);
+  expect(await isOn()).toEqual({ is_on: true, recovery_codes: 9 });
+});
+
+test('turning them off needs the password, and only touches that person', async () => {
+  await protect();
+  expect(await ask(stopSteps, { body: { password: 'No es 1' } })).toMatchObject({ status: 422, body: { error: { fields: { password: expect.any(String) } } } });
+  expect(await enter(new Map())).toBe('code');
+  const before = await who();
+  expect((await ask(stopSteps, { body: { password } })).status).toBe(204);
+  expect([await who(), await isOn(), await enter(new Map())]).toEqual([before, { is_on: false, recovery_codes: 0 }, 'home']);
+  for (const handler of [readSteps, startSteps, confirmSteps, stopSteps]) expect((await ask(handler, { cookies: new Map(), ...(handler !== readSteps && { body: { password, code: '123456' } }) })).status).toBe(401);
+});
+
+test('a code of the email does not skip the second step', async () => {
+  const { key } = await protect();
+  later();
+  await call('recover', { email });
+  const code = lastCode();
+  jar.set('cc_pending', (await who())!.userId);
+  expect((await call('verify', { email, code })).status).toBe(422);
+  expect((await call('reset', { email, code, password: 'Obra nueva 2' })).status).toBe(200);
+  expect(await who()).toBeNull();
+  expect([await enter(jar, 'Obra nueva 2'), await who()]).toEqual(['code', null]);
+  expect((await call('second-step', { code: await shown(key) })).status).toBe(200);
+  expect(await who()).not.toBeNull();
+});
+
+test('neither the key nor the recovery codes can be read in the base, in the logs, in the account or in what a company takes', async () => {
+  const written: string[] = [];
+  const spies = [vi.spyOn(process.stdout, 'write'), vi.spyOn(process.stderr, 'write'), vi.spyOn(console, 'log'), vi.spyOn(console, 'error')];
+  for (const spy of spies) spy.mockImplementation(((text: unknown) => { written.push(String(text)); return true; }) as never);
+  const { key, recovery_codes } = await protect();
+  await enter(new Map());
+  const me = JSON.stringify((await ask(readMe)).body);
+  for (const spy of spies) spy.mockRestore();
+  expect(written.join()).toContain('two-steps');
+  const { rows } = await db.execute<{ kept: string }>(sql`select concat((select json_agg(t) from auth_two_factors t), (select json_agg(u) from auth_users u), (select json_agg(v) from auth_verifications v), (select json_agg(a) from audit_log a)) as kept`);
+  for (const text of [rows[0]!.kept, me, written.join()]) for (const hidden of [key, decode(key), password, ...recovery_codes]) expect(text).not.toContain(hidden);
+  expect(me).not.toMatch(/two_|factor|recovery/);
+  expect([...Object.keys(exported), ...internal].filter((table) => table.startsWith('auth_'))).toEqual([]);
 });

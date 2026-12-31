@@ -1,4 +1,3 @@
-import { APIError } from 'better-auth/api';
 import { AppError } from '@/core/shared/errors';
 import { forgetUnverified, saveProfile } from '@/db/access';
 import { recordSignIn } from '@/db/activity';
@@ -8,6 +7,8 @@ import { readFields } from '@/lib/server/fields';
 import { reportError } from '@/lib/server/monitor';
 import { createLimit } from '@/lib/server/rate-limit';
 import { emailFields, resetFields, signInFields, signUpFields, verifyFields } from './account-input.ts';
+import { codeOf } from './security.ts';
+import { passSecondStep } from './two-steps.ts';
 
 /** The published texts that a new person accepts. It changes when they change. */
 export const TERMS_VERSION = '2026-12';
@@ -31,7 +32,6 @@ function mayWrite(email: string, purpose: Purpose): void {
 
 const expired = () => new AppError('VALIDATION_FAILED', 'Tu registro venció. Crea tu cuenta de nuevo.');
 const wrongCode = () => new AppError('VALIDATION_FAILED', check, { code: 'El código no es correcto o ya venció. Pide otro.' });
-const codeOf = (error: unknown) => (error instanceof APIError ? error.body?.code : undefined);
 function refuseCode(error: unknown): never {
   throw ['INVALID_OTP', 'OTP_EXPIRED', 'TOO_MANY_ATTEMPTS', 'USER_NOT_FOUND'].includes(codeOf(error) ?? '') ? wrongCode() : error;
 }
@@ -83,16 +83,27 @@ export async function resendCode(input: unknown, pending: string | undefined, ad
   if (person && !person.emailVerified && person.id === pending) await sendCode(email);
 }
 
-/** Opens the session. An email that is not verified answers as a wrong password: the difference would tell who has an account. */
-export async function signIn(input: unknown, headers: Headers, address: string): Promise<Headers> {
+/** Opens the session, unless the person has the two steps on: then it only remembers in a private cookie that the password was right. An email that is not verified answers as a wrong password: the difference would tell who has an account. */
+export async function signIn(input: unknown, headers: Headers, address: string): Promise<{ next: 'home' | 'code'; cookies: Headers }> {
   const { email, password } = readFields(signInFields, input, check);
   attempt(email, address);
   const { headers: cookies, response } = await auth().api.signInEmail({ body: { email, password }, headers, returnHeaders: true }).catch((error) => {
     if (!['INVALID_EMAIL_OR_PASSWORD', 'EMAIL_NOT_VERIFIED'].includes(codeOf(error) ?? '')) throw error;
     throw new AppError('INVALID_CREDENTIALS', 'El correo o la contraseña no son correctos. Si no verificaste tu correo, crea tu cuenta de nuevo.');
   });
-  await saveProfile(database(), response.user.id); // in case it failed when the email was verified
-  await recordSignIn(database(), response.user.id).catch(reportError); // the session is open: this cannot stop the entry
+  if ('twoFactorRedirect' in response) return { next: 'code', cookies };
+  await entered(response.user.id);
+  return { next: 'home', cookies };
+}
+async function entered(userId: string): Promise<void> {
+  await saveProfile(database(), userId); // in case it failed when the email was verified
+  await recordSignIn(database(), userId).catch(reportError); // the session is open: this cannot stop the entry
+}
+
+export async function secondStep(input: unknown, headers: Headers, address: string): Promise<Headers> {
+  limits.address(address);
+  const { userId, cookies } = await passSecondStep(input, headers);
+  await entered(userId);
   return cookies;
 }
 
