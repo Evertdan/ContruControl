@@ -12,7 +12,7 @@ import { withOrganization } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { amount, detailOf } from './equipment';
-import { reachEquipment } from './failures';
+import { placeOn, reachEquipment } from './failures';
 
 const invalid = 'Revisa los datos del servicio.';
 const wrong = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
@@ -33,7 +33,7 @@ export async function registerService(person: AuthContext, equipmentId: string, 
   if (next_meter && dec(next_meter) <= dec(asked.meter_value)) throw wrong('next_meter', 'Debe ser después de lo que marca hoy.');
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
-    const projectId = said === undefined ? (await reachEquipment(tx, person, 'equipment.write', equipmentId)).project_id : said;
+    const projectId = said === undefined ? await placeOn(tx, person, equipmentId, asked.occurred_on) : said;
     if (total_cents > 0) authorizeExpense(person, 'expense.create', projectId);
     const project = total_cents > 0 ? await lockExpenses(tx, organizationId, userId, projectId) : undefined;
     const one = await reachEquipment(tx, person, 'equipment.write', equipmentId, true);

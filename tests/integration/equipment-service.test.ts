@@ -49,6 +49,18 @@ test('a service saves its cost and its meter, and the next one is counted from t
   expect((await run(sql`select id from transactions`))[0]!.id).toBe(body.expense.id);
 });
 
+test('the cost of a past service is of the project where it was that day', async () => {
+  const { body: machine } = await create();
+  await run(sql`update equipment_events set occurred_on = '2026-01-10'`);
+  const { body: moved } = await send(EVENT, machine.id, { id: randomUUID(), type: 'assignment', version: machine.version, project_id: null, occurred_on: '2026-01-20' });
+  expect(moved.project_id).toBeNull();
+  await serve(machine.id, { ...paid, occurred_on: '2026-01-15' });
+  await serve(machine.id, { ...paid, occurred_on: '2026-01-25' });
+  // Whoever registers it can still say another one.
+  await serve(machine.id, { ...paid, occurred_on: '2026-01-25', project_id: company.project });
+  expect(await run(sql`select occurred_on::text as day, project_id from transactions order by created_at`)).toEqual([{ day: '2026-01-15', project_id: company.project }, { day: '2026-01-25', project_id: null }, { day: '2026-01-25', project_id: company.project }]);
+});
+
 test('the next service can be another, and it stays as the interval', async () => {
   const { body: { id } } = await create();
   expect((await serve(id, { next_meter: '3010' })).body.error.fields).toEqual({ next_meter: 'Debe ser después de lo que marca hoy.' });
