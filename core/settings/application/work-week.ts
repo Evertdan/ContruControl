@@ -29,7 +29,7 @@ export async function getWorkWeek(person: AuthContext, db: Database = database()
   return withOrganization(db, person.organizationId, (tx) => read(tx, person.organizationId));
 }
 
-/** The payroll does not use it yet. */
+/** The payroll uses the answer about the rest from 2027 on, also for the days that nobody has paid yet. */
 export async function editWorkWeek(person: AuthContext, input: unknown, db: Database = database()): Promise<WorkWeek & WeekLimits> {
   authorize(person, 'organization.update');
   const { version, ...after } = readFields(changes, input, 'Revisa la jornada.');

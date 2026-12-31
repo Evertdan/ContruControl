@@ -17,7 +17,7 @@ test('an Admin arrives from the index, sees the total while typing and saves', a
   await page.getByRole('link', { name: /Jornada y descanso/ }).click();
   await expect(page).toHaveURL('/ajustes/jornada');
   await expect(page.getByText('46 de 46 horas')).toBeVisible();
-  await expect(page.getByText('La prenómina todavía no usa estos datos.')).toBeVisible();
+  await expect(page.getByText('La prenómina todavía no usa estos datos.')).toHaveCount(0);
   const [yes, no] = ['Sí', 'No'].map((name) => page.getByRole('radio', { name, exact: true }));
   await expect(yes!).not.toBeChecked();
   await expect(no!).not.toBeChecked();
