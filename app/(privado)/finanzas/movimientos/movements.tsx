@@ -1,8 +1,10 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { TextField } from '@/components/ui/field';
+import { Icon } from '@/components/ui/icon';
 import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useList, useSettled } from '@/components/use-list';
@@ -25,8 +27,10 @@ export function Movements({ initial }: { initial: Partial<Filter> }) {
   const { status, rows, reload, next } = useList<ListedMovement>('/api/transactions', { q, ...filter });
   // Who does not see incomes has nothing to choose between.
   const seesIncome = Boolean(permissions['income.read'][role]);
+  const income = permissions['income.create'][role] && <Link className="cc-btn cc-btn--secondary" href="/finanzas/ingreso"><Icon name="add" />Registrar ingreso</Link>;
   return (
-    <Screen title="Movimientos" subtitle={filter.from && filter.to ? periodTitle(filter) : undefined} back="/finanzas" needs="expense.read">
+    <Screen title="Movimientos" subtitle={filter.from && filter.to ? periodTitle(filter) : undefined} back="/finanzas" needs="expense.read" action={income}>
+      <div className="cc-only-phone">{income}</div>
       <div className="cc-row">
         <TextField label="Buscar movimiento o folio" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
         <Filters filter={filter} seesIncome={seesIncome} onChange={setFilter} />

@@ -41,9 +41,10 @@ function Panel() {
   const { status, data, reload } = useLoad<Summary>(`/api/finance/summary?from=${period.from}&to=${period.to}`);
   const where = permissions['income.read'][role] === 'organization' ? 'todas las obras' : 'tus obras';
   const add = <Link className="cc-btn cc-btn--primary" href="/finanzas/gasto"><Icon name="add" />Registrar gasto</Link>;
+  const income = permissions['income.create'][role] && <Link className="cc-btn cc-btn--secondary" href="/finanzas/ingreso"><Icon name="add" />Registrar ingreso</Link>;
   const reports = permissions['project.read_costs'][role] && <Link className="cc-btn cc-btn--secondary" href="/reportes"><Icon name="file" />Reportes</Link>;
   return (
-    <Screen title="Finanzas" subtitle={`${periodTitle(period)}, ${where}`} needs="income.read" action={<>{reports}{add}</>}>
+    <Screen title="Finanzas" subtitle={`${periodTitle(period)}, ${where}`} needs="income.read" action={<>{reports}{income}{add}</>}>
       <div className="cc-row">
         <Button variant="secondary" onClick={() => setIsChoosing(true)}>Elegir periodo</Button>
       </div>
@@ -55,7 +56,7 @@ function Panel() {
         {data && <Amounts summary={data} />}
         <div className="cc-company__main"><Latest /></div>
       </div>
-      <div className="cc-only-phone">{reports}{add}</div>
+      <div className="cc-only-phone">{reports}{income}{add}</div>
     </Screen>
   );
 }

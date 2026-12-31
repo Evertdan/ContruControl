@@ -33,7 +33,7 @@ export const expenseFields = z.strictObject({
   category: z.enum(keys<ExpenseCategory>(expenseCategories), 'Elige una categoría.'),
   payment_method: z.enum(keys<PaymentMethod>(paymentMethods), 'Elige la forma de pago.'),
   description: text(500).min(3, 'Escribe al menos 3 letras.'),
-  occurred_on: z.iso.date('Elige la fecha del gasto.').refine((day) => day >= '2000-01-01', 'Revisa la fecha del gasto.'),
+  occurred_on: z.iso.date('Elige la fecha.').refine((day) => day >= '2000-01-01', 'Revisa la fecha.'),
   project_id: optional(uuid).default(null),
   budget_category_id: optional(uuid).default(null),
 });
