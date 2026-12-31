@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
 import { splitTaxIncluded } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
-import { addRental, dayOfReturn, endRental, findRental, openRental } from '@/db/assets';
+import { addRental, dayOfReturn, endRental, findRental, lastReturn, openRental } from '@/db/assets';
 import { database, type Database } from '@/db/client';
 import { findOrganization } from '@/db/organizations';
 import { withOrganization } from '@/db/tenant';
@@ -35,10 +36,11 @@ export async function rentAsset(person: AuthContext, assetId: string, input: unk
   if (asked.expected_return_on < asked.starts_on) throw wrong('expected_return_on', 'No puede regresar antes de salir.');
   const { organizationId, userId } = person;
   return withOrganization(db, organizationId, async (tx) => {
+    const tax_cents = has_invoice ? Number(splitTaxIncluded(BigInt(total_cents), (await findOrganization(tx, organizationId)).tax_rate).tax) : 0;
     const replayed = async () => {
       const before = await findRental(tx, asked.id);
       if (!before) return false;
-      const isSame = before.created_by === userId && before.asset_id === assetId.toLowerCase() && before.due_date === due_date && before.total_cents === total_cents && (before.tax_cents === 0 || has_invoice)
+      const isSame = before.created_by === userId && before.asset_id === assetId.toLowerCase() && before.due_date === due_date && before.total_cents === total_cents && before.tax_cents === tax_cents
         && (['renter_name', 'rate_period', 'rate_cents', 'starts_on', 'expected_return_on'] as const).every((name) => before[name] === asked[name]);
       if (!isSame) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esa renta ya se guardó con otros datos.');
       return true;
@@ -48,9 +50,10 @@ export async function rentAsset(person: AuthContext, assetId: string, input: unk
     if (await replayed()) return answer(false);
     await checkVersion(tx, person, asset, seen);
     if (asked.starts_on > (await companyDays(tx, organizationId, null)).today) throw wrong('starts_on', 'Regístrala el día en que sale.');
+    const back = await lastReturn(tx, asset.id);
+    if (back && asked.starts_on < back) throw wrong('starts_on', `Regresó de otra renta el ${formatDay(back)}. Elige ese día o uno posterior.`);
     // The state is checked first: a piece that is already rented has another open rental.
     await changeAsset(tx, person, 'inventory.adjust', { asset, from, to: undefined }, { id: crypto.randomUUID(), type: 'rented', to_status: 'rented', responsible_employee_id: null, notes: `Rentada a ${asked.renter_name}` }, `Rentó ${asset.code} ${asset.name} a ${asked.renter_name}.`);
-    const tax_cents = has_invoice ? Number(splitTaxIncluded(BigInt(total_cents), (await findOrganization(tx, organizationId)).tax_rate).tax) : 0;
     const account = { id: crypto.randomUUID(), description: `Renta de ${asset.name} (${asset.code})`, due_date, total_cents, tax_cents };
     if (!(await addRental(tx, person, { ...asked, asset_id: asset.id }, account))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esa renta ya se guardó con otros datos.');
     await recordChange(tx, { organizationId, userId, action: 'income.create', entityType: 'receivable', entityId: account.id, summary: `Creó la cuenta por cobrar: ${account.description}.` });

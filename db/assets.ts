@@ -70,12 +70,13 @@ export async function listAssets(tx: Transaction, { after, limit }: Page, { proj
 }
 
 export type ShownEvent = Pick<AssetEvent, 'id' | 'type' | 'to_status' | 'notes'> & { retire_reason: RetireReason | null } & { at: string; author: string | null; from: string | null; to: string | null; responsible: string | null };
-/** Everything that happened to a piece, the latest first. A project out of reach has no name. */
+/** Everything that happened to a piece, the latest first. Of a project out of reach, neither its name nor what was written there. */
 export async function historyOf(tx: Transaction, assetId: string, projectIds?: string[]): Promise<ShownEvent[]> {
+  const isSeen = sql`((e.from_location_id is null or a.id is not null) and (e.to_location_id is null or b.id is not null))`;
   const { rows } = await tx.execute<ShownEvent>(sql`
     with seen as (select l.id, coalesce(p.name, l.name) as name from inventory_locations l left join projects p on p.id = l.project_id
       where ${projectIds ? sql`(p.id is null or p.id = any(${sql.param(projectIds)}::uuid[]))` : sql`true`})
-    select e.id, e.type, e.to_status, e.notes, e.retire_reason, to_char(e.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, (select name from team_members t where t.user_id = e.created_by limit 1) as author, a.name as "from", b.name as "to", w.name as responsible
+    select e.id, e.type, e.to_status, case when ${isSeen} then e.notes end as notes, e.retire_reason, to_char(e.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at, (select name from team_members t where t.user_id = e.created_by limit 1) as author, a.name as "from", b.name as "to", case when ${isSeen} then w.name end as responsible
     from asset_events e left join seen a on a.id = e.from_location_id left join seen b on b.id = e.to_location_id left join employees w on w.id = e.responsible_employee_id
     where e.asset_id = ${assetId} order by e.created_at desc, e.id desc`);
   return rows;
@@ -105,6 +106,11 @@ export async function addRental(tx: Transaction, { organizationId, userId }: Own
 export async function openRental(tx: Transaction, assetId: string): Promise<{ id: string; starts_on: string } | undefined> {
   const { rows } = await tx.execute<{ id: string; starts_on: string }>(sql`select id, starts_on::text as starts_on from asset_rentals where asset_id = ${assetId} and returned_on is null`);
   return rows[0];
+}
+/** The last day that a piece was with somebody who rented it. */
+export async function lastReturn(tx: Transaction, assetId: string): Promise<string | null> {
+  const { rows } = await tx.execute<{ day: string | null }>(sql`select max(returned_on)::text as day from asset_rentals where asset_id = ${assetId}`);
+  return rows[0]!.day;
 }
 export const endRental = async (tx: Transaction, id: string, day: string): Promise<void> => void (await tx.execute(sql`update asset_rentals set returned_on = ${day} where id = ${id}`));
 /** The day that a return registered. Its event and the end of its rental are saved together, at the same instant. */

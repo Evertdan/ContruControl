@@ -17,7 +17,8 @@ import { pathOf, stateOf, titleOf, type ToolEvent, whereIs, type WholeTool } fro
 
 /** Where a piece is, who has it, and everything that happened to it. */
 export function ToolDetail({ id }: { id: string }) {
-  const canEdit = Boolean(permissions['inventory.adjust'][useMember().organization.role]);
+  const { organization: { role } } = useMember();
+  const canEdit = Boolean(permissions['inventory.adjust'][role]);
   const { status, data: tool, reload } = useLoad<WholeTool>(`/api/assets/${id}`);
   const isKept = tool && tool.status !== 'retired';
   const actions = useActions(tool, reload);
@@ -45,7 +46,10 @@ export function ToolDetail({ id }: { id: string }) {
                   {tool.serial_number && <div><dt>Número de serie</dt><dd>{tool.serial_number}</dd></div>}
                 </dl>
                 <div><Badge {...stateOf(tool)}>{stateOf(tool).label}</Badge></div>
-                {tool.rental?.receivable_id && <Link href={`/finanzas/cobro/${tool.rental.receivable_id}`}>{tool.rental.pending_cents ? `Ver su cuenta: faltan ${money(tool.rental.pending_cents)}` : 'Ver su cuenta por cobrar'}</Link>}
+                {/* The account is of the company, not of a project: who only reaches theirs cannot open it. */}
+                {tool.rental?.receivable_id && (permissions['income.read'][role] === 'organization'
+                  ? <Link href={`/finanzas/cobro/${tool.rental.receivable_id}`}>{tool.rental.pending_cents ? `Ver su cuenta: faltan ${money(tool.rental.pending_cents)}` : 'Ver su cuenta por cobrar'}</Link>
+                  : <p className="cc-note">{tool.rental.pending_cents ? `Faltan ${money(tool.rental.pending_cents)} por cobrar.` : 'No falta nada por cobrar.'}</p>)}
               </section>
               {actions.body}
               {tool.rental && <Alert tone={tool.rental.is_late ? 'error' : 'info'}>{tool.rental.is_late ? 'Debió regresar' : 'Regresa'} el {formatDay(tool.rental.expected_return_on)}.</Alert>}

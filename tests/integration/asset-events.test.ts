@@ -89,7 +89,7 @@ test('each project reads only its part, and who does not reach a place moves not
   await as('resident');
   expect((await change(piece, transfer(hidden))).status).toBe(404);
   await as('admin');
-  await change(piece, transfer(hidden));
+  await change(piece, { ...transfer(hidden), notes: 'Entregada en casa del cliente' });
   const lines = async (project: string) => (await run(sql`select summary from audit_log where entity_type = 'asset' and project_id = ${project} order by created_at`)).map(({ summary }) => summary);
   expect(await lines(company.project)).toEqual(['Agregó la herramienta Revolvedora 1 saco.', 'Sacó HER-0001 Revolvedora 1 saco de Casa de prueba.']);
   await as('resident');
@@ -97,7 +97,10 @@ test('each project reads only its part, and who does not reach a place moves not
   await as('admin');
   await change(piece, transfer(warehouse));
   await as('resident');
-  expect((await get(piece.id)).body.history[0]).toMatchObject({ from: null, to: 'Bodega central' });
+  const { history } = (await get(piece.id)).body;
+  expect(history[0]).toMatchObject({ from: null, to: 'Bodega central' });
+  // What was written about a project of others is not read either.
+  expect(JSON.stringify(history)).not.toContain('Entregada');
   await as('accountant');
   expect((await change(piece, transfer(site))).status).toBe(403);
 });

@@ -90,11 +90,13 @@ test('sent twice, or by two people at once, there is one rental and one account'
   const id = randomUUID();
   expect((await Promise.all([rent(piece, { id, version: piece.version }), rent(piece, { id, version: piece.version })])).map(({ status }) => status).sort()).toEqual([200, 201]);
   expect((await rent(piece, { id, total_cents: 1 })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect((await rent(piece, { id, has_invoice: false })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
   const back = randomUUID();
   expect([(await comeback(piece, { id: back })).status, (await comeback(piece, { id: back })).status]).toEqual([201, 200]);
   expect((await comeback(piece, { id: back, returned_on: '2026-01-25' })).body.error).toMatchObject({ code: 'IDEMPOTENCY_CONFLICT', message: 'Esa devolución ya se guardó con otra fecha.' });
   const { version } = (await get(piece.id)).body;
-  expect((await Promise.all([rent(piece, { version }), rent(piece, { version })])).map(({ status }) => status).sort()).toEqual([201, 409]);
+  const again = { version, starts_on: '2026-01-26', expected_return_on: '2026-01-30' };
+  expect((await Promise.all([rent(piece, again), rent(piece, again)])).map(({ status }) => status).sort()).toEqual([201, 409]);
   expect(await accounts()).toHaveLength(2);
 });
 
@@ -116,4 +118,19 @@ test('the account of a rental can be cancelled while nobody paid it', async () =
   const [account] = await accounts() as { id: string; version: number }[];
   await cancelReceivable(await getAuthContext(await signIn(company, 'admin')), account!.id, { version: account!.version, reason: 'Regresó el mismo día' }, db);
   expect((await get(piece.id)).body.rental).toMatchObject({ pending_cents: 0 });
+});
+
+test('two people never rent the same piece for the same days', async () => {
+  const piece = (await create()).body;
+  await rent(piece);
+  await comeback(piece);
+  const taken = await rent(piece, { starts_on: '2026-01-25', expected_return_on: '2026-01-30' });
+  expect(taken.body.error).toMatchObject({ code: 'VALIDATION_FAILED', fields: { starts_on: 'Regresó de otra renta el 26 ene 2026. Elige ese día o uno posterior.' } });
+  expect([(await get(piece.id)).body.status, await accounts()]).toEqual(['available', [expect.anything()]]);
+  // It can leave again the same day that it came back.
+  const id = randomUUID();
+  const next = { id, starts_on: '2026-01-26', expected_return_on: '2026-01-30', has_invoice: false };
+  expect((await rent(piece, next)).status).toBe(201);
+  expect((await rent(piece, { ...next, has_invoice: true })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect((await accounts()).map(({ tax_cents }) => tax_cents).sort()).toEqual([0, 160_00]);
 });

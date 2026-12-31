@@ -66,7 +66,7 @@ test('its detail tells what happened to it', async ({ page }) => {
 });
 
 test('a late rental says since when, and what is left to collect', async ({ page }) => {
-  await open(page, '/inventario/herramienta/t2');
+  await open(page, '/inventario/herramienta/t2', 'admin');
   await expect(page.getByText('Debió regresar el 12 ene 2026.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver su cuenta: faltan $1,500.00' })).toHaveAttribute('href', '/finanzas/cobro/a1');
 });
@@ -161,4 +161,11 @@ test('the button that saves a piece says that it is saving, on a phone too', asy
   await expect(save).toHaveAttribute('aria-busy', 'true');
   answer();
   await expect(page).toHaveURL(/\/inventario\/herramienta\/[0-9a-f-]{36}$/);
+});
+
+test('a manager reads what is left to collect, without a link to an account of the company', async ({ page }) => {
+  await open(page, '/inventario/herramienta/t2');
+  await expect(page.getByText('Faltan $1,500.00 por cobrar.')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Ver su cuenta/ })).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
 });
