@@ -1,11 +1,12 @@
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { countEmployees, employees, endStays, findEmployee, lastAttendance, listEmployees, setEmployeeStatus, type EmployeeFields, type EmployeeReach, type ListedEmployee } from '@/db/employees';
+import { always, countEmployees, employees, endStays, findEmployee, lastAttendance, listEmployees, readWages, registeredOn, replaceWages, setEmployeeStatus, type EmployeeFields, type EmployeeReach, type ListedEmployee, type Wage } from '@/db/employees';
 import { findProject } from '@/db/projects';
-import { createRecord, editRecord, findRecord } from '@/db/records';
+import { createRecord, editRecord, findRecord, type Lines, type Saved } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
@@ -15,6 +16,7 @@ import { moveCrew } from './crew';
 import { employeeChanges, employeeQuery, employeeStatus, newEmployee } from './employee-input';
 
 const invalid = 'Revisa los datos del trabajador.';
+const wrongField = (field: string, message: string) => new AppError('VALIDATION_FAILED', invalid, { [field]: message });
 type Shown = Omit<ListedEmployee, 'daily_wage_cents' | 'overtime_rate_cents'> & Partial<ListedEmployee>;
 
 /** A resident sees who is in their projects, and never what they earn. */
@@ -42,7 +44,8 @@ export async function createEmployee(person: AuthContext, input: unknown, db: Da
   const { id, project_ids, ...fields } = readFields(newEmployee, input, invalid);
   for (const projectId of project_ids) authorizeProject(person, 'project.update', projectId);
   return withOrganization(db, person.organizationId, async (tx) => {
-    const { created } = await createRecord(tx, employees, person, id, withTerms(fields), `Registró a ${fields.name} en el personal.`);
+    const { record: saved, created } = await createRecord(tx, employees, person, id, withTerms(fields), `Registró a ${fields.name} en el personal.`);
+    if (created) await replaceWages(tx, person, id, [{ starts_on: always, ...termsOf(saved) }]);
     if (created) for (const projectId of [...new Set(project_ids)].sort()) await moveCrew(tx, person, await findProject(tx, projectId, true), [{ id, name: fields.name }], []);
     const record = await read(tx, person, id);
     // Sent again with other projects: saying that it worked would hide that the worker is not there.
@@ -51,12 +54,49 @@ export async function createEmployee(person: AuthContext, input: unknown, db: Da
   });
 }
 
-/** What a day already worked is worth stays in its attendance: a new wage only counts from now on. */
+type Terms = Omit<Wage, 'starts_on'>;
+const termsOf = (one: EmployeeFields): Terms => ({ daily_wage_cents: one.daily_wage_cents, overtime_rate_cents: one.pays_overtime ? one.overtime_rate_cents : null });
+const isEqual = (one: Terms, other: Terms) => one.daily_wage_cents === other.daily_wage_cents && one.overtime_rate_cents === other.overtime_rate_cents;
+/** These terms from that day on. The wage and the extra hour have their own days. */
+function putTerms(wages: Wage[], terms: Partial<Terms>, from: string): Wage[] {
+  const days = [...new Set([...wages.map((one) => one.starts_on), from])].sort();
+  const all = days.map((day) => ({ ...wages.findLast((one) => one.starts_on <= day)!, starts_on: day, ...(day >= from && terms) }));
+  return all.filter((one, i) => i === 0 || !isEqual(one, all[i - 1]!));
+}
+
+type Change = { version: number; wage_from?: string };
+/** The history that an edit leaves, if it is another one. The audit keeps the whole one of before. */
+async function planWages(tx: Transaction, person: AuthContext, before: Saved<EmployeeFields>, fields: EmployeeFields, today: string, { version, wage_from }: Change): Promise<Lines | undefined> {
+  if (before.version !== version) return undefined; // the edit says it
+  const { id } = before;
+  const [old, asked] = [termsOf(before), termsOf(fields)];
+  const saved = await readWages(tx, id);
+  let wages = saved.length > 0 ? saved : [{ starts_on: always, ...old }];
+  // An older version of the app wrote only the worker. Nobody knows since when, so it counts from today.
+  if (!isEqual(wages.at(-1)!, old)) wages = putTerms(wages, old, today);
+  if (!isEqual(old, asked)) {
+    const [day, registered_on] = [wage_from ?? today, await registeredOn(tx, id)];
+    if (day > today) throw wrongField('wage_from', 'La fecha no puede ser futura.');
+    if (day < registered_on) throw wrongField('wage_from', `Elige el ${formatDay(registered_on)} o un día posterior: ese día se registró.`);
+    const changed = { ...(old.daily_wage_cents !== asked.daily_wage_cents && { daily_wage_cents: asked.daily_wage_cents }), ...(old.overtime_rate_cents !== asked.overtime_rate_cents && { overtime_rate_cents: asked.overtime_rate_cents }) };
+    // Whoever is registered after starting to work has lists of before: the wage of the first day is also theirs.
+    wages = putTerms(wages, changed, day === registered_on ? always : day);
+  }
+  const [value, was] = [JSON.stringify(wages), JSON.stringify(saved)];
+  return value === was ? undefined : { value, read: async () => was, attach: async (record) => record, save: () => replaceWages(tx, person, id, wages) };
+}
+
+/** What a day already in a list is worth stays in its attendance: a new wage counts for the lists taken from now on. */
 export async function editEmployee(person: AuthContext, id: string, input: unknown, db: Database = database()): Promise<Shown> {
   authorize(person, 'worker.write');
-  const { version, ...fields } = readFields(employeeChanges, input, invalid);
-  return withOrganization(db, person.organizationId, async (tx) => {
-    await editRecord(tx, employees, person, id, version, withTerms(fields), `Editó a ${fields.name} del personal.`);
+  const { version, wage_from, ...sent } = readFields(employeeChanges, input, invalid);
+  const { organizationId } = person;
+  return withOrganization(db, organizationId, async (tx) => {
+    const before = await findRecord(tx, employees, id, true);
+    const fields = withTerms(sent);
+    const { today } = await companyDays(tx, organizationId, null);
+    const lines = await planWages(tx, person, before, fields, today, { version, wage_from });
+    await editRecord(tx, employees, person, id, version, fields, `Editó a ${fields.name} del personal.`, lines);
     return read(tx, person, id);
   });
 }

@@ -1,4 +1,5 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
+import { wageOn } from './employees';
 import type { Transaction } from './tenant';
 
 type Fraction = '0' | '0.5' | '1';
@@ -28,12 +29,15 @@ export async function lockEmployees(tx: Transaction, ids: string[]): Promise<voi
 }
 
 type Owner = List & { organizationId: string; userId: string };
-/** With the wage that the worker has now, which stays although it changes later. */
+/** The extra hour of a day when the worker had none is the current one: hours that were worked are never free. */
+const rateOf = (worker: SQL, date: SQL) => sql`coalesce(${wageOn(worker, date, 'overtime_rate_cents')}, (select e.overtime_rate_cents from employees e where e.id = ${worker} and e.pays_overtime), 0)`;
+/** With the wage that the worker had that day, which stays although it changes later. */
 export async function addDay(tx: Transaction, { organizationId, userId, projectId, date }: Owner, employeeId: string, day: DayFields): Promise<string> {
   const { rows } = await tx.execute<{ id: string }>(sql`
     insert into attendance (id, organization_id, created_by, employee_id, project_id, work_date, day_fraction, entry_time, exit_time, overtime_hours, budget_category_id, daily_wage_cents, overtime_rate_cents)
     select gen_random_uuid(), ${organizationId}, ${userId}, id, ${projectId}, ${date}, ${day.day_fraction}::numeric, ${day.entry_time}::time, ${day.exit_time}::time, ${day.overtime_hours}::numeric, ${day.budget_category_id}::uuid,
-      daily_wage_cents, case when pays_overtime then coalesce(overtime_rate_cents, 0) else 0 end
+      -- Without a history, whoever was registered by the previous version while this one was being installed.
+      coalesce(${wageOn(sql`employees.id`, sql`${date}::date`, 'daily_wage_cents')}, daily_wage_cents), ${rateOf(sql`employees.id`, sql`${date}::date`)}
     from employees where id = ${employeeId} returning id`);
   return rows[0]!.id;
 }
@@ -42,7 +46,7 @@ export async function addDay(tx: Transaction, { organizationId, userId, projectI
 export async function changeDay(tx: Transaction, id: string, day: DayFields): Promise<void> {
   await tx.execute(sql`
     update attendance set day_fraction = ${day.day_fraction}::numeric, entry_time = ${day.entry_time}::time, exit_time = ${day.exit_time}::time, overtime_hours = ${day.overtime_hours}::numeric, budget_category_id = ${day.budget_category_id}::uuid,
-      overtime_rate_cents = case when overtime_rate_cents = 0 then coalesce((select e.overtime_rate_cents from employees e where e.id = employee_id and e.pays_overtime), 0) else overtime_rate_cents end
+      overtime_rate_cents = case when overtime_rate_cents = 0 then ${rateOf(sql`attendance.employee_id`, sql`attendance.work_date`)} else overtime_rate_cents end
     where id = ${id}`);
 }
 

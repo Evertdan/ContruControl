@@ -309,6 +309,13 @@
       "when": 1798391508103,
       "tag": "0043_receipt_days",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798391509103,
+      "tag": "0044_employee_wages",
+      "breakpoints": true
     }
   ]
 }
