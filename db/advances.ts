@@ -5,13 +5,17 @@ import type { Kind } from './records';
 import type { Transaction } from './tenant';
 import { expenses, type ExpenseFields } from './transactions';
 
-export type AdvanceFields = { employee_id: string; given_on: string; amount_cents: number; notes: string | null };
+export type AdvanceFields = {
+  employee_id: string; given_on: string; amount_cents: number; notes: string | null;
+  /** What went over what was earned when it was given. Nothing in one from before the first rules, which is taken whole. */
+  loan_cents: number | null;
+};
 export const advances: Kind<AdvanceFields> = {
   table: 'salary_advances',
   entityType: 'salary_advance',
   action: 'payroll.write',
-  fields: ['employee_id', 'given_on', 'amount_cents', 'notes'],
-  columns: sql`id, version, employee_id, given_on::text as given_on, amount_cents::float8 as amount_cents, notes`,
+  fields: ['employee_id', 'given_on', 'amount_cents', 'notes', 'loan_cents'],
+  columns: sql`id, version, employee_id, given_on::text as given_on, amount_cents::float8 as amount_cents, notes, loan_cents::float8 as loan_cents`,
   messages: { missing: 'No encontramos este adelanto.', duplicate: 'Ese adelanto ya existe con otros datos.', changed: 'Alguien cambió este adelanto. Revisa los datos actuales.' },
 };
 
@@ -28,7 +32,7 @@ export type Advance = AdvanceFields & {
 };
 const isOpen = sql`a.cancelled_at is null and a.recovered_cents < a.amount_cents`;
 const rowsOf = (tx: Transaction, reach: EmployeeReach, where: ReturnType<typeof sql>) => tx.execute<Advance>(sql`
-  select a.id, a.version, a.employee_id, employees.name as employee_name, a.given_on::text as given_on, a.amount_cents::float8 as amount_cents, a.recovered_cents::float8 as recovered_cents, a.notes,
+  select a.id, a.version, a.employee_id, employees.name as employee_name, a.given_on::text as given_on, a.amount_cents::float8 as amount_cents, a.recovered_cents::float8 as recovered_cents, a.notes, a.loan_cents::float8 as loan_cents,
     (case when a.cancelled_at is null then a.amount_cents - a.recovered_cents else 0 end)::float8 as pending_cents, to_char(a.cancelled_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as cancelled_at,
     t.id as transaction_id, t.folio, t.payment_method, t.decision_reason as cancel_reason, t.decided_by as cancelled_by
   from salary_advances a join employees on employees.id = a.employee_id join transactions t on t.source_type = 'salary_advance' and t.source_id = a.id

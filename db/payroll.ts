@@ -38,7 +38,7 @@ export async function listPeriods(tx: Transaction, { after, limit }: Page, { pro
 
 export type Unpaid = {
   id: string; employee_id: string; date: string; name: string; category: string; project_id: string; budget_category_id: string | null;
-  day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number; /** As the worker has it, or else the company. */ includes_rest: boolean | null;
+  day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number; /** As the worker has it, or else the company. */ includes_rest: boolean | null; zone: 'general' | 'border'; trade: string | null;
 };
 const worked = sql`a.id, a.employee_id, a.work_date::text as date, a.project_id, a.budget_category_id, trim_scale(a.day_fraction)::text as day_fraction, trim_scale(a.overtime_hours)::text as overtime_hours,
   a.daily_wage_cents::float8 as daily_wage_cents, a.overtime_rate_cents::float8 as overtime_rate_cents`;
@@ -46,14 +46,14 @@ type Scope = { projectId?: string | undefined; projectIds?: string[] | undefined
 /** The days in lists that no period has paid. */
 export async function unpaidDays(tx: Transaction, { projectId, projectIds, employeeId, from, to }: Scope): Promise<Unpaid[]> {
   const { rows } = await tx.execute<Unpaid>(sql`
-    select ${worked}, e.name, e.category, coalesce(e.wage_includes_rest, o.wage_includes_rest) as includes_rest
+    select ${worked}, e.name, e.category, coalesce(e.wage_includes_rest, o.wage_includes_rest) as includes_rest, o.wage_zone as zone, e.trade
     from attendance a join employees e on e.id = a.employee_id join organizations o on o.id = a.organization_id
     where a.payroll_item_id is null ${projectIds ? sql`and a.project_id = any(${sql.param(projectIds)}::uuid[])` : sql``} ${projectId ? sql`and a.project_id = ${projectId}` : sql``} ${employeeId ? sql`and a.employee_id = ${employeeId}` : sql``} ${from ? sql`and a.work_date >= ${from}` : sql``} ${to ? sql`and a.work_date <= ${to}` : sql``}
     order by lower(e.name), e.id, a.work_date, a.id`);
   return rows;
 }
 
-export type WeekDay = Omit<Unpaid, 'name' | 'category' | 'includes_rest'> & { is_paid: boolean; /** What its extra hours got by law, or null if no receipt says it. */ paid_overtime_cents: number | null };
+export type WeekDay = Omit<Unpaid, 'name' | 'category' | 'includes_rest' | 'zone' | 'trade'> & { is_paid: boolean; /** What its extra hours got by law, or null if no receipt says it. */ paid_overtime_cents: number | null };
 /** Every day of these weeks, by date, whoever paid it. Those of one date come in the order in which they were paid. */
 export async function weekDays(tx: Transaction, weeks: { employee_id: string; monday: string }[]): Promise<WeekDay[]> {
   if (weeks.length === 0) return [];
@@ -68,11 +68,12 @@ export async function weekDays(tx: Transaction, weeks: { employee_id: string; mo
   return rows;
 }
 
-/** What these workers still owe, from the oldest advance. */
-export async function openAdvances(tx: Transaction, ids: string[]): Promise<{ id: string; employee_id: string; pending_cents: number }[]> {
+export type OpenAdvance = { id: string; employee_id: string; given_on: string; pending_cents: number; loan_cents: number };
+/** What these workers still owe, from the oldest advance. A pay takes what is on account first, so the loan is the last part of each one. */
+export async function openAdvances(tx: Transaction, ids: string[]): Promise<OpenAdvance[]> {
   if (ids.length === 0) return [];
-  const { rows } = await tx.execute<{ id: string; employee_id: string; pending_cents: number }>(sql`
-    select id, employee_id, (amount_cents - recovered_cents)::float8 as pending_cents from salary_advances
+  const { rows } = await tx.execute<OpenAdvance>(sql`
+    select id, employee_id, given_on::text as given_on, (amount_cents - recovered_cents)::float8 as pending_cents, least(coalesce(loan_cents, 0), amount_cents - recovered_cents)::float8 as loan_cents from salary_advances
     where employee_id = any(${sql.param(ids)}::uuid[]) and cancelled_at is null and recovered_cents < amount_cents order by given_on, created_at, id`);
   return rows;
 }

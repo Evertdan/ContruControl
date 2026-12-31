@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { LaborRules } from './labor';
-import { needsRestAnswer, payOf, type UnpaidDay, type WeekDay, withDeduction } from './payroll';
+import { needsRestAnswer, payOf, type UnpaidDay, type WeekDay, type Weeks, withDeduction } from './payroll';
 
 const days = (count: number, change: Partial<UnpaidDay> = {}): UnpaidDay[] =>
   Array.from({ length: count }, (_, i) => ({ id: `${i}`, employee_id: 'jose', date: '2026-01-13', project_id: 'casa', budget_category_id: null, day_fraction: '1', overtime_hours: '0', daily_wage_cents: 40_000, overtime_rate_cents: 5_000, ...change }));
@@ -29,11 +29,11 @@ test('agreeing to take less gives the same as calculating it that way', () => {
   for (const asked of [0, 150_00, 400_00, 900_00]) expect(withDeduction(all, asked)).toEqual(payOf([day], advances, asked).pay);
 });
 
-const rules: LaborRules[] = [{ starts_on: '2027-01-01', double_hours: 9, triple_hours: 4, minimum_cents: { general: 348_12, border: 462_91 }, trade_minimum_cents: {} }];
+const rules: LaborRules[] = [{ starts_on: '2027-01-01', double_hours: 9, triple_hours: 4, minimum_cents: { general: 348_12, border: 462_91 }, trade_minimum_cents: { mason: 401_60 } }];
 /** A day of January 2027; the 4th is a Monday. At $480 the hour is $120 at double and $180 at triple. */
 const on = (day: number, more: Partial<WeekDay> = {}): WeekDay =>
   ({ id: `${day}`, employee_id: 'jose', date: `2027-01-${String(day).padStart(2, '0')}`, project_id: 'casa', budget_category_id: null, day_fraction: '1', overtime_hours: '0', daily_wage_cents: 480_00, overtime_rate_cents: 0, is_paid: false, paid_overtime_cents: null, ...more });
-const lawful = (mine: WeekDay[], others: WeekDay[] = [], includes_rest: boolean | null = true) => payOf(mine, [], undefined, { rules, includes_rest, days: [...others, ...mine] });
+const lawful = (mine: WeekDay[], others: WeekDay[] = [], includes_rest: boolean | null = true) => payOf(mine, [], undefined, { rules, includes_rest, days: [...others, ...mine], zone: 'general', trade: null });
 const amounts = ({ charges }: ReturnType<typeof payOf>) => Object.fromEntries(charges.map((one) => [one.project_id, one.amount_cents]));
 
 test('by law José gets $6,720, with the rest inside his $480', () => {
@@ -94,7 +94,29 @@ test('a week with days of 2026 pays those as before: captured rate, no rest, and
 });
 
 test('the rest is asked for only when there are days by law and nobody answered', () => {
-  const asks = (day: WeekDay, includes_rest: boolean | null) => needsRestAnswer([day], { rules, includes_rest, days: [day] });
+  const asks = (day: WeekDay, includes_rest: boolean | null) => needsRestAnswer([day], { rules, includes_rest, days: [day], zone: 'general', trade: null });
   expect([asks(on(4), null), asks(on(4), false), asks(on(4), true), asks(on(4, { date: '2026-12-31' }), null)]).toEqual([true, false, false, false]);
   expect(lawful([on(4)], [], null).pay.gross_cents).toBe(480_00);
+});
+
+/** A week of six days at $480 with the rest apart, $3,360, and the loan of $1,000. */
+const repay = (days: WeekDay[], more: Partial<Weeks> = {}, loan_cents = 1_000_00, asked?: number) => {
+  const { pay } = payOf(days, [{ id: 'a', pending_cents: 1_000_00, loan_cents }], asked, { rules, includes_rest: false, days, zone: 'general', trade: 'mason', ...more });
+  return pay.deductions_cents;
+};
+const week = (more: Partial<WeekDay> = {}) => [4, 5, 6, 7, 8, 9].map((day) => on(day, more));
+
+test('a loan is returned with 30 % of what goes over the minimum, without counting the extra hours', () => {
+  expect([repay(week()), repay(week({ overtime_hours: '1' }))]).toEqual([164_64, 164_64]);
+  // Without a trade, the minimum of the zone; at the border it is the higher of both.
+  expect(repay(week(), { trade: null })).toBe(276_94);
+  expect(repay(week(), { zone: 'border' })).toBe(35_88);
+  expect(repay(week({ daily_wage_cents: 401_60 }))).toBe(0);
+  // A day of 2026 has no known minimum: nothing of a loan is taken from it.
+  expect(repay([...week(), on(3, { id: 'before', date: '2026-12-31' })])).toBe(164_64);
+  expect(repay(week(), {}, 1_000_00, 900_00)).toBe(164_64);
+});
+
+test('what is on account is taken whole and before the loan, like all of an advance from before', () => {
+  expect([repay(week(), {}, 0), repay(week(), {}, 400_00), repay(week(), {}, 400_00, 500_00)]).toEqual([1_000_00, 764_64, 500_00]);
 });
