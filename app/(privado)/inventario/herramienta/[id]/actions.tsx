@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Icon, type IconName } from '@/components/ui/icon';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
@@ -15,27 +16,36 @@ import { Rent } from './rent';
 
 type Step = 'transfer' | 'arrive' | 'repair' | 'repaired' | 'rent' | 'return' | 'retire';
 /** The table «Herramienta» of docs/08: what can be done in each state. */
-const steps: { step: Step; label: string; needs: Action; from: ToolStatus[] }[] = [
-  { step: 'transfer', label: 'Trasladar', needs: 'inventory.move', from: ['available', 'in_use'] },
+const steps: { step: Step; label: string; icon?: IconName; needs: Action; from: ToolStatus[] }[] = [
+  { step: 'transfer', label: 'Trasladar', icon: 'truck', needs: 'inventory.move', from: ['available', 'in_use'] },
   { step: 'arrive', label: 'Registrar llegada', needs: 'inventory.move', from: ['in_transit'] },
   { step: 'repaired', label: 'Ya quedó', needs: 'inventory.move', from: ['in_repair'] },
   { step: 'return', label: 'Registrar devolución', needs: 'inventory.adjust', from: ['rented'] },
   { step: 'rent', label: 'Rentar a un tercero', needs: 'inventory.adjust', from: ['available'] },
-  { step: 'repair', label: 'Mandar a reparar', needs: 'inventory.move', from: ['available', 'in_use'] },
   { step: 'retire', label: 'Dar de baja', needs: 'inventory.adjust', from: ['available', 'in_use', 'in_repair', 'rented'] },
+  { step: 'repair', label: 'Mandar a reparar', needs: 'inventory.move', from: ['available', 'in_use'] },
 ];
 
-export function Actions({ tool, onChange }: { tool: WholeTool; onChange: () => void }) {
+/** What can be done with a piece now. Its buttons go under its data; a desktop has the first one and the retirement beside the title. */
+export function useActions(tool: WholeTool | undefined, onChange: () => void) {
   const { organization: { role } } = useMember();
-  const [step, setStep] = useState<Step>();
-  const own = steps.filter(({ needs, from }) => permissions[needs][role] && from.includes(tool.status));
-  const props = { tool, onClose: () => setStep(undefined), onDone: () => { setStep(undefined); onChange(); } };
-  return (
-    <>
-      {own.length > 0 && <div className="cc-row">{own.map((one, place) => <Button key={one.step} variant={place === 0 ? 'primary' : one.step === 'retire' ? 'tertiary' : 'secondary'} onClick={() => setStep(one.step)}>{one.label}</Button>)}</div>}
-      {step === 'rent' ? <Rent {...props} /> : step && <Change key={step} step={step} {...props} />}
-    </>
+  // Asked about one version of the piece: if it changes, the panel closes.
+  const [asked, setAsked] = useState<{ step: Step; version: number }>();
+  const step = asked && asked.version === tool?.version ? asked.step : undefined;
+  const own = tool ? steps.filter(({ needs, from }) => permissions[needs][role] && from.includes(tool.status)) : [];
+  const [main] = own;
+  const retire = own.find((one) => one.step === 'retire');
+  const button = (one: (typeof steps)[number], variant: 'primary' | 'secondary' | 'tertiary', className = '') => (
+    <Button key={one.step} variant={variant} className={className} onClick={() => setAsked({ step: one.step, version: tool!.version })}>
+      {one.icon && <Icon name={one.icon} />}{one.label}
+    </Button>
   );
+  const props = tool && { tool, onClose: () => setAsked(undefined), onDone: () => { setAsked(undefined); onChange(); } };
+  return {
+    title: own.length > 0 && <>{retire && button({ ...retire, icon: 'close' }, 'secondary')}{main && main !== retire && button(main, 'primary')}</>,
+    body: own.length > 0 && <div className="cc-stack">{own.map((one) => button(one, one === main ? 'primary' : one === retire ? 'tertiary' : 'secondary', one === main || one === retire ? 'cc-only-phone' : ''))}</div>,
+    sheet: props && (step === 'rent' ? <Rent {...props} /> : step && <Change key={step} step={step} {...props} />),
+  };
 }
 
 const titles: Record<Exclude<Step, 'rent'>, string> = { transfer: 'Trasladar', arrive: 'Registrar llegada', repair: 'Mandar a reparar', repaired: 'Ya quedó', return: 'Registrar devolución', retire: 'Dar de baja' };
@@ -76,7 +86,7 @@ function Change({ step, tool, onClose, onDone }: StepProps & { step: Exclude<Ste
         <p>{tool.name} dejará de contar en tu inventario. Su historial se conserva.</p>
         <fieldset className="cc-choices">
           <legend>Motivo</legend>
-          <div className="cc-options">{Object.entries(reasons).map(([value, label]) => <label key={value} className="cc-choice"><input type="radio" name="retire_reason" value={value} />{label}</label>)}</div>
+          <div className="cc-options cc-pay__methods">{Object.entries(reasons).map(([value, label]) => <label key={value} className="cc-choice"><input type="radio" name="retire_reason" value={value} />{label}</label>)}</div>
           {fields.retire_reason && <p className="cc-field__error">{fields.retire_reason}</p>}
         </fieldset>
         <ResponsibleField defaultValue={tool.responsible_employee_id ?? ''} error={fields.responsible_employee_id} />

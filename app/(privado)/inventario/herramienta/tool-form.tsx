@@ -27,7 +27,7 @@ export function ResponsibleField({ defaultValue = '', error }: { defaultValue?: 
 }
 
 /** The data of a piece. Where it is and who has it are only asked at the start: later they are moves, with their history. */
-export function ToolForm({ tool, onDone, onReload }: { tool?: Tool; onDone: (id: string) => void; onReload?: () => void }) {
+export function ToolForm({ tool, formId, onBusy, onDone, onReload }: { tool?: Tool; /** A phone then saves it from the bar at the bottom. */ formId?: string; /** Says when it starts and stops saving, for that button. */ onBusy?: (isBusy: boolean) => void; onDone: (id: string) => void; onReload?: () => void }) {
   const { busy, problem, send } = useSend();
   const [newId] = useState(() => crypto.randomUUID());
   const places = useOwnPlaces();
@@ -44,24 +44,28 @@ export function ToolForm({ tool, onDone, onReload }: { tool?: Tool; onDone: (id:
     setWrong(value_cents === undefined ? 'Escribe el valor con números.' : undefined);
     if (value_cents === undefined) return;
     const body = { name, serial_number, value_cents };
-    const id = tool?.id ?? newId;
-    if (await (tool ? send('PATCH', `/api/assets/${id}`, { ...body, version: tool.version }) : send('POST', '/api/assets', { ...body, id, location_id, responsible_employee_id: responsible_employee_id || null }))) {
-      setIsSaved(true);
-      // The photo is of a piece that already exists. If it fails, saving again only sends what is missing.
-      if (photo) {
-        const { id: fileId, name: fileName, type, bytes, ...taken } = photo;
-        if (!(await upload(fileId, new File([bytes], fileName, { type }), { asset_id: id, ...taken }))) return;
-      }
-      onDone(id);
-    }
+    onBusy?.(true);
+    const isDone = await save(tool ? { ...body, version: tool.version } : { ...body, id: newId, location_id, responsible_employee_id: responsible_employee_id || null });
+    onBusy?.(false);
+    if (isDone) onDone(tool?.id ?? newId);
+  }
+  /** The photo is of a piece that already exists. If it fails, saving again only sends what is missing. */
+  async function save(body: object) {
+    if (!(await (tool ? send('PATCH', `/api/assets/${tool.id}`, body) : send('POST', '/api/assets', body)))) return false;
+    setIsSaved(true);
+    if (!photo) return true;
+    const { id: fileId, name: fileName, type, bytes, ...taken } = photo;
+    return upload(fileId, new File([bytes], fileName, { type }), { asset_id: tool?.id ?? newId, ...taken });
   }
   const { fields = {} } = problem ?? {};
   return (
-    <form className="cc-form" onSubmit={submit} noValidate>
+    <form id={formId} className="cc-form" onSubmit={submit} noValidate>
       {problem && <Alert tone="error" action={problem.code === 'VERSION_CONFLICT' && onReload && <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button>}>{problem.message}</Alert>}
       <TextField label="Nombre" name="name" maxLength={200} defaultValue={tool?.name ?? ''} error={fields.name} />
-      <TextField label="Número de serie (opcional)" name="serial_number" maxLength={100} autoComplete="off" defaultValue={tool?.serial_number ?? ''} error={fields.serial_number} />
-      <TextField label="Valor" name="value" inputMode="decimal" autoComplete="off" defaultValue={tool?.value_cents === undefined ? '' : (tool.value_cents / 100).toFixed(2)} error={wrong ?? fields.value_cents} />
+      <div className="cc-pair cc-pair--short cc-pair--top">
+        <TextField label="Número de serie" name="serial_number" maxLength={100} autoComplete="off" defaultValue={tool?.serial_number ?? ''} error={fields.serial_number} />
+        <TextField label="Valor" name="value" inputMode="decimal" autoComplete="off" defaultValue={tool?.value_cents === undefined ? '' : (tool.value_cents / 100).toFixed(2)} error={wrong ?? fields.value_cents} />
+      </div>
       {!tool && (
         <>
           <SelectField label="Está en" name="location_id" defaultValue="" error={fields.location_id}>
@@ -73,7 +77,7 @@ export function ToolForm({ tool, onDone, onReload }: { tool?: Tool; onDone: (id:
           {uploadProblem && <Alert tone="error" action={isSaved && <Link href={`/inventario/herramienta/${newId}`}>Ver la herramienta sin foto</Link>}>{uploadProblem}</Alert>}
         </>
       )}
-      <Button type="submit" busy={busy || isUploading}>{tool ? 'Guardar cambios' : 'Guardar herramienta'}</Button>
+      <Button type="submit" busy={busy || isUploading} className={formId ? 'cc-desktop-action' : ''}>{tool ? 'Guardar cambios' : 'Guardar herramienta'}</Button>
     </form>
   );
 }

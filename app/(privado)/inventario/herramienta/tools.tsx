@@ -27,12 +27,15 @@ export function Tools() {
   const places = usePlaces();
   const { status: answer, rows, reload, next } = useList<Tool>('/api/assets', { q, location_id: place, ...(status === 'late' ? { late: 'true' } : { status }) });
   const hasValue = rows?.some(({ value_cents }) => value_cents !== undefined);
-  const add = canAdd && <Link className="cc-btn cc-btn--primary" href="/inventario/herramienta/nueva"><Icon name="add" />Agregar herramienta</Link>;
+  const add = (variant: 'primary' | 'secondary') => canAdd && <Link className={`cc-btn cc-btn--${variant}`} href="/inventario/herramienta/nueva"><Icon name="add" />Agregar herramienta</Link>;
   return (
-    <Screen title="Inventario" subtitle={places.find(({ id }) => id === place)?.name ?? 'Todas las ubicaciones'} needs="inventory.read" action={add}>
+    <Screen title="Inventario" subtitle={places.find(({ id }) => id === place)?.name ?? 'Todas las ubicaciones'} needs="inventory.read" action={add('primary')}>
       <Sections />
-      <TextField label="Buscar por nombre, clave o serie" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
-      <div className="cc-pair">
+      <div className="cc-search">
+        <Icon name="search" />
+        <TextField label="Buscar por nombre, clave o serie" placeholder="Buscar herramienta" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
+      </div>
+      <div className="cc-pair cc-pair--short cc-tool-filters">
         <SelectField label="Ubicación" value={place} onChange={(event) => setPlace(event.target.value)}>
           <option value="">Todas</option>
           {places.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
@@ -48,7 +51,7 @@ export function Tools() {
       {rows?.length === 0 && (q || place || status ? <Message title="Ninguna herramienta coincide" detail="Prueba con otra búsqueda o cambia los filtros." /> : <Message title="Aún no hay herramienta" detail="Agrega cada pieza para saber dónde está y quién la tiene." />)}
       {rows && rows.length > 0 && (
         <>
-          <ul className="cc-links cc-only-phone" aria-label="Herramienta">
+          <ul className="cc-links cc-tool-list cc-only-phone" aria-label="Herramienta">
             {rows.map((one) => (
               <li key={one.id}>
                 <Link href={`/inventario/herramienta/${one.id}`}>
@@ -74,7 +77,7 @@ export function Tools() {
           <LoadMore {...next} />
         </>
       )}
-      <div className="cc-only-phone">{add}</div>
+      <div className="cc-only-phone">{add('secondary')}</div>
     </Screen>
   );
 }
