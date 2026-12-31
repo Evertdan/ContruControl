@@ -4,11 +4,11 @@ import type { PaymentMethod } from '@/core/finance/domain/expense';
 
 export type Account = {
   id: string; version: number; client_id: string | null; debtor_name: string; project_id: string | null; source_type: 'advance' | 'estimate' | 'asset_rental' | 'other'; description: string; due_date: string;
-  subtotal_cents: number; tax_cents: number; total_cents: number; paid_cents: number; pending_cents: number; status: 'open' | 'partial' | 'paid' | 'cancelled';
+  subtotal_cents: number; tax_cents: number; total_cents: number; paid_cents: number; /** The part of `paid_cents` that is not money. */ withheld_cents: number; pending_cents: number; status: 'open' | 'partial' | 'paid' | 'cancelled';
 };
 /** `due` only comes while something is owed. */
 export type ListedAccount = Account & { project_name: string | null; due: 'overdue' | 'soon' | 'later' | null };
-export type Payment = { id: string; version: number; paid_on: string; amount_cents: number; payment_method: PaymentMethod; transaction_id: string; cancelled_at: string | null; cancel_reason: string | null };
+export type Payment = { id: string; version: number; paid_on: string; amount_cents: number; withheld_cents: number; payment_method: PaymentMethod; transaction_id: string; cancelled_at: string | null; cancel_reason: string | null };
 export type WholeAccount = Account & { payments: Payment[]; reminder: { message: string; url: string } | null };
 
 type State = { tone: Tone; icon: IconName; label: string };

@@ -13,7 +13,7 @@ export type Estimate = {
 /** A concept of the budget that is not complete. */
 export type Open = { id: string; name: string; unit: string; category: string; quantity: string; estimated_quantity: string; pending_quantity: string; unit_price_cents?: number; total_price_cents?: number; estimated_cents?: number };
 /** `contract` is before tax, like what was collected of it. */
-export type Estimable = { items: Open[]; contract?: { total_cents: number; collected_cents: number; pending_cents: number }; tax_rate?: string; rounding_cents?: number; advance?: { rate: string; collected_cents: number; amortized_cents: number; pending_cents: number } };
+export type Estimable = { items: Open[]; contract?: { total_cents: number; collected_cents: number; withheld_cents: number; pending_cents: number }; tax_rate?: string; rounding_cents?: number; advance?: { rate: string; collected_cents: number; withheld_cents: number; amortized_cents: number; pending_cents: number } };
 
 export const money = (cents = 0) => formatMxn(BigInt(cents));
 export const statuses: Record<EstimateStatus, { tone: Tone; icon: IconName; label: string }> = {

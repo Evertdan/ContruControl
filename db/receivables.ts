@@ -10,10 +10,10 @@ export type ReceivableStatus = 'open' | 'partial' | 'paid' | 'cancelled';
 /** What somebody owes to the company. What is overdue is not a status: the date says it. */
 export type Receivable = {
   id: string; version: number; client_id: string | null; debtor_name: string; project_id: string | null; source_type: 'advance' | 'estimate' | 'asset_rental' | 'other'; description: string; due_date: string;
-  subtotal_cents: number; tax_cents: number; total_cents: number; paid_cents: number; pending_cents: number; status: ReceivableStatus;
+  subtotal_cents: number; tax_cents: number; total_cents: number; /** What settles the account: the money and the tax that was withheld. */ paid_cents: number; /** The part of it that never came in as money. */ withheld_cents: number; pending_cents: number; status: ReceivableStatus;
 };
 const columns = sql`id, version, client_id, debtor_name, project_id, source_type, description, due_date::text as due_date, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents,
-  paid_cents::float8 as paid_cents, (case when status = 'cancelled' then 0 else total_cents - paid_cents end)::float8 as pending_cents, status`;
+  paid_cents::float8 as paid_cents, withheld_cents::float8 as withheld_cents, (case when status = 'cancelled' then 0 else total_cents - paid_cents end)::float8 as pending_cents, status`;
 type Details = Pick<Receivable, 'description' | 'due_date'>;
 export type AccountFields = Details & Pick<Receivable, 'client_id' | 'debtor_name' | 'project_id' | 'source_type' | 'subtotal_cents' | 'tax_cents' | 'total_cents'>;
 const base = { table: 'receivables', entityType: 'receivable' as const, columns, messages: { missing: 'No encontramos esta cuenta por cobrar.', duplicate: 'Esa cuenta ya existe con otros datos.', changed: 'Alguien cambió esta cuenta. Revisa los datos actuales.' } };
@@ -21,14 +21,15 @@ export const receivables: Kind<AccountFields> = { ...base, action: 'income.creat
 /** What can change later: another amount is another account. */
 export const receivableDetails: Kind<Details> = { ...base, action: 'income.update', fields: ['description', 'due_date'] };
 
-export type PaymentFields = { receivable_id: string; paid_on: string; amount_cents: number; subtotal_cents: number; tax_cents: number; payment_method: string };
+/** `amount_cents` is the money, with its VAT and without the tax that the client withheld. */
+export type PaymentFields = { receivable_id: string; paid_on: string; amount_cents: number; withheld_cents: number; subtotal_cents: number; tax_cents: number; payment_method: string };
 
 export const collections: Kind<PaymentFields> = {
   table: 'receivable_payments',
   entityType: 'receivable',
   action: 'income.create',
-  fields: ['receivable_id', 'paid_on', 'amount_cents', 'subtotal_cents', 'tax_cents', 'payment_method'],
-  columns: sql`id, version, receivable_id, paid_on::text as paid_on, amount_cents::float8 as amount_cents, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, payment_method`,
+  fields: ['receivable_id', 'paid_on', 'amount_cents', 'withheld_cents', 'subtotal_cents', 'tax_cents', 'payment_method'],
+  columns: sql`id, version, receivable_id, paid_on::text as paid_on, amount_cents::float8 as amount_cents, withheld_cents::float8 as withheld_cents, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, payment_method`,
   messages: { missing: 'No encontramos este cobro.', duplicate: 'Ese cobro ya existe con otros datos.', changed: 'Alguien cambió este cobro. Revisa los datos actuales.' },
 };
 
@@ -40,28 +41,34 @@ export async function findReceivable(tx: Transaction, id: string, lock = false):
   return rows[0];
 }
 
-/** The payments that count, each one with its part without VAT. */
+/** What each payment that counts settles, with what was withheld, and its part without VAT. */
 export async function activePayments(tx: Transaction, receivableId: string): Promise<{ amount: bigint; subtotal: bigint }[]> {
-  const { rows } = await tx.execute<{ amount: string; subtotal: string }>(sql`select amount_cents as amount, subtotal_cents as subtotal from receivable_payments where receivable_id = ${receivableId} and cancelled_at is null`);
+  const { rows } = await tx.execute<{ amount: string; subtotal: string }>(sql`select amount_cents + withheld_cents as amount, subtotal_cents + withheld_cents as subtotal from receivable_payments where receivable_id = ${receivableId} and cancelled_at is null`);
   return rows.map(({ amount, subtotal }) => ({ amount: BigInt(amount), subtotal: BigInt(subtotal) }));
 }
 
 /** The status is always what the valid payments add up to, also in the estimate that it charges; nobody sets it by hand. */
 export async function updateBalance(tx: Transaction, id: string): Promise<void> {
   await tx.execute(sql`
-    update receivables r set paid_cents = p.paid, status = case when p.paid = 0 then 'open' when p.paid < r.total_cents then 'partial' else 'paid' end
-    from (select coalesce(sum(amount_cents), 0) as paid from receivable_payments where receivable_id = ${id} and cancelled_at is null) p where r.id = ${id}`);
+    update receivables r set paid_cents = p.paid, withheld_cents = p.withheld, status = case when p.paid = 0 then 'open' when p.paid < r.total_cents then 'partial' else 'paid' end
+    from (select coalesce(sum(amount_cents + withheld_cents), 0) as paid, coalesce(sum(withheld_cents), 0) as withheld from receivable_payments where receivable_id = ${id} and cancelled_at is null) p where r.id = ${id}`);
   await tx.execute(sql`
     update estimates e set status = case when r.status = 'paid' then 'paid' else 'approved' end
     from receivables r where r.id = ${id} and r.source_type = 'estimate' and e.id = r.source_id and e.status in ('approved', 'paid') and (r.status = 'paid') <> (e.status = 'paid')`);
 }
 
-/** What was collected of a project without VAT, or only of its advances. */
+/** What the client settled of a project without VAT, or only of its advances. What was withheld counts: nobody owes it. */
 export async function collectedOf(tx: Transaction, projectId: string, source?: Receivable['source_type']): Promise<bigint> {
   const { rows } = await tx.execute<{ total: string }>(sql`
-    select coalesce(sum(p.subtotal_cents), 0) as total from receivable_payments p join receivables r on r.id = p.receivable_id
+    select coalesce(sum(p.subtotal_cents + p.withheld_cents), 0) as total from receivable_payments p join receivables r on r.id = p.receivable_id
     where r.project_id = ${projectId} and p.cancelled_at is null and ${source ? sql`r.source_type = ${source}` : sql`r.source_type in ('advance', 'estimate')`}`);
   return BigInt(rows[0]!.total);
+}
+/** The tax withheld in the same accounts, which is not money that came in. */
+export async function withheldOf(tx: Transaction, projectId: string, source?: Receivable['source_type']): Promise<number> {
+  const { rows } = await tx.execute<{ total: number }>(sql`
+    select coalesce(sum(withheld_cents), 0)::float8 as total from receivables where project_id = ${projectId} and ${source ? sql`source_type = ${source}` : sql`source_type in ('advance', 'estimate')`}`);
+  return rows[0]!.total;
 }
 /** Whether the project still has something to collect of this kind. */
 export const hasOpenAccount = async (tx: Transaction, projectId: string, source: Receivable['source_type']): Promise<boolean> =>
@@ -143,11 +150,11 @@ export async function cancelPayment(tx: Transaction, userId: string, id: string,
 }
 
 /** Its folio is the one of the estimate or, if there is none, the one of its income. */
-export type PrintedPayment = { receivable_id: string; folio: string; description: string; debtor_name: string; paid_on: string; amount_cents: number; payment_method: string; is_cancelled: boolean; company: Letterhead };
+export type PrintedPayment = { receivable_id: string; folio: string; description: string; debtor_name: string; paid_on: string; amount_cents: number; withheld_cents: number; payment_method: string; is_cancelled: boolean; company: Letterhead };
 export async function findPrintedPayment(tx: Transaction, id: string): Promise<PrintedPayment | undefined> {
   if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return undefined;
   const { rows } = await tx.execute<PrintedPayment>(sql`
-    select r.id as receivable_id, coalesce(e.folio, t.folio) as folio, r.description, r.debtor_name, m.paid_on::text as paid_on, m.amount_cents::float8 as amount_cents, m.payment_method, m.cancelled_at is not null as is_cancelled, ${letterhead} as company
+    select r.id as receivable_id, coalesce(e.folio, t.folio) as folio, r.description, r.debtor_name, m.paid_on::text as paid_on, m.amount_cents::float8 as amount_cents, m.withheld_cents::float8 as withheld_cents, m.payment_method, m.cancelled_at is not null as is_cancelled, ${letterhead} as company
     from receivable_payments m join receivables r on r.id = m.receivable_id join organizations o on o.id = m.organization_id
       join transactions t on t.source_type = 'receivable_payment' and t.source_id = m.id left join estimates e on r.source_type = 'estimate' and e.id = r.source_id
     where m.id = ${id}`);

@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm';
 import sharp from 'sharp';
 import { extractImages, extractText, getDocumentProxy } from 'unpdf';
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { POST as PAY } from '@/app/api/receivables/[id]/payments/route';
 import { POST } from '@/app/api/reports/route';
 import { fileServices } from '@/core/files/application/files';
 import { makeReport } from '@/core/finance/application/report-pdf';
@@ -137,8 +138,19 @@ describe('of a project and of a client', () => {
   test('a client gets what was agreed and paid, and never a cost or a profit', async () => {
     const text = await read(await client());
     for (const part of ['Estado de cuenta', 'Cliente ficticio', 'Casa de prueba $1,160,000.00 $500,000.00', 'Movimiento 18 ene 2026 $500,000.00', 'Por pagar $0.00']) expect(text).toContain(part);
-    expect(text).not.toMatch(/costo|utilidad|presupuesto|709\.30/i);
+    expect(text).not.toMatch(/costo|utilidad|presupuesto|709\.30|retenido/i);
     expect((await ask({ ...(await client()), with_costs: true })).status).toBe(422);
+  });
+
+  test('what the client withheld has its own line, so the statement adds up', async () => {
+    const [id, paid] = [randomUUID(), randomUUID()];
+    await run(sql`insert into receivables (id, organization_id, created_by, client_id, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) select ${id}, organization_id, 'user', client_id, 'Cliente', id, 'advance', 'Anticipo', '2026-01-05', 1000000, 160000, 1160000 from projects where id = ${company.project}`);
+    expect((await PAY(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: paid, amount_cents: 11_475_00, withheld_cents: 125_00, paid_on: '2026-01-19', payment_method: 'transfer' }) }), { params: Promise.resolve({ id }) })).status).toBe(201);
+    const text = await read(await client());
+    for (const part of ['Casa de prueba $1,160,000.00 $511,475.00 $125.00', '19 ene 2026 $11,475.00', 'Cobrado $511,475.00', 'ISR retenido $125.00', 'Por pagar $0.00']) expect(text).toContain(part);
+    expect(await read(project({ with_collected: true }))).toMatch(/Cobrado \$511,475\.00\s+ISR retenido \$125\.00/);
+    await run(sql`update projects set contract_cents = 44103448 where id = ${company.project}`); // with VAT, exactly what was settled
+    expect(await read(project({ with_collected: true }))).toContain('Cobrado del contrato: 100 %');
   });
 
   test('what was paid in a cancelled project is said apart, and does not count as paid of the rest', async () => {

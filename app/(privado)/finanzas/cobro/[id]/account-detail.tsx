@@ -41,7 +41,8 @@ export function AccountDetail({ id }: { id: string }) {
             <Badge {...state}>{state.label}</Badge>
             <dl className="cc-facts">
               <div><dt>Total</dt><dd>{money(account.total_cents)}</dd></div>
-              <div><dt>Cobrado</dt><dd>{money(account.paid_cents)}</dd></div>
+              <div><dt>Cobrado</dt><dd>{money(account.paid_cents - account.withheld_cents)}</dd></div>
+              {account.withheld_cents > 0 && <div><dt>ISR retenido</dt><dd>{money(account.withheld_cents)}</dd></div>}
               <div className="cc-facts__total"><dt>Saldo</dt><dd>{money(account.pending_cents)}</dd></div>
               <div><dt>Vence</dt><dd>{formatDay(account.due_date)}</dd></div>
             </dl>
@@ -68,12 +69,13 @@ export function AccountDetail({ id }: { id: string }) {
   );
 }
 
-function Received({ payment: { transaction_id, paid_on, amount_cents, payment_method, cancelled_at, cancel_reason }, onPrint, onCancel }: { payment: Payment; onPrint: () => void; onCancel?: () => void }) {
+function Received({ payment: { transaction_id, paid_on, amount_cents, withheld_cents, payment_method, cancelled_at, cancel_reason }, onPrint, onCancel }: { payment: Payment; onPrint: () => void; onCancel?: () => void }) {
   return (
     <div className="cc-split">
       <div>
         <Link href={`/finanzas/${transaction_id}`}>{formatDay(paid_on)}</Link>
         <p className="cc-note">{paymentMethods[payment_method]}</p>
+        {withheld_cents > 0 && <p className="cc-note">ISR retenido: {money(withheld_cents)}</p>}
         {cancelled_at && <p><Badge tone="neutral" icon="close">Cancelado</Badge> {cancel_reason}</p>}
       </div>
       <div className="cc-paid__end">

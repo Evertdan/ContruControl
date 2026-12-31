@@ -2,7 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
 import type { Page } from '@/lib/server/page';
 import type { Kind, Saved } from './records';
-import { collectedOfContract } from './progress';
+import { collectedOfContract, withheldOfContract } from './progress';
 import type { Transaction } from './tenant';
 
 export type ClientFields = Record<'name' | 'contact_name' | 'phone', string> & Record<'email' | 'address' | 'city' | 'rfc' | 'notes', string | null>;
@@ -96,11 +96,12 @@ export async function clientTotals(tx: Transaction, filter: ClientFilter): Promi
   return rows[0]!;
 }
 
-export type ClientProject = { id: string; name: string; status: string; contract_cents: number; collected_cents: number };
-/** The projects of a client, with what was agreed and collected of the contract, without VAT. The newest first. */
+export type ClientProject = { id: string; name: string; status: string; contract_cents: number; collected_cents: number; withheld_cents: number };
+/** The projects of a client, with what was agreed, collected and withheld of the contract, without VAT. The newest first. */
 export async function projectsOfClient(tx: Transaction, clientId: string, projectIds?: string[]): Promise<ClientProject[]> {
   const { rows } = await tx.execute<ClientProject>(sql`
-    select p.id, p.name, p.status, p.contract_cents::float8 as contract_cents, ${collectedOfContract(sql`p.id`)}::float8 as collected_cents
+    select p.id, p.name, p.status, p.contract_cents::float8 as contract_cents, ${collectedOfContract(sql`p.id`)}::float8 as collected_cents,
+      ${withheldOfContract(sql`p.id`)}::float8 as withheld_cents
     from projects p where p.client_id = ${clientId} ${visible(sql`p.id`, projectIds)} order by p.start_date desc, p.id`);
   return rows;
 }

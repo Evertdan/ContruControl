@@ -98,7 +98,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | Ruta | Uso |
 | --- | --- |
 | `CRUD /api/clients` | Clientes; busca con `?q=`. La lista trae obras, contratado, saldo y los totales del filtro |
-| `GET /api/clients/:id/summary` | Contratado y cobrado sin IVA, por cobrar hoy, desde cuándo es cliente, y sus obras, cotizaciones y pagos más recientes |
+| `GET /api/clients/:id/summary` | Contratado y cobrado sin IVA, ISR retenido, por cobrar hoy, desde cuándo es cliente, y sus obras, cotizaciones y pagos más recientes |
 | `CRUD /api/concepts` | Catálogo; `?q=` busca en el nombre y la partida, y `?archived=true` lista los archivados |
 | `POST /api/concepts/import` | El cuerpo es el archivo, Excel o CSV, de hasta 5 MB y 1,000 conceptos. Agrega las filas correctas y responde `rows`, `valid`, `imported` y `problems` por fila; `?dry_run=true` solo valida |
 | `CRUD /api/quote-templates` | Plantillas |
@@ -135,7 +135,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/daily-logs/:id/notes` | Nota aclaratoria |
 | `GET /api/daily-logs/:id/pdf` | PDF con fotos, notas y folio; `202` mientras se prepara, como el de la cotización |
 | `CRUD /api/estimates` | Estimaciones; solo se editan en borrador. Se captura la cantidad de cada concepto y el servidor calcula los importes, que el residente no recibe. La lista admite `status`, `project_id` y `q`, y dice cuántas hay en cada estado. `sent_at` y `approved_at` dicen cuándo se envió y se aprobó por última vez |
-| `GET /api/projects/:id/estimable` | Pendiente por concepto, anticipo disponible y ajuste por redondeo que falta cobrar; `?except=` deja fuera el borrador que se edita |
+| `GET /api/projects/:id/estimable` | Pendiente por concepto, contrato y anticipo con su ISR retenido aparte (`withheld_cents`), anticipo disponible y ajuste por redondeo que falta cobrar; `?except=` deja fuera el borrador que se edita |
 | `POST /api/estimates/:id/send` | Enviar, con `version`; da el folio |
 | `POST /api/estimates/:id/signatures` | Firmar una enviada: `version`, `party`, `signer_name` y `signature_file_id`. Un Admin puede mandar en su lugar `signed_document_file_id`, el documento firmado en papel |
 | `POST /api/estimates/:id/decide` | `version` y `decision`: `approved`, que exige las firmas y crea la cuenta por cobrar, o `rejected` con `reason` |
@@ -154,17 +154,17 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/transactions/:id/cancel` | Cancelar un gasto autorizado o un ingreso. Cuerpo: `version` y `reason`. Lo hace Admin o contador, y el costo regresa a la obra |
 | `GET /api/finance/summary` | Entradas, salidas y flujo de un periodo (`from` y `to`; sin fechas, el mes actual) junto al anterior, y saldos por cobrar y por pagar. `project_id` lo limita a una obra |
 | `GET /api/dashboard` | Resumen según rol: dinero, obras activas, personal, equipos y lo que requiere atención. Acepta `project_id` y `period` (`month`, `quarter` o `year`). Lo que el rol no ve llega en `null`, y `generated_at` dice de cuándo es el dato |
-| `CRUD /api/receivables` | Cuentas por cobrar. La lista ordena por vencimiento, admite `view` (`pending`, `overdue`, `upcoming`, `paid`, `cancelled` o `all`), `project_id` y `q`, y trae los totales de hoy. `upcoming` son todas las que no han vencido; el total `soon`, las que vencen en siete días. `GET /:id` trae los cobros y, si hay saldo, `reminder`: el mensaje y su enlace de WhatsApp. Se crean a mano anticipos y otras cuentas; después solo cambian `description` y `due_date` |
+| `CRUD /api/receivables` | Cuentas por cobrar. La lista ordena por vencimiento, admite `view` (`pending`, `overdue`, `upcoming`, `paid`, `cancelled` o `all`), `project_id` y `q`, y trae los totales de hoy. `upcoming` son todas las que no han vencido; el total `soon`, las que vencen en siete días. `paid_cents` incluye `withheld_cents`, el ISR retenido. `GET /:id` trae los cobros y, si hay saldo, `reminder`: el mensaje y su enlace de WhatsApp. Se crean a mano anticipos y otras cuentas; después solo cambian `description` y `due_date` |
 | `POST /api/receivables/:id/cancel` | Cancelar con `version` y `reason`, sin cobros vigentes. La de una estimación se cancela desde la estimación |
-| `POST /api/receivables/:id/payments` | Registrar cobro |
+| `POST /api/receivables/:id/payments` | Registrar cobro: `amount_cents` es lo recibido y `withheld_cents`, opcional, el ISR retenido. Los dos bajan el saldo, pero solo lo recibido crea un ingreso |
 | `GET /api/receivables/:id/payments/:payment_id/pdf` | Recibo de un cobro, no fiscal; `202` mientras se prepara |
-| `POST /api/receivables/:id/payments/:payment_id/cancel` | Cancelar cobro con `version` y `reason`. Su ingreso se cancela con él y el saldo vuelve a la cuenta |
+| `POST /api/receivables/:id/payments/:payment_id/cancel` | Cancelar cobro con `version` y `reason`. Su ingreso y su retención se cancelan con él y el saldo vuelve a la cuenta |
 | `GET /api/payables` | Cuentas por pagar, que nacen al recibir un pedido. Ordena por vencimiento, admite `view`, `project_id`, `supplier_id` y `q`, y trae los totales de hoy, como las cuentas por cobrar. `GET /:id` trae los pagos |
 | `POST /api/payables/:id/payments` | Registrar un pago con `id`, `amount_cents`, `paid_on` y `payment_method`, hasta el saldo. Crea la salida de dinero, sin sumar costo a la obra: el costo se cargó al recibir |
 | `POST /api/payables/:id/cancel` | Cancelar una cuenta sin pagos con `version` y `reason`. Solo un Admin. El inventario y el costo de la obra no cambian |
 | `POST /api/payables/:id/payments/:payment_id/cancel` | Cancelar pago con `version` y `reason`. Su salida se cancela con él y el saldo vuelve a la cuenta |
 | `GET /api/reports/flow` | Flujo de un periodo por categoría, con IVA, y resultado estimado de cada obra activa, sin IVA. Filtros `from`, `to` y `project_id`; sin fechas, este mes |
-| `GET /api/reports/clients` | Contratado, cobrado y saldo por cliente, con IVA |
+| `GET /api/reports/clients` | Contratado, cobrado, ISR retenido y saldo por cliente, con IVA |
 | `POST /api/reports` | PDF por `kind`: `flow` (`from`, `to`, `project_id`), `project` (`project_id`, `note`, `with_collected`, `with_costs`) o `client` (`client_id`, `note`; nunca lleva costos). Responde 202 mientras se genera |
 
 ### Personal

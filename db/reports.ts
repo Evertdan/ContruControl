@@ -32,20 +32,20 @@ export async function projectResults(tx: Transaction, reach: Reach, anyStatus = 
 
 /** What came in from each client: paid in an account of theirs, or recorded directly in one of their projects. */
 const clientIncome = sql`
-  select t.id, t.occurred_on, t.description, t.total_cents, t.project_id, case when r.id is null then p.client_id else r.client_id end as client_id, coalesce(p.status = 'cancelled', false) as is_cancelled
+  select t.id, t.occurred_on, t.description, t.total_cents, coalesce(m.withheld_cents, 0) as withheld_cents, t.project_id, case when r.id is null then p.client_id else r.client_id end as client_id, coalesce(p.status = 'cancelled', false) as is_cancelled
   from transactions t left join projects p on p.id = t.project_id
     left join receivable_payments m on t.source_type = 'receivable_payment' and m.id = t.source_id left join receivables r on r.id = m.receivable_id
   where t.type = 'income' and t.status = 'approved'`;
 
-export type ClientBalance = { id: string; name: string; projects: number; contract_cents: number; collected_cents: number; pending_cents: number };
+export type ClientBalance = { id: string; name: string; projects: number; contract_cents: number; collected_cents: number; /** Tax that they kept: neither collected nor owed. */ withheld_cents: number; pending_cents: number };
 /** What each client agreed, paid and still has to pay, with VAT. A cancelled project counts neither as agreed nor as paid. The accounts without a project count too, but only for who sees the whole company. */
 export async function clientBalances(tx: Transaction, reach: Reach): Promise<ClientBalance[]> {
   const mine = within(reach);
   const { rows } = await tx.execute<ClientBalance>(sql`
     with agreed as (select client_id, count(*)::int as projects, sum(contract_cents + round(contract_cents * tax_rate)) as contract from projects where status <> 'cancelled' ${within(reach, sql`id`)} group by client_id),
-      income as (select client_id, sum(total_cents) as collected from (${clientIncome}) one where client_id is not null and not is_cancelled ${mine} group by client_id),
+      income as (select client_id, sum(total_cents) as collected, sum(withheld_cents) as withheld from (${clientIncome}) one where client_id is not null and not is_cancelled ${mine} group by client_id),
       owed as (select client_id, sum(total_cents - paid_cents) as pending from receivables where status in ('open', 'partial') and client_id is not null ${mine} group by client_id)
-    select c.id, c.name, coalesce(a.projects, 0) as projects, coalesce(a.contract, 0)::float8 as contract_cents, coalesce(i.collected, 0)::float8 as collected_cents, coalesce(o.pending, 0)::float8 as pending_cents
+    select c.id, c.name, coalesce(a.projects, 0) as projects, coalesce(a.contract, 0)::float8 as contract_cents, coalesce(i.collected, 0)::float8 as collected_cents, coalesce(i.withheld, 0)::float8 as withheld_cents, coalesce(o.pending, 0)::float8 as pending_cents
     from clients c left join agreed a on a.client_id = c.id left join income i on i.client_id = c.id left join owed o on o.client_id = c.id
     where a.client_id is not null or i.client_id is not null or o.client_id is not null order by c.name, c.id`);
   return rows;
@@ -57,12 +57,13 @@ export async function reportCompany(tx: Transaction, organizationId: string): Pr
   return rows[0]!;
 }
 
-export type PrintedProject = { name: string; contract_cents: number; collected_cents: number };
+export type PrintedProject = { name: string; contract_cents: number; collected_cents: number; withheld_cents: number };
 /** The projects of a client that were not cancelled, or the one asked for, with VAT. */
 export async function printedProjects(tx: Transaction, clientId: string, reach: Reach): Promise<PrintedProject[]> {
   const { rows } = await tx.execute<PrintedProject>(sql`
     select p.name, (p.contract_cents + round(p.contract_cents * p.tax_rate))::float8 as contract_cents,
-      (select coalesce(sum(i.total_cents), 0) from (${clientIncome}) i where i.project_id = p.id and i.client_id = p.client_id)::float8 as collected_cents
+      (select coalesce(sum(i.total_cents), 0) from (${clientIncome}) i where i.project_id = p.id and i.client_id = p.client_id)::float8 as collected_cents,
+      (select coalesce(sum(i.withheld_cents), 0) from (${clientIncome}) i where i.project_id = p.id and i.client_id = p.client_id)::float8 as withheld_cents
     from projects p where p.client_id = ${clientId} ${reach.project_id ? sql`` : sql`and p.status <> 'cancelled'`} ${within(reach, sql`p.id`)} order by p.start_date, p.name, p.id`);
   return rows;
 }

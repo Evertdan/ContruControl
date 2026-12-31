@@ -29,7 +29,7 @@ const answerOf = async (response: Promise<Response>) => { const answer = await r
 const send = (body: unknown) => new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) });
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
 const create = async (more = {}) => (await answerOf(POST(send({ id: randomUUID(), source_type: 'other', description: 'Renta de andamios', debtor_name: 'Constructora Norte', project_id: company.project, due_date: '2026-01-20', total_cents: 100_00, has_invoice: true, ...more })))).body as { id: string; version: number };
-const pay = (id: string, amount_cents: number) => answerOf(PAY(send({ id: randomUUID(), amount_cents, paid_on: '2026-01-10', payment_method: 'transfer' }), at(id)));
+const pay = (id: string, amount_cents: number, more = {}) => answerOf(PAY(send({ id: randomUUID(), amount_cents, paid_on: '2026-01-10', payment_method: 'transfer', ...more }), at(id)));
 const cancel = (id: string, body: object) => answerOf(CANCEL(send(body), at(id)));
 const cancelPayment = (id: string, paymentId: string, body: object) => answerOf(CANCEL_PAYMENT(send(body), { params: Promise.resolve({ id, paymentId }) }));
 const reason = 'El cheque rebotó';
@@ -57,14 +57,34 @@ test('cancelling a payment cancels its income and gives the balance back, once',
   expect((await pay(id, 40_00)).body.receivable.status).toBe('paid');
 });
 
-test('the estimate of a cancelled payment goes back to approved', async () => {
-  const { id } = await create();
+/** Its account is the one of an approved estimate. */
+async function estimateOf(id: string) {
   const estimate = randomUUID();
   await run(sql`insert into estimates (id, organization_id, created_by, project_id, issue_date, due_date, subtotal_cents, tax_cents, total_cents, amortization_cents, amortization_rate, tax_rate) values (${estimate}, ${company.id}, 'user', ${company.project}, '2026-01-10', '2026-01-20', 8621, 1379, 10000, 0, 0, 0.16)`);
   await run(sql`update estimates set status = 'approved' where id = ${estimate}`);
   await run(sql`update receivables set source_type = 'estimate', source_id = ${estimate} where id = ${id}`);
+  return async () => (await run(sql`select status from estimates where id = ${estimate}`))[0]!.status;
+}
+
+test('the tax that the client withheld settles the account without being money, and is cancelled with its payment', async () => {
+  const { id } = await create({ total_cents: 11_600_00 });
+  const status = await estimateOf(id);
+  const { body: { payment, receivable } } = await pay(id, 11_475_00, { withheld_cents: 125_00 });
+  expect(payment).toMatchObject({ amount_cents: 11_475_00, withheld_cents: 125_00, subtotal_cents: 9_875_00, tax_cents: 1_600_00 });
+  expect(receivable).toMatchObject({ status: 'paid', paid_cents: 11_600_00, withheld_cents: 125_00, pending_cents: 0 });
+  expect(await status()).toBe('paid');
+  const income = () => run(sql`select status, subtotal_cents::int as subtotal, tax_cents::int as tax, total_cents::int as total from transactions`);
+  expect(await income()).toEqual([{ status: 'approved', subtotal: 9_875_00, tax: 1_600_00, total: 11_475_00 }]);
+  const { body } = await cancelPayment(id, payment.id, { version: 1, reason });
+  expect(body).toMatchObject({ status: 'open', paid_cents: 0, withheld_cents: 0, pending_cents: 11_600_00, payments: [{ withheld_cents: 125_00, cancel_reason: reason }] });
+  expect([await status(), (await income())[0]!.status]).toEqual(['approved', 'cancelled']);
+  expect(await run(sql`select changes -> 'paid_cents' as paid, changes -> 'withheld_cents' as withheld from audit_log where summary like 'Canceló un cobro%'`)).toEqual([{ paid: { from: 11_600_00, to: 0 }, withheld: { from: 125_00, to: 0 } }]);
+});
+
+test('the estimate of a cancelled payment goes back to approved', async () => {
+  const { id } = await create();
+  const status = await estimateOf(id);
   const { body: { payment } } = await pay(id, 100_00);
-  const status = async () => (await run(sql`select status from estimates where id = ${estimate}`))[0]!.status;
   expect(await status()).toBe('paid');
   await cancelPayment(id, payment.id, { version: 1, reason });
   expect(await status()).toBe('approved');

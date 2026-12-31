@@ -18,7 +18,7 @@ import { attach, type Prepared } from '@/lib/offline/photos';
 import { money } from '../../../movement-status';
 import type { Account, WholeAccount } from '../../account';
 
-type Done = { payment: { id: string; amount_cents: number }; receivable: Account; /** The money came in, but its receipt did not stay. */ lostFiles: boolean };
+type Done = { payment: { id: string; amount_cents: number; withheld_cents: number }; receivable: Account; /** The money came in, but its receipt did not stay. */ lostFiles: boolean };
 
 /** What a client paid, all or a part. */
 export function Collect({ id }: { id: string }) {
@@ -45,19 +45,22 @@ function Form({ account, onDone, onReload }: { account: WholeAccount; onDone: (d
   // The same while it is open: a lost answer does not collect twice.
   const [id] = useState(() => crypto.randomUUID());
   const [amount, setAmount] = useState(() => (account.pending_cents / 100).toFixed(2));
+  const [withheld, setWithheld] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('transfer');
   const [files, setFiles] = useState<Prepared[]>([]);
-  const [wrong, setWrong] = useState<string>();
+  const [wrong, setWrong] = useState<{ amount?: string; withheld?: string }>({});
   const url = `/api/receivables/${account.id}`;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const cents = centsOf(amount) ?? 0;
-    const problemOfAmount = cents <= 0 ? 'Escribe un monto mayor a cero.' : cents > account.pending_cents ? 'El monto es mayor a lo que falta por cobrar.' : undefined;
-    setWrong(problemOfAmount);
-    if (problemOfAmount) return;
+    const kept = withheld.trim() ? centsOf(withheld) : 0;
+    const found = cents <= 0 ? { amount: 'Escribe un monto mayor a cero.' } : cents > account.pending_cents ? { amount: 'El monto es mayor a lo que falta por cobrar.' }
+      : kept === undefined ? { withheld: 'Escribe la retención en pesos.' } : cents + kept > account.pending_cents ? { withheld: 'Lo recibido y lo retenido suman más de lo que falta por cobrar.' } : undefined;
+    setWrong(found ?? {});
+    if (found) return;
     const paid_on = String(new FormData(event.currentTarget).get('paid_on') ?? '');
-    const saved = await send<Omit<Done, 'lostFiles'>>('POST', `${url}/payments`, { id, amount_cents: cents, paid_on, payment_method: method });
+    const saved = await send<Omit<Done, 'lostFiles'>>('POST', `${url}/payments`, { id, amount_cents: cents, ...(kept ? { withheld_cents: kept } : {}), paid_on, payment_method: method });
     if (saved) onDone({ ...saved, lostFiles: files.length > 0 && !(await keepFiles(saved.payment.id)) });
   }
   /** They belong to the income of this payment, and wait in the phone like any other receipt. */
@@ -75,13 +78,15 @@ function Form({ account, onDone, onReload }: { account: WholeAccount; onDone: (d
   const { fields = {} } = problem ?? {};
   return (
     <form className="cc-form" onSubmit={submit} noValidate>
-      {problem && <Alert tone="error" action={problem.code === 'INVALID_TRANSITION' || fields.amount_cents ? <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
+      {problem && <Alert tone="error" action={problem.code === 'INVALID_TRANSITION' || fields.amount_cents || fields.withheld_cents ? <Button variant="tertiary" onClick={onReload}>Ver los datos actuales</Button> : undefined}>{problem.message}</Alert>}
       <dl className="cc-card cc-facts">
         <div><dt>Total</dt><dd>{money(account.total_cents)}</dd></div>
-        <div><dt>Cobrado antes</dt><dd>{money(account.paid_cents)}</dd></div>
+        <div><dt>Cobrado antes</dt><dd>{money(account.paid_cents - account.withheld_cents)}</dd></div>
+        {account.withheld_cents > 0 && <div><dt>ISR retenido antes</dt><dd>{money(account.withheld_cents)}</dd></div>}
         <div className="cc-facts__total"><dt>Saldo</dt><dd>{money(account.pending_cents)}</dd></div>
       </dl>
-      <TextField label="¿Cuánto recibiste?" inputMode="decimal" autoComplete="off" value={amount} error={wrong ?? fields.amount_cents} hint="Puedes registrar un pago parcial." onChange={(event) => { setAmount(event.target.value); setWrong(undefined); }} />
+      <TextField label="¿Cuánto recibiste?" inputMode="decimal" autoComplete="off" value={amount} error={wrong.amount ?? fields.amount_cents} hint="Puedes registrar un pago parcial." onChange={(event) => { setAmount(event.target.value); setWrong({}); }} />
+      <TextField label="ISR retenido (opcional)" inputMode="decimal" autoComplete="off" value={withheld} error={wrong.withheld ?? fields.withheld_cents} hint="En pesos, si tu cliente te lo descontó. No cuenta como dinero recibido." onChange={(event) => { setWithheld(event.target.value); setWrong({}); }} />
       <TextField label="Fecha" type="date" name="paid_on" max={today} defaultValue={today} error={fields.paid_on} />
       <fieldset className="cc-choices">
         <legend>¿Cómo te pagaron?</legend>
@@ -96,8 +101,9 @@ function Form({ account, onDone, onReload }: { account: WholeAccount; onDone: (d
 function Registered({ id, done: { payment, receivable, lostFiles } }: { id: string; done: Done }) {
   const [isSharing, setIsSharing] = useState(false);
   const left = receivable.pending_cents;
+  const received = `ecibiste ${money(payment.amount_cents)}${payment.withheld_cents > 0 ? ` y te retuvieron ${money(payment.withheld_cents)} de ISR` : ''}.`;
   return (
-    <StatePanel icon="check" title="Cobro registrado" detail={left > 0 ? `Recibiste ${money(payment.amount_cents)}. Quedan ${money(left)} por cobrar.` : `«${receivable.description}» quedó pagada por ${money(receivable.total_cents)}.`}>
+    <StatePanel icon="check" title="Cobro registrado" detail={left > 0 ? `R${received} Quedan ${money(left)} por cobrar.` : payment.withheld_cents > 0 ? `«${receivable.description}» quedó pagada: r${received}` : `«${receivable.description}» quedó pagada por ${money(receivable.total_cents)}.`}>
       {lostFiles && <Alert tone="warning">El cobro quedó guardado, pero no su comprobante.</Alert>}
       <Button onClick={() => setIsSharing(true)}>Compartir recibo</Button>
       <Link className="cc-btn cc-btn--secondary" href="/finanzas">Volver a Finanzas</Link>

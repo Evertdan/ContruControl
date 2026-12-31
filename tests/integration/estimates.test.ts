@@ -49,10 +49,10 @@ const read = (id: string) => answerOf(READ(new Request('https://app.test/'), at(
 const estimable = async (query = '') => (await answerOf(ESTIMABLE(new Request(`https://app.test/${query}`), at(company.project)))).body;
 
 /** The client pays this much of the advance, without VAT. */
-async function payAdvance(cents: number) {
+async function payAdvance(cents: number, withheld_cents = 0) {
   const advance = randomUUID();
   await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${advance}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', 3000000, 480000, 3480000)`);
-  expect((await PAY(send({ id: randomUUID(), amount_cents: Math.round(cents * 1.16), paid_on: '2026-01-06', payment_method: 'transfer' }), at(advance))).status).toBe(201);
+  expect((await PAY(send({ id: randomUUID(), amount_cents: Math.round(cents * 1.16) - withheld_cents, withheld_cents, paid_on: '2026-01-06', payment_method: 'transfer' }), at(advance))).status).toBe(201);
 }
 const edit = (id: string, change: object) => { const { id: _, project_id: __, ...fields } = draft(); return answerOf(PATCH(send({ version: 1, ...fields, ...change }), at(id))); };
 
@@ -69,13 +69,20 @@ test('a draft takes its concepts from the budget and is saved once', async () =>
   expect((await answerOf(POST(send({ ...asked, items: [part(foundation, '1')] })))).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
 });
 
+test('the tax withheld from the advance is returned with it, and nobody owes it', async () => {
+  await payAdvance(6_000_00, 75_00);
+  const { contract, advance } = await estimable();
+  expect(contract).toEqual({ total_cents: 40_000_00, collected_cents: 5_925_00, withheld_cents: 75_00, pending_cents: 34_000_00 });
+  expect(advance).toMatchObject({ collected_cents: 5_925_00, withheld_cents: 75_00, pending_cents: 6_000_00 });
+});
+
 test('it shows what is left of each concept, the contract and the advance', async () => {
   await payAdvance(6_000_00);
   const { body } = await create({ amortization_rate: '0' });
   expect(await estimable()).toEqual({
     items: [{ id: walls, name: 'Muros planta baja', unit: 'lote', category: 'Obra negra', quantity: '1', unit_price_cents: 15_000_00, total_price_cents: 15_000_00, estimated_quantity: '0.8', pending_quantity: '0.2', estimated_cents: 12_000_00, pending_cents: 3_000_00 }],
-    contract: { total_cents: 40_000_00, collected_cents: 6_000_00, pending_cents: 34_000_00 }, tax_rate: '0.16', rounding_cents: 0,
-    advance: { rate: '0.3', collected_cents: 6_000_00, amortized_cents: 0, pending_cents: 6_000_00 },
+    contract: { total_cents: 40_000_00, collected_cents: 6_000_00, withheld_cents: 0, pending_cents: 34_000_00 }, tax_rate: '0.16', rounding_cents: 0,
+    advance: { rate: '0.3', collected_cents: 6_000_00, withheld_cents: 0, amortized_cents: 0, pending_cents: 6_000_00 },
   });
   // The draft being edited does not compete with itself, and a cancelled one gives everything back.
   expect((await estimable(`?except=${body.id}`)).items).toHaveLength(2);

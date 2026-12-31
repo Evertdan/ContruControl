@@ -158,7 +158,6 @@ Una pantalla nunca cambia una regla de cálculo, un permiso o un estado. Una con
 | --- | --- | --- |
 | Pago legal de horas extra, descansos y festivos | Desarrollo y contador | [#455](https://github.com/Evertdan/ContruControl/issues/455) |
 | IVA por obra e IVA que no se recupera | Desarrollo y contador | [#456](https://github.com/Evertdan/ContruControl/issues/456), [#457](https://github.com/Evertdan/ContruControl/issues/457) |
-| Retención de ISR en los cobros | Desarrollo y contador | [#458](https://github.com/Evertdan/ContruControl/issues/458) |
 | Términos, aviso de privacidad y conservación de datos | Abogado | [#7](https://github.com/Evertdan/ContruControl/issues/7), [#75](https://github.com/Evertdan/ContruControl/issues/75) |
 | Ambiente de producción y copias fuera del servidor | Desarrollo | [#3](https://github.com/Evertdan/ContruControl/issues/3) |
 | Cobro de la suscripción | Desarrollo | [#57](https://github.com/Evertdan/ContruControl/issues/57) |

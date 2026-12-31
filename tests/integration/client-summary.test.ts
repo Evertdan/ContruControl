@@ -41,7 +41,7 @@ async function account(cents: number, due: string, projectId: string = company.p
   await run(sql`insert into receivables (id, organization_id, created_by, client_id, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${id}, ${company.id}, 'user', ${client}, 'Cliente', ${projectId}, 'advance', 'Anticipo', ${due}, ${cents}, ${Math.round(cents * 0.16)}, ${cents + Math.round(cents * 0.16)})`);
   return id;
 }
-const pay = async (id: string, amount_cents: number) => expect((await PAY(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: randomUUID(), amount_cents, paid_on: '2026-01-06', payment_method: 'transfer' }) }), { params: Promise.resolve({ id }) })).status).toBe(201);
+const pay = async (id: string, amount_cents: number, withheld_cents = 0) => expect((await PAY(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ id: randomUUID(), amount_cents, withheld_cents, paid_on: '2026-01-06', payment_method: 'transfer' }) }), { params: Promise.resolve({ id }) })).status).toBe(201);
 const summary = async (id = client) => { const answer = await SUMMARY(new Request('https://app.test/'), { params: Promise.resolve({ id }) }); return { status: answer.status, body: await answer.json() }; };
 const list = async (query = '') => (await LIST(new Request(`https://app.test/${query}`))).json();
 
@@ -56,6 +56,12 @@ test('it brings the contract without VAT, what is owed today, projects, quotes a
   expect(body.projects.find(({ id }: { id: string }) => id === company.project)).toMatchObject({ contract_cents: 531_250_00, collected_cents: 265_625_00, financial_progress: '0.5', physical_progress: null });
   expect(body.quotes).toMatchObject([{ folio: 'COT-2025-0110', project_name: 'Casa residencial', status: 'accepted', total_cents: 616_250_00 }]);
   expect(body.payments).toMatchObject([{ occurred_on: '2026-01-06', total_cents: 308_125_00 }]);
+});
+
+test('what the client withheld is said apart: it was not collected and is not owed', async () => {
+  await pay(await account(10_000_00, '2026-01-05'), 11_475_00, 125_00);
+  expect((await summary()).body).toMatchObject({ collected_cents: 9_875_00, withheld_cents: 125_00, pending_cents: 0, payments: [{ total_cents: 11_475_00 }] });
+  expect((await list()).totals.balance_cents).toBe(0);
 });
 
 test('the list adds up what was agreed and what is owed, of the whole filter', async () => {

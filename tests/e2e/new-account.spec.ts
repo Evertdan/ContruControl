@@ -5,7 +5,7 @@ const [garcia, lopez] = [{ id: 'p1', name: 'Casa García' }, { id: 'c1', name: '
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string) {
-  const server = { refuse: false, sent: [] as Record<string, unknown>[], account: { id: 'r1', version: 2, client_id: 'c1', debtor_name: 'Familia López', project_id: null, source_type: 'other', description: 'Madera', due_date: '2026-02-15', subtotal_cents: 1000, tax_cents: 0, total_cents: 1000, paid_cents: 0, pending_cents: 1000, status: 'open', payments: [], reminder: null } };
+  const server = { refuse: false, sent: [] as Record<string, unknown>[], account: { id: 'r1', version: 2, client_id: 'c1', debtor_name: 'Familia López', project_id: null, source_type: 'other', description: 'Madera', due_date: '2026-02-15', subtotal_cents: 1000, tax_cents: 0, total_cents: 1000, paid_cents: 0, withheld_cents: 0, pending_cents: 1000, status: 'open', payments: [], reminder: null } };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'accountant', project_ids: [], limits: {} } } }));
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [garcia], next_cursor: null } }));
   await page.route('**/api/clients?*', (route) => route.fulfill({ json: { data: [lopez], next_cursor: null } }));

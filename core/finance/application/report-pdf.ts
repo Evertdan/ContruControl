@@ -55,6 +55,8 @@ async function flowReport(tx: Transaction, ask: Extract<ReportAsk, { kind: 'flow
 
 const states = { done: 'Terminada', started: 'En proceso', waiting: 'Por iniciar' };
 const rate = (value: string | number) => `${Math.floor(Math.round(Number(value) * 1e6) / 1e4)} %`; // down, so it never says that something is finished before it is
+/** Its own line, only when there is some: what was collected and what is owed do not add up to the contract without it. */
+const withheldRow = (cents: number) => (cents > 0 ? [['ISR retenido', money(cents)]] : []);
 /** How a project goes. The money and the costs only go in if they were asked for. */
 async function projectReport(tx: Transaction, { project_id, note, with_collected, with_costs, with_photos }: Extract<ReportAsk, { kind: 'project' }>): Promise<Content> {
   const project = await findProject(tx, project_id);
@@ -64,8 +66,8 @@ async function projectReport(tx: Transaction, { project_id, note, with_collected
   const sections: Section[] = parts.length ? [{ columns: ['Partida', 'Estado'], rows: parts.map(({ name, state }) => [name, states[state]]) }] : [];
   if (with_collected) {
     const own = (await printedProjects(tx, project.client_id, { project_id }))[0]!;
-    sections.push({ title: 'Cobros con IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', money(own.contract_cents)], ['Cobrado', money(own.collected_cents)]] });
-    const share = own.collected_cents / own.contract_cents;
+    sections.push({ title: 'Cobros con IVA', columns: ['Concepto', 'Importe'], rows: [['Contrato', money(own.contract_cents)], ['Cobrado', money(own.collected_cents)], ...withheldRow(own.withheld_cents)] });
+    const share = (own.collected_cents + own.withheld_cents) / own.contract_cents;
     bars.push({ text: `Cobrado del contrato: ${rate(share)}`, value: share });
   }
   if (with_costs && project.status === 'cancelled') {
@@ -87,15 +89,16 @@ async function clientReport(tx: Transaction, { client_id, note, reach }: Extract
   const empty = async () => {
     // Who sees the whole company also gets the statement of a client who has nothing yet.
     const name = reach.projectIds ? undefined : await clientName(tx, client_id);
-    return name === undefined ? undefined : { name, contract_cents: 0, collected_cents: 0, pending_cents: 0 };
+    return name === undefined ? undefined : { name, contract_cents: 0, collected_cents: 0, withheld_cents: 0, pending_cents: 0 };
   };
   const balance = (await clientBalances(tx, reach)).find(({ id }) => id === client_id) ?? (await empty());
   if (!balance) throw new AppError('NOT_FOUND', 'No encontramos este cliente.');
   const [all, income] = [await printedProjects(tx, client_id, reach), await incomeOfClient(tx, client_id, reach)];
   const sections: Section[] = [];
-  if (all.length) sections.push({ title: 'Obras', columns: ['Obra', 'Contratado', 'Cobrado'], rows: all.map((one) => [one.name, money(one.contract_cents), money(one.collected_cents)]) });
+  const isWithheld = all.some(({ withheld_cents }) => withheld_cents > 0);
+  if (all.length) sections.push({ title: 'Obras', columns: ['Obra', 'Contratado', 'Cobrado', ...(isWithheld ? ['ISR retenido'] : [])], rows: all.map((one) => [one.name, money(one.contract_cents), money(one.collected_cents), ...(isWithheld ? [money(one.withheld_cents)] : [])]) });
   if (income.length) sections.push({ title: 'Pagos recibidos', columns: ['Concepto', 'Fecha', 'Importe'], rows: income.map((one) => [one.description, formatDay(one.occurred_on), money(one.total_cents)]) });
-  sections.push({ title: 'Resumen', columns: ['Concepto', 'Importe con IVA'], rows: [['Contratado', money(balance.contract_cents)], ['Cobrado', money(balance.collected_cents)]] });
+  sections.push({ title: 'Resumen', columns: ['Concepto', 'Importe con IVA'], rows: [['Contratado', money(balance.contract_cents)], ['Cobrado', money(balance.collected_cents)], ...withheldRow(balance.withheld_cents)] });
   return { title: 'Estado de cuenta', about: balance.name, sections, notes: [(await hasMore(tx, client_id, reach)) ? 'No incluye todas las obras ni cuentas de este cliente.' : '', note].filter((one) => Boolean(one)) as string[], total: { label: 'Por pagar', cents: balance.pending_cents } };
 }
 

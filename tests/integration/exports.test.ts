@@ -79,7 +79,7 @@ test('a report has the flow and the result of each project', async () => {
   expect(await lines('flow', january)).toContain('Casa de prueba,531250.00,,,');
   await run(sql`insert into budget_categories (id, organization_id, created_by, project_id, name, adjustment_cents) values (${randomUUID()}, ${company.id}, 'user', ${company.project}, 'Obra', 42500000)`);
   expect(await lines('flow', january)).toContain('Casa de prueba,531250.00,425000.00,106250.00,20');
-  expect(await lines('client_balances')).toContain('Cliente ficticio,1,616250.00,200000.00,0.00');
+  expect(await lines('client_balances')).toEqual(['Cliente,Obras,Contratado,Cobrado,ISR retenido,Por cobrar', 'Cliente ficticio,1,616250.00,200000.00,0.00,0.00']);
 });
 
 test('the payroll marks who has days without a list, without an amount', async () => {

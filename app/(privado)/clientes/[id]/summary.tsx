@@ -13,7 +13,7 @@ import { type QuoteStatus, StatusBadge as QuoteBadge } from '../../cotizaciones/
 import { type ProjectStatus, StatusBadge } from '../../proyectos/project-status';
 
 export type Money = {
-  client_since: string; contract_cents: number; collected_cents: number; pending_cents: number; overdue_cents: number; next_due_date: string | null;
+  client_since: string; contract_cents: number; collected_cents: number; withheld_cents: number; pending_cents: number; overdue_cents: number; next_due_date: string | null;
   projects: { id: string; name: string; status: ProjectStatus; physical_progress: string | null; financial_progress: string; is_out_of_step: boolean }[];
   quotes: { id: string; folio: string | null; project_name: string; issued_on: string | null; status: QuoteStatus; total_cents: number }[];
   payments: { occurred_on: string; description: string; total_cents: number }[];
@@ -29,8 +29,8 @@ export function ClientSummary({ summary: { status, data, reload }, children }: {
   const beside = (lists: ReactNode) => <div className="cc-followed"><div>{lists}</div><div>{children}</div></div>;
   if (status === undefined && !data) return beside(<LoadingList label="Cargando sus obras y pagos" />);
   if (!data) return beside(<LoadProblem status={status ?? 0} title="No pudimos cargar sus obras y pagos" onRetry={reload} />);
-  const { contract_cents, collected_cents, pending_cents, overdue_cents, next_due_date, projects, quotes, payments } = data;
-  const share = contract_cents > 0 ? `${Math.floor((collected_cents / contract_cents) * 100)}% del contrato, sin IVA` : 'Sin IVA';
+  const { contract_cents, collected_cents, withheld_cents, pending_cents, overdue_cents, next_due_date, projects, quotes, payments } = data;
+  const share = contract_cents > 0 ? `${Math.floor(((collected_cents + withheld_cents) / contract_cents) * 100)}% del contrato, sin IVA` : 'Sin IVA';
   const due = next_due_date ? `Con IVA, ${overdue_cents > 0 ? 'venció' : 'vence'} el ${formatDay(next_due_date)}` : 'Con IVA';
   const overdue = overdue_cents > 0 && <Badge tone="error" icon="warning">{money(overdue_cents)} vencidos</Badge>;
   return (
@@ -41,6 +41,7 @@ export function ClientSummary({ summary: { status, data, reload }, children }: {
           <div><dt>Cobrado</dt><dd>{money(collected_cents)}<small className="cc-note cc-only-desktop">{share}</small></dd></div>
           <div><dt>Por cobrar hoy</dt><dd>{money(pending_cents)}<small className="cc-note cc-only-desktop">{overdue || due}</small></dd></div>
         </dl>
+        {withheld_cents > 0 && <p className="cc-note">ISR retenido: {money(withheld_cents)}. No es dinero recibido ni falta por cobrar.</p>}
         <div className="cc-only-phone">
           <p className="cc-note">Contrato y cobrado sin IVA. Por cobrar {due.replace('Con', 'con')}.</p>
           {overdue && <p>{overdue}</p>}

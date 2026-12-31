@@ -7,7 +7,7 @@ import { database, type Database } from '@/db/client';
 import { budgetedItems, estimatedMoney, estimateItems, estimateMoments, estimates, replaceItems, signaturesOf, countEstimates, estimateStatuses, listEstimates, type EstimateItem, type EstimateSignature, type SavedEstimate } from '@/db/estimates';
 import { filesOf, linkPhoto, type LinkedFile } from '@/db/files';
 import { findProject } from '@/db/projects';
-import { collectedAdvance, collectedOf } from '@/db/receivables';
+import { collectedAdvance, collectedOf, withheldOf } from '@/db/receivables';
 import { createRecord, editRecord, findRecord, findRecords, type Lines } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readPage, toPage } from '@/lib/server/page';
@@ -162,10 +162,11 @@ export async function getEstimable(person: AuthContext, asked: string, query: UR
     const { contract_cents, rounding_cents, advance_rate, tax_rate } = await findProject(tx, projectId);
     const open = (await budgetedItems(tx, projectId, except)).map(({ taken, ...item }) => ({ ...item, ...pendingOf({ ...item, taken }) })).filter(({ pending_quantity }) => pending_quantity !== '0');
     if (!seesMoney(person)) return { items: open.map(({ id, name, unit, category, quantity, estimated_quantity, pending_quantity }) => ({ id, name, unit, category, quantity, estimated_quantity, pending_quantity })) };
-    const [collected, advance, { amortized, rounding }] = [Number(await collectedOf(tx, projectId)), Number(await collectedAdvance(tx, projectId)), await estimatedMoney(tx, projectId, except)];
+    const [withheld, withheldAdvance] = [await withheldOf(tx, projectId), await withheldOf(tx, projectId, 'advance')];
+    const [settled, advance, { amortized, rounding }] = [Number(await collectedOf(tx, projectId)), Number(await collectedAdvance(tx, projectId)), await estimatedMoney(tx, projectId, except)];
     return {
-      items: open, contract: { total_cents: contract_cents, collected_cents: collected, pending_cents: contract_cents - collected }, tax_rate, rounding_cents: rounding_cents - rounding,
-      advance: { rate: advance_rate, collected_cents: advance, amortized_cents: Number(amortized), pending_cents: Math.max(0, advance - Number(amortized)) },
+      items: open, contract: { total_cents: contract_cents, collected_cents: settled - withheld, withheld_cents: withheld, pending_cents: contract_cents - settled }, tax_rate, rounding_cents: rounding_cents - rounding,
+      advance: { rate: advance_rate, collected_cents: advance - withheldAdvance, withheld_cents: withheldAdvance, amortized_cents: Number(amortized), pending_cents: Math.max(0, advance - Number(amortized)) },
     };
   });
 }

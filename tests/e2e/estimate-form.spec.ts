@@ -112,6 +112,17 @@ test('a concept is added from its sheet, within what is left', async ({ page, is
   expect(amount!.height, 'the amount fits in one line').toBeLessThanOrEqual(48);
 });
 
+test('what was withheld has its own line in the advance and the contract, only when there is some', async ({ page }) => {
+  await open(page);
+  await add(page, 'Cimentación');
+  await expect(page.getByRole('region', { name: 'Contrato, sin IVA' })).toBeVisible();
+  await expect(page.getByText('ISR retenido')).toHaveCount(0);
+  await open(page, undefined, { open: { ...estimable, contract: { ...estimable.contract, collected_cents: 44_500_00, withheld_cents: 500_00 }, advance: { ...estimable.advance, collected_cents: 29_700_00, withheld_cents: 300_00 } } });
+  await add(page, 'Cimentación');
+  await expect(page.getByRole('region', { name: 'Anticipo' })).toContainText('Recibido$29,700.00ISR retenido$300.00');
+  await expect(page.getByRole('region', { name: 'Contrato, sin IVA' })).toContainText('Ya cobrado$44,500.00ISR retenido$500.00');
+});
+
 test('a desktop shows the work in a table with its total, and the amounts beside it', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone shows cards.');
   await open(page);
