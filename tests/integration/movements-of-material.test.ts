@@ -59,7 +59,7 @@ test('material from a warehouse is charged to the project once, and using it the
   expect(await costs()).toEqual([{ project: 'Casa de prueba', line: 'Cimentación', cents: 20 * 185_00, category: 'materials' }]);
   const { data } = await (await HISTORY(new Request('https://app.test/'))).json();
   expect(data.map(({ type, reason, from_name, to_name }: Record<string, string>) => [type, reason, from_name, to_name])).toEqual([['consumption', 'Losa', 'Casa de prueba', null], ['transfer', 'Luis Hernández', 'Bodega central', 'Casa de prueba'], ['adjustment', 'Primer conteo', null, 'Bodega central']]);
-  expect((await run(sql`select summary from audit_log where action like 'inventory.%' order by created_at`)).map(({ summary }) => summary)).toEqual(['Ajustó Cemento gris en Bodega central: contó 60 bulto.', 'Trasladó 20 bulto de Cemento gris, de Bodega central a Casa de prueba.', 'Usó 8.5 bulto de Cemento gris en Casa de prueba.']);
+  expect((await run(sql`select summary from audit_log where action like 'inventory.%' order by created_at`)).map(({ summary }) => summary)).toEqual(['Ajustó Cemento gris en Bodega central: contó 60 bultos.', 'Trasladó 20 bultos de Cemento gris, de Bodega central a Casa de prueba.', 'Usó 8.5 bultos de Cemento gris en Casa de prueba.']);
 });
 
 test('what goes back to the warehouse, or to another project, is given back to the one that paid', async () => {
@@ -72,7 +72,7 @@ test('what goes back to the warehouse, or to another project, is given back to t
     { project: 'Casa de prueba', line: 'Cimentación', cents: 20 * 185_00, category: 'materials' }, { project: 'Casa de prueba', line: 'Cimentación', cents: -5 * 185_00, category: 'materials' },
     { project: 'Casa de prueba', line: null, cents: -3 * 185_00, category: 'materials' }, { project: 'Segunda obra', line: null, cents: 3 * 185_00, category: 'materials' }]));
   expect(await levels()).toEqual({ 'Bodega central': '45', 'Casa de prueba': '12', 'Segunda obra': '3' });
-  expect((await run(sql`select summary from audit_log where entity_type = 'stock_movement' and summary like '%otra obra%' order by project_id = ${other}`)).map(({ summary }) => summary)).toEqual(['Trasladó 3 bulto de Cemento gris, de Casa de prueba a otra obra.', 'Trasladó 3 bulto de Cemento gris, de otra obra a Segunda obra.']);
+  expect((await run(sql`select summary from audit_log where entity_type = 'stock_movement' and summary like '%otra obra%' order by project_id = ${other}`)).map(({ summary }) => summary)).toEqual(['Trasladó 3 bultos de Cemento gris, de Casa de prueba a otra obra.', 'Trasladó 3 bultos de Cemento gris, de otra obra a Segunda obra.']);
 });
 
 test('a count saves only the difference, up or down, with its reason and no cost', async () => {

@@ -12,6 +12,7 @@ import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { percentOf } from '@/core/estimates/domain/progress';
 import { formatDay } from '@/core/shared/dates';
+import { measure } from '@/core/shared/measure';
 import { toPercent } from '@/core/shared/percent';
 import { type Estimate, money, statuses } from '../estimate';
 import { CollectLink, Decide } from './decide';
@@ -89,7 +90,7 @@ function Work({ estimate: { items, subtotal_cents } }: { estimate: Estimate }) {
       <section className="cc-card cc-list cc-only-phone" aria-labelledby="work">
         <h2 id="work">Trabajo ejecutado</h2>
         <ul aria-labelledby="work">
-          {items.map((one) => <li key={one.budget_item_id}><span className="cc-grow"><strong>{one.name}</strong><small className="cc-block">{progress(one)} · {one.quantity} {one.unit}</small></span>{one.total_cents !== undefined && <strong>{money(one.total_cents)}</strong>}</li>)}
+          {items.map((one) => <li key={one.budget_item_id}><span className="cc-grow"><strong>{one.name}</strong><small className="cc-block">{progress(one)} · {measure(one.quantity, one.unit)}</small></span>{one.total_cents !== undefined && <strong>{money(one.total_cents)}</strong>}</li>)}
         </ul>
       </section>
       <section className="cc-card cc-only-desktop">
@@ -98,7 +99,7 @@ function Work({ estimate: { items, subtotal_cents } }: { estimate: Estimate }) {
           columns={[
             { key: 'name', header: 'Concepto', total: subtotal_cents === undefined ? undefined : 'Total', cell: (one) => <strong>{one.name}</strong> },
             { key: 'progress', header: 'Avance', numeric: true, cell: progress },
-            { key: 'quantity', header: 'Cantidad', numeric: true, cell: (one) => `${one.quantity} ${one.unit}` },
+            { key: 'quantity', header: 'Cantidad', numeric: true, cell: (one) => measure(one.quantity, one.unit) },
             ...(subtotal_cents !== undefined ? [{ key: 'total', header: 'Importe', numeric: true, total: money(subtotal_cents), cell: (one: Estimate['items'][number]) => money(one.total_cents) }] : []),
           ]}
         />

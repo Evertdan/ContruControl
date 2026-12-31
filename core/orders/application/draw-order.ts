@@ -1,4 +1,5 @@
 import { formatDay } from '@/core/shared/dates';
+import { measure } from '@/core/shared/measure';
 import type { PrintedOrder } from '@/db/orders';
 import { drawCompany, drawFooters, drawTable, drawTotals, ink, margin, money, percent, readable, soft, startPdf, width } from '@/lib/server/pdf';
 
@@ -24,7 +25,7 @@ export function drawOrder(saved: PrintedOrder, logo?: Buffer): Promise<Uint8Arra
   style(18, ink, 'bold').text(order.supplier, margin, Math.max(end, doc.y) + 24, { width });
   if (order.contact_name) style(10, soft).text(`Atención: ${order.contact_name}`, { width });
   style(10, soft).text(`Entregar en: ${[order.place_name, order.address].filter(Boolean).join(', ')}`, { width }).moveDown(1.2);
-  drawTable(pdf, columns, order.company.color, order.items.map((item) => [item.product_name, `${item.quantity} ${item.unit}`, money(item.unit_price_cents), money(item.total_cents)]));
+  drawTable(pdf, columns, order.company.color, order.items.map((item) => [item.product_name, measure(item.quantity, item.unit), money(item.unit_price_cents), money(item.total_cents)]));
   drawTotals(pdf, order.company.color, [['Subtotal', order.subtotal_cents], [`IVA ${percent(order.tax_rate)}`, order.tax_cents]], order.total_cents);
   if (order.notes) {
     room(48);

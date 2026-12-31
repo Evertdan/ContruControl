@@ -10,6 +10,7 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
+import { measure } from '@/core/shared/measure';
 import { toPercent } from '@/core/shared/percent';
 import { money } from '../../finanzas/movement-status';
 import { useIsWide } from '../../inventario/place-picker';
@@ -115,14 +116,14 @@ function Materials({ order }: { order: Order }) {
                 <span className="cc-thumb"><Icon name="box" /></span>
                 <span className="cc-grow cc-breaks">
                   <Link href={`/proveedores/producto/${one.product_id}`}>{one.product_name}</Link>
-                  <span className="cc-note cc-block"><span className="cc-view__narrow">{one.quantity} {one.unit} × </span>{money(one.unit_price_cents)}<span className="cc-view__wide"> por {one.unit}</span></span>
+                  <span className="cc-note cc-block"><span className="cc-view__narrow">{measure(one.quantity, one.unit)} × </span>{money(one.unit_price_cents)}<span className="cc-view__wide"> por {one.unit}</span></span>
                   {one.budget_category && <span className="cc-note cc-block">Partida: {one.budget_category}</span>}
-                  {order.receptions.length > 0 && <span className="cc-note cc-block cc-view__narrow">Llegó {one.received_quantity} · Falta {left(one)}</span>}
+                  {order.receptions.length > 0 && <span className="cc-note cc-block cc-view__narrow">Llegó {one.received_quantity} · {left(one) === 1 ? 'Falta' : 'Faltan'} {left(one)}</span>}
                 </span>
               </span>
             ),
           },
-          { key: 'ordered', header: 'Pedido', numeric: true, cell: (one) => `${one.quantity} ${one.unit}` },
+          { key: 'ordered', header: 'Pedido', numeric: true, cell: (one) => measure(one.quantity, one.unit) },
           { key: 'received', header: 'Recibido', numeric: true, cell: (one) => one.received_quantity },
           { key: 'left', header: 'Falta', numeric: true, cell: left },
           { key: 'total', header: 'Importe', numeric: true, cell: (one) => money(one.total_cents) },

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
+import { lacking } from '@/core/shared/measure';
 import { dec, decimalText, mul, partialLine } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -73,7 +74,7 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
       const pending = left > 0n ? left : 0n;
       // What came damaged came too: somebody has to know that there was more than what was missing.
       const missing = pending - dec(one.ok_quantity) - dec(one.damaged_quantity);
-      if (missing < 0n) over[`items.${index}.ok_quantity`] = pending > 0n ? `Solo faltan ${decimalText(pending)} ${line.unit}.` : 'Este material ya se recibió completo.';
+      if (missing < 0n) over[`items.${index}.ok_quantity`] = pending > 0n ? `Solo ${lacking(decimalText(pending), line.unit)}.` : 'Este material ya se recibió completo.';
       // Nobody asked for the excess: it is not owed until somebody reviews it.
       const due = partialLine(dec(one.ok_quantity) > pending ? decimalText(pending) : one.ok_quantity, BigInt(line.unit_price_cents), { quantity: line.quantity, total: BigInt(line.total_cents) }, [{ quantity: decimalText(dec(line.quantity) - pending), total: charged.get(line.id) ?? 0n }]);
       return { ...one, id: crypto.randomUUID(), missing_quantity: decimalText(missing > 0n ? missing : 0n), total_cents: Number(due) };

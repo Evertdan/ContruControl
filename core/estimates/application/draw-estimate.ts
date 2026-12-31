@@ -1,4 +1,5 @@
 import { formatDay } from '@/core/shared/dates';
+import { measure } from '@/core/shared/measure';
 import type { EstimateSignature, PrintedEstimate } from '@/db/estimates';
 import { drawCompany, drawFooters, drawTable, drawTotals, ink, margin, money, percent, readable, soft, startPdf, width } from '@/lib/server/pdf';
 
@@ -29,7 +30,7 @@ export function drawEstimate(saved: PrintedEstimate, logo?: Buffer, signatures: 
   style(18, ink, 'bold').text(estimate.project_name, margin, Math.max(end, doc.y) + 24, { width });
   style(10, soft).text(`Cliente: ${estimate.client_name}`, { width }).moveDown(1.2);
 
-  drawTable(pdf, columns, company.color, estimate.items.map((item) => [item.name, percent(item.progress), `${item.quantity} ${item.unit}`, money(item.unit_price_cents), money(item.total_cents)]));
+  drawTable(pdf, columns, company.color, estimate.items.map((item) => [item.name, percent(item.progress), measure(item.quantity, item.unit), money(item.unit_price_cents), money(item.total_cents)]));
   const totals: [string, number][] = [['Subtotal', estimate.subtotal_cents]];
   if (estimate.rounding_cents !== 0) totals.unshift(['Ajuste por redondeo', estimate.rounding_cents]);
   if (estimate.amortization_cents !== 0) totals.push([`Anticipo ${percent(estimate.amortization_rate)}`, -estimate.amortization_cents]);

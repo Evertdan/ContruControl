@@ -6,6 +6,7 @@ import { SelectField, TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
+import { measure } from '@/core/shared/measure';
 import { dec, decimalText, formatMxn, mul } from '@/core/shared/money';
 import { numberText } from '@/core/shared/number';
 import type { Place, Stock } from '../stock';
@@ -40,7 +41,7 @@ export function Count({ material: { id: material_id, unit, places: levels }, pla
       <form className="cc-form" onSubmit={submit} noValidate>
         {problem && <Alert tone="error">{problem.message}</Alert>}
         <SelectField label="Ubicación" value={place} error={fields.location_id} onChange={(event) => setPlace(event.target.value)}>{places.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}</SelectField>
-        <p>El sistema dice {there} {unit}. ¿Cuántos contaste?</p>
+        <p>El sistema dice {measure(there, unit)}. ¿Cuántos contaste?</p>
         <TextField label="Contados" name="counted" inputMode="decimal" autoComplete="off" value={counted} onChange={(event) => setCounted(event.target.value)} error={fields.counted_quantity} />
         <fieldset className="cc-choices">
           <legend>Motivo</legend>
@@ -49,7 +50,7 @@ export function Count({ material: { id: material_id, unit, places: levels }, pla
         </fieldset>
         {reason === 'Otro' && <TextField label="¿Qué pasó?" value={other} maxLength={500} error={fields.reason} onChange={(event) => setOther(event.target.value)} />}
         {gap === 0n ? <p className="cc-note">La diferencia queda registrada con tu nombre.</p>
-          : <Alert tone="info">La diferencia de {apart} {unit}{cost ? `, ${formatMxn(mul(BigInt(cost), apart))}` : ''}, queda registrada.</Alert>}
+          : <Alert tone="info">La diferencia de {measure(apart, unit)}{cost ? `, ${formatMxn(mul(BigInt(cost), apart))}` : ''}, queda registrada.</Alert>}
         <div className="cc-row">
           <Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button>
           <Button type="submit" busy={busy}>Ajustar</Button>

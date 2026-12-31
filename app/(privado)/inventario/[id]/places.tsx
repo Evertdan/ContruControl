@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge';
 import { Icon } from '@/components/ui/icon';
 import { DataTable } from '@/components/ui/table';
+import { measure } from '@/core/shared/measure';
 import { money } from '../../finanzas/movement-status';
 import { levels, type PlaceLevel, type Stock } from '../stock';
 
@@ -26,7 +27,7 @@ export function Places({ material: { places, unit, quantity, value_cents } }: { 
                       <span className="cc-note">{kindOf(one)}{one.minimum_quantity !== null && ` · mínimo ${one.minimum_quantity}`}</span>
                       {one.status !== 'enough' && <Badge {...levels[one.status]}>{levels[one.status].label}</Badge>}
                     </span>
-                    <strong>{one.quantity} {unit}</strong>
+                    <strong>{measure(one.quantity, unit)}</strong>
                   </div>
                 </li>
               ))}
@@ -41,7 +42,7 @@ export function Places({ material: { places, unit, quantity, value_cents } }: { 
             caption="Existencias" rows={places} rowKey={({ location_id }) => location_id} empty={none}
             columns={[
               { key: 'name', header: 'Ubicación', total: 'Total', cell: ({ name }) => name },
-              { key: 'quantity', header: 'Hay', numeric: true, total: `${quantity} ${unit}`, cell: (one) => `${one.quantity} ${unit}` },
+              { key: 'quantity', header: 'Hay', numeric: true, total: measure(quantity, unit), cell: (one) => measure(one.quantity, unit) },
               { key: 'minimum', header: 'Mínimo', numeric: true, cell: ({ minimum_quantity }) => minimum_quantity ?? 'Sin mínimo' },
             ]}
           />

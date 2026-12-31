@@ -9,6 +9,7 @@ import { Icon } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { useList } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
+import { measure } from '@/core/shared/measure';
 import { permissions } from '@/core/shared/permissions';
 import { MoveLinks } from '../move-links';
 import { MovementRows } from '../movement-rows';
@@ -43,7 +44,7 @@ export function MaterialDetail({ id }: { id: string }) {
   const main = <><MoveLinks material={id} part="title" />{canOrder && <Button onClick={() => setStep('order')}><Icon name="add" />Pedir</Button>}</>;
   return (
     <Screen
-      title={material?.name ?? 'Material'} subtitle={material && `${material.quantity} ${material.unit} en total`} back="/inventario" needs="inventory.read"
+      title={material?.name ?? 'Material'} subtitle={material && `${measure(material.quantity, material.unit)} en total`} back="/inventario" needs="inventory.read"
       action={material && <>{use}{count}{main}</>} footer={material && (canMove || canOrder) && <div className="cc-row cc-row--fill">{main}</div>}
     >
       {status === undefined && !data && <LoadingList label="Cargando el material" />}
@@ -53,7 +54,7 @@ export function MaterialDetail({ id }: { id: string }) {
         <>
           {short.map((one) => (
             <Alert key={one.location_id} tone={one.status === 'negative' ? 'error' : 'warning'}>
-              {one.status === 'negative' ? `${one.name} tiene ${one.quantity} ${material.unit}: falta registrar una entrada o un traslado.` : `${one.name} tiene ${one.quantity} ${material.unit}; el mínimo es ${one.minimum_quantity}.`}
+              {one.status === 'negative' ? `${one.name} tiene ${measure(one.quantity, material.unit)}: falta registrar una entrada o un traslado.` : `${one.name} tiene ${measure(one.quantity, material.unit)}; el mínimo es ${one.minimum_quantity}.`}
             </Alert>
           ))}
           <div className="cc-company cc-material">
@@ -63,7 +64,7 @@ export function MaterialDetail({ id }: { id: string }) {
               <div className="cc-only-phone">
                 <div className="cc-card cc-hero" role="group" aria-labelledby="on-hand">
                   <p id="on-hand" className="cc-note">{site ? 'Hay en la obra' : 'Hay en total'}</p>
-                  <strong className="cc-material__hay">{(site ?? material).quantity} {material.unit}</strong>
+                  <strong className="cc-material__hay">{measure((site ?? material).quantity, material.unit)}</strong>
                   {site?.minimum_quantity != null && <p className="cc-note">Mínimo {site.minimum_quantity}</p>}
                 </div>
               </div>

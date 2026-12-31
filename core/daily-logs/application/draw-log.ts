@@ -1,4 +1,5 @@
 import { formatDay, todayIn } from '@/core/shared/dates';
+import { measure } from '@/core/shared/measure';
 import type { SavedLog } from '@/db/daily-logs';
 import { drawCompany, drawFooters, drawPhotos, ink, margin, readable, soft, startPdf, width, type Letterhead } from '@/lib/server/pdf';
 import { incidentTypes, logTypes, results, weathers, type LogType, type Weather } from '../domain/daily-log';
@@ -63,7 +64,7 @@ export function drawLog(saved: PrintedLog, photos: Buffer[], logo?: Buffer): Pro
   };
   const sentence = (...parts: unknown[]) => parts.filter(Boolean).map((part) => `${String(part).replace(/\.+$/, '')}.`).join(' ');
   for (const { kind, description, payload } of log.entries) {
-    if (kind === 'material') say('Material', `${description}, ${payload.quantity} ${payload.unit}`);
+    if (kind === 'material') say('Material', `${description}, ${measure(payload.quantity as string, payload.unit as string)}`);
     if (kind === 'incident') say('Incidente', sentence(incidentTypes[payload.type as keyof typeof incidentTypes], description, payload.resolution, !payload.resolution && (payload.resolved ? 'Resuelto' : 'Sin resolver')));
     if (kind === 'decision') say('Decisión', description);
   }

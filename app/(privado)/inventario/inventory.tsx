@@ -10,6 +10,7 @@ import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList, useSettled } from '@/components/use-list';
+import { measure } from '@/core/shared/measure';
 import { money } from '../finanzas/movement-status';
 import { stateOf, type Tool, whereIs } from './herramienta/tool';
 import { MoveLinks } from './move-links';
@@ -111,7 +112,7 @@ export function Inventory() {
                       {minimumsOf(one.places).map((at) => <span key={at.location_id} className="cc-note">Mínimo {place ? at.minimum_quantity : `${at.minimum_quantity} en ${at.name}`}</span>)}
                       {state !== levels.enough && <Badge {...state}>{state.label}</Badge>}
                     </span>
-                    <strong>{one.quantity} {one.unit}</strong>
+                    <strong>{measure(one.quantity, one.unit)}</strong>
                     <Icon name="chevron" />
                   </Link>
                 </li>
@@ -124,10 +125,10 @@ export function Inventory() {
               columns={[
                 { key: 'name', header: 'Material', cell: (one) => <span className="cc-named"><Thumb icon="box" /><span><Link href={`/inventario/${one.id}`}>{one.name}</Link>{one.category && <span className="cc-note cc-block">{one.category}</span>}</span></span> },
                 ...(isByPlace
-                  ? spread.map(({ location_id, name }) => ({ key: location_id, header: name, numeric: true, cell: (one: Stock) => `${one.places.find((at) => at.location_id === location_id)?.quantity ?? '0'} ${one.unit}` }))
+                  ? spread.map(({ location_id, name }) => ({ key: location_id, header: name, numeric: true, cell: (one: Stock) => measure(one.places.find((at) => at.location_id === location_id)?.quantity ?? '0', one.unit) }))
                   : [
-                      { key: 'places', header: 'Dónde hay', cell: (one: Stock) => one.places.map((at) => <span key={at.location_id} className="cc-block">{at.name}: {at.quantity} {one.unit}</span>) },
-                      { key: 'quantity', header: 'Hay', numeric: true, cell: (one: Stock) => `${one.quantity} ${one.unit}` },
+                      { key: 'places', header: 'Dónde hay', cell: (one: Stock) => one.places.map((at) => <span key={at.location_id} className="cc-block">{at.name}: {measure(at.quantity, one.unit)}</span>) },
+                      { key: 'quantity', header: 'Hay', numeric: true, cell: (one: Stock) => measure(one.quantity, one.unit) },
                     ]),
                 ...(minimums.length > 0 ? [{ key: 'minimum', header: isOnSite ? 'Mínimo en obra' : 'Mínimo', numeric: true, cell: (one: Stock) => (minimumsOf(one.places).length === 0 ? 'Sin mínimo' : minimumsOf(one.places).map((at) => <span key={at.location_id} className="cc-block">{minimumText(at)}</span>)) }] : []),
                 { key: 'status', header: 'Estado', cell: (one) => { const state = levels[statusOf(one.places)]; return <Badge {...state}>{state.label}</Badge>; } },

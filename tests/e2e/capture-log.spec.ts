@@ -81,7 +81,7 @@ test('a day is captured without a signal, with the people of the list', async ({
   await save(page);
   await expect(page.getByText('Guardada en este dispositivo')).toBeVisible();
   await page.getByRole('button', { name: 'Seguir editando' }).click();
-  await expect(page.getByText('12.5 bulto')).toBeVisible();
+  await expect(page.getByText('12.5 bultos')).toBeVisible();
   phone.isOffline = false;
   await page.getByLabel('Personas en obra').fill('6');
   await expect(page.getByText('El pase de lista dice 2.')).toBeVisible();

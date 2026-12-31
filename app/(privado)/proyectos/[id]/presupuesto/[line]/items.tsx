@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { LoadMore } from '@/components/ui/load-more';
 import { useList } from '@/components/use-list';
+import { measure } from '@/core/shared/measure';
 import { permissions } from '@/core/shared/permissions';
 import { type Item, ItemForm } from '../item-form';
 import { money } from '../line';
@@ -26,7 +27,7 @@ export function Items({ project, line, onChanged }: { project: string; line: Lin
     onChanged();
   }
   const shown = (one: Item) => (
-    <><span className="cc-grow"><strong>{one.name}</strong><span className="cc-note cc-block">{`${one.quantity} ${one.unit} × ${money(one.unit_cost_cents)}`}</span></span><span>{money(one.total_cost_cents)}</span></>
+    <><span className="cc-grow"><strong>{one.name}</strong><span className="cc-note cc-block">{`${measure(one.quantity, one.unit)} × ${money(one.unit_cost_cents)}`}</span></span><span>{money(one.total_cost_cents)}</span></>
   );
   return (
     <section className="cc-card cc-section" aria-labelledby="items">

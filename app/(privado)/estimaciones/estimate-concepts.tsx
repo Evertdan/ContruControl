@@ -4,6 +4,7 @@ import { TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { DataTable } from '@/components/ui/table';
 import { percentOf, quantityOf } from '@/core/estimates/domain/progress';
+import { measure } from '@/core/shared/measure';
 import { money, type Open } from './estimate';
 
 export type Line = { id: string; percent: string; /** Nothing while the percentage is wrong. */ quantity: string | undefined };
@@ -14,7 +15,7 @@ export function PercentField({ item, line: { id, percent, quantity }, label = 'A
   return (
     <TextField
       label={label} inputMode="decimal" autoComplete="off" value={percent} error={problem ?? (quantity ? undefined : `Escribe un avance mayor a 0 y de hasta ${left}%.`)}
-      hint={quantity && `Son ${quantity} de ${item.quantity} ${item.unit}. Quedan ${left}% por estimar.`} onChange={({ target }) => onChange({ id, percent: target.value, quantity: quantityOf(target.value, item) })}
+      hint={quantity && `Son ${quantity} de ${measure(item.quantity, item.unit)}. Quedan ${left}% por estimar.`} onChange={({ target }) => onChange({ id, percent: target.value, quantity: quantityOf(target.value, item) })}
     />
   );
 }

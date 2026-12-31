@@ -1,4 +1,5 @@
 import { closeProblem, weathers, type Entry } from '@/core/daily-logs/domain/daily-log';
+import { measure } from '../../core/shared/measure.ts';
 import { downloaded, isOf, LogProblem, queued, readLog, type, type Captured, type LogOf, type Note, type SavedLog } from './daily-logs.ts';
 import { movePhotos } from './photos.ts';
 import { closing, discard, savedLogOf, type Queued } from './queue.ts';
@@ -64,7 +65,7 @@ export const readClosing = (store: LocalStore, log: LogOf): Promise<{ isClosing:
 const isLate = (one?: Queued): one is Captured => one?.type === type && one.error?.code === 'DAILY_LOG_CLOSED';
 const describe = ({ description, payload }: Entry) => {
   const { progress, location, quantity, unit, resolution } = payload as Record<string, string | undefined>;
-  return [description, progress && `${Math.round(Number(progress) * 100)}%`, location, quantity && `${quantity} ${unit ?? ''}`.trim(), resolution].filter(Boolean).join(', ');
+  return [description, progress && `${Math.round(Number(progress) * 100)}%`, location, quantity && measure(quantity, unit ?? '').trim(), resolution].filter(Boolean).join(', ');
 };
 
 /** What a capture that arrived after the closing says, as the text of a note that the person can change. */

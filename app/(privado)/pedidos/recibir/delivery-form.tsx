@@ -8,9 +8,12 @@ import { Button } from '@/components/ui/button';
 import { SelectField, TextAreaField, TextField } from '@/components/ui/field';
 import { useLoad } from '@/components/use-load';
 import { type LineArrived, readDelivery, readLine } from '@/core/orders/domain/delivery';
+import { lacking, measure } from '@/core/shared/measure';
 import { permissions } from '@/core/shared/permissions';
 import type { Prepared } from '@/lib/offline/photos';
 import { captureReception, type Expected } from '@/lib/offline/receptions';
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What the panel over an order adds: it knows where the material goes and which product each line is. */
 export type Panel = { place: string; lines: { id: string; product_id: string }[]; onCancel: () => void };
@@ -95,9 +98,9 @@ export function DeliveryForm({ orderId, items, isClosed, panel, onSaved }: Props
 type MaterialProps = { item: Expected; written: LineArrived; missing: string | undefined; problem: string | undefined; inPanel: boolean; isDamaged: boolean; onChange: (part: Partial<LineArrived>) => void };
 function Material({ item, written, missing, problem, inPanel, isDamaged, onChange }: MaterialProps) {
   const isShort = missing !== undefined && missing !== '0';
-  const left = item.pending_quantity === '0' ? 'Ya llegó completo' : `Faltan ${item.pending_quantity} ${item.unit}`;
+  const left = item.pending_quantity === '0' ? 'Ya llegó completo' : capital(lacking(item.pending_quantity, item.unit));
   // A panel names the material in each field and says what was ordered below it; a page has a card for each one.
-  const ordered = `Pediste ${item.quantity} ${item.unit}${item.pending_quantity === item.quantity ? '' : ` · ${left.toLowerCase()}`}`;
+  const ordered = `Pediste ${measure(item.quantity, item.unit)}${item.pending_quantity === item.quantity ? '' : ` · ${left.toLowerCase()}`}`;
   const good = <TextField label={inPanel ? `${item.product_name}, ${isDamaged ? 'en buen estado' : 'llegó'}` : 'En buen estado'} hint={inPanel ? ordered : undefined} inputMode="decimal" autoComplete="off" value={written.ok} error={problem} onChange={(event) => onChange({ ok: event.target.value })} />;
   const damaged = <TextField label={inPanel ? `${item.product_name}, dañado` : 'Dañado'} inputMode="decimal" autoComplete="off" value={written.damaged} onChange={(event) => onChange({ damaged: event.target.value })} />;
   return (
@@ -109,7 +112,7 @@ function Material({ item, written, missing, problem, inPanel, isDamaged, onChang
           <div className="cc-pair">{good}{damaged}</div>
         </>
       )}
-      {isShort && <p role="status">Falta {missing} {item.unit}.</p>}
+      {isShort && <p role="status">{capital(lacking(missing, item.unit))}.</p>}
       {(isShort || written.damaged) && <TextField label="Motivo (opcional)" maxLength={500} value={written.reason} onChange={(event) => onChange({ reason: event.target.value })} />}
     </section>
   );

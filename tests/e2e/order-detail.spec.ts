@@ -74,7 +74,7 @@ test('the detail says what arrived, what is missing and who decided', async ({ p
   await open(page);
   for (const text of ['Llegó el 32% de lo que se pidió.', 'Recibido en parte', 'María Pérez', 'Antes de las 10']) await expect(page.getByText(text)).toBeVisible();
   const cement = page.getByRole('row', { name: /Cemento gris/ });
-  if (info.project.name === 'phone') await expect(cement.getByText('Llegó 20 · Falta 30')).toBeVisible();
+  if (info.project.name === 'phone') await expect(cement.getByText('Llegó 20 · Faltan 30')).toBeVisible();
   else await expect(cement.getByRole('cell', { name: /\b30$/ })).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
@@ -121,7 +121,7 @@ test('one that waits for approval is not shared, and an accountant only sees the
 test('each delivery says who received it, and the rest is closed', async ({ page }) => {
   const server = await open(page);
   const deliveries = page.getByRole('region', { name: 'Entregas' });
-  for (const text of ['Recibió Luis Hernández', '20 bulto bien · 2 con daño · faltaron 28', 'Bolsas rotas', 'Traen el resto el viernes']) await expect(deliveries.getByText(text)).toBeVisible();
+  for (const text of ['Recibió Luis Hernández', '20 bultos bien · 2 con daño · faltaron 28', 'Bolsas rotas', 'Traen el resto el viernes']) await expect(deliveries.getByText(text)).toBeVisible();
   await expect(deliveries.getByRole('link', { name: 'remision.jpg' })).toHaveAttribute('href', '/api/files/f1');
   await deliveries.getByRole('button', { name: 'Cerrar con faltantes' }).click();
   await expect(page.getByText('Ya no se espera lo que falta de Cemento gris, Grava 3/4, y deja de contar en el presupuesto.')).toBeVisible();

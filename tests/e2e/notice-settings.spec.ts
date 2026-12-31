@@ -86,3 +86,10 @@ test('each role is offered only what it can receive', async ({ page }) => {
     for (const label of labels) await expect(page.getByLabel(new RegExp(`^${label}`))).toBeVisible();
   }
 });
+
+for (const [role, detail] of [['manager', 'Gastos, pedidos y respuestas de tus clientes'], ['resident', 'Gastos y pedidos'], ['accountant', 'Gastos y pedidos']] as const) {
+  test(`the authorizations of a ${role} name only what that role receives`, async ({ page }) => {
+    await open(page, 'key', role);
+    await expect(page.getByText(detail, { exact: true })).toBeVisible();
+  });
+}

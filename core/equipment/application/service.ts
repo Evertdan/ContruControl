@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { addExpense, authorizeExpense, expenseFields, lockExpenses } from '@/core/finance/application/expenses';
 import { AppError } from '@/core/shared/errors';
+import { meterOf } from '@/core/shared/measure';
 import { dec, decimalText } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
@@ -46,7 +47,7 @@ export async function registerService(person: AuthContext, equipmentId: string, 
       return answer(false);
     }
     if (asked.occurred_on > (await companyDays(tx, organizationId, null)).today) throw wrong('occurred_on', 'La fecha no puede ser futura.');
-    if (dec(asked.meter_value) < dec(one.meter_value)) throw wrong('meter_value', `El contador ya marcaba ${one.meter_value}.`);
+    if (dec(asked.meter_value) < dec(one.meter_value)) throw wrong('meter_value', `El contador ya marcaba ${meterOf(one.meter_value, one)}.`);
     const interval = next_meter ? decimalText(dec(next_meter) - dec(asked.meter_value)) : one.maintenance_interval;
     if (!(await addService(tx, person, { ...asked, next_meter, cost_cents: total_cents, equipment_id: one.id, project_id: projectId }, interval))) throw taken();
     if (one.status === 'maintenance' && !(await hasCriticalFailure(tx, one.id))) await setStatus(tx, one.id, 'active');
