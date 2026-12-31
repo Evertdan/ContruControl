@@ -235,7 +235,8 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 
 - Lo que llega a una obra desde fuera se le carga una vez: al recibir un pedido, a su precio; al trasladarlo, al último costo. Usarlo ahí no carga nada.
 - Lo que llega de más de un pedido no se debe ni se carga hasta que alguien confirma que sí llegó. Entonces se suma cantidad × precio del pedido a la cuenta por pagar de esa entrega, con su IVA, y a la partida del renglón, con la fecha de la entrega.
-- Una entrega anulada por estar registrada dos veces no cuenta: ni en lo recibido, ni en lo que se debe, ni en lo comprometido. Su costo se compensa con un `reversal` por renglón. Lo que llega después se cobra como si nunca se hubiera registrado; lo que estaba de más y vuelve a caber en el pedido completa su renglón.
+- Una entrega anulada por estar registrada dos veces no cuenta: ni en lo recibido, ni en lo que se debe, ni en lo comprometido. Su costo se compensa con un `reversal` por renglón. Lo que llega después se cobra como si nunca se hubiera registrado.
+- Lo que estaba de más en otra entrega y, al anular, cabe **entero** en su renglón se debe y se carga como material pedido, sin límite del gerente: el pedido ya estaba autorizado. Una entrega se toma solo si cabe todo lo que tiene por decidir, y primero la que llegó antes. Si algo no cabe, toda espera respuesta; si llegó, se carga completo y solo lo que pasa del pedido cuenta para el límite.
 - Lo que sale de una obra se le devuelve al último costo, en negativo. La partida de donde sale es opcional: se sugiere la última donde se cargó ese material en esa obra. Sin ella queda en «Sin partida».
 - Al capturar la existencia inicial en una obra se pregunta «¿Este material ya está en los gastos de la obra?». Si ya está, no se cobra otra vez; si no, se carga cantidad × costo unitario en «Sin partida», y el costo no puede ser cero. En una bodega no se pregunta.
 

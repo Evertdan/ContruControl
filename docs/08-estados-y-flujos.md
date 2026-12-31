@@ -103,7 +103,8 @@ stateDiagram-v2
 
 **Material de más.** Entra al inventario sin deberse y queda por revisar. Cada renglón se decide una sola vez:
 
-- **Misma entrega registrada dos veces:** se anula la entrega completa. Todo lo que registró sale de lo recibido y del inventario, su cuenta por pagar se cancela y su costo se compensa. Sigue en el historial como «Anulada: se registró dos veces». Se rechaza si no hay otra entrega de ese material, si ya se decidió otro renglón de la entrega o si su cuenta tiene pagos.
+- **Misma entrega registrada dos veces:** se anula la entrega completa. Todo lo que registró sale de lo recibido y del inventario, su cuenta por pagar se cancela con el motivo «Entrega registrada dos veces» y su costo se compensa. Sigue en el historial como «Anulada: se registró dos veces». Se rechaza si no hay otra entrega de ese material, si ya se decidió otro renglón de la entrega o si su cuenta tiene pagos.
+- **Lo que vuelve a caber:** al anular, el material de más de otras entregas que cabe entero en el pedido se debe y se carga sin preguntar, del más antiguo al más nuevo. Una entrega se toma completa o no se toma: si algo de lo que tiene por decidir no cabe, o su cuenta se canceló, toda sigue por decidir y todavía se puede anular.
 - **Devuelto al proveedor:** lo que llegó de más sale del inventario con un ajuste y no se paga.
 - En los dos casos, si ya se usó o se trasladó, la existencia queda en negativo y avisa. Si al pedido le vuelve a faltar material, regresa a `partial`; uno cerrado sigue cerrado.
 - **Sí llegó:** se suma a la cuenta por pagar de esa entrega y al costo de la obra, aunque esté detenida. Una cuenta pagada vuelve a `partial` con solo lo nuevo pendiente; si se canceló, se rechaza.

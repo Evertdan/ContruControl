@@ -11,6 +11,7 @@ import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { lineCosts, linesMoney } from '@/db/budget';
 import { createDatabase } from '@/db/client';
+import { readKnownMaterials } from '@/db/stock';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -59,9 +60,9 @@ async function ask(route: typeof RECEIVE, id: string, body?: object) {
   return { status: answer.status, body: await answer.json() };
 }
 /** Receives these quantities and answers the lines of that delivery. */
-async function receive(cementCount: string, gravelCount = '0'): Promise<{ id: string; excess_quantity: string }[]> {
+async function receive(cementCount: string, gravelCount = '0', day = '30'): Promise<{ id: string; excess_quantity: string }[]> {
   const items = [{ order_item_id: cementLine, ok_quantity: cementCount }, { order_item_id: gravelLine, ok_quantity: gravelCount }].filter((one) => one.ok_quantity !== '0');
-  const { body } = await ask(RECEIVE, order, { id: randomUUID(), received_at: '2026-01-30T16:00:00.000Z', accepts_excess: true, items });
+  const { body } = await ask(RECEIVE, order, { id: randomUUID(), received_at: `2026-01-${day}T16:00:00.000Z`, accepts_excess: true, items });
   return body.reception.items;
 }
 const resolve = (item: { id: string }, answer: string, id: string = randomUUID()) => ask(RESOLVE, order, { id, reception_item_id: item.id, answer });
@@ -262,28 +263,117 @@ test('what arrives after voiding adds up to the order, to the cent and with its 
   expect(await budget()).toEqual([2_416_75, 0]);
 });
 
-test.each(['before', 'after'])('what came over the order and is confirmed %s voiding another delivery is owed once', async (when) => {
-  await run(sql`update organizations set manager_approve_limit_cents = 13340_00 where id = ${company.id}`);
+test('what came over the order and was confirmed before voiding another delivery is owed once', async () => {
   await receive('30');
   const [item] = await receive('30');
   const [late] = await receive('10');
-  if (when === 'before') await as('admin');
-  if (when === 'before') await resolve(late!, 'arrived');
+  await resolve(late!, 'arrived');
   expect((await resolve(item!, 'duplicate')).body.status).toBe('partial');
-  if (when === 'before') expect(await budget()).toEqual([7_400_00, 1_850_00 + 2_250_00]);
+  expect(await budget()).toEqual([7_400_00, 1_850_00 + 2_250_00]);
   await receive('10');
-  // It is inside the order again, so the manager is under the limit.
-  if (when === 'after') expect((await resolve(late!, 'arrived')).status).toBe(200);
   expect([total(await debts(), 'subtotal'), total(await debts(), 'tax')]).toEqual([9_250_00, 1_480_00]);
   expect([await budget(), await received()]).toEqual([[9_250_00, 2_250_00], ['50', '0']]);
 });
 
-test('what is returned after voiding leaves the order incomplete again', async () => {
+test.each([['returned', 'partial', '30', 5_550_00], ['arrived', 'received', '55', 10_175_00]])('what fits only in part waits, and then it can be %s', async (answer, status, count, owed) => {
+  // The 20 that fit are of the order: only the other 5 count for the limit.
+  await run(sql`update organizations set manager_approve_limit_cents = 14413_00 where id = ${company.id}`);
   await receive('30', '5');
   const [item] = await receive('30');
-  const [late] = await receive('20');
-  expect((await resolve(item!, 'duplicate')).body.status).toBe('received');
-  expect((await resolve(late!, 'returned')).body).toMatchObject({ status: 'partial', items: [{ received_quantity: '30' }, {}] });
+  const [late] = await receive('25');
+  expect((await resolve(item!, 'duplicate')).body).toMatchObject({ status: 'received', receptions: expect.arrayContaining([expect.objectContaining({ needs_review: true })]) });
+  expect(total(await debts(), 'subtotal')).toBe(5_550_00 + 2_250_00);
+  expect((await resolve(late!, answer)).body).toMatchObject({ status, items: [{ received_quantity: count }, {}] });
+  expect(total(await debts(), 'subtotal')).toBe(owed + 2_250_00);
+});
+
+const answers = async () => (await run(sql`select trim_scale(i.ok_quantity)::text as quantity, i.excess_decision as answer, r.needs_review from reception_items i join receptions r on r.id = i.reception_id where i.order_item_id = ${cementLine} and i.excess_quantity > 0 order by i.created_at`)).map(({ quantity, answer, needs_review }) => [quantity, answer, needs_review]);
+
+test('what fits again after voiding is owed and charged like the rest of the order, whatever the limit', async () => {
+  await run(sql`update organizations set auto_approve_limit_cents = 0, manager_approve_limit_cents = 0 where id = ${company.id}`);
+  await receive('30');
+  const [item] = await receive('30');
+  await receive('20');
+  expect((await resolve(item!, 'duplicate')).status).toBe(200);
+  expect(await answers()).toEqual([['30', 'duplicate', false], ['20', 'arrived', false]]);
+  const owed = await debts();
+  expect([owed.filter(({ status }) => status === 'open').map(({ subtotal, tax }) => [subtotal, tax]), await received()]).toEqual([[[5_550_00, 888_00], [3_700_00, 592_00]], ['50', '0']]);
+  expect([await budget(), await stock()]).toEqual([[9_250_00, 2_250_00], [['Cemento', '50']]]);
+  expect(await run(sql`select summary, project_id, changes->'reason'->>'to' as reason from audit_log where action in ('order.approve', 'payable.cancel') order by action`)).toEqual([
+    { summary: 'Anuló una entrega registrada dos veces: 30 bultos de Cemento. Ahora cabe en el pedido y se debe: 20 bultos de Cemento. Pedido PED-2026-0001.', project_id: company.project, reason: null },
+    { summary: 'Canceló la cuenta por pagar de PED-2026-0001 de Materiales del Centro.', project_id: company.project, reason: 'Entrega registrada dos veces' }]);
+});
+
+test('the oldest fits first, and one whose account was cancelled by hand waits', async () => {
+  await receive('30');
+  const [item] = await receive('30');
+  await receive('15', '0', '31');
+  await receive('10', '0', '29');
+  await receive('4', '1', '28');
+  await receive('5', '0', '31');
+  await run(sql`update payables set status = 'cancelled' where subtotal_cents = 450_00`);
+  await resolve(item!, 'duplicate');
+  expect(await answers()).toEqual([['30', 'duplicate', false], ['15', null, true], ['10', 'arrived', false], ['4', null, true], ['5', 'arrived', false]]);
+  // Nothing of the cement is still to come: 19 bags wait for an answer.
+  expect(await budget()).toEqual([45 * 185_00 + 450_00, 4 * 450_00]);
+});
+
+test('a line that was partly inside the order is charged for the rest', async () => {
+  await receive('10', '4');
+  const [, gravel] = await receive('20', '4');
+  await receive('25');
+  await resolve(gravel!, 'duplicate');
+  expect((await answers()).at(-1)).toEqual(['25', 'arrived', false]);
+  expect(await budget()).toEqual([35 * 185_00 + 4 * 450_00, 15 * 185_00 + 450_00]);
+});
+
+test('a delivery registered three times is not taken in part: it waits whole and can be voided too', async () => {
+  await run(sql`update purchase_order_items set quantity = 10, total_cents = 1850_00 where id = ${cementLine}`);
+  await run(sql`update purchase_order_items set quantity = 40, total_cents = 18000_00 where id = ${gravelLine}`);
+  await receive('10', '20');
+  const [second] = await receive('10', '20');
+  const [third] = await receive('10', '20');
+  expect((await resolve(second!, 'duplicate')).status).toBe(200);
+  expect((await run(sql`select excess_decision as answer from reception_items where reception_id = (select reception_id from reception_items where id = ${third!.id})`)).map(({ answer }) => answer)).toEqual([null, null]);
+  expect((await resolve(third!, 'duplicate')).status).toBe(200);
+  expect([total(await debts(), 'subtotal'), await budget(), await received()]).toEqual([1_850_00 + 9_000_00, [10_850_00, 9_000_00], ['10', '20']]);
+});
+
+test('for a warehouse what fits again is owed and charged to no project', async () => {
+  const warehouse = await add('inventory_locations', { name: 'Bodega Norte', kind: 'warehouse' });
+  await run(sql`update purchase_order_items set budget_category_id = null`);
+  await run(sql`update purchase_orders set project_id = null, location_id = ${warehouse}`);
+  await receive('30');
+  const [item] = await receive('30');
+  await receive('20');
+  expect((await resolve(item!, 'duplicate')).status).toBe(200);
+  expect([total(await debts(), 'subtotal'), await run(sql`select 1 from cost_entries`)]).toEqual([9_250_00, []]);
+});
+
+test('two people who void different deliveries at once leave the first one', async () => {
+  await receive('30');
+  const [second] = await receive('30');
+  const [third] = await receive('30');
+  expect((await Promise.all([resolve(second!, 'duplicate'), resolve(third!, 'duplicate')])).map(({ status }) => status)).toEqual([200, 200]);
+  expect([total(await debts(), 'subtotal'), await stock(), (await received())[0]]).toEqual([5_550_00, [['Cemento', '30']], '30']);
+});
+
+test('a voided delivery suggests no budget line for its material', async () => {
+  await receive('30');
+  const [item] = await receive('30', '2');
+  const [{ material_id }] = (await run(sql`select material_id from products where name = 'Grava'`)) as [{ material_id: string }];
+  const suggested = async () => (await company.run((tx) => readKnownMaterials(tx, [material_id])))[0]!.places.map(({ budget_category_id }) => budget_category_id);
+  expect(await suggested()).toEqual([expect.any(String)]);
+  await resolve(item!, 'duplicate');
+  await add('stock_movements', { material_id, type: 'adjustment', to_location_id: site, quantity: 1, occurred_on: '2026-01-31', reason: 'Conteo' });
+  expect(await suggested()).toEqual([null]);
+});
+
+test('a delivery that was voided is not the other one of a third', async () => {
+  const [first] = await receive('60');
+  const [second] = await receive('60');
+  expect((await resolve(second!, 'duplicate')).status).toBe(200);
+  expect((await resolve(first!, 'duplicate')).body.error).toMatchObject({ code: 'INVALID_TRANSITION', message: 'No hay otra entrega de este material que pueda estar repetida.' });
 });
 
 test('a delivery is not voided if it repeats nothing, was partly answered or was paid', async () => {

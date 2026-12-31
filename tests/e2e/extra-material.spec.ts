@@ -87,6 +87,63 @@ test('a delivery that repeats nothing, or was partly answered, is not offered to
   await expect(arrived(page)).toBeEnabled();
 });
 
+/** 50 bags were ordered: 30 arrived, were registered twice, and one of the two was voided before `count` more. */
+const after = (count: string, answer: object = {}) => {
+  const said = { excess_decided_by: 'maria', excess_decider: 'María Pérez', excess_decided_at: '2026-01-27T17:00:00.000Z' };
+  const inside = { ...first, items: [{ ...cement, id: 'x3', ok_quantity: '30', excess_quantity: '0' }] };
+  const voided = { ...reception, id: 'r2', needs_review: false, items: [{ ...cement, id: 'x5', ok_quantity: '30', ...said, excess_decision: 'duplicate' }] };
+  return { receptions: [{ ...reception, items: [{ ...cement, ok_quantity: count, excess_quantity: count, ...said, excess_decided_at: null, excess_decider: null, excess_decided_by: null, ...answer }] }, voided, inside] };
+};
+
+test('what fits again in the order is not told as extra', async ({ page }) => {
+  await open(page, after('20', { excess_decision: 'arrived', excess_decider: 'María Pérez', excess_decided_at: '2026-01-27T17:00:00.000Z' }));
+  const deliveries = page.getByRole('region', { name: 'Entregas' });
+  await expect(deliveries.getByText('20 bultos de Cemento gris', { exact: true })).toBeVisible();
+  await expect(deliveries.getByText('Cabe en el pedido: se paga como lo demás.')).toBeVisible();
+  await expect(deliveries.getByText(/20 bultos de más|Sí llegó de más/)).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+});
+
+test('what fits only in part says how much, and a voided delivery is not the other one', async ({ page }) => {
+  await open(page, after('25'));
+  await expect(page.getByText('20 bultos caben en el pedido y 5 bultos van de más.')).toBeVisible();
+  await decide(page, '25 bultos de Cemento gris').click();
+  const panel = page.getByRole('dialog', { name: 'Material por decidir' });
+  await expect(panel.getByText('20 bultos caben en el pedido y 5 bultos van de más.')).toBeVisible();
+  await expect(panel.getByRole('radio', { name: /^Sí llegó\s*Se suma/ })).toBeEnabled();
+  await expect(panel.getByText(/Sí llegó de más/)).toHaveCount(0);
+  const { receptions } = after('25');
+  await open(page, { receptions: receptions.slice(0, 2) });
+  await page.getByRole('button', { name: /^Decidir sobre/ }).click();
+  await expect(page.getByRole('radio', { name: /^Es la misma entrega/ })).toBeDisabled();
+});
+
+const charged = 'Lo que otras entregas traían de más y ahora quepa en el pedido se cobra.';
+for (const [count, gravelCount, times] of [['20', '0', 1], ['25', '0', 0], ['20', '1', 0]] as const) {
+  test(`before voiding it says whether ${count} and ${gravelCount} of another delivery will be charged`, async ({ page }) => {
+    const [inside, other] = [{ ...first, items: [{ ...cement, id: 'x3', ok_quantity: '30', excess_quantity: '0' }, first.items[1]!] }, { ...reception, id: 'r2', items: [{ ...cement, id: 'x5', ok_quantity: count, excess_quantity: count }, { ...gravel, id: 'x6', ok_quantity: gravelCount, excess_quantity: gravelCount }] }];
+    await open(page, { receptions: [other, { ...reception, items: [{ ...cement, ok_quantity: '30' }] }, inside] });
+    await decide(page).click();
+    await sheet(page).getByRole('radio', { name: /^Es la misma entrega/ }).check();
+    await expect(sheet(page).getByText('Se anula:')).toBeVisible();
+    await expect(sheet(page).getByText(charged)).toHaveCount(times);
+  });
+}
+
+test('before voiding it names everything that leaves, and what is in no other delivery', async ({ page }) => {
+  await open(page, { receptions: [reception, { ...first, items: [first.items[0]!] }] });
+  await decide(page).click();
+  await expect(sheet(page).getByText('Se anula:')).toHaveCount(0);
+  await sheet(page).getByRole('radio', { name: /^Es la misma entrega/ }).check();
+  await expect(sheet(page).getByRole('list', { name: 'Se anula:' }).getByRole('listitem')).toHaveText(['60 bultos de Cemento gris', '6 m³ de Grava 3/4']);
+  await expect(sheet(page).getByText('Grava 3/4 no aparece en otra entrega. También se anula.')).toBeVisible();
+  await expect(sheet(page).getByText(/^Cemento gris no aparece/)).toHaveCount(0);
+  await expect(sheet(page).getByText(charged)).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  await save(page).click();
+  await expect(page.getByText('Anulada: se registró dos veces')).toBeVisible();
+});
+
 test('it asks for an answer, is accessible and gives the focus back', async ({ page }) => {
   const server = await open(page);
   expect(await violations(page)).toEqual([]);
