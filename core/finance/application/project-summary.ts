@@ -37,13 +37,13 @@ export async function getProjectSummary(person: AuthContext, asked: string, db: 
   const id = asked.toLowerCase();
   authorizeProject(person, 'project.read', id);
   return withOrganization(db, person.organizationId, async (tx) => {
-    const { status, start_date, execution_days } = await findProject(tx, id);
+    const { status, start_date, execution_days, tax_kind } = await findProject(tx, id);
     const work = { id, status, start_date, execution_days };
     // A resident sees how the work goes, not what it costs or leaves.
     if (!permissions['project.read_costs'][person.role]) return work;
     const { cash_in_cents, cash_out_cents, ...costs } = await readProjectSummary(tx, id);
     return {
-      ...work, ...costs, extras_cents: await chargedApart(tx, id),
+      ...work, ...costs, tax_kind, extras_cents: await chargedApart(tx, id),
       // It will not be finished, so there is nothing to estimate: what counts is the money that moved and what is missing.
       ...(status === 'cancelled' && { estimated_profit_cents: null, owed: await owedOf(tx, id) }),
       available_cents: costs.budget_cents - costs.spent_cents - costs.committed_cents,

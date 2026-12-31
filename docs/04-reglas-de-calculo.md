@@ -162,6 +162,9 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Precio sugerido | Costo $4,240; margen 25 % | $5,653.34 |
 | Costo máximo | Precio $5,000; margen 25 % | $3,750 |
 | Estimación | $37,000; amortiza 30 %; pendiente $16,500 | Amortiza $11,100; IVA $4,144; total $30,044 |
+| Estimación exenta | $37,000; amortiza 30 %; pendiente $16,500 | Amortiza $11,100; total $25,900, exento de IVA |
+| Contrato completo | $100,000; anticipo de 30 %; dos estimaciones de $50,000; IVA 16 % | $34,800 + $40,600 + $40,600 = $116,000 |
+| Última estimación | $50,000; pendiente $15,000, con cualquier porcentaje | Amortiza $15,000; IVA $5,600; total $40,600 |
 | Tope de anticipo | $37,000; amortiza 30 %; pendiente $5,000 | Amortiza $5,000; total $37,120 |
 | Prenómina José | 12 días, 1 medio, $400; 6 h extra a $50 | $5,300 |
 | Prenómina Miguel | 10 días, 3 medios, $350 | $4,025 |
@@ -243,7 +246,10 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Al crear una obra con anticipo mayor a cero se crea una cuenta por cobrar: contrato × porcentaje, más IVA si la obra es General. Vence el día de inicio y se puede ajustar.
 - Un anticipo adicional se registra a mano como otra cuenta de tipo `advance`.
 - El saldo por amortizar es lo **cobrado** de los anticipos, sin IVA y con el ISR retenido, menos lo ya amortizado.
-- El IVA en el anticipo y en su amortización es un supuesto; falta la confirmación del contador.
+- El IVA de una estimación es (estimación − anticipo descontado) × la tasa de la obra. En una obra exenta, el anticipo, las estimaciones y todo lo que se cobra van sin IVA, y los documentos dicen «Exento de IVA». Una obra General de una empresa con tasa 0 dice «IVA 0 %».
+- La última estimación descuenta todo el anticipo pendiente, sin importar su porcentaje y sin pasar de lo que vale. Es la que llega al contrato: completar un presupuesto que se captura por partes no basta. Si después de ella queda anticipo, la pantalla lo avisa.
+- Si se cobra anticipo después de guardar la última, hay que guardarla de nuevo antes de enviarla. Lo que se cobra después de enviarla ya no se descuenta.
+- El IVA en el anticipo y en su amortización es un supuesto. Un contador titulado debe revisar estas reglas antes de cobrar a clientes.
 
 ### Material
 

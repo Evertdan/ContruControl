@@ -10,11 +10,11 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
-import { percentOf } from '@/core/estimates/domain/progress';
+import { amortizedRate, percentOf } from '@/core/estimates/domain/progress';
 import { formatDay } from '@/core/shared/dates';
 import { measure } from '@/core/shared/measure';
 import { toPercent } from '@/core/shared/percent';
-import { type Estimate, money, statuses } from '../estimate';
+import { type Estimate, money, statuses, taxOf } from '../estimate';
 import { CollectLink, Decide } from './decide';
 import { Photos } from './photos';
 import { SignatureSheet } from './signature-sheet';
@@ -72,13 +72,14 @@ export function EstimateDetail({ id }: { id: string }) {
   );
 }
 
-function Figures({ estimate: { status, total_cents, subtotal_cents, amortization_cents = 0, amortization_rate = '0' }, day }: { estimate: Estimate; day: string }) {
+function Figures({ estimate: { status, total_cents, subtotal_cents = 0, amortization_cents = 0, amortization_rate = '0', tax_kind }, day }: { estimate: Estimate; day: string }) {
   const { tone, icon, label } = statuses[status];
+  const rate = amortizedRate({ subtotal_cents, amortization_cents, amortization_rate });
   return (
     <dl className="cc-figures">
-      <div className="cc-card"><dt>Total</dt><dd><strong>{money(total_cents)}</strong><span className="cc-note cc-block">Con IVA</span><Badge tone={tone} icon={icon}>{label}</Badge></dd></div>
+      <div className="cc-card"><dt>Total</dt><dd><strong>{money(total_cents)}</strong><span className="cc-note cc-block">{tax_kind === 'exempt' ? 'Exento de IVA' : 'Con IVA'}</span><Badge tone={tone} icon={icon}>{label}</Badge></dd></div>
       <div className="cc-card"><dt>Trabajo ejecutado</dt><dd><strong>{money(subtotal_cents)}</strong><span className="cc-note cc-block">Sin IVA</span><span className="cc-note cc-block">{day}</span></dd></div>
-      <div className="cc-card"><dt>Anticipo descontado</dt><dd><strong>{money(amortization_cents)}</strong>{amortization_cents > 0 && <span className="cc-note cc-block">{toPercent(amortization_rate)}%</span>}</dd></div>
+      <div className="cc-card"><dt>Anticipo descontado</dt><dd><strong>{money(amortization_cents)}</strong>{amortization_cents > 0 && <span className="cc-note cc-block">{rate === undefined ? 'Última estimación' : `${toPercent(rate)}%`}</span>}</dd></div>
     </dl>
   );
 }
@@ -108,13 +109,14 @@ function Work({ estimate: { items, subtotal_cents } }: { estimate: Estimate }) {
   );
 }
 
-function Amounts({ estimate: { subtotal_cents, amortization_cents = 0, amortization_rate = '0', tax_cents, tax_rate = '0', total_cents } }: { estimate: Estimate }) {
+function Amounts({ estimate: { subtotal_cents = 0, amortization_cents = 0, amortization_rate = '0', tax_cents, tax_kind, tax_rate = '0', total_cents } }: { estimate: Estimate }) {
+  const rate = amortizedRate({ subtotal_cents, amortization_cents, amortization_rate });
   return (
     <section className="cc-card" aria-label="Importes">
       <dl className="cc-facts">
         <div><dt>Subtotal</dt><dd>{money(subtotal_cents)}</dd></div>
-        {amortization_cents > 0 && <div><dt><span className="cc-only-phone">Amortización de anticipo</span><span className="cc-only-desktop">Amortización de anticipo, {toPercent(amortization_rate)}%</span></dt><dd>−{money(amortization_cents)}</dd></div>}
-        <div><dt>IVA {toPercent(tax_rate)}%</dt><dd>{money(tax_cents)}</dd></div>
+        {amortization_cents > 0 && <div><dt><span className="cc-only-phone">Amortización de anticipo</span><span className="cc-only-desktop">{rate === undefined ? 'Anticipo pendiente' : `Amortización de anticipo, ${toPercent(rate)}%`}</span></dt><dd>−{money(amortization_cents)}</dd></div>}
+        <div><dt>{taxOf(tax_kind, tax_rate)}</dt><dd>{money(tax_cents)}</dd></div>
         <div className="cc-facts__total"><dt>Total</dt><dd>{money(total_cents)}</dd></div>
       </dl>
     </section>

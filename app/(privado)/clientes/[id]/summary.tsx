@@ -24,14 +24,14 @@ const percent = (value: string) => `${Math.round(Number(toPercent(value)))}%`;
 const executed = (value: string | null) => (value === null ? 'Sin presupuesto' : percent(value));
 
 /** `children` goes beside the lists on a desktop and after them on a phone, also when they cannot be loaded.
- * The contract has no VAT and what is owed does, so each amount says it. */
+ * The contract has no VAT and what is owed has the one of its project, so each amount says it. */
 export function ClientSummary({ summary: { status, data, reload }, children }: { summary: ReturnType<typeof useLoad<Money>>; children: ReactNode }) {
   const beside = (lists: ReactNode) => <div className="cc-followed"><div>{lists}</div><div>{children}</div></div>;
   if (status === undefined && !data) return beside(<LoadingList label="Cargando sus obras y pagos" />);
   if (!data) return beside(<LoadProblem status={status ?? 0} title="No pudimos cargar sus obras y pagos" onRetry={reload} />);
   const { contract_cents, collected_cents, withheld_cents, pending_cents, overdue_cents, next_due_date, projects, quotes, payments } = data;
   const share = contract_cents > 0 ? `${Math.floor(((collected_cents + withheld_cents) / contract_cents) * 100)}% del contrato, sin IVA` : 'Sin IVA';
-  const due = next_due_date ? `Con IVA, ${overdue_cents > 0 ? 'venció' : 'vence'} el ${formatDay(next_due_date)}` : 'Con IVA';
+  const due = next_due_date ? `Con el IVA de cada obra, ${overdue_cents > 0 ? 'venció' : 'vence'} el ${formatDay(next_due_date)}` : 'Con el IVA de cada obra';
   const overdue = overdue_cents > 0 && <Badge tone="error" icon="warning">{money(overdue_cents)} vencidos</Badge>;
   return (
     <>
@@ -79,14 +79,14 @@ export function ClientSummary({ summary: { status, data, reload }, children }: {
           </List>
           <List
             id="payments" title="Pagos" empty="Aún no hay pagos." more={payments.length === latest && 'Aparecen los 20 más recientes.'}
-            rows={payments.map((one, place) => ({ key: String(place), icon: 'wallet', name: one.description, detail: `${formatDay(one.occurred_on)} · con IVA`, amount: money(one.total_cents) }))}
+            rows={payments.map((one, place) => ({ key: String(place), icon: 'wallet', name: one.description, detail: formatDay(one.occurred_on), amount: money(one.total_cents) }))}
           >
             <DataTable
               caption="Pagos del cliente" rows={payments.map((one, place) => ({ ...one, place }))} rowKey={(one) => String(one.place)} empty={null}
               columns={[
                 { key: 'day', header: 'Fecha', cell: (one) => formatDay(one.occurred_on) },
                 { key: 'what', header: 'Concepto', cell: (one) => <span className="cc-breaks">{one.description}</span> },
-                { key: 'total', header: 'Importe con IVA', numeric: true, cell: (one) => money(one.total_cents) },
+                { key: 'total', header: 'Importe', numeric: true, cell: (one) => money(one.total_cents) },
               ]}
             />
           </List>

@@ -241,7 +241,7 @@ test('on a phone the amounts are one card, each list is rows and the contact goe
   const amounts = page.getByRole('region', { name: 'Importes' });
   await expect(amounts).toContainText('$531,250.00');
   await expect(amounts).toContainText('$30,044.00');
-  await expect(amounts.getByText('Contrato y cobrado sin IVA. Por cobrar con IVA, vence el 29 ene 2026.')).toBeVisible();
+  await expect(amounts.getByText('Contrato y cobrado sin IVA. Por cobrar con el IVA de cada obra, vence el 29 ene 2026.')).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Obras' }).getByRole('link', { name: /Casa García.*38% ejecutado/ })).toHaveAttribute('href', '/proyectos/p1');
   await expect(page.getByRole('region', { name: 'Cotizaciones' }).getByRole('link', { name: /COT-2025-0110.*15 dic 2025.*Aceptada.*\$616,250\.00/ })).toBeVisible();

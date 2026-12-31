@@ -49,10 +49,10 @@ const read = (id: string) => answerOf(READ(new Request('https://app.test/'), at(
 const estimable = async (query = '') => (await answerOf(ESTIMABLE(new Request(`https://app.test/${query}`), at(company.project)))).body;
 
 /** The client pays this much of the advance, without VAT. */
-async function payAdvance(cents: number, withheld_cents = 0) {
+async function payAdvance(cents: number, withheld_cents = 0, rate = 0.16) {
   const advance = randomUUID();
-  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${advance}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', 3000000, 480000, 3480000)`);
-  expect((await PAY(send({ id: randomUUID(), amount_cents: Math.round(cents * 1.16) - withheld_cents, withheld_cents, paid_on: '2026-01-06', payment_method: 'transfer' }), at(advance))).status).toBe(201);
+  await run(sql`insert into receivables (id, organization_id, created_by, debtor_name, project_id, source_type, description, due_date, subtotal_cents, tax_cents, total_cents) values (${advance}, ${company.id}, 'user', 'Cliente', ${company.project}, 'advance', 'Anticipo', '2026-01-05', 3000000, ${Math.round(3000000 * rate)}, ${Math.round(3000000 * (1 + rate))})`);
+  expect((await PAY(send({ id: randomUUID(), amount_cents: Math.round(cents * (1 + rate)) - withheld_cents, withheld_cents, paid_on: '2026-01-06', payment_method: 'transfer' }), at(advance))).status).toBe(201);
 }
 const edit = (id: string, change: object) => { const { id: _, project_id: __, ...fields } = draft(); return answerOf(PATCH(send({ version: 1, ...fields, ...change }), at(id))); };
 
@@ -72,7 +72,7 @@ test('a draft takes its concepts from the budget and is saved once', async () =>
 test('the tax withheld from the advance is returned with it, and nobody owes it', async () => {
   await payAdvance(6_000_00, 75_00);
   const { contract, advance } = await estimable();
-  expect(contract).toEqual({ total_cents: 40_000_00, collected_cents: 5_925_00, withheld_cents: 75_00, pending_cents: 34_000_00 });
+  expect(contract).toEqual({ total_cents: 40_000_00, collected_cents: 5_925_00, withheld_cents: 75_00, pending_cents: 34_000_00, estimated_cents: 0 });
   expect(advance).toMatchObject({ collected_cents: 5_925_00, withheld_cents: 75_00, pending_cents: 6_000_00 });
 });
 
@@ -81,7 +81,7 @@ test('it shows what is left of each concept, the contract and the advance', asyn
   const { body } = await create({ amortization_rate: '0' });
   expect(await estimable()).toEqual({
     items: [{ id: walls, name: 'Muros planta baja', unit: 'lote', category: 'Obra negra', quantity: '1', unit_price_cents: 15_000_00, total_price_cents: 15_000_00, estimated_quantity: '0.8', pending_quantity: '0.2', estimated_cents: 12_000_00, pending_cents: 3_000_00 }],
-    contract: { total_cents: 40_000_00, collected_cents: 6_000_00, withheld_cents: 0, pending_cents: 34_000_00 }, tax_rate: '0.16', rounding_cents: 0,
+    contract: { total_cents: 40_000_00, collected_cents: 6_000_00, withheld_cents: 0, pending_cents: 34_000_00, estimated_cents: 37_000_00 }, tax_kind: 'general', tax_rate: '0.16', rounding_cents: 0,
     advance: { rate: '0.3', collected_cents: 6_000_00, withheld_cents: 0, amortized_cents: 0, pending_cents: 6_000_00 },
   });
   // The draft being edited does not compete with itself, and a cancelled one gives everything back.
@@ -144,7 +144,8 @@ test('editing a draft calculates it again without competing with itself', async 
   await payAdvance(16_500_00);
   const { body } = await create({ notes: 'Avance de enero' });
   const edited = await edit(body.id, { items: [part(foundation, '1'), part(walls, '1')], amortization_rate: '0.1', due_date: '2026-02-10' });
-  expect(edited.body).toMatchObject({ version: 2, notes: 'Avance de enero', due_date: '2026-02-10', subtotal_cents: 40_000_00, amortization_cents: 4_000_00, total_cents: 41_760_00 });
+  // It completes the budget now, so the rate does not limit it.
+  expect(edited.body).toMatchObject({ version: 2, notes: 'Avance de enero', due_date: '2026-02-10', subtotal_cents: 40_000_00, amortization_rate: '0.1', amortization_cents: 16_500_00, total_cents: 27_260_00 });
   const late = await edit(body.id, {});
   expect([late.status, late.body.error.code]).toEqual([409, 'VERSION_CONFLICT']);
   expect((await edit(body.id, { version: 2, amortization_rate: '1.1' })).body.error.fields).toHaveProperty('amortization_rate');
@@ -199,4 +200,51 @@ test('a draft takes photos of the progress, until it is sent', async () => {
   expect((await answerOf(UPLOAD(send(photo())))).body.error.code).toBe('INVALID_TRANSITION');
   // Its answer was lost before sending: asking again still works.
   expect((await UPLOAD(send(first))).status).toBeLessThan(300);
+});
+
+test('an exempt project returns its advance without VAT', async () => {
+  await run(sql`update projects set tax_kind = 'exempt', tax_rate = 0 where id = ${company.project}`);
+  await payAdvance(16_500_00, 0, 0);
+  const { body } = await create();
+  expect(body).toMatchObject({ tax_kind: 'exempt', subtotal_cents: 37_000_00, amortization_cents: 11_100_00, tax_cents: 0, total_cents: 25_900_00 });
+  expect(await estimable()).toMatchObject({ tax_kind: 'exempt', tax_rate: '0' });
+});
+
+/** Two halves of a contract of $100,000. */
+const halves = async () => {
+  await run(sql`update projects set contract_cents = 10000000 where id = ${company.project}`);
+  await run(sql`update budget_items set unit_price_cents = 5000000, total_price_cents = 5000000`);
+};
+const half = (id: string, more = {}) => create({ items: [part(id, '1')], ...more });
+
+test('the advance and two halves add up to the contract with its VAT', async () => {
+  await halves();
+  await payAdvance(30_000_00);
+  const totals = [34_800_00, (await half(foundation)).body.total_cents, (await half(walls)).body.total_cents];
+  expect(totals).toEqual([34_800_00, 40_600_00, 40_600_00]);
+  expect(totals.reduce((sum, one) => sum + one, 0)).toBe(116_000_00);
+});
+
+test('the last one returns all that is pending, whatever its rate, and only what was collected', async () => {
+  await halves();
+  await payAdvance(20_000_00);
+  expect((await half(foundation, { amortization_rate: '0.1' })).body.amortization_cents).toBe(5_000_00);
+  const { body } = await half(walls, { amortization_rate: '0' });
+  expect(body).toMatchObject({ amortization_cents: 15_000_00, tax_cents: 5_600_00, total_cents: 40_600_00 });
+  // The first one is cancelled: what it returned is pending again, and goes to the one that takes its place.
+  await run(sql`update estimates set status = 'cancelled' where id <> ${body.id}`);
+  expect((await half(foundation)).body.amortization_cents).toBe(5_000_00);
+});
+
+test('a budget captured in parts keeps its rate until the contract is reached', async () => {
+  await halves();
+  await run(sql`update projects set contract_cents = 20000000 where id = ${company.project}`);
+  await payAdvance(30_000_00);
+  for (const one of [foundation, walls]) expect((await half(one, { amortization_rate: '0.1' })).body).toMatchObject({ amortization_cents: 5_000_00, total_cents: 52_200_00 });
+});
+
+test('an advance that nobody paid is not discounted, not even by the last one', async () => {
+  await halves();
+  await half(foundation);
+  expect((await half(walls)).body).toMatchObject({ amortization_cents: 0, total_cents: 58_000_00 });
 });

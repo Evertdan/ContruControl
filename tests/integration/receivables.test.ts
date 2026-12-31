@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as PAY } from '@/app/api/receivables/[id]/payments/route';
 import { GET as READ, PATCH } from '@/app/api/receivables/[id]/route';
 import { GET as LIST, POST } from '@/app/api/receivables/route';
+import { POST as RECORD } from '@/app/api/transactions/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -110,4 +111,16 @@ test('a manager reaches the accounts of their projects, and a resident none', as
   expect((await answerOf(LIST(new Request('https://app.test/')))).status).toBe(403);
   expect((await answerOf(READ(new Request('https://app.test/'), at(mine)))).status).toBe(403);
   expect((await create(await advance())).status).toBe(403);
+});
+
+test('nothing that is collected of an exempt project has VAT, and asking again creates one', async () => {
+  await run(sql`update projects set tax_kind = 'exempt', tax_rate = 0 where id = ${company.project}`);
+  for (const body of [await advance(), await other({ project_id: company.project })]) {
+    const first = await create(body);
+    expect(first).toMatchObject({ status: 201, body: { tax_cents: 0, subtotal_cents: body.total_cents } });
+    expect(await create(body)).toEqual({ status: 200, body: first.body });
+  }
+  const income = (project_id: string | null) => answerOf(RECORD(send({ id: randomUUID(), type: 'income', total_cents: 1160_00, category: 'other', project_id, description: 'Trabajo extra', occurred_on: '2026-01-05', payment_method: 'transfer', has_invoice: true })));
+  expect((await income(company.project)).body).toMatchObject({ tax_cents: 0, subtotal_cents: 1160_00 });
+  expect((await income(null)).body).toMatchObject({ tax_cents: 160_00 });
 });

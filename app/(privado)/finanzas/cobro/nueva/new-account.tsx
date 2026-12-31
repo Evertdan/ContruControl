@@ -10,6 +10,7 @@ import { useList } from '@/components/use-list';
 import { useSend } from '@/components/use-send';
 import { centsOf } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
+import type { TaxKind } from '@/core/shared/tax-kind';
 
 type Named = { id: string; name: string };
 const someoneElse = 'other';
@@ -22,10 +23,12 @@ export function NewAccount() {
   // The same while it is open: a lost answer does not save two.
   const [id] = useState(() => crypto.randomUUID());
   const [type, setType] = useState<'advance' | 'other'>('advance');
+  const [project, setProject] = useState('');
   const [client, setClient] = useState('');
   const [wrong, setWrong] = useState<string>();
-  const projects = useList<Named>('/api/projects', { limit: '100' });
+  const projects = useList<Named & { tax_kind?: TaxKind }>('/api/projects', { limit: '100' });
   const clients = useList<Named>('/api/clients', { limit: '100' });
+  const isExempt = projects.rows?.some((one) => one.id === project && one.tax_kind === 'exempt');
   const isAdvance = type === 'advance';
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -49,7 +52,7 @@ export function NewAccount() {
           <legend>¿Qué te deben?</legend>
           <div className="cc-options">{([['advance', 'Anticipo de una obra'], ['other', 'Otra cuenta']] as const).map(([value, label]) => <label key={value} className="cc-choice"><input type="radio" name="type" checked={type === value} onChange={() => setType(value)} />{label}</label>)}</div>
         </fieldset>
-        <SelectField label={isAdvance || needsProject ? 'Obra' : 'Obra (opcional)'} name="project_id" defaultValue="" error={fields.project_id} hint={isAdvance ? 'Lo debe el cliente de la obra.' : undefined}>
+        <SelectField label={isAdvance || needsProject ? 'Obra' : 'Obra (opcional)'} name="project_id" value={project} onChange={(event) => setProject(event.target.value)} error={fields.project_id} hint={isAdvance ? 'Lo debe el cliente de la obra.' : undefined}>
           <option value="">{isAdvance || needsProject ? 'Elige una obra' : 'Sin obra'}</option>
           {projects.rows?.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
         </SelectField>
@@ -62,7 +65,7 @@ export function NewAccount() {
         )}
         {!isAdvance && client === someoneElse && <TextField label="Nombre de quien te debe" name="debtor_name" maxLength={200} autoComplete="off" error={fields.debtor_name} />}
         <TextField label="Descripción" name="description" maxLength={500} placeholder={isAdvance ? 'Segundo anticipo' : 'Venta de madera'} error={fields.description} />
-        <TextField label="¿Cuánto te deben?" name="total" inputMode="decimal" autoComplete="off" hint="El total, con IVA." error={wrong ?? fields.total_cents} />
+        <TextField label="¿Cuánto te deben?" name="total" inputMode="decimal" autoComplete="off" hint={isExempt ? 'El total, exento de IVA.' : 'El total, con IVA.'} error={wrong ?? fields.total_cents} />
         <TextField label="Vence" type="date" name="due_date" error={fields.due_date} />
         {!isAdvance && <label className="cc-choice"><span><input type="checkbox" name="has_invoice" /> Lleva factura</span></label>}
         <Button type="submit" busy={busy}>Guardar cuenta</Button>

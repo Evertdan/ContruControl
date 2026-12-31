@@ -20,7 +20,7 @@ export function ClientBalances() {
   const send = (one: Balance) => <Button variant="tertiary" aria-label={`Enviar estado de cuenta de ${one.name}`} onClick={() => setChosen(one)}>Enviar</Button>;
   const isWithheld = data?.data.some(({ withheld_cents }) => withheld_cents > 0);
   return (
-    <Screen title="Por cliente" subtitle="Con IVA" back="/reportes" needs="project.read_costs">
+    <Screen title="Por cliente" subtitle="Con el IVA de cada obra" back="/reportes" needs="project.read_costs">
       {status === undefined && !data && <LoadingList label="Cargando el reporte" />}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar el reporte" onRetry={reload} />}
       {data && data.data.length > 0 && <div className="cc-row"><ExportList type="client_balances" title="Saldos por cliente" /></div>}

@@ -63,11 +63,16 @@ async function settle(tx: Transaction, project: { id: string; contract_cents: nu
   if (wrong) throw new AppError('VALIDATION_FAILED', invalid, wrong.pending === undefined ? { [`items.${wrong.index}.budget_item_id`]: 'Elige un concepto de esta obra.' } : { [`items.${wrong.index}.quantity`]: `Solo quedan ${wrong.pending} por estimar.` });
   const { amortized, subtotal, rounding } = await estimatedMoney(tx, project.id, except);
   const pending = (await collectedAdvance(tx, project.id)) - amortized;
-  const measured = measure(budget, items, { rounding_cents: project.rounding_cents - rounding, amortization_rate: amortizationRate, tax_rate: project.tax_rate, pending_advance: pending > 0n ? pending : 0n });
+  const measured = measure(budget, items, { rounding_cents: project.rounding_cents - rounding, amortization_rate: amortizationRate, tax_rate: project.tax_rate, pending_advance: pending > 0n ? pending : 0n, contract_left: BigInt(project.contract_cents) - subtotal });
   if (!measured) throw new AppError('VALIDATION_FAILED', invalid, { items: 'Este avance vale menos que el ajuste por redondeo de la cotización. Júntalo con otro que siga en borrador.' });
   // The budget can grow after the contract was signed; what the client agreed to pay did not.
   if (subtotal + BigInt(measured.amounts.subtotal_cents) > BigInt(project.contract_cents)) throw new AppError('VALIDATION_FAILED', invalid, { items: 'Con este avance se cobraría más de lo contratado. Baja las cantidades.' });
   return measured;
+}
+
+/** Whether the estimates already took all the contract. */
+export async function isAllEstimated(tx: Transaction, project: { id: string; contract_cents: number }): Promise<boolean> {
+  return (await estimatedMoney(tx, project.id)).subtotal >= BigInt(project.contract_cents);
 }
 
 function checkRate(person: AuthContext, rate?: string) {
@@ -159,13 +164,13 @@ export async function getEstimable(person: AuthContext, asked: string, query: UR
   authorizeProject(person, 'estimate.read', projectId);
   const { except } = readFields(z.object({ except: uuid.optional() }), Object.fromEntries(query), 'No pudimos leer el avance. Vuelve a abrirlo.');
   return withOrganization(db, person.organizationId, async (tx) => {
-    const { contract_cents, rounding_cents, advance_rate, tax_rate } = await findProject(tx, projectId);
+    const { contract_cents, rounding_cents, advance_rate, tax_kind, tax_rate } = await findProject(tx, projectId);
     const open = (await budgetedItems(tx, projectId, except)).map(({ taken, ...item }) => ({ ...item, ...pendingOf({ ...item, taken }) })).filter(({ pending_quantity }) => pending_quantity !== '0');
     if (!seesMoney(person)) return { items: open.map(({ id, name, unit, category, quantity, estimated_quantity, pending_quantity }) => ({ id, name, unit, category, quantity, estimated_quantity, pending_quantity })) };
     const [withheld, withheldAdvance] = [await withheldOf(tx, projectId), await withheldOf(tx, projectId, 'advance')];
-    const [settled, advance, { amortized, rounding }] = [Number(await collectedOf(tx, projectId)), Number(await collectedAdvance(tx, projectId)), await estimatedMoney(tx, projectId, except)];
+    const [settled, advance, { amortized, subtotal, rounding }] = [Number(await collectedOf(tx, projectId)), Number(await collectedAdvance(tx, projectId)), await estimatedMoney(tx, projectId, except)];
     return {
-      items: open, contract: { total_cents: contract_cents, collected_cents: settled - withheld, withheld_cents: withheld, pending_cents: contract_cents - settled }, tax_rate, rounding_cents: rounding_cents - rounding,
+      items: open, contract: { total_cents: contract_cents, collected_cents: settled - withheld, withheld_cents: withheld, pending_cents: contract_cents - settled, estimated_cents: Number(subtotal) }, tax_kind, tax_rate, rounding_cents: rounding_cents - rounding,
       advance: { rate: advance_rate, collected_cents: advance - withheldAdvance, withheld_cents: withheldAdvance, amortized_cents: Number(amortized), pending_cents: Math.max(0, advance - Number(amortized)) },
     };
   });

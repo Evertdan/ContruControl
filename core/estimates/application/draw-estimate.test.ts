@@ -29,3 +29,12 @@ test('a draft without an advance says only what applies, and a long one loses no
   for (const part of ['Borrador', 'Ajuste por redondeo $0.07']) expect(text).toContain(part);
   expect(text).not.toMatch(/Anticipo|Notas/);
 });
+
+test('an exempt one says it, a rate of 0 % is not exempt, and the last one does not say a rate that is not its own', async () => {
+  const free = { tax_rate: '0', tax_cents: 0, total_cents: 25_900_00 };
+  const { text } = await read({ ...free, tax_kind: 'exempt' });
+  expect(text).toContain('Anticipo 30 % -$11,100.00 Exento de IVA $0.00 Total $25,900.00');
+  expect(text).not.toMatch(/IVA 0|con IVA/);
+  expect((await read({ ...free, tax_kind: 'general' })).text).toContain('IVA 0 % $0.00');
+  expect((await read({ amortization_cents: 20_000_00 })).text).toContain('Anticipo pendiente -$20,000.00');
+});
