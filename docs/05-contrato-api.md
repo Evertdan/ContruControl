@@ -54,7 +54,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | Ruta | Uso |
 | --- | --- |
 | `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at` |
-| `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue. Solo acepta peticiones de su propio sitio |
+| `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `second-step`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue. Con dos pasos, `sign-in` responde `code` sin abrir la sesión y `second-step` la abre con `code` o `recovery_code`. Solo acepta peticiones de su propio sitio |
 | `GET /api/me` | `user_id`, `profile` y `organization`: empresa activa, rol, proyectos, zona horaria, límites y desde cuándo es de solo lectura. Sin empresa elegida, `organization` es nulo |
 | `GET, PATCH /api/settings/profile` | Perfil propio: nombre y teléfono se editan, el correo no |
 | `GET, PUT, DELETE /api/settings/profile/photo` | Foto propia. `PUT` recibe la imagen, PNG, JPG o WebP de hasta 10 MB |
@@ -63,6 +63,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `DELETE /api/settings/security/sessions/:id` | Cerrar otra sesión propia. No cierra la actual |
 | `POST /api/settings/security/password` | Cambiar la contraseña con `current_password` y `password`. Cierra las demás sesiones |
 | `GET, POST, PUT, DELETE /api/settings/security/two-steps` | Verificación en dos pasos. `GET` dice `is_on` y cuántos `recovery_codes` quedan. `POST` recibe `password` y entrega, solo esa vez, `uri`, `key` y `recovery_codes`. `PUT` la activa con el primer `code`. `DELETE` la apaga con `password` |
+| `POST /api/settings/security/two-steps/recovery-codes` | Códigos de recuperación nuevos, con `password`. Los anteriores dejan de funcionar |
 | `GET, PATCH /api/settings/notifications` | Qué avisos recibe la persona (`types`) y dónde (`push`, `email`). `GET` incluye la clave pública para activar un teléfono (`push_key`), o `null` si el servidor no las tiene |
 | `GET, PATCH /api/settings/organization` | Datos, formato de documentos y límites. `tax_regime` es la clave del SAT (601, 612, 626, 620 o 621) y debe corresponder al RFC |
 | `PUT, DELETE /api/settings/organization/logo?version=N` | Logo. El cuerpo es la imagen: PNG, JPG o SVG de hasta 2 MB. Se guarda siempre como PNG. Con `organization_id`, solo si es la empresa abierta |

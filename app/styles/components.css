@@ -351,6 +351,11 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-switches input[type='checkbox']:checked { background: var(--cc-nav-bg); }
 .cc-switches input[type='checkbox']:checked::before { margin-left: 25px; background: var(--cc-primary); }
 @media (forced-colors: active) { .cc-switches input[type='checkbox'] { appearance: auto; } }
+.cc-card.cc-switches .cc-check:first-child { border-top: 0; }
+.cc-card.cc-switches .cc-note { font-weight: 400; }
+.cc-two-steps { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--cc-space-2); border-top: 1px solid var(--cc-border); }
+/* What a person copies by hand: wide letters, and it can be selected with one press. */
+.cc-secret { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--cc-space-2); margin: 0; padding: var(--cc-space-3); border-radius: var(--cc-radius-control); background: var(--cc-neutral-bg); font-family: ui-monospace, monospace; font-size: 1.125rem; text-align: center; list-style: none; user-select: all; }
 .cc-code { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--cc-space-2); }
 .cc-code input { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: transparent; color: transparent; caret-color: transparent; font-size: 1rem; outline: none; }
 .cc-code span { display: grid; place-items: center; height: 60px; border: 1px solid var(--cc-control-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); font-size: 1.5rem; font-weight: 700; }

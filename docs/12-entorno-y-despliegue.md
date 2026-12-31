@@ -67,7 +67,7 @@ Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
 | --- | --- | --- |
 | `DATABASE_URL` | Conexión de la app, con rol sin privilegios | Sí |
 | `DATABASE_ADMIN_URL` | Solo migraciones | Sí |
-| `BETTER_AUTH_SECRET` | Firmar las sesiones; 32 caracteres o más, distinto en cada ambiente | Sí |
+| `BETTER_AUTH_SECRET` | Firmar las sesiones y cifrar la verificación en dos pasos; 32 caracteres o más, distinto en cada ambiente. Si cambia, quien tiene dos pasos no puede entrar | Sí |
 | `STORAGE_ENDPOINT`, `STORAGE_BUCKET` | Archivos | No |
 | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | Archivos | Sí |
 | `BILLING_SECRET_KEY`, `BILLING_WEBHOOK_SECRET` | Suscripciones | Sí |

@@ -146,3 +146,26 @@ test('without a requested code, the new password says where to ask for it', asyn
   await page.getByRole('link', { name: 'Pedir otro código' }).click();
   await expect(page.getByRole('heading', { name: 'Recupera tu acceso' })).toBeVisible();
 });
+
+test('who has the two steps on enters with a code, or with a recovery code', async ({ page }) => {
+  await answer(page, 'sign-in', 200, { next: 'code' });
+  const sent = await answer(page, 'second-step', 422, wrong({ code: 'El código no es correcto.' }));
+  await page.goto('/entrar');
+  await page.getByLabel('Correo').fill('persona@ejemplo.test');
+  await page.getByLabel('Contraseña').fill('Obra segura 1');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  const code = page.getByLabel('Código de 6 dígitos');
+  await code.fill('123456');
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await expect(code).toHaveAccessibleDescription('El código no es correcto.');
+  await expect(page).toHaveURL('/entrar');
+  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  await page.getByRole('button', { name: 'No tengo mi teléfono' }).click();
+  await page.getByLabel('Código de recuperación').fill('abcde-23456');
+  await page.unroute('**/api/auth/second-step');
+  const last = await answer(page, 'second-step', 200, { next: 'home' });
+  await page.getByRole('button', { name: 'Entrar' }).click();
+  await page.waitForURL((url) => url.pathname !== '/entrar' || last.length > 0);
+  await expect.poll(() => last).toEqual([{ recovery_code: 'abcde-23456' }]);
+  expect(sent).toEqual([{ code: '123456' }]);
+});

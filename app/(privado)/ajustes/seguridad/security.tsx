@@ -10,6 +10,7 @@ import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
 import { lastAccess } from '@/core/access/domain/last-access';
 import { ChangePassword } from './change-password';
+import { TwoSteps } from './two-steps';
 
 type Session = { id: string; device: string; entered_at: string; is_this: boolean };
 
@@ -17,7 +18,7 @@ export function Security() {
   return <Screen title="Seguridad" back="/ajustes"><SecurityCards /></Screen>;
 }
 
-/** The password and the open sessions. */
+/** The password, the two steps and the open sessions. */
 export function SecurityCards() {
   const { status, data, reload } = useLoad<{ items: Session[] }>('/api/settings/security/sessions');
   const { busy, problem, send, forget } = useSend();
@@ -37,6 +38,7 @@ export function SecurityCards() {
       <ul className="cc-links" aria-label="Contraseña">
         <li><button type="button" onClick={() => { setNotice(undefined); setIsChanging(true); }}><Icon name="shield" /><span><strong>Cambiar contraseña</strong></span><Icon name="chevron" /></button></li>
       </ul>
+      <TwoSteps />
       <section className="cc-card cc-list" aria-labelledby="sessions">
         <h2 id="sessions">Sesiones abiertas</h2>
         {status === undefined && <LoadingList label="Cargando tus sesiones" />}
