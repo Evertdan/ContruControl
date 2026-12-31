@@ -1,7 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { charged, isExempt, isVoided, type OrderStatus } from './orders';
 import { cancelPayableAccount, updateOwed } from './payables';
-import { changeMaterial, insertMovement } from './stock';
+import { changeMaterial, insertMovement, refreshCosts } from './stock';
 import type { Transaction } from './tenant';
 
 type Owner = { organizationId: string; userId: string };
@@ -60,9 +60,7 @@ export async function stockReception(tx: Transaction, { organizationId, userId }
   // The phones keep the stock with the material, and the change is logged in the order.
   await tx.execute(sql`insert into change_log (organization_id, entity_type, entity_id, operation) select distinct ${organizationId}::uuid, 'material', p.material_id, 'upsert' from ${received}`);
   // One that arrives late from a phone does not replace a newer cost.
-  await tx.execute(sql`
-    update materials m set last_cost_cents = n.cents from (select distinct on (p.material_id) p.material_id, o.unit_price_cents as cents, r.received_at from ${received} order by p.material_id, o.position desc, o.id) n
-    where m.id = n.material_id and not exists (select 1 from stock_movements s join reception_items x on x.id = s.reception_item_id join receptions y on y.id = x.reception_id where s.material_id = m.id and y.received_at > n.received_at)`);
+  await refreshCosts(tx, id, true);
 }
 
 /** The materials of an order that go to no stock, because the product of the supplier is of no material of the company. */

@@ -63,7 +63,7 @@ erDiagram
 | Gasto directo aprobado | Salida | Sí | No |
 | Recepción de material en obra | No | Sí | `payables` |
 | Recepción de material en bodega | No | No | `payables` |
-| Traslado de bodega a obra | No | Sí, al último costo | No |
+| Traslado de bodega a obra | No | Sí, al último costo; con su IVA si la obra es exenta | No |
 | Regreso de obra a bodega | No | Sí, en negativo | No |
 | Existencia inicial en obra | No | Solo si aún no estaba en sus gastos | No |
 | Consumo dentro de la obra | No | No, ya se cargó al entrar | No |
@@ -858,7 +858,12 @@ CREATE TABLE materials (LIKE _base INCLUDING ALL,
   unit text NOT NULL,
   category text,
   last_cost_cents bigint NOT NULL DEFAULT 0 CHECK (last_cost_cents >= 0),
-  archived_at timestamptz
+  -- Lo que una unidad le cuesta a una obra que cobra IVA y a una exenta, con fracciones de centavo.
+  -- El subtotal incluye el IVA que ya no se recupera. Vacío: se registró antes de CC-606 y no se sabe.
+  last_subtotal_cents numeric(20,6) CHECK (last_subtotal_cents >= 0),
+  last_total_cents numeric(20,6) CHECK (last_total_cents >= 0),
+  archived_at timestamptz,
+  CHECK (num_nonnulls(last_subtotal_cents, last_total_cents) <> 1 AND last_total_cents >= last_subtotal_cents)
 );
 
 CREATE TABLE suppliers (LIKE _base INCLUDING ALL,
@@ -1014,6 +1019,9 @@ CREATE TABLE payable_payments (LIKE _base INCLUDING ALL,
   payment_method text NOT NULL,
   cancelled_at timestamptz,
   cancel_reason text,
+  -- El IVA que una entrega a bodega no recupera por este pago: es costo del material mientras el pago valga.
+  lost_tax_cents bigint NOT NULL DEFAULT 0,
+  CHECK (lost_tax_cents >= 0 AND lost_tax_cents <= tax_cents),
   CHECK (amount_cents = subtotal_cents + tax_cents),
   CHECK ((cancelled_at IS NULL) = (cancel_reason IS NULL)),
   FOREIGN KEY (organization_id, payable_id) REFERENCES payables(organization_id, id)
@@ -1037,6 +1045,11 @@ CREATE TABLE stock_movements (LIKE _base INCLUDING ALL,
   from_budget_category_id uuid,
   -- Si la existencia inicial de una obra ya estaba en sus gastos. Vacío: no se preguntó.
   is_in_costs boolean,
+  -- Lo que vale todo el movimiento, sin y con el IVA que solo paga una obra exenta. Vacío: no se carga a nadie o no se sabe su IVA.
+  subtotal_cents bigint CHECK (subtotal_cents >= 0),
+  total_cents bigint CHECK (total_cents >= 0),
+  -- Si el costo escrito en la existencia inicial incluye IVA. Vacío: no se preguntó.
+  is_tax_included boolean,
   CHECK (from_location_id IS DISTINCT FROM to_location_id),
   CHECK (type <> 'transfer' OR (from_location_id IS NOT NULL AND to_location_id IS NOT NULL)),
   CHECK (type <> 'consumption' OR (from_location_id IS NOT NULL AND to_location_id IS NULL)),
@@ -1045,6 +1058,8 @@ CREATE TABLE stock_movements (LIKE _base INCLUDING ALL,
   CHECK (counted_quantity IS NULL OR type = 'adjustment'),
   CHECK (from_budget_category_id IS NULL OR type = 'transfer'),
   CHECK (is_in_costs IS NULL OR type = 'adjustment'),
+  CHECK (num_nonnulls(subtotal_cents, total_cents) <> 1 AND total_cents >= subtotal_cents),
+  CHECK (is_tax_included IS NULL OR type = 'adjustment'),
   FOREIGN KEY (organization_id, from_budget_category_id) REFERENCES budget_categories(organization_id, id),
   FOREIGN KEY (organization_id, budget_category_id) REFERENCES budget_categories(organization_id, id),
   FOREIGN KEY (organization_id, material_id) REFERENCES materials(organization_id, id),
