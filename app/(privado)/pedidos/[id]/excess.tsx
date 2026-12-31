@@ -9,18 +9,25 @@ import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { measure } from '@/core/shared/measure';
-import { canDo, type ExcessDecision, type Order, type Reception } from '../order';
+import { canDo, voidedBy, type ExcessDecision, type Order, type Reception } from '../order';
 
 type Item = Reception['items'][number];
 const outcomes: Record<ExcessDecision, string> = { duplicate: 'Era la misma entrega, registrada dos veces', arrived: 'Sí llegó de más', returned: 'Se devolvió al proveedor' };
 const options: Record<ExcessDecision, { label: string; effect: (isOfProject: boolean) => string }> = {
-  duplicate: { label: 'Es la misma entrega, registrada dos veces', effect: (isOfProject) => `Se anula solo lo que llegó de más: no se paga${isOfProject ? ' ni se carga a la obra' : ''} y, si entró al inventario, sale. El resto de la entrega queda igual.` },
+  duplicate: { label: 'Es la misma entrega, registrada dos veces', effect: (isOfProject) => `Se anula esta entrega completa: no se paga${isOfProject ? ' ni se carga a la obra' : ''} y, si entró al inventario, sale.` },
   arrived: { label: 'Sí llegó de más', effect: (isOfProject) => `Se suma a la cuenta por pagar, al precio del pedido y con su IVA${isOfProject ? ', y al costo de la obra' : ''}. Si entró al inventario, se queda.` },
   returned: { label: 'Se devolvió al proveedor', effect: (isOfProject) => `El proveedor se lo llevó: no se paga${isOfProject ? ' ni se carga a la obra' : ''} y, si entró al inventario, sale.` },
 };
 
+/** Why it cannot be the same delivery, as far as the order says. The server decides. */
+function whyNotRepeated({ receptions }: Order, { id, items }: Reception, { order_item_id }: Item): string | undefined {
+  if (items.some((one) => one.excess_decision)) return 'Ya se decidió sobre otro material de esta entrega. No se puede anular completa.';
+  const isThere = receptions.some((one) => one.id !== id && !voidedBy(one) && one.items.some((line) => line.order_item_id === order_item_id && Number(line.ok_quantity) > 0));
+  return isThere ? undefined : 'No hay otra entrega de este material que pueda estar repetida.';
+}
+
 /** What came over the order in one line, and what somebody decided about it. */
-export function Excess({ order, item, now, onChange }: { order: Order; item: Item; now: Date; onChange: () => void }) {
+export function Excess({ order, reception, item, now, onChange }: { order: Order; reception: Reception; item: Item; now: Date; onChange: () => void }) {
   const member = useMember();
   // It stays while the line is there: closing the panel after a lost answer does not make another request.
   const [id] = useState(() => crypto.randomUUID());
@@ -33,21 +40,22 @@ export function Excess({ order, item, now, onChange }: { order: Order; item: Ite
     else if (wasOpen.current && item.excess_decision) { wasOpen.current = false; row.current?.focus(); }
   }, [isOpen, item.excess_decision]);
   const what = `${measure(item.excess_quantity, item.unit)} de más de ${item.product_name}`;
-  const canDecide = !item.excess_decision && canDo(member, 'order.approve', order);
+  const canDecide = !item.excess_decision && !voidedBy(reception) && canDo(member, 'order.approve', order);
   return (
     <li ref={row} tabIndex={-1} className="cc-split">
       <span className="cc-grow cc-breaks">
         <strong>{what}</strong>
         <span className="cc-note cc-block">{item.excess_decision ? outcomes[item.excess_decision] : 'Falta que un gerente o un Admin decida qué pasó.'}</span>
-        {item.excess_decided_at && <span className="cc-note cc-block">{item.excess_decider ?? 'Alguien que ya no está'} · {momentName(item.excess_decided_at, now)}</span>}
+        {/* The delivery already says who voided it. */}
+        {item.excess_decided_at && item.excess_decision !== 'duplicate' && <span className="cc-note cc-block">{item.excess_decider ?? 'Alguien que ya no está'} · {momentName(item.excess_decided_at, now)}</span>}
       </span>
       {canDecide && <Button variant="secondary" aria-label={`Decidir sobre ${what}`} aria-haspopup="dialog" onClick={() => setIsOpen(true)}>Decidir</Button>}
-      {isOpen && <Decision id={id} order={order} item={item} what={what} onChange={onChange} onClose={() => setIsOpen(false)} />}
+      {isOpen && <Decision id={id} order={order} blocked={whyNotRepeated(order, reception, item)} item={item} what={what} onChange={onChange} onClose={() => setIsOpen(false)} />}
     </li>
   );
 }
 
-function Decision({ id, order, item, what, onChange, onClose }: { id: string; order: Order; item: Item; what: string; onChange: () => void; onClose: () => void }) {
+function Decision({ id, order, blocked, item, what, onChange, onClose }: { id: string; order: Order; blocked: string | undefined; item: Item; what: string; onChange: () => void; onClose: () => void }) {
   const { syncNow } = useOffline();
   const { busy, problem, send } = useSend();
   const isOnline = useOnline();
@@ -77,10 +85,10 @@ function Decision({ id, order, item, what, onChange, onClose }: { id: string; or
         <form className="cc-form" onSubmit={save} noValidate>
           <fieldset className="cc-choices">
             <legend>¿Qué pasó? Se decide una sola vez.</legend>
-            {(Object.keys(options) as ExcessDecision[]).map((value) => (
+            {(Object.keys(options) as ExcessDecision[]).map((value) => ({ value, why: value === 'duplicate' ? blocked : undefined })).map(({ value, why }) => (
               <label key={value} className="cc-choice">
-                <input type="radio" name="answer" checked={answer === value} onChange={() => { setAnswer(value); setIsMissing(false); }} />
-                <span>{options[value].label}<span className="cc-note cc-block">{options[value].effect(Boolean(order.project_id))}</span></span>
+                <input type="radio" name="answer" disabled={Boolean(why)} checked={answer === value && !why} onChange={() => { setAnswer(value); setIsMissing(false); }} />
+                <span>{options[value].label}<span className="cc-note cc-block">{why ?? options[value].effect(Boolean(order.project_id))}</span></span>
               </label>
             ))}
             {isMissing && <p className="cc-field__error" role="alert">Elige qué pasó con el material de más.</p>}

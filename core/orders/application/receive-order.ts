@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { lacking } from '@/core/shared/measure';
-import { dec, decimalText, mul, partialLine } from '@/core/shared/money';
+import { dec, decimalText } from '@/core/shared/money';
 import { authorize, permissions } from '@/core/shared/permissions';
 import { activeMembers } from '@/db/access';
 import { recordChange } from '@/db/activity';
@@ -14,6 +14,7 @@ import { findProject } from '@/db/projects';
 import { chargedOf, chargeReception, findReception, insertReception, isOfTeam, receptionsOf, owedOf, saveOrderStatus, stockReception, unstocked, type ReceivedItem, type Reception } from '@/db/receptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
+import { chargeOf, taxOf } from '../domain/charges';
 import { changed, log } from './approve-order';
 import { complete, findOrder, getOrder, reachesOrder } from './orders';
 
@@ -78,7 +79,7 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
       const missing = pending - dec(one.ok_quantity) - dec(one.damaged_quantity);
       if (missing < 0n) over[`items.${index}.ok_quantity`] = pending > 0n ? `Solo ${lacking(decimalText(pending), line.unit)}.` : 'Este material ya se recibió completo.';
       // Nobody asked for the excess: it is not owed until somebody reviews it.
-      const due = partialLine(dec(one.ok_quantity) > pending ? decimalText(pending) : one.ok_quantity, BigInt(line.unit_price_cents), { quantity: line.quantity, total: BigInt(line.total_cents) }, [{ quantity: decimalText(dec(line.quantity) - pending), total: charged.get(line.id) ?? 0n }]);
+      const due = chargeOf(line, charged.get(line.id), dec(one.ok_quantity) > pending ? pending : dec(one.ok_quantity));
       return { ...one, id: crypto.randomUUID(), missing_quantity: decimalText(missing > 0n ? missing : 0n), excess_quantity: decimalText(dec(one.ok_quantity) > pending ? dec(one.ok_quantity) - pending : 0n), total_cents: Number(due) };
     });
     const isOver = Object.keys(over).length > 0;
@@ -92,7 +93,7 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
     await stockReception(tx, person, asked.id);
     const subtotal = items.reduce((sum, one) => sum + BigInt(one.total_cents), 0n);
     const owed = await owedOf(tx, id);
-    await chargeReception(tx, person, asked.id, { subtotal, tax: mul(owed.subtotal + subtotal, order.tax_rate) - owed.tax });
+    await chargeReception(tx, person, asked.id, { subtotal, tax: taxOf(owed, subtotal, order.tax_rate) });
     const isComplete = (await orderItems(tx, id)).every((line) => dec(line.received_quantity) >= dec(line.quantity));
     const status = order.status === 'closed' ? 'closed' : isComplete ? 'received' : 'partial';
     const status_reason = status === order.status ? order.status_reason : null;

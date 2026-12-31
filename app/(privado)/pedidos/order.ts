@@ -6,7 +6,7 @@ export type Item = { id: string; product_id: string; product_name: string; unit:
 export type ExcessDecision = 'duplicate' | 'arrived' | 'returned';
 export type Reception = {
   id: string; received_at: string; receiver: string | null; needs_review: boolean; notes: string | null; files: { id: string; name: string; status: 'pending' | 'ready' | 'failed' }[];
-  items: { id: string; product_name: string; unit: string; ok_quantity: string; missing_quantity: string; damaged_quantity: string; reason: string | null;
+  items: { id: string; order_item_id: string; product_name: string; unit: string; ok_quantity: string; missing_quantity: string; damaged_quantity: string; reason: string | null;
     /** What came over the order, and what somebody decided about it. */
     excess_quantity: string; excess_decision: ExcessDecision | null; excess_decider: string | null; excess_decided_at: string | null }[];
 };
@@ -16,6 +16,9 @@ export type Order = {
   supplier: { name: string; contact_name: string | null; phone: string | null; email: string | null; credit_days: number };
   created_at: string; author: string | null; approved_at: string | null; approver: string | null; shared: { at: string; by: string | null; channel: string } | null; items: Item[]; receptions: Reception[];
 };
+
+/** What says that a delivery was registered twice: it stays in the history and counts for nothing. */
+export const voidedBy = ({ items }: Reception) => items.find((one) => one.excess_decision === 'duplicate');
 
 /** The same rule as the server: the order of a warehouse is of everybody who has the permission. */
 export function canDo({ userId, organization: { role, project_ids } }: Pick<Member, 'userId' | 'organization'>, action: Action, { project_id, created_by }: Pick<Order, 'project_id' | 'created_by'>): boolean {

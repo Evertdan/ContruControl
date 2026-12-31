@@ -7,8 +7,12 @@ import { letterhead } from './quotes';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
+/** A delivery that was registered twice. It stays in the history and counts for nothing. */
+export const isVoided = (receptionId: ReturnType<typeof sql>) => sql`exists (select 1 from reception_items v where v.reception_id = ${receptionId} and v.excess_decision = 'duplicate')`;
+/** What the line `r` of a delivery already charged to the line `i` of its order, also what came over it and is owed. */
+export const charged = sql`(r.total_cents + case when r.excess_decision = 'arrived' then round(r.excess_quantity * i.unit_price_cents) else 0 end)`;
 /** What a line `i` of an order `o` still commits, without VAT: its total less what each delivery already registered, so that both always add up to the order. */
-export const committed = sql`(i.total_cents - (select coalesce(sum(r.total_cents), 0) from reception_items r where r.order_item_id = i.id))`;
+export const committed = sql`(i.total_cents - (select coalesce(sum(${charged}), 0) from reception_items r where r.order_item_id = i.id and not ${isVoided(sql`r.reception_id`)}))`;
 export const isCommitted = sql`o.status in ('approved', 'partial') and i.quantity > i.received_quantity`;
 
 export type OrderFields = {
