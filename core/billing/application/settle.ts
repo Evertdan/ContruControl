@@ -1,7 +1,7 @@
 import { AppError } from '@/core/shared/errors';
 import { activeMembers, findStanding } from '@/db/access';
 import { recordChange } from '@/db/activity';
-import { addPayment, findAccount, isNoticeKnown, keepLatePayments, lockAccount, markRead, nextTurn, saveStanding, takeNotice, type BillingAccount, type PaymentRow } from '@/db/billing';
+import { addPayment, findAccount, isNoticeKnown, keepLatePayments, lockAccount, markRead, nextTurn, saveStanding, takeNotice, tryCharges, type BillingAccount, type PaymentRow } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { addTask } from '@/db/tasks';
 import { withOrganization } from '@/db/tenant';
@@ -18,7 +18,7 @@ const said = { active: 'quedó activo', cancelled: 'está cancelado', past_due: 
 
 const rowOf = ({ id, totalCents, paidAt, startsAt, endsAt }: RemotePayment): PaymentRow => ({ invoice: id, ...partsOf(totalCents), paid_at: paidAt, period_starts_at: startsAt, period_ends_at: endsAt });
 
-type Why = { noticeId?: string; userId?: string };
+type Why = { noticeId?: string; userId?: string; /** Whoever calls has the lock of the charges of this company: `tryCharges`. */ isAlone?: boolean };
 /**
  * Asks the provider how a subscription is now and leaves the company the same. A notice only starts it, so it does not matter
  * whether it is late, repeated or out of order. The company is the one we wrote in the subscription when it was hired, and
@@ -27,7 +27,8 @@ type Why = { noticeId?: string; userId?: string };
  * Answers can come in another order than they were asked for. Nothing is locked while the provider answers: if somebody saved
  * something since this one asked, it asks again. So what is saved was always read after everything saved before.
  */
-export async function settle(provider: BillingProvider, subscriptionId: string, { noticeId, userId = 'system' }: Why = {}, db: Database = database(), tries = 8): Promise<boolean> {
+export async function settle(provider: BillingProvider, subscriptionId: string, { noticeId, userId = 'system', isAlone = false }: Why = {}, db: Database = database(), tries = 8): Promise<boolean> {
+  const again = (more: Why = {}) => settle(provider, subscriptionId, { ...(noticeId && { noticeId }), userId, isAlone, ...more }, db, tries - 1);
   const asked = await nextTurn(db);
   const found = await provider.read(subscriptionId);
   const organizationId = found?.organizationId;
@@ -47,8 +48,13 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
   // Somebody paid for a bigger plan, and whoever had to give it did not finish.
   const upgrade = payments.find(({ upgradeId }) => upgradeId);
   if (upgrade && upgrade.upgradeId !== found.upgradeId && !found.endedAt && tries > 1) {
-    await provider.finishUpgrade(found.id, upgrade.id);
-    return settle(provider, subscriptionId, { ...(noticeId && { noticeId }), userId }, db, tries - 1);
+    if (isAlone) {
+      await provider.finishUpgrade(found.id, upgrade.id);
+      return again();
+    }
+    // Read again with the lock: they may have finished, and then asked for a smaller one. Whoever has the lock gives it.
+    const answer = await db.transaction(async (lock) => ((await tryCharges(lock, organizationId)) ? again({ isAlone: true }) : undefined));
+    if (answer !== undefined) return answer;
   }
   const isLate = await withOrganization(db, organizationId, async (tx) => {
     const account = await lockAccount(tx, organizationId);
@@ -78,17 +84,17 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
   });
   if (!isLate) return true;
   if (tries === 1) throw new Error('The subscription keeps changing');
-  return settle(provider, subscriptionId, { ...(noticeId && { noticeId }), userId }, db, tries - 1);
+  return again();
 }
 
 export const isOwed = ({ status }: BillingAccount) => status === 'past_due' || status === 'read_only';
 /** What the company has, after asking the provider for its plan or, if its page may have been paid without a notice yet, for that one. */
-export async function refresh(provider: BillingProvider, organizationId: string, userId: string, db: Database): Promise<BillingAccount | undefined> {
+export async function refresh(provider: BillingProvider, organizationId: string, why: Why, db: Database): Promise<BillingAccount | undefined> {
   const read = () => withOrganization(db, organizationId, (tx) => findAccount(tx, organizationId));
   const account = await read();
   const id = account?.subscription_id ?? (account?.checkout_id ? (await provider.findCheckout(account.checkout_id)).subscriptionId : null);
   if (!id) return account;
-  await settle(provider, id, { userId }, db);
+  await settle(provider, id, why, db);
   return read();
 }
 

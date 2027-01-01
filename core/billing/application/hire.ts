@@ -41,10 +41,11 @@ export function start(person: AuthContext, limit = tooMany): BillingProvider {
   return provider;
 }
 
-export async function current(provider: BillingProvider, { organizationId, userId }: AuthContext, db: Database): Promise<BillingAccount> {
+export async function current(provider: BillingProvider, { organizationId, userId }: AuthContext, db: Database, isAlone = false): Promise<BillingAccount> {
   await withOrganization(db, organizationId, (tx) => openAccount(tx, organizationId, userId));
-  return (await refresh(provider, organizationId, userId, db))!;
+  return (await refresh(provider, organizationId, { userId, isAlone }, db))!;
 }
+export const changing = () => refuse('Tu plan está cambiando en este momento. Revísalo en un minuto.');
 const closing = () => refuse('Pediste cerrar la cuenta. Para tener un plan, primero cancela el cierre.');
 /** Nothing starts to be charged to a company that is closing. With `lock`, nobody can ask to close it until this ends. */
 export async function stayOpen(tx: Transaction, organizationId: string, lock = false): Promise<void> {
@@ -116,7 +117,7 @@ const saveCustomerOf = async (provider: BillingProvider, organizationId: string,
 
 /** Asks the provider for the plan of the company, or for the page that it opened. Only what is saved here says which. */
 export async function refreshPlan(person: AuthContext, db: Database = database()) {
-  await refresh(start(person, tooManyLooks), person.organizationId, person.userId, db);
+  await refresh(start(person, tooManyLooks), person.organizationId, { userId: person.userId }, db);
   return getSubscription(person, db);
 }
 
@@ -127,13 +128,15 @@ export async function refreshPlan(person: AuthContext, db: Database = database()
 export async function cancelPlan(person: AuthContext, asked: unknown, db: Database = database()) {
   const provider = start(person);
   const { ends } = readFields(ending, asked, problem);
-  const account = await current(provider, person, db);
-  if (!account.subscription_id) throw refuse('No tienes un plan contratado.');
-  if (account.status !== 'cancelled') {
+  await db.transaction(async (lock) => { // a difference could be being charged
+    if (!(await tryCharges(lock, person.organizationId))) throw changing();
+    const account = await current(provider, person, db, true);
+    if (!account.subscription_id) throw refuse('No tienes un plan contratado.');
+    if (account.status === 'cancelled') return;
     if (ends !== (isOwed(account) ? 'now' : 'period_end')) throw refuse(isOwed(account) ? 'Hay un cobro pendiente: si cancelas, tu plan terminaría en este momento. Revísalo antes de continuar.' : 'Ya no hay un cobro pendiente: si cancelas, tu plan sigue hasta el final de lo pagado. Revísalo antes de continuar.');
     await provider.cancel(account.subscription_id, ends);
-    await settle(provider, account.subscription_id, { userId: person.userId }, db);
-  }
+    await settle(provider, account.subscription_id, { userId: person.userId, isAlone: true }, db);
+  });
   return getSubscription(person, db);
 }
 
@@ -147,9 +150,9 @@ export async function keepPlan(person: AuthContext, asked: unknown, ip: string, 
   const { organizationId, userId } = person;
   const inCompany = <Result>(work: (tx: Transaction) => Promise<Result>) => withOrganization(db, organizationId, work);
   await db.transaction(async (lock) => { // only for the lock: the consent must stay whatever happens later
-    if (!(await tryCharges(lock, organizationId))) throw refuse('Tu plan está cambiando en este momento. Revísalo en un minuto.');
+    if (!(await tryCharges(lock, organizationId))) throw changing();
     await inCompany((tx) => stayOpen(tx, organizationId));
-    const account = await current(provider, person, db);
+    const account = await current(provider, person, db, true);
     const subscriptionId = account.subscription_id;
     if (!subscriptionId) throw refuse('Tu plan ya terminó. Puedes contratarlo de nuevo.');
     if (account.status !== 'cancelled') return; // it was already done
@@ -171,7 +174,7 @@ export async function keepPlan(person: AuthContext, asked: unknown, ip: string, 
     // Who asked to close meanwhile found it still cancelled. Who asks from now on finds it active, and cancels it.
     const { closes_at } = await inCompany((tx) => findClosing(tx, organizationId));
     if (closes_at) await provider.cancel(subscriptionId, 'period_end');
-    await settle(provider, subscriptionId, { userId }, db);
+    await settle(provider, subscriptionId, { userId, isAlone: true }, db);
     if (closes_at) throw closing();
   });
   return getSubscription(person, db);

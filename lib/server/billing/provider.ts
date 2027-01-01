@@ -32,8 +32,8 @@ export type BillingProvider = {
   resume(subscriptionId: string): Promise<void>;
   /** The next charge comes at `to` and not at `from`, and the later ones follow it. Nothing is charged now, nor for the days between. */
   postpone(subscriptionId: string, from: string, to: string): Promise<void>;
-  /** Charges the difference and, only once it is paid, gives the plan. The same `id` charges once. False if it was not paid: nothing changed and nothing is owed. */
-  upgrade(subscriptionId: string, order: Upgrade): Promise<boolean>;
+  /** Charges the difference and, only once it is paid, gives the plan. The same `id` charges once. False if it was not paid: nothing changed and nothing is owed. Null if this `id` can no longer be charged: another one can. */
+  upgrade(subscriptionId: string, order: Upgrade): Promise<boolean | null>;
   /** The next charges are of this plan, and it starts with the first of them. Nothing is charged nor given back now. With the plan that was paid, a smaller one is taken back. */
   changeNext(subscriptionId: string, next: Offer): Promise<void>;
   /** Gives the plan of an upgrade that was already paid, if the answer was lost in between. */
