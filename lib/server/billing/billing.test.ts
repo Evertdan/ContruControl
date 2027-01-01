@@ -1,9 +1,11 @@
 import { createHmac } from 'node:crypto';
 import { afterEach, expect, test, vi } from 'vitest';
+import { parseEnv } from '../env.ts';
+import { billingProvider } from './index.ts';
 import { signNotice, verifySignature } from './signature.ts';
 import { stripeBilling } from './stripe.ts';
 
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 const [secret, now] = ['whsec_prueba', new Date('2027-01-10T12:00:00Z')];
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -130,4 +132,15 @@ test('a notice only says which subscription to look at', () => {
   for (const object of [{ object: 'invoice', parent: null }, { object: 'customer', id: 'cus_1' }, { object: 'subscription', id: '../x' }]) expect(read(event(object))).toEqual({ id: 'evt_1', subscriptionId: null });
   for (const wrong of [null, 'x', { id: 'evt_1' }, { ...event({}), id: 'x' }]) expect(read(wrong)).toBeUndefined();
   expect(stripe().readNotice(bytes('{}'), 't=1,v1=00', now)).toBeUndefined();
+});
+
+test('there is no billing without both keys, and the fake one is only for tests', () => {
+  const valid = { DATABASE_URL: 'postgresql://cc_app:x@localhost:5432/app', APP_URL: 'https://localhost', BETTER_AUTH_SECRET: 'x'.repeat(32) };
+  const keys = { BILLING_SECRET_KEY: 'sk_test_x', BILLING_WEBHOOK_SECRET: 'whsec_x' };
+  expect(parseEnv({ ...valid, ...keys })).toMatchObject(keys);
+  expect(parseEnv({ ...valid, BILLING_SECRET_KEY: '', BILLING_WEBHOOK_SECRET: '' })).toMatchObject(valid);
+  for (const wrong of [{ BILLING_WEBHOOK_SECRET: '' }, { BILLING_SECRET_KEY: '' }, { BILLING_SECRET_KEY: 'pk_test_x' }, { BILLING_SECRET_KEY: 'fake' }]) expect(() => parseEnv({ ...valid, ...keys, ...wrong })).toThrow(/BILLING/);
+  expect(parseEnv({ ...valid, ...keys, BILLING_SECRET_KEY: 'fake', DEMO_DATA: 'yes' })).toMatchObject({ DEMO_DATA: 'yes' });
+  const chosen = (key: string, demo = '') => { vi.stubEnv('BILLING_SECRET_KEY', key); vi.stubEnv('BILLING_WEBHOOK_SECRET', key && 'whsec_x'); vi.stubEnv('DEMO_DATA', demo); return billingProvider() !== undefined; };
+  expect([chosen(''), chosen('sk_test_x'), chosen('fake'), chosen('fake', 'yes')]).toEqual([false, true, false, true]);
 });

@@ -2282,6 +2282,10 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
 - **Rutas**
   - `POST /api/settings/subscription/checkout`: Contratar o cambiar plan.
   - `POST /api/webhooks/billing`: Webhook con firma e idempotencia.
+- **Tablas**
+  - `subscription_consents`: Permiso para el cobro de cada mes.
+  - `subscription_payments`: Cobros confirmados del plan.
+  - `kept_billing`: Permisos y cobros que se conservan de una empresa borrada.
 - **Estados**
   - Suscripción → active: Contratar o pagar.
 - **Funciones del módulo**

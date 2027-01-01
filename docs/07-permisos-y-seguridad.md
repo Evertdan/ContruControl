@@ -51,6 +51,7 @@ La matriz cambia cuatro permisos frente a los documentos:
 - **Anular un uso de equipo.** Solo un Admin, siempre con motivo, y solo el último. Queda en la actividad.
 - **Aprobar.** Nadie aprueba lo propio, excepto el Admin. Un gerente corrige y autoriza el pedido de un residente, pero si lo aumenta, lo autoriza un Admin. Tampoco se evita la autorización con un producto recién registrado por quien pide.
 - **Actividad.** Cada quien ve solo eventos de registros que puede consultar.
+- **Pagar el plan.** Contratar, cancelar y ver los pagos es solo del Admin, y funciona también en solo lectura. El gerente ve el plan y su uso.
 
 ## Implementación
 
@@ -84,7 +85,8 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
 | Archivo malicioso | Tipo real verificado, tamaño máximo, nombre generado y sin ejecución |
 | Foto privada accesible | Almacenamiento privado; URL de 5 minutos |
 | Excel con fórmulas al exportar | Celdas que inician con `=`, `+`, `-` o `@` se escriben como texto |
-| Webhook falso o repetido | Firma, fecha e id de evento único |
+| Webhook falso o repetido | Firma, fecha e id de evento único. El aviso solo dice qué suscripción consultar; la empresa cuenta si su cliente es el que guardamos |
+| Cobrar dos veces el plan | Una sola página de pago abierta por empresa; un segundo plan no reemplaza al primero y genera una alerta |
 | Teléfono perdido | Datos mínimos, revocación y sin contraseñas en IndexedDB |
 | Alteración de evidencia | Bitácora, auditoría y movimientos inmutables en la base |
 
@@ -121,7 +123,9 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
     - Si tiene un lugar en otra empresa que existe, aunque ya no trabaje ahí, su cuenta queda completa. Una invitación que no se aceptó, pendiente o cancelada, no es un lugar: no borra la cuenta de nadie ni guarda nada de esa persona. Lo que otra empresa escribió sobre la persona es de esa empresa y no cambia.
     - De cada persona verificada solo queda la prueba de su aceptación, en `kept_acceptances`: nombre, correo, versión, huella, fecha y dirección IP. Lo promete el punto 19 de los términos. La app no la puede leer ni cambiar. Borrarla al terminar los 10 años falta por construir.
   - Queda una constancia en `closed_accounts` con la empresa, las fechas y quién lo pidió. La app no la puede leer ni cambiar.
-  - Nosotros conservamos las facturas y la contabilidad de la suscripción (5 años) y el contrato y los comprobantes de cobro (10 años). Todavía no existen en la app: el PR que los agregue debe guardarlos aparte, porque las tablas con `organization_id` se borran con la empresa.
+  - Nosotros conservamos lo que la ley pide de la suscripción. Antes del borrado, el permiso para cobrar, como lo leyó quien lo dio, y los cobros confirmados se copian a `kept_billing`; ahí llega también un cobro que el proveedor confirme después. No llevan nombre, correo ni dirección IP: del que dio el permiso solo queda su id. La app no los puede leer ni cambiar. Junto con `kept_acceptances` son el contrato y los comprobantes de cobro (10 años). Borrarlos al terminar falta por construir.
+  - Las facturas y la contabilidad de la suscripción (5 años) todavía no existen en la app: el PR que las agregue debe guardarlas aparte, porque las tablas con `organization_id` se borran con la empresa.
+  - Una empresa no se borra mientras su plan siga vivo en el proveedor de cobros.
   - El borrado sigue apagado (`ERASE_CLOSED_ACCOUNTS`) hasta que se cumplan las condiciones de la empresa que cierra. Aunque se encienda, no borra mientras a la copia le falte algo de `missingFromCopy` (`core/account/domain/copy-content.ts`). Apagado, ninguna pantalla, aviso ni registro anuncia una fecha de borrado.
 
 ## Lista previa a cada release

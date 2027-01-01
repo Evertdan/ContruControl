@@ -18,6 +18,10 @@ const schema = z.object({
   // Without them, only the notices in the phone stop working. One without the other stops the start.
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: vapidKey(65),
   VAPID_PRIVATE_KEY: vapidKey(32),
+  // Without them, nobody can pay a plan. `fake` charges nothing, so it only works where there is demonstration data.
+  BILLING_SECRET_KEY: z.string().regex(/^((sk|rk)_\w+|fake)?$/).optional(),
+  BILLING_WEBHOOK_SECRET: z.string().optional(),
+  DEMO_DATA: z.string().optional(),
   // Erases for good the companies that closed 30 days ago. Off until a lawyer confirms how long to keep the data: docs/07.
   ERASE_CLOSED_ACCOUNTS: z.enum(['', 'on', 'off']).optional(),
   // Without all of them (docs/12) the legal texts are a draft and nobody registers in production.
@@ -27,6 +31,8 @@ const schema = z.object({
   // Without it, errors only stay in the server records.
   ERROR_MONITOR_DSN: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]).optional(),
 }).refine((env) => !env.NEXT_PUBLIC_VAPID_PUBLIC_KEY === !env.VAPID_PRIVATE_KEY, { path: ['VAPID_PRIVATE_KEY'] }).refine((env) => !env.VAPID_PRIVATE_KEY || env.APP_URL.startsWith('https:'), { path: ['APP_URL'] })
+  .refine((env) => !env.BILLING_SECRET_KEY === !env.BILLING_WEBHOOK_SECRET, { path: ['BILLING_WEBHOOK_SECRET'] })
+  .refine((env) => env.BILLING_SECRET_KEY !== 'fake' || env.DEMO_DATA === 'yes', { path: ['BILLING_SECRET_KEY'] })
   // Without a sender the services reject the emails.
   .refine((env) => !env.SMTP_URL || env.MAIL_FROM, { path: ['MAIL_FROM'] });
 

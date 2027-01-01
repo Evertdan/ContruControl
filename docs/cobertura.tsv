@@ -648,6 +648,9 @@ tabla	file_links	CC-003	1	planeado	Incluida en el esquema de la guía 03.
 tabla	audit_log	CC-003	1	planeado	Incluida en el esquema de la guía 03.
 tabla	notifications	CC-003	1	planeado	Incluida en el esquema de la guía 03.
 tabla	subscriptions	CC-003	1	planeado	Incluida en el esquema de la guía 03.
+tabla	subscription_consents	CC-1004	2	planeado	Permiso para el cobro de cada mes.
+tabla	subscription_payments	CC-1004	2	planeado	Cobros confirmados del plan.
+tabla	kept_billing	CC-1004	2	planeado	Permisos y cobros que se conservan de una empresa borrada.
 tabla	clients	CC-003	2	planeado	Incluida en el esquema de la guía 03.
 tabla	concepts	CC-003	2	planeado	Incluida en el esquema de la guía 03.
 tabla	quote_templates	CC-003	2	planeado	Incluida en el esquema de la guía 03.

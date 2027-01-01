@@ -1,0 +1,45 @@
+import { formatDay, todayIn } from '../../shared/dates.ts';
+import { formatMxn, mul } from '../../shared/money.ts';
+import { graceDays } from './plans.ts';
+
+const HOUR = 60 * 60 * 1000;
+export const taxRate = '0.16';
+/** What is charged each month, from the price without VAT. */
+export function withTax(price_cents: number) {
+  const tax_cents = Number(mul(BigInt(price_cents), taxRate));
+  return { tax_cents, total_cents: price_cents + tax_cents };
+}
+
+/** Whoever hires during the trial pays when it ends. Null is at once. The provider does not take a trial of less than two days, so the last ones last a little more. */
+export function firstChargeAt(trialEndsAt: string | null, now: Date): string | null {
+  if (!trialEndsAt || Date.parse(trialEndsAt) <= now.getTime()) return null;
+  const soonest = now.getTime() + 49 * HOUR;
+  return Date.parse(trialEndsAt) >= soonest ? trialEndsAt : `${new Date(soonest).toISOString().slice(0, 19)}Z`;
+}
+
+/** What the person accepts, as they read it: how much, how often, since when and how to cancel. It is saved with the consent. */
+export const consentText = (plan: { name: string; total_cents: number }, day: string): string =>
+  `Autorizo que se cobren cada mes a mi tarjeta ${formatMxn(BigInt(plan.total_cents))}, IVA incluido, por el plan ${plan.name}, desde el ${formatDay(day)}. Puedo cancelar en la app en cualquier momento y sin penalización: ya no habrá más cobros y el servicio sigue hasta el final del mes pagado.`;
+
+type Remote = { state: 'paid' | 'unpaid' | 'over'; startsAt: string; endsAt: string; cancelsAt: string | null; failedAt: string | null; endedAt: string | null };
+type Dates = { current_period_ends_at: string | null; grace_ends_at: string | null };
+/** The state of the company with this subscription. `saved` are the dates it already had: another failure does not give more days. */
+export function standingOf(remote: Remote, saved: Dates | null, now: Date): Dates & { status: 'active' | 'past_due' | 'read_only' | 'cancelled' } {
+  if (remote.state === 'over') {
+    // Whoever was already without a plan because of a debt stays so since that day.
+    const [ended, stopped] = [remote.endedAt ?? remote.endsAt, saved?.grace_ends_at];
+    return { status: 'cancelled', current_period_ends_at: stopped && Date.parse(stopped) < Date.parse(ended) ? stopped : ended, grace_ends_at: null };
+  }
+  if (remote.state === 'paid') return { status: remote.cancelsAt ? 'cancelled' : 'active', current_period_ends_at: remote.cancelsAt ?? remote.endsAt, grace_ends_at: null };
+  // The provider already opened the period that nobody paid: what was paid ended when it started.
+  const dates = saved?.grace_ends_at ? saved : { current_period_ends_at: remote.startsAt, grace_ends_at: new Date(Date.parse(remote.failedAt ?? remote.startsAt) + graceDays * 24 * HOUR).toISOString() };
+  return { ...dates, status: Date.parse(dates.grace_ends_at!) <= now.getTime() ? 'read_only' : 'past_due' };
+}
+
+type Account = Dates & { plan: string; status: string; trial_ends_at: string | null; subscription_id: string | null };
+/** When the next charge would be: with a plan, its renewal; without one, the end of the trial or, as null, at once. */
+export const nextChargeAt = (account: Account, now: Date): string | null =>
+  account.subscription_id ? account.current_period_ends_at : account.plan === 'trial' && account.status === 'trialing' ? firstChargeAt(account.trial_ends_at, now) : null;
+/** Whether the charge would come before the one that the person read. Later is not a problem. */
+export const isSooner = (charge: string | null, read: string | null): boolean => read !== null && (charge === null || Date.parse(charge) < Date.parse(read));
+export const consentDay = (charge: string | null, timezone: string, now: Date): string => todayIn(timezone, charge ? new Date(charge) : now);
