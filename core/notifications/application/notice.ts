@@ -26,8 +26,9 @@ export function noticeOf(matter: Attention, today: string): Watch | undefined {
 const where = 'Ajustes, «Datos y cierre»';
 const titles = { asked: 'Se pidió cerrar la cuenta', week: 'En una semana o menos se borran tus datos', last: 'Último aviso: tus datos se van a borrar' };
 /** Of a company that somebody asked to close. When the last two go out decides when it can be erased: `core/account/domain/schedule.ts`. Without `erases_on` nothing will be erased for now. */
-export function closingNotice(organizationId: string, { closes_at, erases_on, step }: Pick<Closing, 'closes_at' | 'erases_on' | 'step'>): Watch {
+export function closingNotice(organizationId: string, { closes_at, erases_on, step, has_started }: Pick<Closing, 'closes_at' | 'erases_on' | 'step' | 'has_started'>): Watch {
   const common = { type: 'account', entityType: 'account', entityId: organizationId } as const;
+  if (has_started) return { ...common, severity: 'critical', title: 'El borrado de los datos ya empezó', body: 'Ya no se puede cancelar el cierre de la cuenta.', period: `${closes_at}:started` };
   return {
     ...common, severity: step === 'asked' ? 'warning' : 'critical', title: titles[step], period: `${closes_at}:${step}`,
     body: erases_on

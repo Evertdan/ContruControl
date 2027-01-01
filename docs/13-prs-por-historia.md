@@ -3130,6 +3130,12 @@ Depende de: CC-1403. **Riesgo alto.**
   - Cada aviso conserva su anticipación; sin saber quién pidió el cierre, se pide de nuevo.
   - El borrado no se enciende mientras la copia esté incompleta. Apagado, ningún aviso anuncia una fecha.
 
+**PR 7. Fallas del borrado y de la copia**
+
+- **Reglas y pruebas**
+  - Un borrado que empezó no se cancela, y los archivos que quedan se buscan después.
+  - Una copia que falló no cuenta para el límite, y una que ya no existe no empieza de nuevo.
+
 ### CC-1406 · Validar el producto con uso diario
 
 Depende de: CC-1404, CC-1405.

@@ -54,20 +54,28 @@ export async function filesAfter(tx: Transaction, after: string | null, maxBytes
   return rows;
 }
 
-/** One request at a time in each company. Whether this one was already made, and how many there were in a day. */
-export async function lockExports(tx: Transaction, organizationId: string, id: string): Promise<{ isAsked: boolean; recent: number }> {
+/** How the latest task of a copy ended, or null if the queue no longer keeps it. */
+const taskState = sql`(select state::text from pgboss.job where name = 'account.export' and data ->> 'exportId' = audit_log.entity_id::text order by created_on desc limit 1)`;
+/** How many count for the day: one that failed gave nothing. */
+const recentExports = sql`count(*) filter (where created_at > now() - interval '1 day' and ${taskState} is distinct from 'failed')`;
+
+export type AskedExport = { /** It failed less than a day ago, so it can start again. */ canRestart: boolean; isWaiting: boolean };
+/** One request at a time in each company. How this one goes, if it was already made, and how many there were in a day. */
+export async function lockExports(tx: Transaction, organizationId: string, id: string): Promise<{ asked: AskedExport | undefined; recent: number }> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`export:${organizationId}`}, 0))`);
-  const { rows } = await tx.execute<{ isAsked: boolean; recent: number }>(sql`
-    select coalesce(bool_or(entity_id = ${id}), false) as "isAsked", (count(*) filter (where created_at > now() - interval '1 day'))::int as recent from audit_log where action = 'organization.export'`);
-  return rows[0]!;
+  const { rows: [count] } = await tx.execute<{ recent: number }>(sql`select (${recentExports})::int as recent from audit_log where action = 'organization.export'`);
+  const { rows: [asked] } = await tx.execute<AskedExport>(sql`
+    select coalesce(state = 'failed' and is_recent, false) as "canRestart", coalesce(state in ('created', 'retry', 'active'), false) as "isWaiting"
+    from (select ${taskState} as state, created_at > now() - interval '1 day' as is_recent from audit_log where action = 'organization.export' and entity_id = ${id}) one`);
+  return { asked, recent: count!.recent };
 }
 
-export type LastExport = { id: string; requested_at: string; is_old: boolean };
+export type LastExport = { id: string; requested_at: string; state: string | null };
 /** The latest copy that the company asked for, whoever did, and how many there were in a day. */
 export async function findLastExport(tx: Transaction): Promise<{ last: LastExport | undefined; recent: number }> {
   const { rows } = await tx.execute<LastExport & { recent: number }>(sql`
-    select entity_id as id, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as requested_at, created_at < now() - interval '7 days' as is_old,
-      (count(*) filter (where created_at > now() - interval '1 day') over ())::int as recent
+    select entity_id as id, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as requested_at, ${taskState} as state,
+      (select (${recentExports})::int from audit_log where action = 'organization.export') as recent
     from audit_log where action = 'organization.export' order by created_at desc, id desc limit 1`);
   if (!rows[0]) return { last: undefined, recent: 0 };
   const { recent, ...last } = rows[0];
@@ -77,7 +85,7 @@ export async function findLastExport(tx: Transaction): Promise<{ last: LastExpor
 /** Days to change one's mind. The database checks them again before it erases. */
 export const closingDays = 30;
 /** The moments in milliseconds: when the 30 days end, when each notice went out and the clock of now. */
-export type Asked = { name: string; timezone: string; closes_at: string | null; closes: number | null; week: number | null; last: number | null; now: number; has_requester: boolean };
+export type Asked = { name: string; timezone: string; closes_at: string | null; closes: number | null; week: number | null; last: number | null; now: number; has_requester: boolean; /** Its files may be gone already. */ has_started: boolean };
 
 const closesAt = sql`to_char((closure_requested_at + interval '30 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 const millis = (moment: SQL) => sql`(extract(epoch from ${moment}) * 1000)::float8`;
@@ -90,7 +98,7 @@ export async function findClosing(tx: Transaction, id: string, lock = false): Pr
   if (lock) await tx.execute(sql`select 1 from organizations where id = ${id} for update`);
   const { rows } = await tx.execute<Asked>(sql`
     select name, timezone, ${closesAt} as closes_at, ${millis(sql`closure_requested_at + interval '30 days'`)} as closes, ${sentAt('week')} as week, ${sentAt('last')} as last,
-      ${millis(sql`clock_timestamp()`)} as now, closure_requested_by is not null as has_requester
+      ${millis(sql`clock_timestamp()`)} as now, closure_requested_by is not null as has_requester, erasure_started_at is not null as has_started
     from organizations where id = ${id}`);
   return rows[0]!;
 }
@@ -100,10 +108,26 @@ export async function setClosing(tx: Transaction, id: string, userId: string | n
   await tx.execute(sql`update organizations set closure_requested_at = ${userId ? sql`now()` : sql`null`}, closure_requested_by = ${userId} where id = ${id}`);
 }
 
+/** From here there is no way back, whatever fails later: the database refuses to cancel it too. */
+export async function startErasing(tx: Transaction, id: string): Promise<void> {
+  await tx.execute(sql`update organizations set erasure_started_at = coalesce(erasure_started_at, now()) where id = ${id}`);
+}
+
 /** The companies whose 30 days ended. Whether each one can be erased is asked apart. */
 export async function dueToErase(db: Database): Promise<string[]> {
   const { rows } = await db.execute<{ id: string }>(sql`select id from organizations where closure_requested_at <= now() - interval '30 days' order by closure_requested_at`);
   return rows.map(({ id }) => id);
+}
+
+/** Companies already erased whose files are still looked for. */
+export async function filesToErase(db: Database): Promise<string[]> {
+  const { rows } = await db.execute<{ id: string }>(sql`select id from files_to_erase() as id`);
+  return rows.map(({ id }) => id);
+}
+
+/** Nothing was left. The database only takes it a day after the erasing, when nothing can still be arriving. */
+export async function markFilesErased(db: Database, id: string): Promise<void> {
+  await db.execute(sql`select files_erased(${id})`);
 }
 
 /** Everything of the company and its pending tasks. There is no way back. */

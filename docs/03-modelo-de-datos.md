@@ -115,10 +115,13 @@ CREATE TABLE organizations (
   closure_requested_at timestamptz,
   -- Sin esto no se borra: la constancia dice quién lo pidió.
   closure_requested_by text,
+  -- Desde aquí ya no se puede cancelar: sus archivos pueden faltar.
+  erasure_started_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   version integer NOT NULL DEFAULT 1,
-  CHECK (auto_approve_limit_cents >= 0 AND manager_approve_limit_cents >= auto_approve_limit_cents)
+  CHECK (auto_approve_limit_cents >= 0 AND manager_approve_limit_cents >= auto_approve_limit_cents),
+  CONSTRAINT erasure_needs_closure CHECK (erasure_started_at IS NULL OR (closure_requested_at IS NOT NULL AND closure_requested_by IS NOT NULL))
 );
 
 -- Acceso propio con Better Auth. Una persona no pertenece a una empresa: sin protección por filas.
@@ -1289,7 +1292,9 @@ CREATE TABLE closed_accounts (
   requested_by text NOT NULL,
   requested_by_name text,
   requested_by_email text,
-  erased_at timestamptz NOT NULL DEFAULT now()
+  erased_at timestamptz NOT NULL DEFAULT now(),
+  -- Cuándo dejaron de buscarse sus archivos: no quedaba ninguno y había pasado un día.
+  files_erased_at timestamptz
 );
 ALTER TABLE closed_accounts ENABLE ROW LEVEL SECURITY;
 
@@ -1357,6 +1362,13 @@ BEGIN
   END LOOP;
   DELETE FROM organizations WHERE id = erased;
 END $$;
+-- La app no lee `closed_accounts`: solo sabe de qué empresas, que ya no existen, faltan archivos por borrar.
+CREATE FUNCTION files_to_erase() RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT c.id FROM closed_accounts c WHERE c.files_erased_at IS NULL AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = c.id) ORDER BY c.erased_at;
+$$;
+CREATE FUNCTION files_erased(erased uuid) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  UPDATE closed_accounts SET files_erased_at = now() WHERE id = erased AND files_erased_at IS NULL AND erased_at <= now() - interval '1 day';
+$$;
 
 CREATE FUNCTION protect_closed_log() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

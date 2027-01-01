@@ -116,6 +116,7 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
   - Al cerrar se muestra qué debe conservar cada quien y por cuánto tiempo, y se confirma que ya se descargó.
   - Se avisa a los Admin al cerrar, 7 días antes y 1 día antes. Si un aviso sale tarde, el borrado se recorre para que cada uno conserve su anticipación completa. Al encender el borrado, los cierres viejos empiezan por el aviso de 7 días.
   - Sin saber quién lo pidió no se borra nada ni se anuncia: hay que pedirlo de nuevo, con otros 30 días.
+  - Cuando el borrado de una empresa empieza, ya no se puede cancelar, aunque después se apague. Sus archivos se buscan cada hora hasta que no quede ninguno y haya pasado un día.
   - Queda una constancia en `closed_accounts` con la empresa, las fechas y quién lo pidió. La app no la puede leer ni cambiar.
   - Nosotros conservamos las facturas y la contabilidad de la suscripción (5 años) y el contrato, la versión aceptada y los comprobantes de cobro (10 años). Todavía no existen en la app: el PR que los agregue debe guardarlos aparte, porque las tablas con `organization_id` se borran con la empresa.
   - El borrado sigue apagado (`ERASE_CLOSED_ACCOUNTS`) hasta que se cumplan las condiciones de la empresa que cierra. Aunque se encienda, no borra mientras a la copia le falte algo de `missingFromCopy` (`core/account/domain/copy-content.ts`). Apagado, ninguna pantalla, aviso ni registro anuncia una fecha de borrado.
