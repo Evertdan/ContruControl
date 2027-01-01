@@ -1,17 +1,24 @@
 'use client';
-import { useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useClosing } from '@/components/navigation/closing';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Badge, type Tone } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import type { IconName } from '@/components/ui/icon';
+import { Sheet } from '@/components/ui/sheet';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
+import { useIsWide } from '../../inventario/place-picker';
 import { SettingsTabs } from '../tabs';
+import { Ready, Waiting } from './back';
 import { ChangePlan } from './change-plan';
+import { Hire, PayOwed, whyNot } from './hire';
+import { forgetPaying, wentToPay } from './leave';
 import { Payments } from './payments';
 import { address, isOwed, monthly, offerOf, type Subscription, useDay } from './subscription';
 
@@ -50,23 +57,34 @@ function Hired({ one }: { one: Subscription }) {
 
 const used = (count: number, limit: number | null) => (limit === null ? `${count}, sin límite` : `${count} de ${limit}`);
 /** What the company has, how much of it is used, and the plans that there are. */
-export function Plan() {
+export function Plan({ isBack }: { isBack: boolean }) {
   const isAdmin = Boolean(permissions['organization.close'][useMember().organization.role]);
   const { status, data, reload } = useLoad<Subscription>(address);
   // What a change answered, until something newer is loaded.
   const [told, setTold] = useState<{ over: Subscription; now: Subscription }>();
   const one = told && told.over === data ? told.now : data;
   const isErasing = Boolean(useClosing().closing?.has_started);
+  const isWide = useIsWide();
+  const [chosen, setChosen] = useState<string>();
+  const [wasPaying] = useState(wentToPay);
+  useEffect(forgetPaying, []);
+  const why = one && whyNot(one);
+  const canHire = isAdmin && one && !why;
+  const offer = canHire ? one.plans.find(({ id }) => id === chosen) : undefined;
   const change = { onDone: (now: Subscription) => setTold(data && { over: data, now }), onReload: reload };
+  const isNews = isBack && isAdmin && one && (one.is_hired ? one.status === 'active' : one.can_pay);
   return (
     <Screen title="Plan y pago" back="/ajustes" needs="organization.read">
       <SettingsTabs />
       {status === undefined && !one && <LoadingList label="Cargando tu plan" />}
       {status !== undefined && !one && <LoadProblem status={status} title="No pudimos cargar tu plan" onRetry={reload} />}
-      {one && (
+      {isNews && (one.is_hired ? <Ready one={one} /> : <Waiting one={one} onLook={reload} />)}
+      {one && !isNews && (
         <>
+          {wasPaying && (!one.is_hired || isOwed(one)) && <Alert tone="info">Saliste de la página de pago y todavía no hay una confirmación. Si no terminaste, puedes intentarlo de nuevo. Si ya pagaste, espera unos minutos y vuelve a abrir esta pantalla.</Alert>}
           {told?.now === one && one.status === 'active' && <Alert tone="success">Tu plan sigue activo.</Alert>}
           <Situation one={one} />
+          {one.can_pay && isAdmin && !one.closes_at && isOwed(one) && one.first_charge_at && <PayOwed one={one} onReload={reload} />}
           {one.can_pay && isAdmin && !one.closes_at && one.is_hired && one.status === 'cancelled' && !one.read_only_since && <ChangePlan one={one} kind="keep" {...change} />}
           {one.is_hired && <Hired one={one} />}
           <section className="cc-card cc-section" aria-labelledby="usage">
@@ -91,14 +109,18 @@ export function Plan() {
                   <p><strong>{money(price_cents).replace(/\.00$/, '')}</strong> al mes + IVA</p>
                   <p>{about}</p>
                   <p className="cc-note">Hasta {users} personas y {projects === null ? 'obras sin límite' : `${projects} obras activas`}.</p>
+                  {canHire && (isWide
+                    ? <Button variant={isTrial ? 'primary' : 'secondary'} aria-haspopup="dialog" onClick={() => setChosen(id)}>Elegir {name}</Button>
+                    : <Link className={`cc-btn cc-btn--${isTrial ? 'primary' : 'secondary'}`} href={`/ajustes/plan/contratar?plan=${id}`}>Elegir {name}</Link>)}
                 </li>
               );
             })}
           </ul>
-          <p className="cc-note">Todavía no se puede contratar desde la app.</p>
+          {(why || !isAdmin) && <p className="cc-note">{why ?? 'Solo un Admin puede contratar un plan.'}</p>}
           {isAdmin && <Payments />}
           {one.can_pay && isAdmin && !isErasing && one.is_hired && one.status !== 'cancelled' && <div className="cc-row"><ChangePlan one={one} kind="cancel" {...change} /></div>}
           {one.is_hired && !one.can_pay && isAdmin && <p className="cc-note">Por ahora tampoco se puede pagar ni cancelar tu plan desde la app.</p>}
+          {isWide && offer && <Sheet open title={`Contratar ${offer.name}`} onClose={() => setChosen(undefined)}><Hire one={one} offer={offer} onReload={reload} cancel={<Button variant="secondary" onClick={() => setChosen(undefined)}>Cancelar</Button>} /></Sheet>}
         </>
       )}
     </Screen>

@@ -2276,9 +2276,9 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
 
 - **Pantallas**
   - [Plan](maquetado/png/app/AjustesPlan.png) `app/AjustesPlan`: Planes y prueba
-  - [Contratar plan](maquetado/png/app/PlanPago.png) `app/PlanPago`: Contratación con proveedor de cobros
+  - [Contratar plan](maquetado/png/app/PlanPago.png) `app/PlanPago`: Contratación con proveedor de cobros; solo con tarjeta
   - [Plan contratado](maquetado/png/app/PlanListo.png) `app/PlanListo`: Confirmación de contratación
-  - [Contratar Constructora](maquetado/png/web/WebPlanPago.png) `web/WebPlanPago`: Contratación
+  - [Contratar Constructora](maquetado/png/web/WebPlanPago.png) `web/WebPlanPago`: Contratación; solo con tarjeta
 - **Rutas**
   - `POST /api/settings/subscription/checkout`: Contratar o cambiar plan.
   - `POST /api/webhooks/billing`: Webhook con firma e idempotencia.

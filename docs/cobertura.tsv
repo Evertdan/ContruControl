@@ -55,7 +55,7 @@ pantalla	app/LogoSubir	CC-106	2	planeado	Logo; validar SVG
 pantalla	app/FirmaNueva	CC-107	1	planeado	
 pantalla	app/SesionCerrar	CC-107	2	planeado	
 pantalla	app/UsuarioDetalle	CC-104	3	planeado	Cambiar rol y obras de un miembro y ver último acceso
-pantalla	app/PlanPago	CC-1004	2	planeado	Contratación con proveedor de cobros
+pantalla	app/PlanPago	CC-1004	2	planeado	Contratación con proveedor de cobros; solo con tarjeta
 pantalla	app/PlanListo	CC-1004	2	planeado	Confirmación de contratación
 pantalla	app/PlanCancelar	CC-1004	4	planeado	Cancelar plan al fin del periodo
 pantalla	web/WebAjustes	CC-106	1,2	planeado	Régimen, dirección fiscal, IVA y validez
@@ -68,7 +68,7 @@ pantalla	web/WebLogo	CC-106	2	planeado	Logo
 pantalla	web/WebUsuarioEditar	CC-104	3	planeado	Cambiar rol y obras de un miembro
 pantalla	web/WebQuitarAcceso	CC-105	1	planeado	
 pantalla	web/WebInvitacion	CC-104	1	planeado	Reenviar invitación
-pantalla	web/WebPlanPago	CC-1004	2	planeado	Contratación
+pantalla	web/WebPlanPago	CC-1004	2	planeado	Contratación; solo con tarjeta
 pantalla	web/WebPlanCancelar	CC-1004	4	planeado	Cancelar plan al fin del periodo
 pantalla	web/WebSesionCerrar	CC-107	2	planeado	
 pantalla	web/WebFirmaNueva	CC-107	1	planeado	

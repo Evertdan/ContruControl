@@ -244,6 +244,17 @@ stateDiagram-v2
 
 Quien contrata durante la prueba queda en `active` y paga al terminarla. En `cancelled` se sigue capturando hasta el fin de lo pagado (`current_period_ends_at`).
 
+Lo que ofrece «Plan y pago» al Admin, si `can_pay`:
+
+| Estado | Acciones |
+| --- | --- |
+| Prueba, o sin plan contratado | Elegir un plan |
+| `active` | Cancelar al fin del periodo |
+| `past_due` o `read_only` con `is_hired` | Pagar lo pendiente, o cancelar en ese momento |
+| `cancelled` antes de terminar | Conservar el plan |
+
+Con el cierre de la cuenta pedido solo queda cancelar. Al volver de pagar, la pantalla dice que hay un plan solo cuando la API responde `is_hired` y `active`.
+
 En `read_only`, y en `cancelled` después de esa fecha, se consulta y exporta, pero no se captura. Lo capturado sin red antes del cambio sí se acepta. La gracia es de 7 días.
 
 ## Avisos
