@@ -129,19 +129,22 @@ stateDiagram-v2
   sent --> approved: cliente aprueba
   sent --> rejected: motivo
   rejected --> draft: corregir
+  sent --> paid: cliente aprueba una de $0
   approved --> paid: saldo en cero
+  paid --> approved: se cancela un cobro
   draft --> cancelled
   sent --> cancelled
   rejected --> cancelled
   approved --> cancelled: sin cobros
+  paid --> cancelled: solo una de $0
 ```
 
 - **Enviar** fija lo que dice la estimación: conceptos, avance, cliente y empresa. Si después cambia el presupuesto, se sigue viendo y firmando lo que se envió.
 - **Firmar** ocurre en `sent`. Cada firma guarda el hash de ese contenido. Una firma o el documento en papel no se reemplazan: hay que regresar la estimación a borrador.
 - **Aprobar** exige ambas firmas, o que un Admin suba el documento firmado en papel.
-- **Aprobar** crea la cuenta por cobrar y genera el PDF definitivo.
-- **Cancelar** libera cantidades y amortización.
-- `paid` lo decide el sistema al cobrar el total; nadie lo marca a mano. Si se cancela un cobro, regresa a `approved`.
+- **Aprobar** crea la cuenta por cobrar y genera el PDF definitivo. Si el anticipo cubre todo y el total es $0, no crea cuenta: pasa directo a `paid`.
+- **Cancelar** libera cantidades y amortización. Una pagada se cancela solo si es de $0; en las demás se cancela primero el cobro.
+- `paid` lo decide el sistema al cobrar el total o al aprobar una de $0; nadie lo marca a mano. Si se cancela un cobro, regresa a `approved`.
 
 ## Cuentas por cobrar y pagar
 

@@ -53,7 +53,15 @@ browser=$(docker run -d --rm --init -p "127.0.0.1:$port:3000" --ipc host --user 
   node node_modules/playwright/cli.js run-server --host 0.0.0.0 --port 3000)
 timeout 30 bash -c "until docker logs $browser 2>&1 | grep -q 'Listening on'; do sleep 0.5; done"
 
-ADB_PORT=$ADB_PORT MAIL_PORT=$MAIL_PORT DESKTOP_WS=ws://127.0.0.1:$port/ LAB_HOST=$LAB_HOST OUT=$out node infra/lab/evidence.mjs "${paths[@]}"
+ADB_PORT=$ADB_PORT MAIL_PORT=$MAIL_PORT DESKTOP_WS=ws://127.0.0.1:$port/ LAB_HOST=$LAB_HOST OUT=$out \
+  timeout --foreground -k 30s 15m node infra/lab/evidence.mjs "${paths[@]}" || {
+  status=$?
+  # 124: the time is over. 137: it was killed, also when it ignored the first signal.
+  if ((status == 124 || status == 137)); then
+    echo "La toma de capturas se cortó: pasó de 15 minutos o el sistema la detuvo. No se registró ni se publicó nada. Repite la prueba." >&2
+  fi
+  exit 1
+}
 # shellcheck disable=SC2016 # expanded on the lab host
 live=$("${lab[@]}" 'basename "$(readlink -f /srv/contrucontrol/current)"')
 if [[ $deployed != "deployed $live" ]] || ! kill -0 "$turn_pid" 2>/dev/null; then
