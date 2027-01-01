@@ -111,3 +111,16 @@ test('a place that someone does not reach is said without its name', async () =>
   expect(body.data.map(({ project, is_elsewhere }: Record<string, unknown>) => `${project} ${is_elsewhere}`).sort()).toEqual(['Casa de prueba false', 'null true']);
   expect([JSON.stringify(body).includes('Obra reservada'), JSON.stringify(body).includes(hidden)]).toEqual([false, false]);
 });
+
+test('a place is marked when one from an earlier day was said after it, and only then', async () => {
+  const { body: machine } = await create();
+  await run(sql`update equipment_events set occurred_on = '2026-01-20'`);
+  const move = async (version: number, project_id: string | null, occurred_on: string) => (await register(machine.id, { type: 'assignment', version, project_id, occurred_on })).body;
+  const marked = async () => (await history(machine.id)).body.data.map((one: Record<string, unknown>) => [one.occurred_on, one.is_superseded ?? false]);
+  const moved = await move(machine.version, null, '2026-01-24');
+  expect(await marked()).toEqual([['2026-01-24', false], ['2026-01-20', false]]);
+  const other = randomUUID();
+  await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${other}, organization_id, 'user', client_id, 'Otra', location, contract_cents, tax_rate, start_date, execution_days from projects where id = ${company.project}`);
+  await move(moved.version, other, '2026-01-22');
+  expect(await marked()).toEqual([['2026-01-24', true], ['2026-01-22', false], ['2026-01-20', false]]);
+});

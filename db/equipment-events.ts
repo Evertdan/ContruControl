@@ -52,11 +52,16 @@ export async function expenseOf(tx: Transaction, eventId: string): Promise<Event
   const { rows } = await tx.execute<EventExpense>(sql`select id, folio, status from transactions where source_type = 'equipment_event' and source_id = ${eventId}`);
   return rows[0] ?? null;
 }
+/** What was said last counts from its day on: it takes the place of any later move that was already written. */
+const isSuperseded = sql`exists (select 1 from equipment_events n where n.equipment_id = e.equipment_id and n.type = 'assignment' and n.occurred_on < e.occurred_on and n.created_at > e.created_at)`;
+/** The moves of a machine that no longer count. */
+export async function supersededMoves(tx: Transaction, equipmentId: string): Promise<Set<string>> {
+  const { rows } = await tx.execute<{ id: string }>(sql`select id from equipment_events e where equipment_id = ${equipmentId} and type = 'assignment' and ${isSuperseded}`);
+  return new Set(rows.map(({ id }) => id));
+}
 /** The projects where a machine was on a day, the last one first: two when it moved that day. Before its history, where it began. */
 export async function placesOn(tx: Transaction, equipmentId: string, day: string): Promise<(string | null)[]> {
-  // What was said last counts from its day on: it takes the place of any later move that was already written.
-  const history = sql`from equipment_events e where equipment_id = ${equipmentId} and type = 'assignment'
-    and not exists (select 1 from equipment_events n where n.equipment_id = e.equipment_id and n.type = 'assignment' and n.occurred_on < e.occurred_on and n.created_at > e.created_at)`;
+  const history = sql`from equipment_events e where equipment_id = ${equipmentId} and type = 'assignment' and not ${isSuperseded}`;
   const { rows } = await tx.execute<{ project_id: string | null }>(sql`
     select project_id ${history} and (occurred_on = ${day} or id = coalesce(
       (select id ${history} and occurred_on < ${day} order by occurred_on desc, created_at desc, id limit 1), (select id ${history} order by occurred_on, created_at, id limit 1)))

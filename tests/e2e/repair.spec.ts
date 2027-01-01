@@ -112,3 +112,35 @@ test('a machine says what is wrong, leads to the failure and is repaired over it
   await expect(page.getByText('Pierde agua del radiador')).toHaveCount(0);
   await expect(page).toHaveURL(/\/equipos\/q2$/);
 });
+
+test('when the project where it failed is stopped, and only then, the cost goes to another one', async ({ page }) => {
+  await repairing(page);
+  const sent: Record<string, unknown>[] = [];
+  const refusals = [{ code: 'INVALID_TRANSITION', message: 'Esta falla ya se marcó como reparada.' }, { code: 'INVALID_TRANSITION', message: 'Esta obra está detenida.', fields: { project_id: 'Elige otra obra.' } }];
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [{ id: 'p2', name: 'Remodelación López' }], next_cursor: null } }));
+  await page.route('**/failures/f1/resolve', (route) => {
+    const error = refusals[sent.push(route.request().postDataJSON()) - 1];
+    return error ? route.fulfill({ status: 409, json: { error } }) : route.fallback();
+  });
+  const other = page.getByLabel('Cargar el costo a otra obra');
+  const save = page.getByRole('button', { name: 'Guardar' });
+  await page.getByLabel('Qué se reparó').fill('Cambio de manguera');
+  await page.getByLabel('Costo con IVA').fill('1200');
+  await save.click();
+  // Somebody else repaired it: another project would not help.
+  await expect(page.getByRole('button', { name: 'Ver los datos actuales' })).toBeVisible();
+  await expect(other).toHaveCount(0);
+  await save.click();
+  await expect(other).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ver los datos actuales' })).toHaveCount(0);
+  await expect(page.getByText('El costo se registra como gasto de la obra donde falló')).toHaveCount(0);
+  expect(await legible(page)).toEqual([]);
+  await save.click();
+  await expect(page.getByText('Elige otra obra.', { exact: true })).toBeVisible();
+  expect(sent).toHaveLength(2);
+  await other.selectOption('Remodelación López');
+  await save.click();
+  await expect(page.getByText('Su costo quedó como el gasto GAS-2026-0009, que espera aprobación.')).toBeVisible();
+  expect(sent[1]).not.toHaveProperty('project_id');
+  expect(sent[2]).toEqual({ ...sent[1], project_id: 'p2' });
+});

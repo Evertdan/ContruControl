@@ -20,6 +20,7 @@ import { permissions } from '@/core/shared/permissions';
 import type { Prepared } from '@/lib/offline/photos';
 import { PhotoList } from '../../../../inventario/photos';
 import { canWork, type Equipment, type Failure, failureTypes, meterOf } from '../../../equipment';
+import { useOtherProject } from '../../../other-project';
 import { PaymentFields } from '../../../payment-fields';
 import { type Expense, Registered, useInvoice } from '../../../registered';
 
@@ -57,7 +58,7 @@ export function FailureDetail({ id, failureId }: { id: string; failureId: string
 
 /** Ends a failure. Its cost is one expense. `onClose` also reads the machine again. */
 export function RepairSheet({ one, failure, onClose }: { one: Equipment; failure: Failure; onClose: () => void }) {
-  const { busy, problem, send } = useSend();
+  const { busy, problem, send, forget } = useSend();
   const [done, setDone] = useState<{ expense: Expense }>();
   const invoice = useInvoice();
   const today = useToday();
@@ -65,15 +66,16 @@ export function RepairSheet({ one, failure, onClose }: { one: Equipment; failure
   const [files, setFiles] = useState<Prepared[]>([]);
   const [wrong, setWrong] = useState<string>();
   const cents = centsOf(cost.trim() || '0');
+  const other = useOtherProject({ problem, forget }, (cents ?? 0) > 0);
   const { fields = {} } = problem ?? {};
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setWrong(cents === undefined ? 'Escribe el costo con números.' : undefined);
-    if (cents === undefined) return;
+    if (!other.check() || cents === undefined) return;
     const said = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const paid = cents > 0 && { payment_method: said.payment_method, has_invoice: Boolean(said.has_invoice), occurred_on: said.occurred_on };
-    const saved = await send<{ expense: Expense }>('POST', `/api/equipment/${one.id}/failures/${failure.id}/resolve`, { resolution: said.resolution, total_cents: cents, meter_value: numberText(said.meter_value ?? ''), ...paid });
+    const saved = await send<{ expense: Expense }>('POST', `/api/equipment/${one.id}/failures/${failure.id}/resolve`, { resolution: said.resolution, total_cents: cents, meter_value: numberText(said.meter_value ?? ''), ...paid, ...other.said });
     if (!saved) return;
     void invoice.keep(saved.expense, cents > 0 ? files : []);
     setDone({ expense: saved.expense });
@@ -85,7 +87,7 @@ export function RepairSheet({ one, failure, onClose }: { one: Equipment; failure
         <div onClick={(event) => { if ((event.target as Element).closest('a')) onClose(); }}><Registered title="Falla reparada" id={one.id} expense={done.expense} isLost={invoice.isLost} /></div>
       ) : (
         <form className="cc-form" onSubmit={submit} noValidate>
-          {problem && <Alert tone="error" action={problem.code === 'INVALID_TRANSITION' && <Button variant="tertiary" onClick={onClose}>Ver los datos actuales</Button>}>{problem.message}</Alert>}
+          {problem && <Alert tone="error" action={problem.code === 'INVALID_TRANSITION' && !fields.project_id && <Button variant="tertiary" onClick={onClose}>Ver los datos actuales</Button>}>{problem.message}</Alert>}
           <TextAreaField label="Qué se reparó" name="resolution" rows={3} maxLength={500} error={fields.resolution} />
           <div className="cc-pair cc-pair--short cc-pair--top">
             <TextField label="Costo con IVA" inputMode="decimal" autoComplete="off" value={cost} hint="Déjalo vacío si no costó nada." error={wrong ?? fields.total_cents} onChange={(event) => setCost(event.target.value)} />
@@ -93,10 +95,11 @@ export function RepairSheet({ one, failure, onClose }: { one: Equipment; failure
           </div>
           {(cents ?? 0) > 0 && (
             <>
+              {other.field}
               <PaymentFields error={fields.payment_method} />
-              <TextField label="Fecha en que se pagó" type="date" name="occurred_on" max={today} defaultValue={today} error={fields.occurred_on} />
+              <TextField label="Fecha en que se pagó" type="date" name="occurred_on" max={today} defaultValue={today} error={fields.occurred_on} onChange={other.startAgain} />
               <Receipts title="Foto de la factura" files={files} disabled={busy} onChange={setFiles} />
-              <Alert tone="info">El costo se registra como gasto de la obra donde falló, si estaba en una.</Alert>
+              {!other.isNeeded && <Alert tone="info">El costo se registra como gasto de la obra donde falló, si estaba en una.</Alert>}
             </>
           )}
           <div className="cc-row">

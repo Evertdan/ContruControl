@@ -86,3 +86,35 @@ test('the next service of a vehicle is in kilometers, also with a decimal comma'
   await page.getByRole('button', { name: 'Guardar servicio' }).click();
   await expect.poll(() => server.sent[0]?.body).toMatchObject({ meter_value: '3000.5', next_meter: '3400' });
 });
+
+test('when the project of that day is stopped, and only then, its cost goes to another one', async ({ page }) => {
+  const server = await open(page, '/equipos/q1/servicio');
+  const other = page.getByLabel('Cargar el costo a otra obra');
+  const save = page.getByRole('button', { name: 'Guardar servicio' });
+  const stopped = 'Esta obra está detenida. Solo acepta gastos hasta el día en que se detuvo.';
+  await page.getByLabel('Qué se hizo').fill('Cambio de aceite');
+  await page.getByLabel('Costo con IVA').fill('3500');
+  await expect(other).toHaveCount(0);
+  server.problem = { code: 'INVALID_TRANSITION', message: stopped, fields: { project_id: 'Elige otra obra.' } };
+  await save.click();
+  await expect(page.getByText(stopped)).toBeVisible();
+  await expect(other).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // Another day can be of another project, and without a cost there is nothing to charge.
+  await page.getByLabel('Fecha').fill('2026-01-20');
+  await expect(other).toHaveCount(0);
+  await save.click();
+  await expect(other).toBeVisible();
+  await page.getByLabel('Costo con IVA').fill('');
+  await expect(other).toHaveCount(0);
+  await page.getByLabel('Costo con IVA').fill('3500');
+  await save.click();
+  await expect(page.getByText('Elige otra obra.', { exact: true })).toBeVisible();
+  expect(server.sent).toHaveLength(2);
+  expect(server.sent[1]!.body).not.toHaveProperty('project_id');
+  await other.selectOption('Remodelación López');
+  server.problem = undefined;
+  await save.click();
+  await expect(page.getByText('Su costo quedó como el gasto GAS-2026-0010.')).toBeVisible();
+  expect(server.sent[2]!.body).toEqual({ ...server.sent[1]!.body, project_id: 'p2' });
+});

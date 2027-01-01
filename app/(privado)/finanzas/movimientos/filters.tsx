@@ -1,14 +1,17 @@
 'use client';
 import { type FormEvent, useState } from 'react';
-import { useRecords } from '@/components/offline/sync';
+import { useOffline, useRecords } from '@/components/offline/sync';
+import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { Sheet } from '@/components/ui/sheet';
 import { useList } from '@/components/use-list';
+import { useLoad } from '@/components/use-load';
 import { expenseCategories, incomeCategories } from '@/core/finance/domain/expense';
 import { centsOf, formatMxn } from '@/core/shared/money';
 import { type Filter, noFilter } from './empty-filter';
 
+type Line = { id: string; name: string };
 type Props = { filter: Filter; seesIncome: boolean; onChange: (filter: Filter) => void };
 
 const types = [['', 'Todos'], ['income', 'Cobros'], ['expense', 'Gastos']] as const;
@@ -28,10 +31,11 @@ export function Filters(props: Props) {
 
 function FilterSheet({ filter, seesIncome, onChange, onClose }: Props & { onClose: () => void }) {
   const projects = useList<{ id: string; name: string }>('/api/projects', { limit: '100' });
-  const budgets = useRecords<{ id: string; categories: { id: string; name: string }[] }>('budget');
+  const budgets = useRecords<{ id: string; categories: Line[] }>('budget');
+  const { isUnavailable } = useOffline();
   const [project, setProject] = useState(filter.project_id);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const lines = budgets?.find(({ id }) => id === project)?.categories ?? [];
+  const kept = budgets?.find(({ id }) => id === project)?.categories;
   const apply = (one: Filter) => { onChange(one); onClose(); };
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,12 +67,8 @@ function FilterSheet({ filter, seesIncome, onChange, onClose }: Props & { onClos
             {projects.rows.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </SelectField>
         )}
-        {lines.length > 0 && (
-          <SelectField key={project} label="Partida" name="budget_category_id" defaultValue={filter.budget_category_id}>
-            <option value="">Todas</option>
-            {lines.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </SelectField>
-        )}
+        {kept && <LineField key={project} lines={kept} chosen={filter.budget_category_id} />}
+        {project && !kept && (budgets || isUnavailable) && <AskedLines key={project} projectId={project} chosen={filter.budget_category_id} />}
         <SelectField label="Categoría" name="category" defaultValue={filter.category}>
           <option value="">Todas</option>
           {Object.entries(seesIncome ? { ...expenseCategories, ...incomeCategories } : expenseCategories).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -87,5 +87,27 @@ function FilterSheet({ filter, seesIncome, onChange, onClose }: Props & { onClos
         </div>
       </form>
     </Sheet>
+  );
+}
+
+function LineField({ lines, chosen }: { lines: Line[]; chosen: string }) {
+  if (lines.length === 0) return null;
+  return (
+    <SelectField label="Partida" name="budget_category_id" defaultValue={chosen}>
+      <option value="">Todas</option>
+      {lines.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+    </SelectField>
+  );
+}
+
+/** The lines of a project that this phone did not download. */
+function AskedLines({ projectId, chosen }: { projectId: string; chosen: string }) {
+  const { status, data, reload } = useLoad<{ data: Line[] }>(`/api/projects/${projectId}/budget-categories`);
+  if (data) return <LineField lines={data.data} chosen={chosen} />;
+  if (status === undefined) return <p className="cc-note" role="status">Cargando las partidas</p>;
+  return (
+    <Alert tone="info" action={<Button variant="tertiary" onClick={reload}>Reintentar</Button>}>
+      {status === 0 ? 'Las partidas de esta obra no están guardadas en este dispositivo. Conéctate a internet para verlas.' : 'No pudimos cargar las partidas de esta obra.'}
+    </Alert>
   );
 }

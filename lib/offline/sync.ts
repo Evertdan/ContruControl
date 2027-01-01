@@ -1,4 +1,7 @@
 import { batchSize, schemaVersion, type Download, type Result } from '@/core/sync/domain/protocol';
+import { type as log } from './daily-logs.ts';
+import { type as expense } from './expenses.ts';
+import { type as order } from './orders.ts';
 import { closing, listQueue, saveResults, sendable, withDependents, type Queued } from './queue.ts';
 import { findPhoto, forgetPhoto, markPhoto, ownerOf, photoIds, type Photo } from './photos.ts';
 import { forgetCursor, readCursor, saveDownload, saveProject } from './records.ts';
@@ -72,6 +75,15 @@ export function nextBatch(ready: Queued[]): { batch: Queued[]; tooBig?: Queued |
   return { batch };
 }
 
+/** Only what the person can really do with it: the rest has no screen where it gets smaller. */
+export function tooBigMessage({ type, payload }: Pick<Queued, 'type' | 'payload'>): string {
+  if (type === expense) return 'Este gasto es demasiado grande para subirlo. Toca «Corregir gasto» y acorta la descripción.';
+  if (type === order) return 'Este pedido es demasiado grande para subirlo. Toca «Revisar pedido» y quita materiales o acorta las notas.';
+  // The other kinds of log only open from the server, which does not have this one.
+  if (type === log && payload.type === 'daily') return 'Esta bitácora es demasiado grande para subirla. Para acortarla, entra a Bitácoras, toca «Escribir la de hoy» y elige su obra y su fecha.';
+  return 'Esta captura es demasiado grande para subirla y aquí no se puede corregir. Si la descartas, se pierde lo que capturaste.';
+}
+
 /** Sends the queue in batches. If the answer never arrives, the same operations go again and the server recognizes them. */
 async function push(store: LocalStore): Promise<boolean> {
   const { userId: user_id, organizationId: organization_id } = store.account;
@@ -85,7 +97,7 @@ async function push(store: LocalStore): Promise<boolean> {
     const { batch, tooBig } = nextBatch(sendable(queue).filter(({ id }) => !later.has(id) && !held.has(id)));
     if (tooBig) {
       // It waits for the person, like one that the server refused, and the rest goes on.
-      await saveResults(store, [{ id: tooBig.id, status: 'rejected', error: { code: 'VALIDATION_FAILED', message: 'Esta captura es demasiado grande para subirla. Divídela en varias.' } }]);
+      await saveResults(store, [{ id: tooBig.id, status: 'rejected', error: { code: 'VALIDATION_FAILED', message: tooBigMessage(tooBig) } }]);
       continue;
     }
     if (batch.length === 0) return later.size === 0;
