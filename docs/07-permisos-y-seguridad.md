@@ -117,8 +117,11 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
   - Se avisa a los Admin al cerrar, 7 días antes y 1 día antes. Si un aviso sale tarde, el borrado se recorre para que cada uno conserve su anticipación completa. Al encender el borrado, los cierres viejos empiezan por el aviso de 7 días.
   - Sin saber quién lo pidió no se borra nada ni se anuncia: hay que pedirlo de nuevo, con otros 30 días.
   - Cuando el borrado de una empresa empieza, ya no se puede cancelar, aunque después se apague. Sus archivos se buscan cada hora hasta que no quede ninguno y haya pasado un día.
+  - Con la empresa se borra la cuenta de cada persona que estuvo en ella, también la que ya no trabajaba: nombre, correo, teléfono, contraseña, segundo paso, foto, firma, sesiones y teléfonos con avisos. La foto y la firma están en la base, no en el almacenamiento.
+    - Si tiene un lugar en otra empresa que existe, aunque ya no trabaje ahí, su cuenta queda completa. Una invitación que no se aceptó, pendiente o cancelada, no es un lugar: no borra la cuenta de nadie ni guarda nada de esa persona. Lo que otra empresa escribió sobre la persona es de esa empresa y no cambia.
+    - De cada persona verificada solo queda la prueba de su aceptación, en `kept_acceptances`: nombre, correo, versión, huella, fecha y dirección IP. Lo promete el punto 19 de los términos. La app no la puede leer ni cambiar. Borrarla al terminar los 10 años falta por construir.
   - Queda una constancia en `closed_accounts` con la empresa, las fechas y quién lo pidió. La app no la puede leer ni cambiar.
-  - Nosotros conservamos las facturas y la contabilidad de la suscripción (5 años) y el contrato, la versión aceptada y los comprobantes de cobro (10 años). Todavía no existen en la app: el PR que los agregue debe guardarlos aparte, porque las tablas con `organization_id` se borran con la empresa.
+  - Nosotros conservamos las facturas y la contabilidad de la suscripción (5 años) y el contrato y los comprobantes de cobro (10 años). Todavía no existen en la app: el PR que los agregue debe guardarlos aparte, porque las tablas con `organization_id` se borran con la empresa.
   - El borrado sigue apagado (`ERASE_CLOSED_ACCOUNTS`) hasta que se cumplan las condiciones de la empresa que cierra. Aunque se encienda, no borra mientras a la copia le falte algo de `missingFromCopy` (`core/account/domain/copy-content.ts`). Apagado, ninguna pantalla, aviso ni registro anuncia una fecha de borrado.
 
 ## Lista previa a cada release

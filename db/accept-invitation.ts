@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Role } from '@/core/shared/permissions';
+import { holdPerson } from './new-organization';
 import type { Transaction } from './tenant';
 
 export type FoundInvitation = {
@@ -22,9 +23,11 @@ export async function lockInvitation(tx: Transaction, hash: string, userId: stri
   return rows[0];
 }
 
-/** The link stays saved: opening it again recognizes who accepted it. */
-export async function acceptInvitation(tx: Transaction, id: string, userId: string): Promise<void> {
+/** The link stays saved: opening it again recognizes who accepted it. Answers whether the person still has an account. */
+export async function acceptInvitation(tx: Transaction, id: string, userId: string): Promise<boolean> {
+  if (!(await holdPerson(tx, userId))) return false;
   await tx.execute(sql`
     update team_members m set user_id = u.id, name = u.name, status = 'active', accepted_at = now()
     from auth_users u where u.id = ${userId} and m.id = ${id}`);
+  return true;
 }

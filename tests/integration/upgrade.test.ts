@@ -130,6 +130,9 @@ test('the newest migration runs on the previous version and keeps its data', { t
     await upTo(54);
     expect(await applied()).toBe(54);
     await client.query("insert into closed_accounts (id, name, requested_at, requested_by) values ($1, 'Empresa borrada', now(), 'user')", [day]);
+    // Before 0055, the accounts of the people stayed.
+    await upTo(55);
+    expect(await applied()).toBe(55);
     await applyMigrations(url);
     // Every use of before still counts.
     expect(await uses()).toEqual(usesBefore);
@@ -150,6 +153,8 @@ test('the newest migration runs on the previous version and keeps its data', { t
     // Its closing stays with its date and without a name, so it is not erased until somebody asks again.
     expect((await client.query('select closure_requested_at as at, closure_requested_by as who from organizations where id = $1', [org])).rows).toEqual([{ at: new Date('2026-01-10T12:00:00Z'), who: null }]);
     expect((await client.query('select erasure_started_at as started from organizations where id = $1', [org])).rows).toEqual([{ started: null }]);
+    // Nobody is erased by the change.
+    expect((await client.query('select (select count(*)::int from auth_users) as people, (select count(*)::int from kept_acceptances) as kept')).rows).toEqual([{ people: 1, kept: 0 }]);
     // Its files are looked for once more.
     expect((await client.query('select name, files_erased_at as done from closed_accounts')).rows).toEqual([{ name: 'Empresa borrada', done: null }]);
     // Nobody guesses the lines of the receipts of before.

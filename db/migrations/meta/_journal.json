@@ -386,6 +386,13 @@
       "when": 1798391519103,
       "tag": "0054_erasure_started",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798391520103,
+      "tag": "0055_erase_people",
+      "breakpoints": true
     }
   ]
 }

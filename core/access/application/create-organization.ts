@@ -37,7 +37,7 @@ export async function createOrganization(identity: Identity | null, input: unkno
   return withOrganization(database(), id, async (tx) => {
     if (await insertOrganization(tx, { id, ...company })) {
       several(userId); // only the new ones count: trying again does not
-      await addAdmin(tx, id, userId);
+      if (!(await addAdmin(tx, id, userId))) throw new AppError('UNAUTHENTICATED', 'Inicia sesión para continuar.'); // erased with their last company
       await recordChange(tx, { organizationId: id, userId, action: 'organization.update', entityType: 'organization', entityId: id, summary: `Creó la empresa ${company.name}.` });
     }
     if (!(await enterOrganization(tx, sessionId, id))) throw new AppError('IDEMPOTENCY_CONFLICT', 'No pudimos crear la empresa. Vuelve a intentarlo.');
