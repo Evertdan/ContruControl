@@ -42,7 +42,7 @@ const attend = (id: string, day: string) => run(sql`insert into attendance (id, 
 test('a worker is registered once, with the wage, the overtime and the working day', async () => {
   const id = randomUUID();
   const first = await create({ id });
-  const saved = { id, ...jose, kind: 'site', phone: '7715550121', work_hours: '8', lunch_hours: '1', status: 'active', terminated_on: null, version: 1, projects: [] };
+  const saved = { id, ...jose, kind: 'site', phone: '7715550121', work_hours: '8', lunch_hours: '1', wage_includes_rest: null, trade: null, status: 'active', terminated_on: null, version: 1, projects: [], wages: [{ starts_on: null, daily_wage_cents: 400_00, overtime_rate_cents: 50_00 }] };
   expect(first).toEqual({ status: 201, body: saved });
   expect(await create({ id })).toEqual({ status: 200, body: saved });
   expect((await create({ id, name: 'Otro' })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
@@ -64,7 +64,7 @@ test('each wrong field says what to do, and sensitive data is refused', async ()
 test('a new wage does not change the days already worked', async () => {
   const { body: worker } = await create();
   await attend(worker.id, '2026-01-13');
-  const { id, status: _s, terminated_on: _t, projects: _p, ...fields } = worker;
+  const { id, status: _s, terminated_on: _t, projects: _p, wages: _w, ...fields } = worker;
   const changed = await edit(id, { ...fields, daily_wage_cents: 450_00 });
   expect(changed).toMatchObject({ status: 200, body: { daily_wage_cents: 450_00, version: 2 } });
   expect(await run(sql`select daily_wage_cents::int as wage from attendance`)).toEqual([{ wage: 400_00 }]);
@@ -114,6 +114,7 @@ test('the list searches, separates site and office, and offers the categories in
   const first = await list('limit=2');
   expect(first.counts).toEqual({ active: 3, inactive: 0 });
   expect(first.categories).toEqual({ site: ['Ayudante', 'Oficial albañil', 'Fierrero', 'Electricista', 'Maestro de obra', 'Yesero'], office: ['Auxiliar contable'] });
+  expect(first.trades).toEqual(['mason']);
   expect(await names(`limit=2&cursor=${first.next_cursor}`)).toEqual(['miguel torres']);
   expect((await list('state=x')).error.code).toBe('VALIDATION_FAILED');
 });
@@ -126,7 +127,7 @@ test('a resident sees only who is in their projects, without wages, and changes 
   expect([data.map(({ id }: { id: string }) => id), counts.active]).toEqual([[mine.id], 1]);
   for (const shown of [data[0], (await open(mine.id)).body]) {
     expect(shown).toMatchObject({ name: 'José Martínez', pays_overtime: true, projects: [{ id: company.project, name: 'Casa de prueba' }] });
-    expect(Object.keys(shown).filter((name) => name.endsWith('_cents'))).toEqual([]);
+    expect(Object.keys(shown).filter((name) => name.endsWith('_cents') || ['wages', 'wage_includes_rest', 'trade', 'warnings'].includes(name))).toEqual([]);
   }
   expect((await open(other.id)).status).toBe(404);
   expect([(await create()).status, (await edit(mine.id, {})).status, (await move(mine.id, { status: 'unavailable' })).status]).toEqual([403, 403, 403]);
