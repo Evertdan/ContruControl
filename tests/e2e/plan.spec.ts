@@ -1,35 +1,74 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { legible } from './legible';
+import { active, cancelled, ended, enter, owed, paid, stopped, trial } from './plan';
 
-const plans = [
-  { id: 'independent', name: 'Independiente', about: 'Para quien empieza a ordenar su obra.', price_cents: 399_00, users: 2, projects: 4 }, { id: 'builder', name: 'Constructora', about: 'Para varias obras y equipo en campo.', price_cents: 1_199_00, users: 10, projects: 15 },
-  { id: 'company', name: 'Empresa', about: 'Para constructoras con más personal.', price_cents: 2_999_00, users: 30, projects: null },
-];
-const trial = { plan: 'trial', status: 'trialing', trial_days_left: 18, read_only_since: null, grace_ends_at: null, current_period_ends_at: null, limits: { users: 10, projects: 15 }, usage: { users: 3, projects: 4 }, plans };
-
-async function open(page: Page, subscription: object, role = 'admin') {
-  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
-  await page.route('**/api/settings/subscription', (route) => route.fulfill({ json: subscription }));
-  await page.goto('/ajustes/plan');
-}
-
-test('a trial says what is left, what is used and the three plans', async ({ page, isMobile }) => {
-  await open(page, trial);
+test('a trial says what is left, what is used and the three plans', async ({ page }) => {
+  await enter(page, trial);
   await expect(page.getByText('Te quedan 18 días de prueba. No se cobra nada hasta que elijas un plan.')).toBeVisible();
   await expect(page.getByText('3 de 10')).toBeVisible();
   await expect(page.getByText('4 de 15')).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Constructora' }).filter({ hasText: '$1,199 al mes + IVA' })).toContainText('Tu prueba');
   await expect(page.getByText('$2,999 al mes + IVA')).toBeVisible();
-  await expect(page.getByText('Aún no hay pagos. Aquí verás tus facturas.')).toBeVisible({ visible: !isMobile });
+  await expect(page.getByText('Aún no hay pagos. Aquí verás cada cobro confirmado.')).toBeVisible();
   expect(await legible(page)).toEqual([]);
 });
 
-test('without a plan it says that everything can still be read', async ({ page }) => {
-  await open(page, { ...trial, status: 'read_only', trial_days_left: null, read_only_since: '2026-01-10T18:00:00Z' });
-  await expect(page.getByText(/solo lectura desde el 10 ene/)).toBeVisible();
+test('without the keys of the provider nothing is offered, and it says so', async ({ page }) => {
+  for (const state of [trial, { ...active, can_pay: false }, { ...owed, can_pay: false }, { ...cancelled, can_pay: false }]) {
+    await enter(page, state);
+    await expect(page.getByText('Todavía no se puede contratar desde la app.')).toBeVisible();
+    await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+    await expect(page.locator('main').getByRole('link', { name: /Elegir/ })).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText('provisionales');
+  }
 });
 
-test('a resident does not enter', async ({ page }) => {
-  await open(page, trial, 'resident');
+test('a hired plan says when it charges, how much with VAT and what was paid', async ({ page }) => {
+  await enter(page, active, { payments: paid });
+  const plan = page.getByRole('region', { name: 'Plan Constructora' });
+  await expect(plan).toContainText('Activo');
+  await expect(plan).toContainText('19 ene 2030');
+  await expect(plan).toContainText('$1,390.84, IVA incluido');
+  const row = page.getByRole('row').filter({ hasText: '19 dic 2026' });
+  for (const part of ['$1,199.00', '$191.84', '$1,390.84', 'Pagado']) await expect(row).toContainText(part);
+  expect(await legible(page)).toEqual([]);
+});
+
+test('each other state says what happens and until when', async ({ page }) => {
+  await enter(page, owed);
+  await expect(page.getByText('No pudimos cobrar tu plan. Tienes hasta el 12 ene 2030 para ponerte al corriente; después, tu empresa queda en solo lectura.')).toBeVisible();
+  await expect(page.getByText('Próximo cobro')).toHaveCount(0);
+  await enter(page, stopped);
+  await expect(page.getByText(/solo lectura desde el 5 ene 2027.*Hay un cobro pendiente de tu plan\./)).toBeVisible();
+  await enter(page, ended);
+  await expect(page.getByText(/solo lectura desde el 20 dic 2026/)).toBeVisible();
+  await expect(page.getByText('Hay un cobro pendiente')).toHaveCount(0);
+  await enter(page, cancelled);
+  await expect(page.getByText('Tu plan está cancelado: ya no habrá más cobros. Sigue activo hasta el 19 ene 2030; después puedes consultar y descargar, pero no capturar.')).toBeVisible();
+  await enter(page, { ...cancelled, is_hired: false, read_only_since: '2026-12-20T18:00:00Z', current_period_ends_at: '2026-12-20T18:00:00Z' });
+  await expect(page.getByText(/Tu plan terminó\. Tu empresa está en solo lectura desde el 20 dic 2026/)).toBeVisible();
+});
+
+test('a manager sees the plan, but neither its payments nor what changes it; a resident does not enter', async ({ page }) => {
+  await enter(page, { ...trial, can_pay: true }, { role: 'manager' });
+  await expect(page.getByText('3 de 10')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pagos' })).toHaveCount(0);
+  await expect(page.locator('main').getByRole('button')).toHaveCount(0);
+  await enter(page, trial, { role: 'resident' });
   await expect(page.getByText('No tienes acceso a esta sección')).toBeVisible();
+});
+
+test('what does not load can be tried again, the payments apart from the plan', async ({ page }) => {
+  await enter(page, active, { payments: paid });
+  await page.route('**/api/settings/subscription/payments', (route) => route.fulfill({ status: 500, json: {} }));
+  await page.reload();
+  await expect(page.getByText('No pudimos cargar tus pagos')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Plan Constructora' })).toBeVisible();
+  await page.route('**/api/settings/subscription', (route) => route.abort());
+  await page.reload();
+  await expect(page.getByText('No pudimos cargar tu plan')).toBeVisible();
+  await expect(page.getByText('Conéctate a internet e intenta de nuevo.')).toBeVisible();
+  await page.route('**/api/settings/subscription', (route) => route.fulfill({ json: active }));
+  await page.getByRole('button', { name: 'Reintentar' }).first().click();
+  await expect(page.getByRole('region', { name: 'Plan Constructora' })).toBeVisible();
 });

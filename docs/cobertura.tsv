@@ -62,7 +62,7 @@ pantalla	web/WebAjustes	CC-106	1,2	planeado	Régimen, dirección fiscal, IVA y v
 pantalla	web/WebEquipoTrabajo	CC-104	1	planeado	Editar miembros y tabla de permisos por rol
 pantalla	web/WebInvitar	CC-104	1	planeado	Selección de obras asignadas al invitar
 pantalla	web/WebLimites	CC-603	1	planeado	Editar límites
-pantalla	web/WebPlan	CC-1004	4	planeado	
+pantalla	web/WebPlan	CC-1004	4	planeado	Cobros confirmados, también en el teléfono
 pantalla	web/WebPerfil	CC-107	1	planeado	
 pantalla	web/WebLogo	CC-106	2	planeado	Logo
 pantalla	web/WebUsuarioEditar	CC-104	3	planeado	Cambiar rol y obras de un miembro

@@ -634,6 +634,7 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-help [open] summary::after { transform: rotate(-135deg); }
 .cc-help :is(ol, ul:not([class])) { display: grid; gap: var(--cc-space-2); margin: 0; padding-inline-start: 1.25rem; }
 .cc-plans { margin: 0; padding: 0; list-style: none; }
+.cc-plans > [data-current=true] { border-color: var(--cc-primary); box-shadow: 0 0 0 1px var(--cc-primary); }
 /* The days of the logs, and one log: a phone reads it in one column, in the order of the day. */
 .cc-log-days span:nth-child(2) { justify-items: start; }
 .cc-log-day { display: grid; grid-template-columns: 13.75rem minmax(0, 1fr); gap: var(--cc-space-5); align-items: center; }
