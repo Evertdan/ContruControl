@@ -12,14 +12,19 @@ import { SelectField, TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { dayProblem, hasLaw } from '@/core/people/domain/attendance';
+import type { LaborWarning, OvertimeLimits } from '@/core/people/domain/labor';
+import { type Schedule, warningsHere, warningText } from '@/core/people/domain/labor-warnings';
 import { useAskedId } from '@/components/use-asked-id';
+import { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
 import { numberText } from '@/core/shared/number';
 import { captureList, everybodyFull, type Line } from '@/lib/offline/attendance';
-import { useDay } from './use-day';
+import { useDay, useWeek } from './use-day';
 import { type Choice, WorkerLine } from './worker-line';
 
 type Project = { id: string; name: string; status: string };
+/** Missing in what a phone downloaded before: then only the server warns. */
+type Company = { schedule?: Schedule; overtime_limits?: OvertimeLimits[] };
 type Budget = { id: string; categories: { id: string; name: string }[] };
 
 /** With what this phone downloaded, so it opens the same with and without a signal. */
@@ -41,7 +46,7 @@ export function TakeList() {
       {isUnavailable ? <Message error title="Este navegador no puede guardar tus capturas" detail="Actualízalo, o sal del modo privado, e intenta de nuevo." />
         : !store || !projects ? <LoadingList label="Preparando la lista" />
         : projects.length === 0 ? <Message title="No tienes obras en curso" detail="Cuando te asignen una, aquí pasarás lista." />
-        : saved ? <Done id={saved} onAnother={() => setSaved(undefined)} />
+        : saved ? <Done id={saved} projectId={projectId} date={date} onAnother={() => setSaved(undefined)} />
         : (
           <>
             <BroughtAt onlyWithoutSignal />
@@ -69,6 +74,8 @@ type ListProps = { projectId: string; date: string; isPast: boolean; lines: Line
 function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
   const { store, syncNow } = useOffline();
   const categories = useRecords<Budget>('budget')?.find(({ id }) => id === projectId)?.categories ?? [];
+  const { schedule, overtime_limits: limits } = useRecords<Company>('company')?.[0] ?? {};
+  const week = useWeek(date);
   // Only what this person touched: the rest follows what arrives from the server.
   const [touched, setTouched] = useState<Record<string, Choice>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -115,6 +122,14 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
     }
   }
   const isOpen = lines.some(({ is_paid }) => !is_paid);
+  function warningOf(line: Line): string | undefined {
+    const choice = choiceOf(line);
+    if (!choice || !schedule || !limits) return undefined;
+    const here = { date, day_fraction: choice.day_fraction, overtime_hours: hours.test(extraOf(choice)) ? extraOf(choice) : '0' };
+    const others = week.filter((one) => one.employee_id === line.employee_id && !(one.project_id === projectId && one.date === date));
+    const warnings = warningsHere([...others, here], [here], schedule, limits);
+    return warnings.length > 0 ? warningText(warnings) : undefined;
+  }
   return (
     <form id="list" className="cc-form" onSubmit={submit} noValidate>
       <div className="cc-day__name">
@@ -123,7 +138,7 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
       </div>
       {failure && <Alert tone="error">{failure}</Alert>}
       <ul className="cc-days" aria-label="Personal de la obra">
-        {lines.map((line) => <WorkerLine key={line.employee_id} line={line} canBeHoliday={hasLaw(date)} choice={choiceOf(line)} error={errors[line.employee_id]} categories={categories} onChange={(choice) => { setTouched((all) => ({ ...all, [line.employee_id]: choice })); setErrors({}); }} />)}
+        {lines.map((line) => <WorkerLine key={line.employee_id} line={line} canBeHoliday={hasLaw(date)} choice={choiceOf(line)} error={errors[line.employee_id]} warning={warningOf(line)} categories={categories} onChange={(choice) => { setTouched((all) => ({ ...all, [line.employee_id]: choice })); setErrors({}); }} />)}
       </ul>
       {missing > 0 && present > 0 && <p className="cc-note">{missing === 1 ? 'Falta marcar a 1 persona.' : `Falta marcar a ${missing} personas.`} Puedes guardar y completarla después.</p>}
       {asksReason && <TextField label="Motivo de la corrección" maxLength={500} value={reason} error={errors.reason} onChange={(event) => setReason(event.target.value)} />}
@@ -140,14 +155,23 @@ const outcome = {
 } as const;
 
 /** It is safe in the phone from the first moment. Here it is seen arriving to the server. */
-function Done({ id, onAnother }: { id: string; onAnother: () => void }) {
+function Done({ id, projectId, date, onAnother }: { id: string; projectId: string; date: string; onAnother: () => void }) {
   const { state, problem } = useSent(id);
   const { icon, title, detail } = outcome[state];
   return (
-    <StatePanel icon={icon} title={title} detail={state === 'refused' ? `${problem} Corrígela y guárdala de nuevo.` : detail}>
-      {state === 'conflict' && <Link className="cc-btn cc-btn--primary" href={`/personal/lista/comparar?id=${id}`}>Comparar listas</Link>}
-      <Button variant={state === 'conflict' ? 'secondary' : 'primary'} onClick={onAnother}>{state === 'refused' ? 'Corregir la lista' : 'Ver la lista'}</Button>
-      <Link className="cc-btn cc-btn--secondary" href="/inicio">Volver al inicio</Link>
-    </StatePanel>
+    <>
+      <StatePanel icon={icon} title={title} detail={state === 'refused' ? `${problem} Corrígela y guárdala de nuevo.` : detail}>
+        {state === 'conflict' && <Link className="cc-btn cc-btn--primary" href={`/personal/lista/comparar?id=${id}`}>Comparar listas</Link>}
+        <Button variant={state === 'conflict' ? 'secondary' : 'primary'} onClick={onAnother}>{state === 'refused' ? 'Corregir la lista' : 'Ver la lista'}</Button>
+        <Link className="cc-btn cc-btn--secondary" href="/inicio">Volver al inicio</Link>
+      </StatePanel>
+      {state === 'arrived' && hasLaw(date) && <Confirmed projectId={projectId} date={date} />}
+    </>
   );
+}
+
+/** The server also counts the hours that this phone does not have. Without an answer, nothing else is lost. */
+function Confirmed({ projectId, date }: { projectId: string; date: string }) {
+  const { data } = useLoad<{ employees: { employee_id: string; name: string; warnings?: LaborWarning[] }[] }>(`/api/attendance?project_id=${projectId}&date=${date}`);
+  return data?.employees.map(({ employee_id, name, warnings }) => warnings && <Alert key={employee_id} tone="warning">{warningText(warnings, name)}</Alert>);
 }

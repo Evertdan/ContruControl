@@ -91,6 +91,8 @@ En `daily_log.upsert` va solo lo que la persona agregó, cambió o quitó. Si la
 
 En `attendance.upsert` va la lista de una obra y fecha. Una lista nueva sustituye en la cola a la anterior del mismo día. Si lo guardado cambió después de lo que se vio, responde `conflict`; salvo que ese cambio haya salido de la misma cola, donde vale lo último que se capturó.
 
+El registro `company` trae `schedule`, las horas de cada día, y `overtime_limits`, las horas extra de cada año. Con ellos y las listas que tiene, el teléfono avisa sin señal si alguien pasa de un límite. No conoce las obras que la persona no ve: cuando la lista llega, el servidor confirma los avisos con todas.
+
 `reception.create` lleva `order_id` y lo que llegó. Si excede lo pedido se guarda con `needs_review`; si el pedido se canceló, responde `rejected` con el motivo. Sus fotos se envían después.
 
 `equipment_event.create` lleva `equipment_id` y los datos de la falla o del uso, y sus fotos se envían después. El teléfono lo muestra desde que se captura. Un uso que empieza antes de lo que ya marcaba el contador responde `rejected`. También uno «Sin obra» de un equipo asignado, si no lo capturó un Admin: sigue en el teléfono con su foto, y «Registrar en su obra» lo envía a la obra donde estaba ese día. Volver a enviar un uso anulado no lo recupera ni lo carga otra vez.

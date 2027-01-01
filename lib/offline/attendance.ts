@@ -29,6 +29,21 @@ export const readList = (store: LocalStore, list: ListOf): Promise<Line[]> =>
     return [...lines.values()].map((line) => ({ ...line, pays_overtime: line.pays_overtime || hasLaw(list.date), entry: mine.get(line.employee_id) ?? line.entry })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   });
 
+export type KnownHours = Pick<Entry, 'employee_id' | 'day_fraction' | 'overtime_hours'> & { project_id: string; date: string };
+/** What this phone knows that everybody worked between two dates, in every project. What waits here counts instead of what the server had. */
+export const readHours = (store: LocalStore, from: string, to: string): Promise<KnownHours[]> =>
+  store.read(['records', 'outbox'], async (stores) => {
+    const days = new Map<string, KnownHours>();
+    const add = (project_id: string, date: string, { employee_id, day_fraction, overtime_hours }: Entry) => {
+      if (date >= from && date <= to) days.set(`${project_id} ${date} ${employee_id}`, { project_id, date, employee_id, day_fraction, overtime_hours });
+    };
+    const kept: { record: SavedDay }[] = await request(stores('records').getAll(IDBKeyRange.bound(['attendance', ''], ['attendance', '\uffff'])));
+    for (const { record } of kept) add(record.project_id, record.work_date, record);
+    const waiting = ((await request(stores('outbox').getAll())) as Captured[]).filter((one) => one.type === type);
+    for (const { payload } of waiting) for (const entry of payload.entries) add(payload.project_id, payload.date, entry);
+    return [...days.values()];
+  });
+
 type Choice = Pick<Entry, 'employee_id' | 'day_fraction'> & Partial<Entry>;
 /** One touch: a full day for who is active and has nothing marked. Whoever this phone does not know to be active is marked by hand. */
 export const everybodyFull = (lines: Line[]): Choice[] => lines.filter(({ entry, status }) => !entry && status === 'active').map(({ employee_id }) => ({ employee_id, day_fraction: '1' }));

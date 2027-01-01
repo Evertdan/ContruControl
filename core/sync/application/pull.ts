@@ -16,7 +16,8 @@ import { clients } from '@/db/clients';
 import { concepts } from '@/db/concepts';
 import { logsAfter } from '@/db/daily-logs';
 import { equipmentAfter, equipmentOfProjects } from '@/db/equipment';
-import { findOrganization, organizationIds } from '@/db/organizations';
+import { readLaborRules } from '@/db/labor';
+import { findOrganization, findWorkWeek, organizationIds } from '@/db/organizations';
 import { ordersAfter } from '@/db/orders';
 import { placesAfter, placesOfProjects, readPlaces } from '@/db/places';
 import { products } from '@/db/products';
@@ -55,12 +56,14 @@ const projectsOf = (person: AuthContext) => (authorize(person, 'attendance.read'
  * fields that the role can see. A budget goes whole, with the id of its project.
  */
 const sources = {
-  // What the phone needs to warn that an expense will wait for someone.
+  // What the phone needs to warn that an expense will wait for someone, and that a list goes over the limits of the law.
   company: {
     action: 'project.read', table: 'organizations', next: async (_, { organizationId }, after) => (organizationId > after ? [organizationId] : []),
     read: async (tx, { organizationId }) => {
       const { name, tax_rate, auto_approve_limit_cents, manager_approve_limit_cents } = await findOrganization(tx, organizationId);
-      return [{ id: organizationId, name, tax_rate, auto_approve_limit_cents, manager_approve_limit_cents }];
+      const { monday_hours, tuesday_hours, wednesday_hours, thursday_hours, friday_hours, saturday_hours, sunday_hours } = await findWorkWeek(tx, organizationId);
+      const overtime_limits = (await readLaborRules(tx)).map(({ starts_on, double_hours, triple_hours }) => ({ starts_on, double_hours, triple_hours }));
+      return [{ id: organizationId, name, tax_rate, auto_approve_limit_cents, manager_approve_limit_cents, schedule: { monday_hours, tuesday_hours, wednesday_hours, thursday_hours, friday_hours, saturday_hours, sunday_hours }, overtime_limits }];
     },
   },
   client: { action: 'client.read', table: 'clients', read: (tx, _, ids) => findRecords(tx, clients, ids) },
@@ -105,8 +108,8 @@ async function changesOf(tx: Transaction, person: AuthContext, type: Type, ids: 
 const cursors = z.object({
   /** A phone that never downloaded a kind of record starts again, or it would miss the old ones. */
   kinds: z.literal(types.length),
-  /** It goes up when a record gains something that the phone needs. 2: the status of each worker of a crew. 3: whether a day was a holiday. */
-  version: z.literal(3),
+  /** It goes up when a record gains something that the phone needs. 2: the status of each worker of a crew. 3: whether a day was a holiday. 4: the hours of the company and the limits of the extra ones. */
+  version: z.literal(4),
   organization: z.string(), role: z.string(), at: z.number(), log: z.tuple([z.string().regex(/^\d{1,19}$/), z.string().regex(/^\d{1,18}$/)]),
   full: z.object({ type: z.enum(types), after: z.uuid() }).optional(),
 });
@@ -147,7 +150,7 @@ export async function pull(person: AuthContext, query: URLSearchParams, db: Data
       return answer((await inOrder(parts.filter(([type]) => allowed(type)), ([type, ids]) => changesOf(tx, person, type, ids))).flat(), null, false);
     }
 
-    const cursor: Cursor = text ? read(text, person) : { kinds: types.length, version: 3, organization: person.organizationId, role: person.role, at: Date.now(), log: await logEnd(tx), full: { type: types[0]!, after: none } };
+    const cursor: Cursor = text ? read(text, person) : { kinds: types.length, version: 4, organization: person.organizationId, role: person.role, at: Date.now(), log: await logEnd(tx), full: { type: types[0]!, after: none } };
     if (cursor.full) {
       const changes: SyncChange[] = [];
       let { type, after } = cursor.full;
