@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react';
 import { ChooseSide, type Side } from '@/components/offline/choose-side';
 import { useOffline, useRecords } from '@/components/offline/sync';
+import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { useAskedId } from '@/components/use-asked-id';
 import { Button } from '@/components/ui/button';
 import { LoadingList, Message } from '@/components/ui/states';
-import { type Entry, type Weather, weathers } from '@/core/daily-logs/domain/daily-log';
+import { changedBy, type Entry, type Weather, weathers } from '@/core/daily-logs/domain/daily-log';
 import { formatDay } from '@/core/shared/dates';
 import { compareLogs, decideLog, type LogDifference } from '@/lib/offline/daily-logs';
 import { listQueue } from '@/lib/offline/queue';
@@ -14,7 +15,6 @@ import { entryDetail } from '../entry-names';
 
 type Clash = { project_id: string; log_date: string; differences: LogDifference[] };
 type Value = LogDifference['mine'];
-const others = 'Otra persona';
 
 function sideOf(key: string, value: Value, who: string): Side {
   if (value === null) return { label: 'Quitarlo', who };
@@ -22,12 +22,13 @@ function sideOf(key: string, value: Value, who: string): Side {
   return { label: key === 'weather' ? weathers[value as Weather] : String(value), who };
 }
 const titleOf = ({ key, theirs }: LogDifference) => (key === 'weather' ? 'Clima' : key === 'workers_present' ? 'Personas en obra' : (theirs as Entry).description);
-const authorOf = ({ theirs }: LogDifference) => (typeof theirs === 'object' && theirs.author) || others;
 
 /** The same data of a log that two people changed. The entries of each one stay without asking. */
 export function CompareLogs() {
   const id = useAskedId();
   const { store, state, isUnavailable } = useOffline();
+  const { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone } = useMember().organization;
+  const [now] = useState(() => new Date());
   const projects = useRecords<{ id: string; name: string }>('project') ?? [];
   const [found, setFound] = useState<{ id: string; clash?: Clash }>();
   useEffect(() => {
@@ -49,7 +50,7 @@ export function CompareLogs() {
         : (
           <ChooseSide
             key={id} form="compare" intro="Alguien más cambió los mismos datos que tú. Elige cuál vale para cada diferencia." question="¿Cuál se queda?" missing="Elige cuál vale para cada diferencia."
-            differences={clash.differences.map((one) => ({ key: one.key, title: titleOf(one), mine: sideOf(one.key, one.mine, 'Tú'), theirs: sideOf(one.key, one.theirs, authorOf(one)) }))}
+            differences={clash.differences.map((one) => ({ key: one.key, title: titleOf(one), mine: sideOf(one.key, one.mine, 'Tú'), theirs: sideOf(one.key, one.theirs, changedBy(one.author, { now, timezone })) }))}
             decide={(base, choices) => decideLog(base, id, choices)}
           >
             {clash.differences.length === 0 && <strong>Las dos versiones coinciden</strong>}

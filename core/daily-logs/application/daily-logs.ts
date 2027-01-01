@@ -5,7 +5,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, reaches } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { changedByPhone, countPresent, deleteEntry, findLog, insertEntry, insertLog, namesOf, updateEntry, updateLog, type EntryFields, type SavedLog } from '@/db/daily-logs';
+import { changedByPhone, countPresent, deleteEntry, findLog, insertEntry, insertLog, lastChanges, namesOf, updateEntry, updateLog, type EntryFields, type SavedLog } from '@/db/daily-logs';
 import { linkPhoto, type PhotoDetails } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -85,7 +85,7 @@ async function apply(tx: Transaction, { organizationId, userId }: AuthContext, l
   const general = asked.version === log.version ? [] : [...(weather !== log.weather ? ['weather'] : []), ...(present !== log.workers_present ? ['workers_present'] : [])];
   const stale = [...general, ...[...changed, ...removed].filter((one) => saved.get(one.id)!.version !== one.version).map(({ id }) => `entry ${id}`)];
   // The queue of a phone goes in order, so it may send two captures in a row without knowing the versions of the first.
-  if (stale.length > 0 && !(deviceId && (await changedByPhone(tx, log.id, stale, { userId, deviceId })))) throw new AppError('VERSION_CONFLICT', 'Alguien más cambió esta bitácora. Elige qué datos se quedan.', undefined, log);
+  if (stale.length > 0 && !(deviceId && (await changedByPhone(tx, log.id, stale, { userId, deviceId })))) throw new AppError('VERSION_CONFLICT', 'Alguien más cambió esta bitácora. Elige qué datos se quedan.', undefined, { ...log, authors: await lastChanges(tx, log.id, stale) });
   if (changed.some((one) => one.kind !== saved.get(one.id)!.kind)) throw taken();
   if (kept.length + added.length > maxEntries) throw new AppError('VALIDATION_FAILED', invalid, { entries: `Máximo ${maxEntries} registros.` });
 
