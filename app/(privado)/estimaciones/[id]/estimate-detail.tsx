@@ -14,7 +14,7 @@ import { amortizedRate, percentOf } from '@/core/estimates/domain/progress';
 import { formatDay } from '@/core/shared/dates';
 import { measure } from '@/core/shared/measure';
 import { toPercent } from '@/core/shared/percent';
-import { type Estimate, money, statuses, taxOf } from '../estimate';
+import { type Estimate, dueOf, money, stateOf, taxOf } from '../estimate';
 import { CollectLink, Decide } from './decide';
 import { Photos } from './photos';
 import { SignatureSheet } from './signature-sheet';
@@ -37,8 +37,8 @@ export function EstimateDetail({ id, isCancelling = false }: { id: string; isCan
     </>
   );
   const footer = seesMoney && <div className="cc-row"><Button variant="secondary" onClick={print}><Icon name="upload" />Compartir</Button><CollectLink estimate={estimate} isShort /></div>;
-  const state = estimate && statuses[estimate.status];
-  const day = estimate && (estimate.status === 'approved' ? `Vence el ${formatDay(estimate.due_date)}` : `Emitida el ${formatDay(estimate.issue_date)}`);
+  const state = estimate && stateOf(estimate);
+  const day = estimate && (dueOf(estimate)?.replace('v', 'V') ?? `Emitida el ${formatDay(estimate.issue_date)}`);
   return (
     <Screen title={title} subtitle={estimate && project?.name} back="/estimaciones" needs="estimate.read" action={action} footer={footer || undefined}>
       {status === undefined && <LoadingList label="Cargando la estimación" />}
@@ -75,8 +75,9 @@ export function EstimateDetail({ id, isCancelling = false }: { id: string; isCan
   );
 }
 
-function Figures({ estimate: { status, total_cents, subtotal_cents = 0, amortization_cents = 0, amortization_rate = '0', tax_kind }, day }: { estimate: Estimate; day: string }) {
-  const { tone, icon, label } = statuses[status];
+function Figures({ estimate, day }: { estimate: Estimate; day: string }) {
+  const { total_cents, subtotal_cents = 0, amortization_cents = 0, amortization_rate = '0', tax_kind } = estimate;
+  const { tone, icon, label } = stateOf(estimate);
   const rate = amortizedRate({ subtotal_cents, amortization_cents, amortization_rate });
   return (
     <dl className="cc-figures">

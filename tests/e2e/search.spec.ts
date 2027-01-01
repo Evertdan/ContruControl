@@ -83,3 +83,13 @@ test('after too many searches it says to wait, not that something failed', async
   await expect(page.getByText('Hiciste muchas consultas seguidas. Espera unos minutos e intenta de nuevo.')).toBeVisible();
   await expect(page.getByText('Algo falló de nuestro lado.')).toHaveCount(0);
 });
+
+test('an estimate that is late says so, as in its list', async ({ page }) => {
+  await open(page);
+  const late = { ...garcia, estimates: { ...garcia.estimates, data: garcia.estimates.data.map((one) => ({ ...one, is_overdue: true })) } };
+  await page.route('**/api/search?*', (route) => route.fulfill({ json: late }));
+  await page.getByRole('searchbox').fill('garcía');
+  const found = page.getByRole('link', { name: /EST-2026-0003/ });
+  await expect(found).toContainText('Vencida');
+  await expect(found).not.toContainText('Por cobrar');
+});

@@ -4,7 +4,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, authorizeProject, permissions, reaches } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { budgetedItems, estimatedMoney, estimateItems, estimateMoments, estimates, replaceItems, signaturesOf, countEstimates, estimateStatuses, listEstimates, type EstimateItem, type EstimateSignature, type SavedEstimate } from '@/db/estimates';
+import { budgetedItems, estimatedMoney, estimateItems, estimateMoments, estimates, replaceItems, signaturesOf, countEstimates, countThisMonth, estimateStatuses, listEstimates, type EstimateItem, type EstimateSignature, type SavedEstimate } from '@/db/estimates';
 import { filesOf, linkPhoto, type LinkedFile } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { collectedAdvance, collectedOf, withheldOf } from '@/db/receivables';
@@ -42,8 +42,8 @@ export async function shown(tx: Transaction, person: AuthContext, saved: SavedEs
   const signatures = (await signaturesOf(tx, saved.id)).map(({ party, signer_name, signed_at, signature_file_id }) => ({ party, signer_name, signed_at, signature_file_id }));
   const moments = saved.status === 'draft' ? { sent_at: null, approved_at: null } : await estimateMoments(tx, saved);
   if (seesMoney(person)) return { ...saved, items, photos, signatures, ...moments };
-  const { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes } = saved;
-  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, notes, photos, signatures, ...moments, items: items.map(({ budget_item_id, name, unit, category, quantity, budget_quantity }) => ({ budget_item_id, name, unit, category, quantity, budget_quantity })) };
+  const { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, is_overdue, notes } = saved;
+  return { id, version, created_by, folio, status, status_reason, project_id, issue_date, due_date, is_overdue, notes, photos, signatures, ...moments, items: items.map(({ budget_item_id, name, unit, category, quantity, budget_quantity }) => ({ budget_item_id, name, unit, category, quantity, budget_quantity })) };
 }
 
 const textOf = (items: Progress[]) => JSON.stringify(items.map(({ budget_item_id, quantity }) => [budget_item_id, quantity]).sort());
@@ -177,13 +177,13 @@ export async function getEstimable(person: AuthContext, asked: string, query: UR
 }
 
 const filters = z.object({ status: z.enum(['all', ...estimateStatuses]).default('all'), project_id: uuid.optional(), q: z.string().trim().max(100).default('') });
-/** Each page also says how many there are in each state. A resident gets the list without the totals. */
+/** Each page also says how many there are in each state and how many are of this month. A resident gets the list without the totals. */
 export async function getEstimates(person: AuthContext, query: URLSearchParams, db: Database = database()) {
   const projectIds = authorize(person, 'estimate.read') === 'organization' ? undefined : person.projectIds;
   const page = readPage(query);
   const filter = { ...readFields(filters, Object.fromEntries(query), 'No pudimos leer esta lista. Vuelve a abrirla.'), projectIds };
   return withOrganization(db, person.organizationId, async (tx) => {
     const { data, next_cursor } = toPage(await listEstimates(tx, page, filter), page, ({ place }) => place);
-    return { data: data.map(({ place: _, total_cents, ...one }) => (seesMoney(person) ? { ...one, total_cents } : one)), next_cursor, counts: await countEstimates(tx, filter) };
+    return { data: data.map(({ place: _, total_cents, ...one }) => (seesMoney(person) ? { ...one, total_cents } : one)), next_cursor, counts: await countEstimates(tx, filter), this_month: await countThisMonth(tx, filter) };
   });
 }

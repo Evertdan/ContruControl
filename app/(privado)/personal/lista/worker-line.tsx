@@ -21,7 +21,7 @@ export function WorkerLine({ line: { employee_id: id, name, category, pays_overt
   const work = status === 'active' ? category : `${category} · ${workerStatuses[status].toLowerCase()}`;
   return (
     <li className="cc-day">
-      <div className="cc-day__name"><strong id={`name-${id}`}>{name}</strong><span className="cc-note">{is_paid ? 'Ya está pagado' : work}</span></div>
+      <div className="cc-day__name"><strong id={`name-${id}`}>{name}</strong><span className="cc-note">{is_paid ? 'Ya está en una nómina' : work}</span></div>
       <div className="cc-day__choices" role="group" aria-labelledby={`name-${id}`}>
         {days.map(([value, label, tone]) => {
           const isChosen = choice?.day_fraction === value;

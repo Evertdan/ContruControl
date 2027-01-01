@@ -71,7 +71,7 @@ export function EditBudget({ id }: { id: string }) {
         <form id="budget" className="cc-stack" onSubmit={submit} noValidate>
           <Alert tone="info">Se guarda quién cambió cada importe y el valor anterior.</Alert>
           {problem && <Alert tone="error">{wrong && `${wrong.name}: `}{problem.message}</Alert>}
-          <section className="cc-card cc-section" aria-labelledby="lines">
+          <section className="cc-card cc-section cc-results" aria-labelledby="lines">
             <div className="cc-split"><h2 id="lines">Partidas</h2><Button variant="secondary" disabled={isSaving} onClick={() => setIsAdding(true)}>Agregar partida</Button></div>
             <DataTable
               caption="Partidas del presupuesto" rows={rows} rowKey={({ id: line }) => line} empty={<Message title="Aún no hay partidas" detail="Agrega la primera para capturar su presupuesto." />}

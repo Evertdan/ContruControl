@@ -41,6 +41,17 @@ test('a signed estimate is approved and says what is left to collect', async ({ 
   expect(server.sent).toEqual([{ path: 'decide', body: { version: 3, decision: 'approved' } }]);
 });
 
+test('one that is late says it like the list, and one that is not is still to collect', async ({ page }) => {
+  const state = page.getByRole('main').locator('.cc-badge').filter({ visible: true });
+  await open(page, { status: 'approved', is_overdue: true, due_date: '2026-01-20' });
+  await expect(state).toHaveText('Vencida');
+  await expect(page.getByText('Venció el 20 ene 2026').filter({ visible: true })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await open(page, { status: 'approved', is_overdue: false });
+  await expect(state).toHaveText('Por cobrar');
+  await expect(page.getByText('Vence el 29 ene 2026').filter({ visible: true })).toBeVisible();
+});
+
 test('an exempt estimate says it in place of the VAT, and the last one does not say a rate that is not its own', async ({ page, isMobile }) => {
   await open(page, { tax_kind: 'exempt', tax_rate: '0', tax_cents: 0, amortization_cents: 20_000_00, total_cents: 17_000_00 });
   const amounts = page.getByRole('region', { name: 'Importes' });

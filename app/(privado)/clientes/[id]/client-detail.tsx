@@ -15,6 +15,7 @@ import { formatDay } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import type { Client } from '../client-form';
 import { Statement } from '../../reportes/clientes/statement';
+import { ClientAccounts } from './accounts';
 import { Contact } from './contact';
 import { ClientSummary, type Money } from './summary';
 
@@ -33,6 +34,7 @@ export function ClientDetail({ id }: { id: string }) {
   }
   const facts = client && [['Persona', client.contact_name], ['Teléfono', formatPhone(client.phone)], ['Correo', client.email], ['Ciudad', client.city], ['Dirección', client.address], ['RFC', client.rfc]].filter(([, value]) => value);
   const quote = client && canWrite && !client.archived_at && <Link className="cc-btn cc-btn--primary" href={`/cotizaciones/nueva?cliente=${id}`}><Icon name="add" />Nueva cotización</Link>;
+  const owed = summary.data?.pending_cents ?? 0;
   const since = summary.data && [`Cliente desde el ${formatDay(summary.data.client_since)}`, client?.city].filter(Boolean).join(' · ');
   const action = client && canWrite && <><Contact client={client} />{quote}</>;
   return (
@@ -43,8 +45,8 @@ export function ClientDetail({ id }: { id: string }) {
       {status !== undefined && status !== 404 && !client && <LoadProblem status={status} title="No pudimos cargar a este cliente" onRetry={reload} />}
       {client?.archived_at && <Alert tone="info" action={canWrite && <Button variant="tertiary" busy={busy} onClick={() => archive('unarchive')}>Restaurar</Button>}>Este cliente está archivado. Sus cotizaciones y obras conservan su nombre.</Alert>}
       {client && canWrite && <div className="cc-only-phone"><Contact client={client} isFilled /></div>}
-      {facts && (
-        <ClientSummary summary={summary}>
+      {client && facts && (
+        <ClientSummary summary={summary} accounts={owed > 0 && permissions['income.read'][organization.role] && <ClientAccounts client={client} pending={owed} />}>
           <section className="cc-card cc-section" aria-labelledby="contact">
             <h2 id="contact">Datos de contacto</h2>
             <dl className="cc-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

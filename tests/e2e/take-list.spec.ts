@@ -113,7 +113,8 @@ test('correcting a day that is over asks why, and a paid day does not change', a
   const phone = await open(page, [{ id: 'd1', ...jose, ...entry, is_paid: true }, { id: 'd2', ...miguel, ...entry, is_paid: false }]);
   await page.getByLabel('Fecha').fill('2026-01-24');
   await expect(day(page, 'José Martínez', 'Falta')).toBeDisabled();
-  await expect(page.getByText('Ya está pagado')).toBeVisible();
+  await expect(page.getByText('Ya está en una nómina')).toBeVisible();
+  await expect(page.getByText('Ya está pagado')).toHaveCount(0);
   await day(page, 'Raúl Gómez', 'Completo').click();
   await expect(page.getByLabel('Motivo de la corrección')).toHaveCount(0);
   await day(page, 'Miguel Torres', 'Falta').click();

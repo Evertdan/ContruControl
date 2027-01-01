@@ -19,7 +19,7 @@ async function open(page: Page, path: string, { rows = all as object[], role = '
   await page.route('**/api/estimates?*', (route) => {
     const query = new URL(route.request().url()).searchParams;
     asked.push(query);
-    return route.fulfill({ json: { data: query.get('status') === 'paid' ? [] : rows, next_cursor: null, counts: { draft: 1, sent: 1, approved: 2, rejected: 0, paid: 0, cancelled: 0 } } });
+    return route.fulfill({ json: { data: query.get('status') === 'paid' ? [] : rows, next_cursor: null, counts: { draft: 1, sent: 1, approved: 2, rejected: 0, paid: 0, cancelled: 0 }, this_month: 7 } });
   });
   await page.goto(path);
   return asked;
@@ -38,6 +38,21 @@ test('the estimates say what is left to sign and to collect', async ({ page }) =
   await expect(page.getByText('Ninguna estimación coincide')).toBeVisible();
   await page.getByLabel('Buscar por folio, obra o cliente').fill('norte');
   await expect.poll(() => asked.at(-1)!.get('q')).toBe('norte');
+});
+
+test('under the title, how many there are this month stays while the list is filtered', async ({ page }) => {
+  await open(page, '/estimaciones');
+  await expect(seen(page, '7 este mes')).toBeVisible();
+  await page.getByRole('button', { name: 'Pagadas' }).click();
+  await expect(page.getByText('Ninguna estimación coincide')).toBeVisible();
+  await expect(seen(page, '7 este mes')).toBeVisible();
+});
+
+test('each one of the list keeps its state and its date', async ({ page, isMobile }) => {
+  await open(page, '/estimaciones');
+  await expect(page.getByRole('main').locator('.cc-badge').filter({ visible: true })).toHaveText(['Por firmar', 'Por cobrar', 'Vencida', 'Borrador']);
+  if (isMobile) for (const text of ['Casa García · vence el 29 ene 2026', 'Casa García · venció el 20 ene 2026', 'Bodega Norte · 22 ene 2026']) await expect(seen(page, text)).toBeVisible();
+  else await expect(page.getByRole('row').nth(3)).toContainText('20 ene 2026Vencida');
 });
 
 test('a project has its own, and a resident sees them without amounts', async ({ page, isMobile }) => {

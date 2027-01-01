@@ -7,7 +7,10 @@ const north = { ...garcia, id: '10000000-0000-4000-8000-000000000002', name: 'Lo
 async function enter(page: Page, role = 'manager') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route('**/api/clients/*/summary', (route) => route.fulfill({ json: summary }));
+  await page.route('**/api/receivables?*', (route) => route.fulfill({ json: owed([account]) }));
 }
+const account = { id: 'r1', client_id: garcia.id, debtor_name: garcia.name, project_name: null as string | null, description: 'Estimación EST-2026-0003', due_date: '2026-01-30', total_cents: 40_044_00, pending_cents: 30_044_00, status: 'partial', due: 'later' };
+const owed = (data: object[], next_cursor: string | null = null) => ({ data, next_cursor, totals: {} });
 const summary = {
   client_since: '2025-12-03', contract_cents: 531_250_00, collected_cents: 265_000_00, withheld_cents: 625_00, pending_cents: 30_044_00, overdue_cents: 0, next_due_date: '2026-01-29',
   projects: [{ id: 'p1', name: 'Casa García', status: 'active', physical_progress: '0.38', financial_progress: '0.5', is_out_of_step: true }],
@@ -184,6 +187,41 @@ test('everything of a client is in one place, and each amount says if it has VAT
   await expect(page.getByRole('link', { name: 'COT-2025-0110' })).toHaveAttribute('href', '/cotizaciones/q1');
   await expect(seen(page, '$308,125.00')).toBeVisible();
   expect(await violations(page)).toEqual([]);
+});
+
+test('what a client owes opens account by account, without those of another with the same name', async ({ page }) => {
+  await open(page);
+  let asked = new URLSearchParams();
+  const late = { ...account, id: 'r2', description: 'Anticipo', project_name: 'Casa García', due_date: '2026-01-10', pending_cents: 10_000_00, due: 'overdue' };
+  let data = [late, { ...account, pending_cents: 20_044_00 }, { ...account, id: 'r3', client_id: north.id, description: 'Ajena' }];
+  await page.route('**/api/receivables?*', (route) => { asked = new URL(route.request().url()).searchParams; return route.fulfill({ json: owed(data) }); });
+  await page.reload();
+  const accounts = page.getByRole('region', { name: 'Cuentas por cobrar' });
+  await expect(accounts.getByRole('link', { name: 'Estimación EST-2026-0003' })).toHaveAttribute('href', '/finanzas/cobro/r1');
+  await expect(accounts.getByRole('link', { name: 'Anticipo' })).toHaveAttribute('href', '/finanzas/cobro/r2');
+  for (const text of ['Vencida', '$10,000.00', '$20,044.00']) await expect(accounts.getByText(text, { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(accounts.getByRole('link')).toHaveCount(2);
+  expect(Object.fromEntries(asked)).toEqual({ q: garcia.name, view: 'pending' });
+  expect(await violations(page)).toEqual([]);
+  // An account keeps the name that the client had: if they do not add up, the whole list is offered.
+  data = [late];
+  await page.reload();
+  await expect(accounts.getByRole('link', { name: 'Ver todas las cuentas' })).toHaveAttribute('href', '/finanzas/cobro');
+});
+
+test('the accounts of a client say that they did not load, and are not asked for when nothing is owed', async ({ page }) => {
+  await open(page);
+  let asked = 0;
+  await page.route('**/api/receivables?*', (route) => { asked += 1; return asked === 1 ? route.abort() : route.fulfill({ json: owed([account]) }); });
+  await page.reload();
+  await expect(page.getByText('No pudimos cargar sus cuentas')).toBeVisible();
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('link', { name: 'Estimación EST-2026-0003' })).toBeVisible();
+  await page.route('**/api/clients/*/summary', (route) => route.fulfill({ json: { ...summary, pending_cents: 0, next_due_date: null } }));
+  await page.reload();
+  await expect(seen(page, 'Con el IVA de cada obra').or(seen(page, 'con el IVA de cada obra')).first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Cuentas por cobrar' })).toHaveCount(0);
+  expect(asked).toBe(2);
 });
 
 const open = async (page: Page, changes: object = {}) => {
