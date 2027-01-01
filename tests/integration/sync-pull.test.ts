@@ -85,7 +85,10 @@ test('the first download brings everything in pages, and then only what changed'
   await expect.poll(async () => (await run(sql`select bool_and(xid < pg_snapshot_xmin(pg_current_snapshot())) as ended from change_log`)).rows[0]!.ended, { timeout: 15_000 }).toBe(true);
   const first = await sync(undefined, '2');
   const types = first.changes.map(({ type }) => type);
-  expect(first.changes[0]).toEqual({ type: 'company', id: company.id, operation: 'upsert', record: { id: company.id, name: 'Constructora ficticia', tax_rate: '0.16', auto_approve_limit_cents: 200_000, manager_approve_limit_cents: 2_000_000 } });
+  expect(first.changes[0]).toEqual({ type: 'company', id: company.id, operation: 'upsert', record: { id: company.id, name: 'Constructora ficticia', tax_rate: '0.16', auto_approve_limit_cents: 200_000, manager_approve_limit_cents: 2_000_000,
+    // What the list needs to warn without a signal: no wage goes with it.
+    schedule: { monday_hours: '8', tuesday_hours: '8', wednesday_hours: '8', thursday_hours: '8', friday_hours: '8', saturday_hours: '6', sunday_hours: '0' },
+    overtime_limits: [['2027', 9], ['2028', 10], ['2029', 11], ['2030', 12]].map(([year, double_hours]) => ({ starts_on: `${year}-01-01`, double_hours, triple_hours: 4 })) } });
   expect(['client', 'concept', 'quote_template', 'quote', 'project', 'budget'].map((type) => types.filter((one) => one === type).length)).toEqual([4, 1, 1, 1, 1, 1]);
   expect(first.changes.filter(({ type }) => type.startsWith('quote'))).toMatchObject([{ record: { items: [{ concept_id: concept }] } }, { record: { items: [] } }]);
   expect(first.projects).toEqual([company.project]);
@@ -227,8 +230,8 @@ test('the phone keeps who is in each list and the last lists, without wages', as
   const of = (type: string) => changes.filter((one) => one.type === type);
   expect(of('crew')).toEqual([{ type: 'crew', id: company.project, operation: 'upsert', record: { id: company.project, employees: [{ employee_id: ana, name: 'Ana', category: 'Fierrero', pays_overtime: true, status: 'active' }] } }]);
   expect(of('attendance')).toEqual([expect.objectContaining({ id: mine, record: expect.objectContaining({ project_id: company.project, employee_id: ana, name: 'Ana', day_fraction: '0.5', version: 1, is_paid: false, is_holiday: false }) })]);
-  // A phone from before there were holidays downloads everything again.
-  const old = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(cursor, 'base64url').toString()), version: 2 })).toString('base64url');
+  // A phone from before the limits of the extra hours downloads everything again.
+  const old = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(cursor, 'base64url').toString()), version: 3 })).toString('base64url');
   expect((await pull({ cursor: old })).body.error.code).toBe('CURSOR_EXPIRED');
   // As a whole value: a random id may have the same digits inside.
   expect(JSON.stringify([of('crew'), of('attendance')])).not.toMatch(/wage|rate|[:"](43210|5432)[",}\]]/);

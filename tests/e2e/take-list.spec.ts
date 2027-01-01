@@ -10,10 +10,10 @@ const save = (page: Page) => page.getByRole('button', { name: 'Guardar lista' })
 const day = (page: Page, name: string, label: string) => page.getByRole('group', { name }).getByRole('button', { name: label });
 
 /** A resident with the crew downloaded. `saved` are the days that the server already has. */
-async function open(page: Page, saved: object[] = [], employees = [jose, miguel, raul], today = '2026-01-28') {
+async function open(page: Page, saved: object[] = [], employees = [jose, miguel, raul], today = '2026-01-28', more: [string, { id: string }][] = []) {
   await page.clock.setFixedTime(new Date(`${today}T18:00:00Z`));
-  const phone = { isOffline: false, sent: [] as { date: string; reason: string | null; entries: Record<string, unknown>[] }[], answer: { status: 'applied' } as object };
-  const records = [['project', garcia], ['budget', { id: garcia.id, categories: [walls], items: [] }], ['crew', { id: garcia.id, employees }], ...saved.map((one) => ['attendance', one])] as [string, { id: string }][];
+  const phone = { isOffline: false, sent: [] as { date: string; reason: string | null; entries: Record<string, unknown>[] }[], answer: { status: 'applied' } as object, confirmed: [] as object[] };
+  const records = [['project', garcia], ['budget', { id: garcia.id, categories: [walls], items: [] }], ['crew', { id: garcia.id, employees }], ...saved.map((one) => ['attendance', one]), ...more] as [string, { id: string }][];
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
   await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } })));
   await page.route('**/api/sync/push', (route) => {
@@ -22,6 +22,7 @@ async function open(page: Page, saved: object[] = [], employees = [jose, miguel,
     phone.sent.push(...operations.map(({ payload }: { payload: object }) => payload));
     return route.fulfill({ json: { results: operations.map(({ id, payload }: { id: string; payload: { id: string } }) => ({ id, record: { id: payload.id, version: 1 }, ...phone.answer })) } });
   });
+  await page.route('**/api/attendance?*', (route) => route.fulfill({ json: { employees: phone.confirmed } }));
   await page.goto('/personal/lista');
   await expect(page.getByRole('group', { name: 'José Martínez' })).toBeVisible();
   return phone;
@@ -205,4 +206,37 @@ test('two lists that only disagree about the holiday are compared by its name', 
   await page.getByRole('button', { name: 'Guardar decisión' }).filter({ visible: true }).click();
   await page.waitForURL('**/pendientes');
   await expect.poll(() => phone.sent.at(-1)!.entries[0]).toMatchObject({ day_fraction: '0', is_holiday: true, version: 4 });
+});
+
+const company: [string, { id: string }] = ['company', { id: 'a', schedule: { monday_hours: '8', tuesday_hours: '8', wednesday_hours: '8', thursday_hours: '8', friday_hours: '8', saturday_hours: '6', sunday_hours: '0' }, overtime_limits: [{ starts_on: '2027-01-01', double_hours: 9, triple_hours: 4 }] } as { id: string }];
+
+test('the list warns without a signal of what goes over the limits, saves it anyway, and the server confirms it', async ({ page }) => {
+  const day4 = (date: string, overtime_hours: string, project_id = garcia.id) => ({ id: date, ...jose, project_id, work_date: date, version: 1, day_fraction: '1', overtime_hours, entry_time: null, exit_time: null, budget_category_id: null, is_paid: false });
+  const phone = await open(page, [day4('2027-01-04', '4'), day4('2027-01-05', '4', 'nave'), day4('2027-01-06', '3'), day4('2027-01-07', '1')], [jose, miguel, raul], '2027-01-08', [company]);
+  phone.isOffline = true;
+  const warning = page.getByRole('listitem').filter({ hasText: 'José Martínez' }).getByRole('status');
+  await day(page, 'José Martínez', 'Completo').click();
+  await expect(warning).toHaveCount(0);
+  await page.getByText('Horas extra y partida').click();
+  await page.getByLabel('Horas extra', { exact: true }).fill('2');
+  await expect(warning).toHaveText('Pasa de 4 días con horas extra en la semana y 13 horas extra en la semana. Puedes guardar: lo que se trabajó se paga.');
+  await page.getByLabel('Horas extra', { exact: true }).fill('4,5');
+  await expect(warning).toContainText('Pasa de 4 horas extra en el día, 12 horas de trabajo en el día, 4 días con horas extra en la semana y 13 horas extra en la semana.');
+  expect(await violations(page)).toEqual([]);
+  await save(page);
+  await expect(page.getByText('Guardada en este dispositivo')).toBeVisible();
+  // The day before, the warning counts what waits in this phone.
+  await page.getByRole('button', { name: 'Ver la lista' }).click();
+  await page.getByLabel('Fecha').fill('2027-01-07');
+  await expect(warning).toContainText('Pasa de 4 días con horas extra');
+  await page.getByLabel('Fecha').fill('2027-01-08');
+  phone.isOffline = false;
+  // What only the server knows, like the hours in a project that is not in this phone.
+  phone.confirmed = [{ ...miguel, saved: null, warnings: [{ code: 'overtime_day', date: '2027-01-08' }] }, { ...raul, saved: null }];
+  await day(page, 'Miguel Torres', 'Completo').click();
+  await save(page);
+  await expect(page.getByText('Lista guardada')).toBeVisible();
+  await expect(page.getByText('Miguel Torres pasa de 4 horas extra en el día.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  expect(phone.sent.at(-1)!.entries.find(({ employee_id }) => employee_id === jose.employee_id)).toMatchObject({ overtime_hours: '4.5' });
 });
