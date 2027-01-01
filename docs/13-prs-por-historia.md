@@ -3142,6 +3142,14 @@ Depende de: CC-1403. **Riesgo alto.**
   - Con el borrado apagado, ninguna pantalla promete una fecha.
   - La pantalla dice qué trae la copia y qué no, y pide sincronizar los teléfonos antes de cerrar.
 
+**PR 9. Borrar también las cuentas de las personas**
+
+- **Tablas**
+  - `kept_acceptances`: La prueba de que cada persona borrada aceptó los términos.
+- **Reglas y pruebas**
+  - Con la empresa se va la cuenta de quien no esté en otra, también si ya no trabajaba. Una invitación que no se aceptó no borra a nadie.
+  - Quien entra a otra empresa durante el borrado se queda.
+
 ### CC-1406 · Validar el producto con uso diario
 
 Depende de: CC-1404, CC-1405.

@@ -32,7 +32,7 @@ export async function accept(identity: Identity | null, token: string, db: Datab
       if (found.is_expired) throw invalid();
       if (!found.is_for_me) throw new AppError('FORBIDDEN', 'Esta invitación es para otro correo. Cierra la sesión y entra con el correo que la recibió.');
       if (found.has_other) throw new AppError('VALIDATION_FAILED', 'Ya tienes un lugar en esta empresa con otro correo. Pide a tu Admin que lo revise.');
-      await acceptInvitation(tx, found.id, userId);
+      if (!(await acceptInvitation(tx, found.id, userId))) throw new AppError('UNAUTHENTICATED', 'Entra o crea tu cuenta para aceptar la invitación.'); // erased with their last company
       await recordChange(tx, { organizationId, userId, action: 'team.manage', entityType: 'organization', entityId: organizationId, summary: `Aceptó la invitación como ${roleNames[found.role]}.` });
     }
     if (sessionId) await enterOrganization(tx, sessionId, organizationId);

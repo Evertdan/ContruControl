@@ -32,8 +32,9 @@ const columns: Column<Rule>[] = [
 const erased = [
   'Durante 30 días todo sigue funcionando y puedes cancelar el cierre.',
   'Después se borra todo lo que capturó la empresa: clientes, cotizaciones, obras, dinero, personal, inventario, fotos y documentos. Nadie lo puede recuperar.',
+  'También se borran las cuentas de las personas que no estén en otra empresa.',
   'Las copias de seguridad desaparecen en otros 30 días como máximo.',
-  'Queda una constancia con el nombre de la empresa, la fecha y quién lo pidió.',
+  'Queda una constancia con el nombre de la empresa, la fecha y quién lo pidió, y la aceptación de los términos de cada persona borrada.',
   'Avisamos a los Admin al cerrar, 7 días antes y 1 día antes del borrado.',
 ];
 /** With the erasing off: nothing here may promise a date. */

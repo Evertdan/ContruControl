@@ -437,10 +437,14 @@ test('files that stay after the company is gone are erased later, for a day', as
 });
 
 test('once the erasing began nobody cancels it, even with the switch off, and it goes on when it is on', async () => {
+  const admin = await signIn(company, 'admin');
+  await db.execute(sql`insert into auth_users (id, name, email, email_verified, phone, terms_version, terms_accepted_at) values (${admin.userId}, 'Persona ficticia', ${`${admin.userId}@ejemplo.test`}, true, '7715550100', '1', now())`);
+  const hasAccount = async () => (await db.execute(sql`select 1 from auth_users where id = ${admin.userId}`)).rows.length === 1;
   await ripen();
   const real = fileServices();
   await eraseClosedAccounts({ ...real, storage: { ...real.storage, eraseAll: async (id: string) => { await real.storage.eraseAll(id); throw new Error('crash'); } } });
   expect(await exists(company.id)).toBe(true);
+  expect(await hasAccount()).toBe(true); // the people wait for the files
   vi.stubEnv('ERASE_CLOSED_ACCOUNTS', '');
   expect((await keep()).status).toBe(409);
   expect(await state()).toMatchObject({ can_cancel: false });
@@ -451,6 +455,7 @@ test('once the erasing began nobody cancels it, even with the switch off, and it
   vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
   await eraseClosedAccounts();
   expect(await exists(company.id)).toBe(false);
+  expect(await hasAccount()).toBe(false);
 });
 
 test('a copy that failed does not count for the day, and one that is gone does not start again for free', async () => {

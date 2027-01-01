@@ -32,7 +32,7 @@ export function closingNotice(organizationId: string, { closes_at, erases_on, st
   return {
     ...common, severity: step === 'asked' ? 'warning' : 'critical', title: titles[step], period: `${closes_at}:${step}`,
     body: erases_on
-      ? `Desde el ${formatDay(erases_on)} se borra todo lo que capturó la empresa. Descarga tu copia o cancela el cierre en ${where}.`
+      ? `Desde el ${formatDay(erases_on)} se borra todo lo que capturó la empresa, y las cuentas de las personas que no estén en otra. Descarga tu copia o cancela el cierre en ${where}.`
       : `La cuenta queda en proceso de cierre. Por ahora no se borra nada: conservamos los datos y solo se borrarán después de un nuevo aviso. Puedes cancelar el cierre cuando quieras en ${where}.`,
   };
 }

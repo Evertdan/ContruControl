@@ -15,11 +15,18 @@ export async function savedOrganization(tx: Transaction, { id, name, rfc, tax_re
   return rows[0]!;
 }
 
-/** The first member is who creates the company, with the verified email of their account. */
-export async function addAdmin(tx: Transaction, organizationId: string, userId: string): Promise<void> {
+/** Before giving a person a place: who erases their last company waits, and sees it. False when their account is already gone. */
+export async function holdPerson(tx: Transaction, userId: string): Promise<boolean> {
+  return (await tx.execute(sql`select 1 from auth_users where id = ${userId} for key share`)).rows.length === 1;
+}
+
+/** The first member is who creates the company, with the verified email of their account. Answers whether they still have one. */
+export async function addAdmin(tx: Transaction, organizationId: string, userId: string): Promise<boolean> {
+  if (!(await holdPerson(tx, userId))) return false;
   await tx.execute(sql`
     insert into team_members (id, organization_id, created_by, user_id, email, name, role, status, accepted_at)
     select gen_random_uuid(), ${organizationId}, id, id, email, name, 'admin', 'active', now() from auth_users where id = ${userId}`);
+  return true;
 }
 
 /** From now on this session works in that company. Answers whether the person belongs to it. */

@@ -13,7 +13,7 @@ async function open(page: Page, { state = on, role = 'admin', path = '/ajustes/c
   await page.goto(path);
 }
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
-const promise = /borran? (todo|todos|desde)|Desde el|30 días/;
+const promise = /borran? (todo|todos|desde|las cuentas)|Desde el|30 días/;
 const notice = (page: Page) => page.getByText('Se pidió cerrar la cuenta de esta empresa.');
 
 test('closing explains, offers the copy, asks for the name and can be taken back', async ({ page }) => {
@@ -28,6 +28,8 @@ test('closing explains, offers the copy, asks for the name and can be taken back
   await expect(page.getByRole('button', { name: 'Pedir una copia' })).toBeVisible();
   await expect(page.getByText('No incluye los PDF que hace la app: cotizaciones, estimaciones, recibos de pago, bitácoras, pedidos, recibos de cobro y reportes. Descárgalos desde cada pantalla.')).toBeVisible();
   await expect(page.getByText(/sincroniza los teléfonos de tu equipo/)).toBeVisible();
+  await expect(page.getByText('También se borran las cuentas de las personas que no estén en otra empresa.')).toBeVisible();
+  await expect(page.getByText(/la aceptación de los términos de cada persona borrada/)).toBeVisible();
   expect(await violations(page)).toEqual([]);
 
   let answer: { status?: number; json: object } = { status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Confirma el cierre de la cuenta.', fields: { has_downloaded: 'Confirma que ya descargaste lo que debes conservar.', name: 'Escribe el nombre de la empresa como aparece en tu cuenta.' } } } };
