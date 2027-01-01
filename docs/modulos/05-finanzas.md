@@ -202,7 +202,8 @@ El módulo de Finanzas es el centro de control monetario de ContruControl:
 | Mano de obra | 👷 | Nómina, destajo |
 | Equipos/Herramienta | 🔧 | Compra/renta de herramientas |
 | Renta de maquinaria | 🚜 | Renta de equipos pesados |
-| Transporte | 🚚 | Fletes, gasolina |
+| Combustible | ⛽ | Gasolina y diésel que no se cargan en la ficha de un equipo |
+| Transporte | 🚚 | Fletes |
 | Permisos | 📋 | Licencias, trámites |
 | Servicios | ⚡ | Luz, agua, teléfono |
 | Subcontratos | 🏗️ | Trabajos especializados |

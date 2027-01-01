@@ -123,3 +123,20 @@ test('cancelling returns exactly what was charged, also before this rule', async
   await cancel(id);
   expect(await costs()).toEqual([-4_000_00, -3_480_00, 3_480_00, 4_000_00]);
 });
+
+test('fuel that was not loaded in a machine never recovers its VAT in cash, nor does what corrects it', async () => {
+  const fuel = { category: 'fuel', description: 'Gasolina de la camioneta' };
+  await spend(580_00, { ...fuel, payment_method: 'debit_card' });
+  expect(await costs()).toEqual([500_00]);
+  let { id } = await spend(580_00, { ...fuel, payment_method: 'cash' });
+  expect(await costs()).toEqual([500_00, 580_00]);
+  // It is its category that says it: with another one, it is any expense.
+  for (const [category, cents] of [['fuel', 580_00], ['transport', 500_00]] as const) {
+    ({ id } = await (await REQUEST(post({ version: (await open(id)).version, wrong: 'amount' }), on(id))).json());
+    expect((await RESUBMIT(post({ version: 1, ...bought(580_00, { ...fuel, category, payment_method: 'cash' }) }), on(id))).status).toBe(200);
+    expect(await foreseen(id), category).toEqual([cents, cents]);
+    const before = (await costs()).reduce<number>((sum, one) => sum + Number(one), 0);
+    expect((await DECIDE(post({ version: 2, decision: 'approved' }), on(id))).status).toBe(200);
+    expect((await costs()).reduce<number>((sum, one) => sum + Number(one), 0) - before, category).toBe(cents);
+  }
+});

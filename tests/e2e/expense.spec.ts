@@ -51,6 +51,10 @@ test('an expense is saved without a signal, says who approves it and leaves when
   await expect(isLost).toBeVisible();
   await page.getByLabel('¿Cuánto pagaste?').fill('2,000.00');
   await expect(isLost).toBeHidden();
+  // Fuel has no limit: in cash it is always lost.
+  await page.getByRole('radio', { name: 'Combustible' }).check();
+  await expect(page.getByText('Combustible en efectivo: el IVA no se recupera y se suma al costo.')).toBeVisible();
+  await page.getByRole('radio', { name: 'Renta de maquinaria' }).check();
   await page.getByLabel('¿Cuánto pagaste?').fill('3,480.00');
   await expect(isLost).toBeVisible();
   expect(await violations(page)).toEqual([]);

@@ -129,7 +129,7 @@ export async function addExpense(tx: Transaction, person: AuthContext, { id, typ
   const author = { organizationId, userId, projectId: asked.project_id ?? undefined };
   const summary = `Registró el gasto ${folio}: ${asked.description}.`;
   const { record } = source ? await createRecord(tx, payments, author, id, { ...fields, ...source }, summary) : await createRecord(tx, expenses, author, id, fields, summary);
-  if (record.status === 'approved' && project) await chargeProject(tx, author, record, { tax_kind: project.tax_kind, is_fuel });
+  if (record.status === 'approved' && project) await chargeProject(tx, author, record, { tax_kind: project.tax_kind, is_fuel: is_fuel || asked.category === 'fuel' });
   return record as unknown as Expense;
 }
 

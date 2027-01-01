@@ -5,7 +5,7 @@ import { Alert } from '@/components/ui/alert';
 import { SelectField, TextField } from '@/components/ui/field';
 import { expenseCategories, paymentMethods } from '@/core/finance/domain/expense';
 import type { ExpenseDraft } from '@/core/finance/domain/expense-draft';
-import { cashLimitCents } from '@/core/shared/cost-vat';
+import { recoversVat } from '@/core/shared/cost-vat';
 import { centsOf, formatMxn, splitTaxIncluded } from '@/core/shared/money';
 
 export type Project = { id: string; name: string; status: 'active' | 'suspended' | 'completed' | 'cancelled' };
@@ -24,7 +24,8 @@ export function ExpenseFields({ draft, errors, today, projects, needsProject, no
   const total = centsOf(draft.total) ?? 0;
   const tax = company && total > 0 ? splitTaxIncluded(BigInt(total), company.tax_rate).tax : undefined;
   // The server decides it with the same limit when the expense is approved.
-  const losesTax = draft.has_invoice && draft.payment_method === 'cash' && total > cashLimitCents;
+  const isFuel = draft.category === 'fuel';
+  const losesTax = draft.has_invoice && total > 0 && !recoversVat({ tax_kind: 'general', has_invoice: true, payment_method: draft.payment_method, total_cents: total, is_fuel: isFuel });
   const lines = budgets?.find(({ id: project }) => project === draft.project_id)?.categories ?? [];
   const text = (name: 'total' | 'description' | 'occurred_on') => ({ value: draft[name], error: errors[name], onChange: (event: { target: { value: string } }) => change({ [name]: event.target.value }) });
   const choice = (name: 'project_id' | 'payment_method' | 'budget_category_id') => ({ value: draft[name], error: errors[name], onChange: (event: { target: { value: string } }) => change({ [name]: event.target.value, ...(name === 'project_id' && { budget_category_id: '' }) }) });
@@ -45,7 +46,7 @@ export function ExpenseFields({ draft, errors, today, projects, needsProject, no
           <option value="">{needsProject ? 'Elige una obra' : 'Sin obra'}</option>
           {projects.toSorted((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || a.name.localeCompare(b.name, 'es-MX')).map((one) => <option key={one.id} value={one.id}>{one.name}{stopped[one.status]}</option>)}
         </SelectField>
-        <SelectField label="Forma de pago" hint={losesTax ? 'Más de $2,000 en efectivo: el IVA no se recupera y se suma al costo.' : undefined} {...choice('payment_method')}>
+        <SelectField label="Forma de pago" hint={losesTax ? `${isFuel ? 'Combustible' : 'Más de $2,000'} en efectivo: el IVA no se recupera y se suma al costo.` : undefined} {...choice('payment_method')}>
           {Object.entries(paymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </SelectField>
       </div>

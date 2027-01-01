@@ -67,7 +67,7 @@ erDiagram
 | Regreso de obra a bodega | No | Sí, en negativo | No |
 | Existencia inicial en obra | No | Solo si aún no estaba en sus gastos | No |
 | Consumo dentro de la obra | No | No, ya se cargó al entrar | No |
-| Pago a proveedor | Salida | No | Reduce `payables` |
+| Pago a proveedor | Salida | Solo el IVA que no se recupera, si la cuenta es de una obra General | Reduce `payables` |
 | Adelanto a trabajador | Salida | No | Saldo del trabajador |
 | Cierre de prenómina | No | Sí, importe bruto por obra y partida | No |
 | Pago de prenómina | Salida, importe neto | No | No |
