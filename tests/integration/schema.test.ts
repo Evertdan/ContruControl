@@ -83,7 +83,8 @@ test('who is asking is read once in each query, and not once in each row, also i
 });
 
 test('every protection against deleting lets a closed company be erased', async () => {
-  const { rows } = await admin.query(`select tgrelid::regclass::text, tgname from pg_trigger where not tgisinternal and tgtype & 8 = 8 and tgrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace) and pg_get_triggerdef(oid) not like '%WHEN ((NOT is_erasing()))%'`);
+  // Two act on purpose while it is erased: one keeps the billing records apart, the other stops if the plan is still charged.
+  const { rows } = await admin.query(`select tgrelid::regclass::text, tgname from pg_trigger where not tgisinternal and tgname not in ('keep_billing', 'alive_plan') and tgtype & 8 = 8 and tgrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace) and pg_get_triggerdef(oid) not like '%WHEN ((NOT is_erasing()))%'`);
   expect(rows).toEqual([]);
 });
 

@@ -5,7 +5,7 @@ import type { Transaction } from './tenant';
 
 /** What a company takes with it, with the name of each file. A test fails if a new table is in neither list. */
 export const exported = {
-  organizations: 'Empresa', team_members: 'Equipo', subscriptions: 'Suscripción', files: 'Archivos', file_links: 'Archivos por registro', audit_log: 'Actividad', notifications: 'Avisos',
+  organizations: 'Empresa', team_members: 'Equipo', subscriptions: 'Suscripción', subscription_consents: 'Permisos de cobro', subscription_payments: 'Pagos del plan', files: 'Archivos', file_links: 'Archivos por registro', audit_log: 'Actividad', notifications: 'Avisos',
   clients: 'Clientes', concepts: 'Conceptos', quote_templates: 'Plantillas', quote_template_items: 'Conceptos de plantillas', quotes: 'Cotizaciones', quote_items: 'Conceptos de cotizaciones', quote_share_links: 'Enlaces de cotizaciones',
   projects: 'Obras', project_members: 'Personas por obra', budget_categories: 'Partidas', budget_items: 'Conceptos de presupuesto', daily_logs: 'Bitácoras', daily_log_entries: 'Renglones de bitácora', daily_log_notes: 'Notas de bitácora',
   estimates: 'Estimaciones', estimate_items: 'Conceptos de estimaciones', estimate_signatures: 'Firmas de estimaciones', transactions: 'Gastos e ingresos', cost_entries: 'Costos por obra', receivables: 'Por cobrar', receivable_payments: 'Cobros',
@@ -18,7 +18,7 @@ export type ExportedTable = keyof typeof exported;
 /** How the app works inside: they repeat what the others already say. */
 export const internal = ['folio_counters', 'sync_operations', 'change_log'];
 /** Keys that open something, or places that mean nothing outside. */
-const hidden = ['token_hash', 'invitation_hash', 'storage_key', 'thumbnail_key', 'organization_id', 'provider_customer_id', 'provider_subscription_id'];
+const hidden = ['token_hash', 'invitation_hash', 'storage_key', 'thumbnail_key', 'organization_id', 'provider_customer_id', 'provider_subscription_id', 'provider_checkout_id', 'provider_checkout_url', 'checkout_consent_id', 'provider_invoice_id', 'provider_turn'];
 
 const batch = 5_000;
 /** A table whole, with its amounts in pesos. Every value is read as text, so none loses digits. */

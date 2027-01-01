@@ -133,6 +133,12 @@ test('the newest migration runs on the previous version and keeps its data', { t
     // Before 0055, the accounts of the people stayed.
     await upTo(55);
     expect(await applied()).toBe(55);
+    // Before 0056, a plan only had its state.
+    await upTo(56);
+    expect(await applied()).toBe(56);
+    await client.query("insert into subscriptions (id, organization_id, created_by, plan, status, trial_ends_at, provider_customer_id) values ($2, $1, 'system', 'builder', 'active', '2026-02-01', 'cus_1')", [org, randomUUID()]);
+    const plans = async () => (await client.query('select to_jsonb(s) as one from subscriptions s')).rows;
+    const [{ one: planBefore }] = await plans();
     await applyMigrations(url);
     // Every use of before still counts.
     expect(await uses()).toEqual(usesBefore);
@@ -157,6 +163,9 @@ test('the newest migration runs on the previous version and keeps its data', { t
     expect((await client.query('select (select count(*)::int from auth_users) as people, (select count(*)::int from kept_acceptances) as kept')).rows).toEqual([{ people: 1, kept: 0 }]);
     // Its files are looked for once more.
     expect((await client.query('select name, files_erased_at as done from closed_accounts')).rows).toEqual([{ name: 'Empresa borrada', done: null }]);
+    // The plan is the same, and nobody guesses its payments nor its consent.
+    expect(await plans()).toEqual([{ one: { ...planBefore, provider_checkout_id: null, provider_checkout_url: null, checkout_consent_id: null, provider_turn: 0 } }]);
+    expect((await client.query("select count(*)::int as n from pg_class where relname in ('subscriptions', 'subscription_consents', 'subscription_payments') and relrowsecurity and relforcerowsecurity")).rows).toEqual([{ n: 3 }]);
     // Nobody guesses the lines of the receipts of before.
     expect([await receipts(), (await client.query('select 1 from payroll_item_lines')).rows]).toEqual([receiptsBefore, []]);
     expect(await applied()).toBe(journal.entries.length);

@@ -320,13 +320,58 @@ CREATE TABLE notifications (LIKE _base INCLUDING ALL,
 CREATE TABLE subscriptions (LIKE _base INCLUDING ALL,
   plan text NOT NULL CHECK (plan IN ('trial','independent','builder','company')),
   status text NOT NULL CHECK (status IN ('trialing','active','past_due','read_only','cancelled')),
-  provider_customer_id text,
+  provider_customer_id text UNIQUE,
   provider_subscription_id text UNIQUE,
   trial_ends_at timestamptz,
   current_period_ends_at timestamptz,
   grace_ends_at timestamptz,
+  provider_checkout_id text,
+  provider_checkout_url text,
+  checkout_consent_id uuid, -- el permiso que abrió esa página, o que la está abriendo
+  provider_turn bigint NOT NULL DEFAULT 0,
   UNIQUE (organization_id)
 );
+
+-- Reloj de las consultas al proveedor de cobros. `provider_turn` es cuándo se guardó la última: si alguien guardó algo después de que
+-- otra consulta empezó, esa consulta se repite. Así, lo guardado siempre se leyó después que todo lo guardado antes.
+CREATE SEQUENCE billing_turns;
+
+-- El permiso para cobrar cada mes, como lo leyó quien lo dio. No cambia.
+CREATE TABLE subscription_consents (LIKE _base INCLUDING ALL,
+  plan text NOT NULL CHECK (plan IN ('independent','builder','company')),
+  subtotal_cents bigint NOT NULL CHECK (subtotal_cents > 0),
+  tax_cents bigint NOT NULL CHECK (tax_cents >= 0),
+  total_cents bigint NOT NULL CHECK (total_cents > 0 AND total_cents = subtotal_cents + tax_cents),
+  frequency text NOT NULL CHECK (frequency IN ('month')),
+  first_charge_at timestamptz, -- nulo: se cobra al contratar
+  accepted_text text NOT NULL,
+  ip_address text NOT NULL
+);
+
+-- Un renglón por cobro confirmado por el proveedor. No cambia.
+CREATE TABLE subscription_payments (LIKE _base INCLUDING ALL,
+  provider_invoice_id text NOT NULL UNIQUE,
+  subtotal_cents bigint NOT NULL CHECK (subtotal_cents >= 0),
+  tax_cents bigint NOT NULL CHECK (tax_cents >= 0),
+  total_cents bigint NOT NULL CHECK (total_cents > 0 AND total_cents = subtotal_cents + tax_cents),
+  paid_at timestamptz NOT NULL,
+  period_starts_at timestamptz NOT NULL,
+  period_ends_at timestamptz NOT NULL
+);
+CREATE INDEX subscription_payments_by_date ON subscription_payments (organization_id, paid_at DESC);
+
+-- Lo que conservamos 10 años de una empresa que se borró: el permiso para cobrar, como lo leyó, y sus cobros. Solo lo escribe
+-- el borrado, del dueño de las tablas. Sin una regla que lo permita, la app no lo lee ni lo cambia.
+-- No lleva `organization_id`: las tablas con esa columna se borran con la empresa.
+CREATE TABLE kept_billing (
+  id uuid PRIMARY KEY,
+  company_id uuid NOT NULL,
+  company_name text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('consent','payment')),
+  record jsonb NOT NULL,
+  kept_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE kept_billing ENABLE ROW LEVEL SECURITY;
 
 ---------------------------------------------------------------- Comercial
 CREATE TABLE clients (LIKE _base INCLUDING ALL,
@@ -1515,7 +1560,7 @@ BEGIN
     WHERE c.table_schema = 'public' AND c.column_name = 'version' AND x.table_type = 'BASE TABLE' AND c.table_name <> 'organizations'
   LOOP
     EXECUTE format('ALTER TABLE %I ADD FOREIGN KEY (organization_id) REFERENCES organizations(id)', t);
-    IF t IN ('audit_log','cost_entries','payroll_item_lines','payroll_item_days','stock_movements','daily_log_notes','product_prices','asset_events','sync_operations') THEN
+    IF t IN ('audit_log','cost_entries','payroll_item_lines','payroll_item_days','stock_movements','daily_log_notes','product_prices','asset_events','sync_operations','subscription_consents','subscription_payments') THEN
       EXECUTE format('CREATE TRIGGER no_change BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION forbid_change()', t);
     ELSE
       EXECUTE format('CREATE TRIGGER touch BEFORE UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION touch_row()', t);
@@ -1563,6 +1608,33 @@ CREATE TRIGGER keep_verified_account BEFORE DELETE ON auth_users FOR EACH ROW WH
 -- Anotar el último acceso no cuenta como cambio de la persona.
 DROP TRIGGER touch ON team_members;
 CREATE TRIGGER touch BEFORE UPDATE ON team_members FOR EACH ROW WHEN (OLD.last_access_at IS NOT DISTINCT FROM NEW.last_access_at) EXECUTE FUNCTION touch_row();
+
+-- Al borrar una empresa (CC-1405), lo que la ley pide conservar se copia antes a `kept_billing`.
+CREATE FUNCTION keep_billing() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  INSERT INTO kept_billing (id, company_id, company_name, kind, record)
+  SELECT OLD.id, o.id, o.name, TG_ARGV[0], to_jsonb(OLD) - ARRAY['id','organization_id','updated_at','version','ip_address'] FROM organizations o WHERE o.id = OLD.organization_id;
+  RETURN OLD;
+END $$;
+CREATE TRIGGER keep_billing BEFORE DELETE ON subscription_consents FOR EACH ROW WHEN (is_erasing()) EXECUTE FUNCTION keep_billing('consent');
+CREATE TRIGGER keep_billing BEFORE DELETE ON subscription_payments FOR EACH ROW WHEN (is_erasing()) EXECUTE FUNCTION keep_billing('payment');
+-- Una empresa con un plan vivo en el proveedor no se borra: se le seguiría cobrando.
+CREATE FUNCTION forbid_alive_plan() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'PLAN_STILL_ALIVE' USING ERRCODE = 'restrict_violation';
+END $$;
+CREATE TRIGGER alive_plan BEFORE DELETE ON subscriptions FOR EACH ROW WHEN (OLD.provider_subscription_id IS NOT NULL) EXECUTE FUNCTION forbid_alive_plan();
+-- Un cobro que el proveedor confirma cuando la empresa ya no existe también se conserva, una sola vez. Falso si no es una que borramos.
+CREATE UNIQUE INDEX kept_payments ON kept_billing ((record ->> 'provider_invoice_id')) WHERE kind = 'payment';
+CREATE FUNCTION keep_late_payments(erased uuid, payments jsonb) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  INSERT INTO kept_billing (id, company_id, company_name, kind, record)
+  SELECT gen_random_uuid(), c.id, c.name, 'payment', to_jsonb(p) || jsonb_build_object('created_by', 'system', 'created_at', now())
+  FROM closed_accounts c, jsonb_to_recordset(payments) AS p(provider_invoice_id text, subtotal_cents bigint, tax_cents bigint, total_cents bigint, paid_at timestamptz, period_starts_at timestamptz, period_ends_at timestamptz)
+  WHERE c.id = erased AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = c.id)
+  ON CONFLICT ((record ->> 'provider_invoice_id')) WHERE kind = 'payment' DO NOTHING;
+  RETURN EXISTS (SELECT 1 FROM closed_accounts c WHERE c.id = erased AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = c.id));
+END $$;
 ```
 
 ## Uso desde la aplicación
@@ -1578,7 +1650,7 @@ COMMIT;
 
 Sin ese valor, las consultas devuelven cero filas. `organizations`, las tablas `auth_`, `user_settings`, `push_subscriptions` y `webhook_events` no tienen esta protección, porque se consultan antes de conocer la empresa o no pertenecen a una: solo se leen desde el módulo de acceso y el de avisos externos.
 
-**Webhook de cobros.** Al contratar, el servidor guarda `organization_id` en los metadatos de la suscripción del proveedor. El webhook verifica la firma, registra el evento en `webhook_events`, toma la empresa de esos metadatos, fija `app.organization_id` y comprueba que `provider_customer_id` coincida. Si no coincide, no aplica el cambio y genera una alerta.
+**Webhook de cobros.** Al contratar, el servidor guarda `organization_id` en los metadatos de la suscripción del proveedor. El webhook verifica la firma y consulta la suscripción al proveedor: del aviso solo usa su id y el de la suscripción. Toma la empresa de esos metadatos, fija `app.organization_id`, registra el evento en `webhook_events` y comprueba que `provider_customer_id` coincida. Si no coincide, no aplica el cambio y genera una alerta.
 
 ### Folios
 
