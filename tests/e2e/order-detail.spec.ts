@@ -10,14 +10,23 @@ const base = {
   items: [item, { ...item, id: 'i2', product_id: 'p2', product_name: 'Grava 3/4', unit: 'm³', quantity: '5', received_quantity: '0', unit_price_cents: 450_00, total_cents: 2_250_00 }],
 };
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+/** The order without this delivery, the only one that it had, as the server gives it. */
+const voided = (order: typeof base, id: string, void_reason: string): typeof base => ({
+  ...order, version: order.version + 1, status: 'approved', items: order.items.map((one) => ({ ...one, received_quantity: '0' })),
+  receptions: order.receptions.map((one) => (one.id === id ? { ...one, needs_review: false, voided_at: '2026-01-27T17:00:00.000Z', voided_by: 'luis', voider: 'Luis Hernández', void_reason } : one)),
+});
 
 async function open(page: Page, more: object = {}, role = 'resident', left_out: string[] = []) {
-  const server = { order: { ...base, ...more }, sent: [] as { path: string; body: Record<string, unknown> }[] };
+  const server = { order: { ...base, ...more }, sent: [] as { path: string; body: Record<string, unknown> }[] } as { order: typeof base; sent: { path: string; body: Record<string, unknown> }[]; refusal?: string; isLost?: boolean; wait?: Promise<void> };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: ['p1'], limits: {} } } }));
-  await page.route(/\/api\/purchase-orders\//, (route) => {
-    const path = new URL(route.request().url()).pathname.split('/').at(-1)!;
+  await page.route(/\/api\/purchase-orders\//, async (route) => {
+    const [parent, path] = new URL(route.request().url()).pathname.split('/').slice(-2) as [string, string];
     if (route.request().method() === 'GET') return route.fulfill({ json: path === 'copia' ? { ...server.order, id: 'copia', folio: null, status: 'draft' } : server.order });
     server.sent.push({ path, body: route.request().postDataJSON() });
+    await server.wait;
+    if (server.refusal) return route.fulfill({ status: 409, json: { error: { code: 'INVALID_TRANSITION', message: server.refusal, request_id: 'x' } } });
+    if (path === 'void') server.order = voided(server.order, parent, server.sent.at(-1)!.body.reason as string);
+    if (server.isLost) { server.isLost = false; return route.abort(); }
     if (path === 'share') server.order = { ...server.order, shared: { at: '2026-01-25T19:00:00Z', by: 'Luis Hernández', channel: 'whatsapp' } };
     return route.fulfill({ json: path === 'duplicate' ? { id: 'copia', left_out } : {} });
   });
@@ -150,4 +159,119 @@ test('closing an order of a warehouse says nothing of a budget', async ({ page }
   await open(page, { project_id: null, place_name: 'Bodega central' });
   await page.getByRole('button', { name: 'Cerrar con faltantes' }).click();
   await expect(page.getByText('Ya no se espera lo que falta de Cemento gris, Grava 3/4.', { exact: true })).toBeVisible();
+});
+
+const deliveriesOf = (page: Page) => page.getByRole('region', { name: 'Entregas' });
+const askVoid = (page: Page) => deliveriesOf(page).getByRole('button', { name: /^Anular entrega/ });
+const voidSheet = (page: Page) => page.getByRole('dialog', { name: 'Anular entrega' });
+const confirmVoid = (page: Page) => voidSheet(page).getByRole('button', { name: 'Anular entrega' });
+const why = (page: Page) => voidSheet(page).getByLabel('Motivo');
+
+test('a manager voids a delivery with its reason, and the order waits for everything again', async ({ page }, info) => {
+  const server = await open(page, {}, 'manager');
+  await askVoid(page).click();
+  for (const text of [/26 ene 2026/, /Recibió Luis Hernández/, 'Cemento gris', '20 bultos bien · 2 con daño · faltaron 28', 'Seguirá en el historial como anulada. Su material sale de lo recibido y del inventario, su cuenta por pagar se cancela y su costo en la obra se compensa. No se puede deshacer.']) await expect(voidSheet(page).getByText(text)).toBeVisible();
+  await confirmVoid(page).click();
+  await expect(voidSheet(page).getByText('Escribe el motivo, de al menos 3 letras.')).toBeVisible();
+  expect(server.sent).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+  await why(page).fill('  Era de otra obra  ');
+  await confirmVoid(page).click();
+  await expect(voidSheet(page)).toHaveCount(0);
+  const delivery = deliveriesOf(page).getByRole('listitem', { name: /^Entrega: 26 ene 2026/ });
+  await expect(delivery.locator('.cc-badge', { hasText: /^Anulada$/ }).locator('svg')).toBeVisible();
+  for (const text of ['Motivo: Era de otra obra', /^Luis Hernández · 27 ene 2026/, 'Recibió Luis Hernández', '20 bultos bien · 2 con daño · faltaron 28']) await expect(delivery.getByText(text)).toBeVisible();
+  await expect(delivery).toBeFocused();
+  await expect(askVoid(page)).toHaveCount(0);
+  expect(server.sent).toEqual([{ path: 'void', body: { reason: 'Era de otra obra' } }]);
+  const state = page.getByRole('region', { name: 'Estado' });
+  await expect(state.getByText('Por recibir')).toBeVisible();
+  await expect(state.getByText('Sin entregas vigentes')).toBeVisible();
+  const cement = page.getByRole('row', { name: /Cemento gris/ });
+  if (info.project.name === 'phone') await expect(cement.getByText('Llegó 0 · Faltan 50')).toBeVisible();
+  else await expect(cement.getByRole('cell', { name: /\b50$/ })).toBeVisible();
+  // Its history needs the lines of the order, so it is cancelled but not edited.
+  await expect(page.getByRole('button', { name: 'Editar' })).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  if (info.project.name === 'phone') await options(page).click();
+  await row(page, /^Cancelar pedido/).click();
+  await expect(page.getByRole('dialog', { name: 'Cancelar pedido' }).getByLabel('Motivo')).toBeVisible();
+});
+
+test('only an Admin and a manager of the project void a delivery', async ({ page }) => {
+  for (const [role, more, count] of [['admin', {}, 1], ['manager', {}, 1], ['manager', { project_id: 'p2' }, 0], ['resident', {}, 0], ['accountant', {}, 0]] as const) {
+    await open(page, more, role);
+    await expect(deliveriesOf(page).getByText('Recibió Luis Hernández')).toBeVisible();
+    await expect(askVoid(page)).toHaveCount(count);
+  }
+});
+
+test('a refusal to void says why and keeps the reason', async ({ page }) => {
+  const server = await open(page, {}, 'admin');
+  server.refusal = 'Esta entrega ya tiene pagos. Cancélalos primero en su cuenta por pagar.';
+  await askVoid(page).click();
+  await why(page).fill('Era de otra obra');
+  await confirmVoid(page).click();
+  await expect(voidSheet(page).getByText(server.refusal)).toBeVisible();
+  await expect(why(page)).toHaveValue('Era de otra obra');
+  expect(await violations(page)).toEqual([]);
+  delete server.refusal;
+  await confirmVoid(page).click();
+  await expect(deliveriesOf(page).getByText('Motivo: Era de otra obra')).toBeVisible();
+});
+
+test('what somebody else already voided is shown at once', async ({ page }) => {
+  const server = await open(page, {}, 'admin');
+  await askVoid(page).click();
+  await why(page).fill('Era de otra obra');
+  server.order = voided(server.order, 'r1', 'La capturó dos veces');
+  server.refusal = 'Esta entrega ya está anulada.';
+  await confirmVoid(page).click();
+  await expect(voidSheet(page).getByText(server.refusal)).toBeVisible();
+  await expect(voidSheet(page).getByText('Motivo: La capturó dos veces')).toBeVisible();
+  await expect(confirmVoid(page)).toHaveCount(0);
+});
+
+test('without a signal nothing is voided, and a lost answer is sent again the same', async ({ page, context }) => {
+  const server = await open(page, {}, 'manager');
+  await askVoid(page).click();
+  await why(page).fill('Era de otra obra');
+  await context.setOffline(true);
+  await expect(voidSheet(page).getByText('Necesitas conexión para anular.')).toBeVisible();
+  await expect(confirmVoid(page)).toBeDisabled();
+  await context.setOffline(false);
+  server.isLost = true;
+  await confirmVoid(page).click();
+  await expect(voidSheet(page).getByText('Algo falló de nuestro lado. Inténtalo de nuevo.')).toBeVisible();
+  await expect(why(page)).toHaveValue('Era de otra obra');
+  await confirmVoid(page).click();
+  await expect(voidSheet(page)).toHaveCount(0);
+  expect(server.sent).toEqual(Array(2).fill({ path: 'void', body: { reason: 'Era de otra obra' } }));
+});
+
+test('a double tap voids once', async ({ page }) => {
+  const server = await open(page, {}, 'manager');
+  let answer = () => {};
+  server.wait = new Promise((resolve) => { answer = resolve; });
+  await askVoid(page).click();
+  await why(page).fill('Era de otra obra');
+  await confirmVoid(page).dblclick();
+  await expect(confirmVoid(page)).toHaveAttribute('aria-busy', 'true');
+  answer();
+  await expect(voidSheet(page)).toHaveCount(0);
+  expect(server.sent).toHaveLength(1);
+});
+
+test('a delivery voided by each rule says its own reason and waits for no decision', async ({ page }) => {
+  const [one] = base.receptions as [(typeof base.receptions)[number]];
+  const over = { ...one.items[0]!, order_item_id: 'i1', excess_quantity: '10' };
+  const repeated = { ...one, id: 'r2', needs_review: false, received_at: '2026-01-25T17:00:00Z', items: [{ ...over, id: 'x2', excess_decision: 'duplicate', excess_decider: 'María Pérez', excess_decided_at: '2026-01-28T17:00:00.000Z' }] };
+  const order = voided({ ...base, receptions: [{ ...one, items: [over] }, repeated] as unknown as typeof base.receptions }, 'r1', 'Era de otra obra');
+  await open(page, { ...order, status: 'cancelled' }, 'admin');
+  const [byReason, byRule] = [deliveriesOf(page).getByRole('listitem', { name: /26 ene/ }), deliveriesOf(page).getByRole('listitem', { name: /25 ene/ })];
+  for (const text of ['Anulada', 'Motivo: Era de otra obra', /^Luis Hernández · 27 ene 2026/, '10 bultos de más de Cemento gris']) await expect(byReason.getByText(text, { exact: true })).toBeVisible();
+  for (const text of ['Anulada: se registró dos veces', /^María Pérez · 28 ene 2026/]) await expect(byRule.getByText(text)).toBeVisible();
+  await expect(deliveriesOf(page).getByText(/^Falta que|cabe en el pedido/i)).toHaveCount(0);
+  await expect(deliveriesOf(page).getByRole('button')).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
 });

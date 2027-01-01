@@ -11,7 +11,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { useSend } from '@/components/use-send';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
-import { canDo, type Order } from '../order';
+import { canDo, voidedBy, type Order } from '../order';
 
 export type Step = 'submit' | 'approve' | 'reopen' | 'reject' | 'cancel';
 const asks = {
@@ -24,8 +24,8 @@ const reasons = {
   cancel: { title: 'Cancelar pedido', confirm: 'Cancelar pedido', detail: ({ status, project_id, subtotal_cents, committed_cents = subtotal_cents }: Order) => (status === 'approved' ? `${project_id ? `Se liberan ${money(committed_cents)} del presupuesto. ` : ''}Avisa al proveedor: no le llega ningún mensaje automático.` : 'No se puede deshacer.') },
 };
 
-// Once it is approved, only whoever approves orders changes it.
-const canChange = (member: Parameters<typeof canDo>[0], order: Order) => canDo(member, 'order.update', order) && (order.status !== 'approved' || (order.receptions.length === 0 && Boolean(permissions['order.approve'][member.organization.role])));
+// Once it is approved, only whoever approves orders changes it, and only without deliveries that count.
+const canChange = (member: Parameters<typeof canDo>[0], order: Order) => canDo(member, 'order.update', order) && (order.status !== 'approved' || (order.receptions.every(voidedBy) && Boolean(permissions['order.approve'][member.organization.role])));
 export const canCancel = (member: Parameters<typeof canDo>[0], order: Order) => ['draft', 'pending_approval', 'approved'].includes(order.status) && canChange(member, order);
 
 /** What this person can do now with the order. The server checks each one again. */
@@ -61,7 +61,8 @@ export function Decide({ order, onChange, step, setStep }: { order: Order; onCha
         {canApprove && <Button variant="secondary" onClick={() => setStep('reject')}>Rechazar</Button>}
         {isChangeable && status === 'draft' && items.length > 0 && <Button onClick={() => setStep('submit')}>Enviar pedido</Button>}
         {isChangeable && status === 'draft' && <Link className="cc-btn cc-btn--secondary" href={`/pedidos/nuevo?id=${id}`}>Editar</Link>}
-        {isChangeable && ['rejected', 'approved'].includes(status) && <Button variant="secondary" onClick={() => setStep('reopen')}>{status === 'rejected' ? 'Corregir' : 'Editar'}</Button>}
+        {/* The history of a voided delivery uses the lines of the order. */}
+        {isChangeable && ['rejected', 'approved'].includes(status) && order.receptions.length === 0 && <Button variant="secondary" onClick={() => setStep('reopen')}>{status === 'rejected' ? 'Corregir' : 'Editar'}</Button>}
         {canCancel(member, order) && <Button variant="tertiary" className="cc-only-desktop" onClick={() => setStep('cancel')}>Cancelar pedido</Button>}
       </div>
       <ConfirmDialog open={Boolean(ask)} title={ask ? asks[ask].title : ''} confirm={ask ? asks[ask].confirm : ''} danger={false} busy={busy} onConfirm={() => { if (ask) void run(ask); }} onClose={close}>

@@ -3231,4 +3231,9 @@ Depende de: CC-1201, CC-606. **Riesgo alto.**
 - **Rutas**
   - `POST /api/purchase-orders/:id/receptions/:receptionId/void`: Anular una entrega con motivo.
 
-**PR 2. «Anular entrega» en el detalle del pedido**
+**PR 2. Servidor: entregas con material de más aceptado, usado o trasladado**
+
+**PR 3. «Anular entrega» en el detalle del pedido**
+
+- **Pantallas**
+  - [Detalle de pedido](maquetado/png/app/PedidoDetalle.png) `app/PedidoDetalle` y [de escritorio](maquetado/png/web/WebPedidoDetalle.png) `web/WebPedidoDetalle`: «Anular entrega» con motivo, solo para un Admin o un gerente, y la entrega anulada en el historial con quién, cuándo y por qué
