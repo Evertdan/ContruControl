@@ -48,6 +48,7 @@ La matriz cambia cuatro permisos frente a los documentos:
 - **Material de más.** Lo decide un gerente de la obra o un Admin. Si el nuevo total del pedido pasa del límite del gerente, solo un Admin confirma que sí llegó. También si el gerente hizo el pedido y ese total necesita autorización.
 - **Anular una entrega.** Un gerente de la obra o un Admin, siempre con motivo. En un pedido para bodega, cualquier gerente. Queda en la actividad.
 - **Uso de equipo sin obra.** En un equipo asignado a una obra, solo un Admin registra un uso «Sin obra», porque nadie paga esas horas.
+- **Anular un uso de equipo.** Solo un Admin, siempre con motivo, y solo el último. Queda en la actividad.
 - **Aprobar.** Nadie aprueba lo propio, excepto el Admin. Un gerente corrige y autoriza el pedido de un residente, pero si lo aumenta, lo autoriza un Admin. Tampoco se evita la autorización con un producto recién registrado por quien pide.
 - **Actividad.** Cada quien ve solo eventos de registros que puede consultar.
 

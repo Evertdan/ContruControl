@@ -208,6 +208,13 @@ Una falla crítica cambia el equipo a `failure`. Una leve o media solo queda reg
 
 Registrar uso carga a la obra solo el costo base de un equipo propio; ver [04](04-reglas-de-calculo.md#equipo). Registrar mantenimiento reinicia el contador del siguiente servicio.
 
+Un Admin puede anular el último uso, con motivo y con conexión. La obra recupera su cargo, el contador vuelve a la lectura anterior y el uso sigue en el historial, con quién, cuándo y por qué. Después se puede anular el uso anterior. No se anula si:
+
+- después un servicio, una reparación, una carga de combustible o un cambio de lugar guardó lo que marcaba el contador;
+- la obra está terminada o cancelada, o el equipo está archivado.
+
+El combustible es un gasto aparte: no se anula con el uso.
+
 ## Suscripción
 
 ```mermaid

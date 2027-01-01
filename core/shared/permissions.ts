@@ -98,6 +98,7 @@ const matrix = {
   'equipment.use': site,
   // The hours of a machine that has a project would be paid by nobody.
   'equipment.use_without_project': { admin: all },
+  'equipment.void_use': { admin: all },
   'simulator.use': office,
   'simulator.write': office,
   'profile.update': { admin: 'own', manager: 'own', resident: 'own', accountant: 'own' },

@@ -292,6 +292,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Un equipo rentado no carga su uso: el costo es el gasto de la renta.
 - Uno que se mide en kilómetros también carga por hora: al registrar el uso se escriben las horas que trabajó. Una camioneta de $40,000 al mes y 160 horas, usada 2.5 horas, carga $625.
 - Sin horas al mes no hay costo por hora, y el uso no genera cargo.
+- Anular un uso le quita a la obra lo mismo que cargó, aunque después haya cambiado el costo del equipo.
 
 ### Renta de herramienta
 

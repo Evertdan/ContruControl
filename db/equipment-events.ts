@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { EquipmentStatus } from './equipment';
+import type { HistoryLine } from './equipment-history';
 import type { Transaction } from './tenant';
 
 export type FailureFields = { failure_type: 'mechanical' | 'electrical' | 'hydraulic' | 'other'; severity: 'minor' | 'medium' | 'critical'; description: string; occurred_on: string };
@@ -13,10 +14,10 @@ type Owner = { organizationId: string; userId: string };
 export type Use = { occurred_on: string; hours: string; meter_value: string; budget_category_id: string | null };
 export type Fuel = { occurred_on: string; liters: string; cost_cents: number; meter_value: string | null; budget_category_id: string | null };
 export type Service = { occurred_on: string; service_type: 'preventive' | 'repair'; description: string; meter_value: string; next_meter: string | null; cost_cents: number };
-type SavedEvent = Pick<Use, 'occurred_on' | 'budget_category_id'> & { until_on: string | null; service_type: string | null; next_meter: string | null; description: string | null; id: string; type: string; equipment_id: string; project_id: string | null; created_by: string; hours: string | null; liters: string | null; cost_cents: number; meter_value: string | null };
+type SavedEvent = Pick<Use, 'occurred_on' | 'budget_category_id'> & { until_on: string | null; service_type: string | null; next_meter: string | null; description: string | null; id: string; type: string; equipment_id: string; project_id: string | null; created_by: string; hours: string | null; liters: string | null; cost_cents: number; meter_value: string | null; voided_at: Date | null; voided_by: string | null; void_reason: string | null };
 export async function findEvent(tx: Transaction, id: string): Promise<SavedEvent | undefined> {
   const { rows } = await tx.execute<SavedEvent>(sql`
-    select id, type, equipment_id, project_id, created_by, occurred_on::text as occurred_on, until_on::text as until_on, service_type, trim_scale(next_meter)::text as next_meter, description, trim_scale(hours)::text as hours, trim_scale(liters)::text as liters, cost_cents::float8 as cost_cents, trim_scale(meter_value)::text as meter_value, budget_category_id from equipment_events where id = ${id}`);
+    select id, type, equipment_id, project_id, created_by, occurred_on::text as occurred_on, until_on::text as until_on, service_type, trim_scale(next_meter)::text as next_meter, description, trim_scale(hours)::text as hours, trim_scale(liters)::text as liters, cost_cents::float8 as cost_cents, trim_scale(meter_value)::text as meter_value, budget_category_id, voided_at, voided_by, void_reason from equipment_events where id = ${id}`);
   return rows[0];
 }
 /** Saves some hours of work with what they cost to the project. False when the id is taken. */
@@ -89,4 +90,20 @@ export async function findRepairExpense(tx: Transaction, eventId: string): Promi
 export async function isSamePayment(tx: Transaction, eventId: string, { payment_method, has_invoice, budget_category_id }: { payment_method: string | undefined; has_invoice: boolean; budget_category_id: string | null }): Promise<boolean> {
   const saved = await findRepairExpense(tx, eventId);
   return !saved || (saved.payment_method === payment_method && saved.has_invoice === has_invoice && saved.budget_category_id === budget_category_id);
+}
+
+/** What read the meter after a use, another use first. Every use ends above all the readings before it, so whatever is not below came later. */
+export async function laterReading(tx: Transaction, { id, equipment_id, meter_value }: Pick<SavedEvent, 'id' | 'equipment_id' | 'meter_value'>): Promise<HistoryLine['type'] | undefined> {
+  const { rows } = await tx.execute<Pick<HistoryLine, 'type'>>(sql`
+    select type from equipment_events where equipment_id = ${equipment_id} and id <> ${id} and voided_at is null and meter_value >= ${meter_value}::numeric order by type = 'usage' desc, created_at desc limit 1`);
+  return rows[0]?.type;
+}
+/** The use stays with its reason, a reversal compensates what it charged, and the meter shows its last reading that counts: of an event, or the one it came with. */
+export async function saveUseVoid(tx: Transaction, { organizationId, userId }: Owner, { id, equipment_id }: Pick<SavedEvent, 'id' | 'equipment_id'>, reason: string): Promise<void> {
+  await tx.execute(sql`update equipment_events set voided_at = now(), voided_by = ${userId}, void_reason = ${reason} where id = ${id}`);
+  await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
+    select gen_random_uuid(), ${organizationId}, ${userId}, project_id, budget_category_id, category, occurred_on, -amount_cents, 'reversal', source_id from cost_entries where source_type = 'equipment_event' and source_id = ${id}`);
+  await tx.execute(sql`
+    update equipment set meter_value = greatest(last_maintenance_meter, (select max(e.meter_value) from equipment_events e where e.equipment_id = equipment.id and e.voided_at is null)) where id = ${equipment_id}`);
 }

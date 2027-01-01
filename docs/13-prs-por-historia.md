@@ -2871,6 +2871,7 @@ Depende de: CC-601, CC-1302. **Riesgo alto.**
 - El uso de un equipo propio carga solo su costo base: 8 h × $250 da $2,000.
 - El uso se captura sin red, con foto del contador y partida opcional; un equipo rentado carga $0.
 - En un equipo asignado, solo un Admin elige «Sin obra».
+- Un Admin anula el último uso con motivo: la obra recupera el cargo, el contador vuelve a su valor anterior y el historial lo conserva como anulado.
 
 **PR 1. Uso con costo base**
 
@@ -2905,6 +2906,11 @@ Depende de: CC-601, CC-1302. **Riesgo alto.**
 - **Reglas y pruebas**
   - En un equipo asignado, solo un Admin registra un uso sin obra; lo capturado sin red se envía a la obra del equipo.
   - Un equipo en kilómetros carga sus horas: 2.5 h × $250 da $625.
+
+**PR 4. Servidor: anular el último uso**
+
+- **Rutas**
+  - `POST /api/equipment/:id/events/:event_id/void`: Anular el último uso con motivo.
 
 ### CC-1305 · Asignar equipos, darles mantenimiento y ver su historial
 
