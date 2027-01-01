@@ -218,7 +218,10 @@ export const refused: Record<string, string[]> = {
   'manager resident accountant': [
     'POST equipment/[id]/events/[event_id]/void',
     'GET account/export',
+    'GET settings/subscription/payments',
+    'POST settings/subscription/cancel',
     'POST settings/subscription/checkout',
+    'DELETE settings/subscription/cancel',
     'POST payables/[id]/cancel',
     'POST account/close',
     'POST account/close/cancel',

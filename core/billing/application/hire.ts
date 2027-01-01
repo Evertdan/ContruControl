@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
-import { authorize } from '@/core/shared/permissions';
+import { authorize, refuseReadOnly } from '@/core/shared/permissions';
 import { findCompany } from '@/db/access';
 import { findClosing } from '@/db/account';
-import { abandonCheckout, claimCheckout, lockAccount, openAccount, saveCheckout, saveConsent, saveCustomer, type BillingAccount } from '@/db/billing';
+import { abandonCheckout, claimCheckout, listPayments, lockAccount, openAccount, saveCheckout, saveConsent, saveCustomer, type BillingAccount } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { billingProvider } from '@/lib/server/billing';
@@ -14,6 +14,7 @@ import { createLimit } from '@/lib/server/rate-limit';
 import { consentDay, consentText, isSooner, nextChargeAt, withTax } from '../domain/billing';
 import { plans, type PlanId } from '../domain/plans';
 import { hasEnded, isOwed, refresh, settle } from './settle';
+import { getSubscription } from './subscription';
 
 const problem = 'Revisa los datos de tu plan.';
 const input = z.strictObject({
@@ -29,6 +30,7 @@ const tooMany = createLimit(20, 10 * 60 * 1000);
 const allow = (person: AuthContext) => authorize(person, 'organization.close');
 function start(person: AuthContext): BillingProvider {
   allow(person);
+  if (person.isBeingErased) refuseReadOnly(person); // its charges end by themselves
   const provider = billingProvider();
   if (!provider) throw refuse('Todavía no se puede pagar el plan desde la app.');
   tooMany(person.organizationId);
@@ -107,3 +109,34 @@ const saveCustomerOf = async (provider: BillingProvider, organizationId: string,
   const made = await provider.createCustomer(organizationId);
   return withOrganization(db, organizationId, (tx) => saveCustomer(tx, organizationId, made));
 };
+
+/** Nothing else is charged. What was paid lasts until its end; what is owed ends now, or the provider would keep trying to charge it. */
+export async function cancelPlan(person: AuthContext, db: Database = database()) {
+  const provider = start(person);
+  const account = await current(provider, person, db);
+  if (!account.subscription_id) throw refuse('No tienes un plan contratado.');
+  if (account.status !== 'cancelled') {
+    await provider.cancel(account.subscription_id, isOwed(account) ? 'now' : 'period_end');
+    await settle(provider, account.subscription_id, { userId: person.userId }, db);
+  }
+  return getSubscription(person, db);
+}
+
+/** Until the paid period ends. Later, the plan is hired again. */
+export async function keepPlan(person: AuthContext, db: Database = database()) {
+  const provider = start(person);
+  await withOrganization(db, person.organizationId, (tx) => stayOpen(tx, person.organizationId));
+  const account = await current(provider, person, db);
+  if (!account.subscription_id) throw refuse('Tu plan ya terminó. Puedes contratarlo de nuevo.');
+  if (account.status === 'cancelled') {
+    await provider.resume(account.subscription_id);
+    await settle(provider, account.subscription_id, { userId: person.userId }, db);
+  }
+  return getSubscription(person, db);
+}
+
+/** What was charged, the latest first. They stay when the plan ends. */
+export async function getPayments(person: AuthContext, db: Database = database()) {
+  allow(person);
+  return { items: await withOrganization(db, person.organizationId, (tx) => listPayments(tx, person.organizationId)) };
+}

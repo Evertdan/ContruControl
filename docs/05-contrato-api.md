@@ -79,7 +79,8 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST, DELETE /api/settings/team/invitations/:id` | Reenviar o cancelar. Al reenviar, el enlace anterior deja de funcionar |
 | `GET /api/settings/subscription` | Plan, uso y vencimiento. `can_pay` dice si ya se puede pagar; `is_hired`, si hay un plan contratado; `next_charge_at`, cuándo se cobra de nuevo ese plan (`null` si está cancelado, si se debe o si no hay); `first_charge_at`, cuándo sería el siguiente cobro (`null`: al contratar). Cada plan trae `price_cents`, `tax_cents`, `total_cents` y `consent_text`, el permiso que se debe mostrar tal cual |
 | `POST /api/settings/subscription/checkout` | Contratar o pagar lo que se debe: `{ "id", "plan", "total_cents", "first_charge_at", "accepts_charges": true }`, con el total y la fecha que se mostraron. Responde `url`, la página de pago del proveedor; el mismo `id` da la misma página mientras se pueda pagar, y después `409`. Con un plan contratado no se puede cambiar a otro: `409`. También si se pidió cerrar la cuenta. Si el total cambió o el cobro sería antes, `422`. Solo Admin, también sin plan vigente |
-| `POST /api/settings/subscription/cancel` | Cancelar al fin del periodo |
+| `POST, DELETE /api/settings/subscription/cancel` | Cancelar al fin del periodo, o quitar la cancelación antes de esa fecha. Si se debe un cobro, cancelar termina el plan en ese momento. Responde lo mismo que `GET /api/settings/subscription`. Solo Admin |
+| `GET /api/settings/subscription/payments` | Cobros confirmados, del más nuevo al más antiguo: `paid_at`, `period_starts_at`, `period_ends_at`, `subtotal_cents`, `tax_cents` y `total_cents`. Solo Admin |
 | `GET /api/audit` | Actividad, de lo más reciente a lo más antiguo, con filtro por `user_id` y `project_id`. Solo trae registros que la persona puede consultar, y no incluye los valores cambiados |
 | `GET /api/notifications` | Avisos propios sin resolver, del más nuevo al más antiguo, con `unread`. Filtro `view`: `all`, `critical` o `to_approve` |
 | `POST /api/notifications/:id/read` | Marcar leído |
@@ -96,7 +97,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/account/close` | Solicitar cierre: `{ "name", "has_downloaded": true }`: el nombre de la empresa para confirmar y la palabra de que ya se descargó lo que se debe conservar. Responde como `GET`. Mientras tanto la empresa sigue funcionando. Con el borrado apagado, los datos se conservan hasta un nuevo aviso. Solo Admin |
 | `POST /api/account/close/cancel` | Arrepentirse antes de `erases_at`, o cuando sea si el borrado está apagado. Responde como `GET`; después del plazo, o si el borrado ya empezó, `409` |
 | `POST /api/invitations/:token/accept` | Aceptar la invitación con la sesión del correo invitado |
-| `POST /api/webhooks/billing` | Avisos del proveedor de cobros; firma obligatoria en `stripe-signature`. `401` si es falsa o tiene más de 5 minutos. Un aviso repetido o ajeno responde `200` y no cambia nada |
+| `POST /api/webhooks/billing` | Avisos del proveedor de cobros; firma obligatoria en `stripe-signature`. `401` si es falsa o tiene más de 5 minutos. Un aviso repetido o ajeno responde `200` y no cambia nada; un cobro de una empresa ya borrada se guarda aparte |
 
 ### Comercial
 

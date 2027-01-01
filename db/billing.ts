@@ -50,6 +50,12 @@ export async function addPayment(tx: Transaction, organizationId: string, one: P
     on conflict (provider_invoice_id) do nothing`);
 }
 
+/** What was charged to a company that is already erased goes with what was kept of it, once. False if we erased no such company. */
+export async function keepLatePayments(db: Database, organizationId: string, payments: PaymentRow[]): Promise<boolean> {
+  const list = JSON.stringify(payments.map(({ invoice, ...one }) => ({ provider_invoice_id: invoice, ...one })));
+  return (await db.execute<{ is_erased: boolean }>(sql`select keep_late_payments(${organizationId}, ${list}::jsonb) as is_erased`)).rows[0]!.is_erased;
+}
+
 /** The subscription of the company, which it did not need during its trial. */
 export async function openAccount(tx: Transaction, organizationId: string, userId: string): Promise<BillingAccount> {
   await tx.execute(sql`
@@ -78,6 +84,7 @@ export async function abandonCheckout(tx: Transaction, organizationId: string, c
   if (account?.checkout_consent_id === consentId) await tx.execute(sql`update subscriptions set checkout_consent_id = null where organization_id = ${organizationId}`);
   return true;
 }
+
 /** `is_recent` is of this hour. */
 type Consent = { plan: string; total_cents: number; first_charge_at: string | null; is_recent: boolean };
 type NewConsent = Omit<Consent, 'is_recent'> & { id: string; organizationId: string; userId: string; subtotal_cents: number; tax_cents: number; accepted_text: string; ip_address: string };
@@ -88,4 +95,13 @@ export async function saveConsent(tx: Transaction, one: NewConsent): Promise<{ c
     values (${one.id}, ${one.organizationId}, ${one.userId}, ${one.plan}, ${one.subtotal_cents}, ${one.tax_cents}, ${one.total_cents}, 'month', ${one.first_charge_at}, ${one.accepted_text}, ${one.ip_address}) on conflict (id) do nothing returning id`);
   const { rows } = await tx.execute<Consent>(sql`select plan, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at, created_at > now() - interval '1 hour' as is_recent from subscription_consents where id = ${one.id} and organization_id = ${one.organizationId}`);
   return { consent: rows[0], isNew: added.length > 0 };
+}
+
+export type Payment = Omit<PaymentRow, 'invoice'> & { id: string };
+/** Ten years of monthly payments. */
+export async function listPayments(tx: Transaction, organizationId: string): Promise<Payment[]> {
+  const { rows } = await tx.execute<Payment>(sql`
+    select id, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, total_cents::float8 as total_cents, ${instant(sql`paid_at`)} as paid_at, ${instant(sql`period_starts_at`)} as period_starts_at, ${instant(sql`period_ends_at`)} as period_ends_at
+    from subscription_payments where organization_id = ${organizationId} order by subscription_payments.paid_at desc, id limit 120`);
+  return rows;
 }
