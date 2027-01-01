@@ -144,3 +144,6 @@ export async function wasAnnounced(tx: Transaction, organizationId: string, { ch
 }
 /** One at a time writes to this person or, with `charge`, moves the charge of the company. */
 export const lockRenewal = async (tx: Pick<Transaction, 'execute'>, organizationId: string, userId: string): Promise<void> => void (await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`renewal:${organizationId}:${userId}`}, 0))`));
+/** The same lock as `lockRenewal` for the charge, without waiting for it: whoever has it may be asking the provider. */
+export const tryCharges = async (tx: Pick<Transaction, 'execute'>, organizationId: string): Promise<boolean> =>
+  (await tx.execute<{ is_mine: boolean }>(sql`select pg_try_advisory_xact_lock(hashtextextended(${`renewal:${organizationId}:charge`}, 0)) as is_mine`)).rows[0]!.is_mine;
