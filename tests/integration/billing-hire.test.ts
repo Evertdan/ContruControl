@@ -212,11 +212,11 @@ test('a checkout that was paid without a notice yet is not charged again', async
   expect(await plan()).toMatchObject({ plan: 'builder', status: 'active' }); // and it is now known
 });
 
-test('a company with a plan does not change to another one, and hires it after the first one ends', async () => {
+test('a company with a plan does not hire another one, and hires it after the first one ends', async () => {
   const id = await hire(db, billing, company, 'independent', 46284);
   await notify(id);
   expect(await checkout({}, 'independent')).toMatchObject({ status: 409, body: { error: { message: 'Ya tienes ese plan.' } } });
-  expect(await checkout({}, 'company')).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION', message: expect.stringContaining('Todavía no se puede cambiar de plan') } } });
+  expect(await checkout({}, 'company')).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION', message: expect.stringContaining('Cámbialo en Ajustes, en Plan y pago') } } });
   expect([billing.subscriptions.get(id)!.plan, await consents(), opened().length]).toEqual(['independent', [], 1]);
   expect(await plan()).toMatchObject({ plan: 'independent', limits: { projects: 4 } });
   await cancel();

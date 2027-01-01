@@ -255,7 +255,7 @@ Lo que ofrece «Plan y pago» al Admin, si `can_pay`:
 | Estado | Acciones |
 | --- | --- |
 | Prueba, o sin plan contratado | Elegir un plan |
-| `active` | Cancelar al fin del periodo |
+| `active` | Cambiar a otro plan, quitar un cambio que empieza con el siguiente cobro, o cancelar al fin del periodo |
 | `past_due` o `read_only` con `is_hired` | Pagar lo pendiente, o cancelar en ese momento |
 | `cancelled` antes de terminar | Conservar el plan |
 

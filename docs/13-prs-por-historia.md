@@ -2339,6 +2339,8 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
 
 **PR 6. Cambiar de plan**
 
+- **Pantallas**
+  - Las de PR 2 y 4, con el plan ya contratado: cuánto se cobra hoy, desde cuándo y el plan que sigue.
 - **Rutas**
   - `GET, POST /api/settings/subscription/change`: Ver cuánto cuesta cambiar y cambiar.
 

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { StatePanel } from '@/components/ui/states';
 import { useSend } from '@/components/use-send';
 import { seePlan } from './hire';
-import { address, hiredFor, offerOf, type Subscription, useDay } from './subscription';
+import { address, hiredFor, nextOf, offerOf, type Subscription, useDay } from './subscription';
 
 type Told = { onTold: (now: Subscription) => void };
 /** Makes the server ask the provider: its notice may have been lost. */
@@ -53,10 +53,12 @@ export function Left({ onTold }: Told) {
   return <Alert tone="info" action={button}>Saliste de la página de pago y todavía no hay una confirmación. Si no terminaste, puedes intentarlo de nuevo. Si ya pagaste, espera unos minutos y revisa otra vez.{problem && ` ${problem.message}`}</Alert>;
 }
 
+/** What a change left. */
+export const newsOf = (one: Subscription) => (one.next_plan ? `Tu plan cambiará a ${nextOf(one)?.name}` : `Ya tienes el plan ${offerOf(one)?.name ?? ''}`);
 export function Ready({ one }: { one: Subscription }) {
   const dayOf = useDay();
   return (
-    <StatePanel icon="check" tone="success" title={`Ya tienes el plan ${offerOf(one)?.name ?? ''}`} detail={one.next_charge_at ? `El próximo cobro será el ${dayOf(one.next_charge_at)}${hiredFor(one)}.` : 'Ya puedes seguir trabajando.'}>
+    <StatePanel icon="check" tone="success" title={newsOf(one)} detail={one.next_charge_at ? `${nextOf(one) ? `Empieza con el siguiente cobro; hasta entonces sigues con ${offerOf(one)?.name}. ` : ''}El próximo cobro será el ${dayOf(one.next_charge_at)}${hiredFor(one)}.` : 'Ya puedes seguir trabajando.'}>
       {seePlan}
       <Link className="cc-btn cc-btn--secondary" href="/ajustes">Volver a Ajustes</Link>
     </StatePanel>

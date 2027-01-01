@@ -36,17 +36,19 @@ export async function getSubscription(person: AuthContext, db: Database = databa
 
 /** Nothing is hired while the company closes. */
 const orHire = (isClosing: boolean) => (isClosing ? '. Para contratar un plan con más, primero hay que cancelar el cierre de la cuenta.' : ', o un Admin puede contratar un plan con más en Ajustes, en Plan y pago.');
-/** A plan that is hired cannot be changed yet, so only who is in the trial can hire a bigger one. */
-const full: Record<keyof Limits, (limit: number, hiring?: string) => string> = {
-  users: (limit, hiring) => hiring ? `Tu prueba incluye ${limit} usuarios. Para agregar a alguien, quita un acceso o cancela una invitación${hiring}` : `Tu plan incluye ${limit} usuarios y todavía no se puede cambiar de plan desde la app. Para agregar a alguien, quita un acceso o cancela una invitación.`,
-  projects: (limit, hiring) => hiring ? `Tu prueba incluye ${limit} obras activas. Para agregar otra, termina o suspende una obra${hiring}` : `Tu plan incluye ${limit} obras activas. Todavía no se puede cambiar de plan desde la app: para agregar otra, termina o suspende una obra.`,
+const orChange = ', o un Admin puede cambiar a un plan con más en Ajustes, en Plan y pago.';
+const full: Record<keyof Limits, (limit: number, isTrial: boolean, more: string) => string> = {
+  users: (limit, isTrial, more) => `Tu ${isTrial ? 'prueba' : 'plan'} incluye ${limit} usuarios. Para agregar a alguien, quita un acceso o cancela una invitación${more}`,
+  projects: (limit, isTrial, more) => `Tu ${isTrial ? 'prueba' : 'plan'} incluye ${limit} obras activas. Para agregar otra, termina o suspende una obra${more}`,
 };
 /** Call it after adding, in the same transaction: if it does not fit, nothing is added. */
 export async function stayWithinPlan(tx: Transaction, organizationId: string, kind: keyof Limits): Promise<void> {
   await lockPlan(tx, organizationId);
-  const { plan } = await findSubscription(tx, organizationId);
+  const { plan, status } = await findSubscription(tx, organizationId);
   const limits = limitsOf(plan);
   if (!isOver(limits, kind, (await planUsage(tx))[kind])) return;
-  const hiring = plan === 'trial' && billingProvider() ? orHire((await findClosing(tx, organizationId)).closes_at !== null) : undefined;
-  throw new AppError('PLAN_LIMIT_REACHED', full[kind](limits[kind]!, hiring));
+  const [isTrial, canPay] = [plan === 'trial', billingProvider() !== undefined];
+  const isClosing = canPay && (await findClosing(tx, organizationId)).closes_at !== null;
+  const canGrow = canPay && !isClosing && status === 'active' && plan !== 'company';
+  throw new AppError('PLAN_LIMIT_REACHED', full[kind](limits[kind]!, isTrial && canPay, isTrial && canPay ? orHire(isClosing) : canGrow ? orChange : '.'));
 }

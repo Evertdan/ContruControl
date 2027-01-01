@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { legible } from './legible';
-import { active, checkout, ended, enter, older, open, owed, refresh, refusal, trial } from './plan';
+import { active, cancelled, checkout, ended, enter, older, open, owed, refresh, refusal, trial } from './plan';
 
 const pay = 'https://checkout.example.test/cs_1';
 const consent = open.plans[1]!.consent_text;
@@ -115,7 +115,7 @@ test('a lost answer is sent again the same; a refused one, as another and after 
 });
 
 test('what cannot be hired is not offered, not even by its address', async ({ page }) => {
-  for (const [state, why] of [[trial, 'Todavía no se puede contratar desde la app.'], [active, /Todavía no se puede cambiar de plan/], [{ ...open, closes_at: '2030-02-01T18:00:00Z' }, /primero cancela el cierre/]] as const) {
+  for (const [state, why] of [[trial, 'Todavía no se puede contratar desde la app.'], [cancelled, /primero consérvalo/], [{ ...open, closes_at: '2030-02-01T18:00:00Z' }, /primero cancela el cierre/]] as const) {
     await enter(page, state);
     await expect(page.getByText(why)).toBeVisible();
     await expect(page.getByText(/^Elegir /)).toHaveCount(0);

@@ -52,7 +52,7 @@ test('a full plan refuses another project, and keeps the ones that there are', a
   await subscribe('independent');
   await add(2);
   expect((await create()).status).toBe(201);
-  expect(await create()).toMatchObject({ status: 402, body: { error: { code: 'PLAN_LIMIT_REACHED', message: expect.stringMatching(/4 obras activas\. Todavía no se puede cambiar de plan desde la app/) } } });
+  expect(await create()).toMatchObject({ status: 402, body: { error: { code: 'PLAN_LIMIT_REACHED', message: 'Tu plan incluye 4 obras activas. Para agregar otra, termina o suspende una obra.' } } });
   expect((await plan()).body.usage.projects).toBe(4);
   expect(await move('suspended')).toBe(200);
   expect((await create()).status).toBe(201);
@@ -72,15 +72,17 @@ test('a full plan says what can be done: with the keys of the provider, hiring o
   const said = async () => (await create()).body.error.message;
   await add(14);
   try {
-    expect(await said()).toBe('Tu plan incluye 15 obras activas. Todavía no se puede cambiar de plan desde la app: para agregar otra, termina o suspende una obra.');
+    expect(await said()).toBe('Tu plan incluye 15 obras activas. Para agregar otra, termina o suspende una obra.');
     keys('fake');
     expect(await said()).toBe('Tu prueba incluye 15 obras activas. Para agregar otra, termina o suspende una obra, o un Admin puede contratar un plan con más en Ajustes, en Plan y pago.');
     await run(sql`update organizations set closure_requested_at = now() where id = ${company.id}`);
     expect(await said()).toBe('Tu prueba incluye 15 obras activas. Para agregar otra, termina o suspende una obra. Para contratar un plan con más, primero hay que cancelar el cierre de la cuenta.');
     await run(sql`update organizations set closure_requested_at = null where id = ${company.id}`);
-    // The plan that is hired still cannot be changed.
+    // The plan that is hired can be changed while it goes on.
     await run(sql`insert into subscriptions (id, organization_id, created_by, plan, status, provider_subscription_id) values (${randomUUID()}, ${company.id}, 'system', 'builder', 'active', ${`sub_${randomUUID()}`})`);
-    expect(await said()).toBe('Tu plan incluye 15 obras activas. Todavía no se puede cambiar de plan desde la app: para agregar otra, termina o suspende una obra.');
+    expect(await said()).toBe('Tu plan incluye 15 obras activas. Para agregar otra, termina o suspende una obra, o un Admin puede cambiar a un plan con más en Ajustes, en Plan y pago.');
+    await run(sql`update subscriptions set status = 'cancelled', current_period_ends_at = now() + interval '3 days'`);
+    expect(await said()).toBe('Tu plan incluye 15 obras activas. Para agregar otra, termina o suspende una obra.');
   } finally { keys(''); }
 });
 
