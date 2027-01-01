@@ -103,7 +103,11 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
   - A quien pierde el teléfono y sus códigos, otro Admin de la empresa le quita los dos pasos desde «Equipo y permisos», con su propia contraseña y los mismos límites de intentos. Nadie lo usa en su propia cuenta.
     - Queda en la actividad de la empresa y la persona recibe un aviso y un correo propio, que no depende de sus preferencias, de leer el aviso ni de seguir en la empresa. Si el correo falla, se intenta durante unos dos días. Sus sesiones abiertas siguen.
     - La cuenta es la misma en todas las empresas. Si la persona también trabaja en otra, un Admin no puede quitarlos, porque debilitaría a las demás: lo pide a soporte. La respuesta no dice cuál es la otra.
-    - Solo un Admin ve quién los tiene activos. Falta construir la solicitud a soporte, para el único Admin y para quien trabaja en varias empresas.
+    - Solo un Admin ve quién los tiene activos.
+  - El único Admin, o quien trabaja en varias empresas, lo pide a soporte, que comprueba su identidad y registra la solicitud con un [comando del servidor](12-entorno-y-despliegue.md#quitar-los-dos-pasos-desde-soporte). Ninguna ruta de la app lo hace.
+    - Sale un correo en ese momento y los dos pasos se quitan 72 horas después, con otro correo. La espera la cuenta la base, que no acepta aplicarla antes, cambiar su fecha ni abrir otra vez una que terminó.
+    - Se cancela sola si la persona entra con el código de su aplicación o uno de recuperación; también la cancela soporte. Escribir solo la contraseña o usar una sesión que ya estaba abierta no la cancela.
+    - Soporte no ve claves ni códigos.
   - Una forma nueva de abrir sesión, como Google, debe pedir el segundo paso por su cuenta: la librería solo lo hace con la contraseña.
 - Sesión de 7 días en el teléfono. La vigencia no concede acceso: la membresía se revisa en cada petición.
 - Cambiar contraseña o revocar cierra las demás sesiones. Recuperarla por correo las cierra todas.

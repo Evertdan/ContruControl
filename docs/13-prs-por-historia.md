@@ -521,6 +521,10 @@ Depende de: CC-103. **Riesgo alto.**
 - **Rutas**
   - `DELETE /api/settings/team/members/:id/two-steps`: Otro Admin, con su contraseña.
 
+**PR 4. Solicitud a soporte para quitar los dos pasos**
+
+- **Tabla y función:** `auth_two_step_removals`. Comando de soporte con 72 horas de espera, dos correos y cancelación al entrar con el segundo paso.
+
 ### CC-108 · Archivos privados y tareas en segundo plano confiables
 
 Depende de: CC-003. **Riesgo alto.**

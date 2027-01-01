@@ -1,7 +1,7 @@
 import { symmetricDecrypt } from 'better-auth/crypto';
 import { AppError } from '@/core/shared/errors';
 import { database } from '@/db/client';
-import { findChallenged, findTwoSteps, takeStep, turnOff, turnOn, type TwoSteps } from '@/db/two-steps';
+import { cancellingRemovals, findChallenged, findTwoSteps, takeStep, turnOff, turnOn, type TwoSteps } from '@/db/two-steps';
 import { auth } from '@/lib/server/auth';
 import { readFields } from '@/lib/server/fields';
 import { stepOf } from './app-code.ts';
@@ -98,12 +98,13 @@ export async function passSecondStep(input: unknown, headers: Headers): Promise<
   // Only that cookie, written by us: the library has to read the same challenge, and with an open session it would check the codes of that one, without counting.
   const request = { headers: new Headers(headers), returnHeaders: true } as const;
   request.headers.set('cookie', `${name}=${encodeURIComponent(signed)}`);
+  const steps = await findChallenged(database(), challenge);
+  if (!steps) throw again();
   if (!isRecovery) {
-    const steps = await findChallenged(database(), challenge);
-    if (!steps) throw again();
     const step = await stepNow(code, steps);
     if (step !== undefined && !(await takeStep(database(), steps.user_id, step))) throw wrongCode('Ese código ya se usó. Espera el siguiente.');
   }
-  const { headers: cookies, response } = await (isRecovery ? auth().api.verifyBackupCode({ body: { code }, ...request }) : auth().api.verifyTOTP({ body: { code }, ...request })).catch(refuseEntry);
+  const { headers: cookies, response } = await cancellingRemovals(database(), steps.user_id, () =>
+    (isRecovery ? auth().api.verifyBackupCode({ body: { code }, ...request }) : auth().api.verifyTOTP({ body: { code }, ...request })).catch(refuseEntry));
   return { userId: response.user.id, sessionToken: response.token, cookies };
 }

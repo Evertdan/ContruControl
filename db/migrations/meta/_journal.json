@@ -414,6 +414,13 @@
       "when": 1798391523103,
       "tag": "0058_hired_price",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798391524103,
+      "tag": "0059_two_step_removals",
+      "breakpoints": true
     }
   ]
 }

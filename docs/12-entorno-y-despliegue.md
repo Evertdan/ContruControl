@@ -100,6 +100,26 @@ Las dos claves VAPID se crean una vez con `npx web-push generate-vapid-keys` y n
 
 Los precios se crean solos la primera vez, con el IVA incluido. En un entorno de prueba, `BILLING_SECRET_KEY=fake` con `DEMO_DATA=yes` contrata sin cobrar: usa cualquier texto como secreto. Ese cobro vive en memoria, así que se olvida al reiniciar.
 
+### Quitar los dos pasos desde soporte
+
+Para quien perdió su teléfono y sus códigos y no tiene otro Admin que le ayude. Primero comprueba su identidad. En el servidor, con las variables de la app:
+
+```bash
+cd /srv/contrucontrol/current
+support() { runuser -u contrucontrol -- bash -c 'set -a; . /etc/contrucontrol/env; set +a; node scripts/two-steps.mjs "$@"' _ "$@"; }
+
+support request   # pide el correo, guarda la solicitud y avisa a la persona; si el correo no sale, no guarda nada
+support cancel    # pide el correo
+support list      # las pendientes y desde cuándo se aplican
+```
+
+La app aplica cada solicitud 72 horas después: las busca cada 15 minutos. Si el segundo correo no sale, lo intenta otra vez en la siguiente vuelta. Repetir `request` no envía otro correo ni cambia la hora. El correo de la persona no se escribe en la misma línea, para que no quede en el historial ni en la lista de procesos. Sin una `APP_URL` con `https`, no se guarda, no se aplica ni se envía nada.
+
+Durante la espera:
+- Solo entrar con el segundo paso cancela la solicitud. Una sesión que ya estaba abierta no la cancela, aunque la persona la use.
+- Si la persona escribe que no lo pidió, cancela en ese momento, aunque diga que ya entró, y revisa con `support list`.
+- Quien conoce la contraseña puede bloquear el segundo paso con códigos equivocados, 15 minutos cada vez, y así impedir que la persona entre y cancele. Si dice que no puede entrar o que su segundo paso está bloqueado, cancela tú y pídele que cambie su contraseña.
+
 ## Comandos que debe ofrecer el repositorio
 
 | Comando | Hace |

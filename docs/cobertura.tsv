@@ -639,6 +639,7 @@ tabla	auth_sessions	CC-101	1	planeado	Sesiones abiertas.
 tabla	auth_accounts	CC-101	1	planeado	Contraseñas cifradas.
 tabla	auth_verifications	CC-101	1	planeado	Códigos vigentes, cifrados.
 tabla	auth_two_factors	CC-107	2	planeado	Verificación en dos pasos, cifrada.
+tabla	auth_two_step_removals	CC-107	4	planeado	Solicitudes a soporte para quitar los dos pasos.
 tabla	push_subscriptions	CC-003	1	planeado	Incluida en el esquema de la guía 03.
 tabla	webhook_events	CC-003	1	planeado	Incluida en el esquema de la guía 03.
 tabla	team_members	CC-003	1	planeado	Incluida en el esquema de la guía 03.
