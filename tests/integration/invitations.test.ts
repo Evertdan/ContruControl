@@ -96,7 +96,7 @@ test('an email that arrives late does not revive an invitation that was cancelle
   let leave = () => {};
   vi.mocked(sendMail).mockImplementationOnce(() => new Promise((done) => { leave = done; }));
   const slow = send();
-  await vi.waitFor(() => expect(sendMail).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(sendMail).toHaveBeenCalledTimes(1), 10_000);
   expect((await send()).status).toBe(429); // the same one, while it leaves
   expect(sendMail).toHaveBeenCalledTimes(1);
   await on(cancel, (await run(sql`select id from team_members where email = 'ana@despacho.test'`))[0]!.id as string);

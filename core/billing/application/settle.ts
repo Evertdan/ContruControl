@@ -39,8 +39,7 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
     return false;
   }
   if (!organizationId || !isId(organizationId) || !(await findStanding(db, organizationId))) {
-    // Its customer was erased with it, so only the company that we wrote is known.
-    const isErased = organizationId && isId(organizationId) && (await keepLatePayments(db, organizationId, (await provider.payments(found.id)).map(rowOf)));
+    const isErased = organizationId && isId(organizationId) && (await keepLatePayments(db, organizationId, found.customerId, (await provider.payments(found.id)).map(rowOf)));
     if (isErased && found.state !== 'over' && !found.endedAt) await provider.cancel(found.id, 'now');
     if (noticeId) await takeNotice(db, noticeId);
     if (!isErased) reportError(new Error('A billing notice is of no company'));

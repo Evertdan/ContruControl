@@ -5,6 +5,7 @@ import { DELETE as KEEP, POST as CANCEL } from '@/app/api/settings/subscription/
 import { POST as CHECKOUT } from '@/app/api/settings/subscription/checkout/route';
 import { GET as PAYMENTS } from '@/app/api/settings/subscription/payments/route';
 import { GET as PLAN } from '@/app/api/settings/subscription/route';
+import { reconcilePlans } from '@/core/billing/application/stop-and-review';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
@@ -15,6 +16,8 @@ import { DAY, hire, inDays, notify, second, startBilling } from './billing';
 import { createCompany, reason, signIn } from './fixtures';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+// The files share a database, and this provider does not know the pages of the others: reviewing them would forget them.
+vi.mock('@/db/organizations', async (original) => ({ ...(await original<object>()), organizationIds: async () => [...new Set([...billing.checkouts.values()].map(({ order }) => order.organizationId))] }));
 vi.mock('@/lib/server/billing', () => ({ billingProvider: vi.fn() }));
 
 const url = process.env.INTEGRATION_DATABASE_URL!;
@@ -40,6 +43,7 @@ async function checkout(more: object = {}, name = 'builder') {
   return read(await CHECKOUT(request('POST', { id: randomUUID(), plan: name, total_cents, first_charge_at, accepts_charges: true, ...more })));
 }
 const endTrial = () => run(sql`insert into subscriptions (id, organization_id, created_by, plan, status, trial_ends_at) values (${randomUUID()}, ${company.id}, 'system', 'trial', 'trialing', now() - interval '1 day')`);
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const opened = () => [...billing.checkouts.values()];
 const consents = () => run(sql`select * from subscription_consents order by created_at`);
 
@@ -132,6 +136,45 @@ test('the same request twice at once gives both the same page, and it can be pai
     const open = opened().filter(({ status }) => status === 'open').map((page) => `https://checkout.example.test/${page.id}`);
     expect(open).toEqual([one!.body.url]);
   }
+});
+
+test('two equal requests give the same page whichever waits for the provider, before or after it acts', async () => {
+  await checkout();
+  for (const step of ['findCheckout', 'dropCheckout', 'createCustomer', 'startCheckout'] as const) for (const late of [0, 1]) for (const isBefore of [true, false]) {
+    if (step === 'createCustomer') { company = await createCompany(db); await as('admin'); } // only the first time
+    let turn = 0;
+    const both = Promise.withResolvers<void>();
+    const slow = async (...given: never[]) => {
+      const waits = turn++ === late;
+      if (turn === 2) both.resolve();
+      await both.promise; // the two are here before either goes on
+      if (waits && isBefore) await wait(200);
+      const answer = await (billing[step] as (...all: never[]) => Promise<unknown>)(...given);
+      if (waits && !isBefore) await wait(200);
+      return answer;
+    };
+    vi.mocked(billingProvider).mockReturnValue({ ...billing, [step]: slow });
+    const id = randomUUID();
+    const [one, two] = await Promise.all([checkout({ id }), checkout({ id })]);
+    const customer = (await run(sql`select provider_customer_id as id from subscriptions`))[0]!.id;
+    const open = opened().filter(({ status, order }) => status === 'open' && order.customerId === customer).map((page) => `https://checkout.example.test/${page.id}`);
+    expect([step, late, isBefore, one, two, open]).toEqual([step, late, isBefore, { status: 200, body: { url: open[0] } }, one, [expect.any(String)]]);
+  }
+});
+
+test('the daily review does not forget a page that is being replaced', async () => {
+  await checkout();
+  const gate = Promise.withResolvers<void>();
+  const slow = vi.fn(async (order: Parameters<FakeBilling['startCheckout']>[0]) => { await gate.promise; return billing.startCheckout(order); });
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, startCheckout: slow });
+  const id = randomUUID();
+  const asked = [checkout({ id }), checkout({ id })];
+  await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(2), 10_000);
+  await reconcilePlans(db); // the page of before is already closed
+  gate.resolve();
+  const [one, two] = await Promise.all(asked);
+  expect([one!.status, two]).toEqual([200, one]);
+  expect(opened().map(({ status }) => status)).toEqual(['expired', 'open']);
 });
 
 test('a request that was already used never hires again', async () => {

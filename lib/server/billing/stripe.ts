@@ -60,6 +60,12 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
     if (status !== 200) throw new Error(`The billing service answered ${status}`);
     return subscription.parse(body);
   };
+  /** Fails instead of leaving one out: nobody has this many. */
+  async function list(path: string, fields: Record<string, string>): Promise<{ id: string; status: string }[]> {
+    const { data, has_more } = z.object({ data: z.array(z.object({ id: z.string(), status: z.string() })), has_more: z.boolean() }).parse(await must('GET', path, { ...fields, limit: 100 }));
+    if (has_more) throw new Error('A customer has too many subscriptions');
+    return data;
+  }
   async function findCheckout(id: string) {
     const { status, subscription: subscriptionId } = z.object({ status: z.string(), subscription: z.string().nullable() }).parse(await must('GET', at('checkout/sessions', id)));
     return { isOpen: status === 'open', subscriptionId };
@@ -115,6 +121,9 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
         failedAt: state === 'unpaid' ? (latest_invoice?.status_transitions.finalized_at ?? startsAt) : null,
       };
     },
+    // The list has all that were not cancelled. One whose first payment expired is over too.
+    aliveOf: async (customer) => (await list('subscriptions', { customer })).filter(({ status }) => status !== 'canceled' && status !== 'incomplete_expired').map(({ id }) => id),
+    madeFor: async (organizationId) => (await list('subscriptions/search', { query: `metadata['organization_id']:'${organizationId}'` })).map(({ id }) => id),
     async payments(id) {
       const { data } = invoices.parse(await must('GET', 'invoices', { subscription: id, status: 'paid', limit: 24 }));
       return data.flatMap(({ id: invoice, amount_paid, currency, status_transitions: { paid_at }, lines: { data: [line] } }) =>

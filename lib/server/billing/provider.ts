@@ -28,6 +28,10 @@ export type BillingProvider = {
   /** Where to pay what is owed, or null if nothing is. */
   payLink(subscriptionId: string): Promise<string | null>;
   read(subscriptionId: string): Promise<RemoteSubscription | null>;
+  /** Every subscription of this customer that did not end, also those that we did not save. */
+  aliveOf(customerId: string): Promise<string[]>;
+  /** Every subscription hired for this company, ended or not. The newest can take a while to appear. */
+  madeFor(organizationId: string): Promise<string[]>;
   payments(subscriptionId: string): Promise<RemotePayment[]>;
   /** Nothing if the provider did not send it, or not now. The rest of a notice is never used: it can be old. */
   readNotice(body: Uint8Array, signature: string | null, now: Date): Notice | undefined;
