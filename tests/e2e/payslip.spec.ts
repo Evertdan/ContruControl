@@ -1,6 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { legible as violations } from './legible';
 
+type Box = { x: number; y: number; width: number; height: number };
 const id = 'b0000000-0000-4000-8000-000000000001';
 const receipt = {
   id, period_id: 'a0000000-0000-4000-8000-000000000001', period_status: 'closed', starts_on: '2026-01-13', ends_on: '2026-01-27', project_name: 'Casa García', name: 'José Martínez', category: 'Oficial albañil',
@@ -94,4 +95,14 @@ test('a receipt of a cancelled period, and one for the manager, are only read', 
 test('a holiday has its name in the lines and in the days', async ({ page }) => {
   await open(page, { lines: [{ kind: 'holiday', quantity: '1', rate_cents: 480_00, amount_cents: 480_00 }, { kind: 'holiday_worked', quantity: '0.5', rate_cents: 960_00, amount_cents: 480_00 }], days: [{ ...receipt.days[0], date: '2027-01-01', day_fraction: '0.5', is_holiday: true }] });
   for (const text of ['1 festivo × $480.00', '0.5 festivos trabajados, el doble × $960.00', 'Festivo, medio día trabajado']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+});
+
+test('each amount stays beside its concept on a phone', async ({ page, isMobile }) => {
+  await open(page, { lines: [{ kind: 'full', quantity: '4', rate_cents: 480_00, amount_cents: 1_920_00 }, { kind: 'holiday_worked', quantity: '1', rate_cents: 960_00, amount_cents: 960_00 }] });
+  if (isMobile) await page.setViewportSize({ width: 360, height: 800 });
+  // Its box is as tall as its concept: what counts is the lines of its text.
+  expect(await page.getByText('$960.00', { exact: true }).evaluate((one) => { const range = document.createRange(); range.selectNodeContents(one); return range.getClientRects().length; })).toBe(1);
+  const [name, amount, usual, edge] = await Promise.all([page.getByText(/^1 festivo trabajado/), page.getByText('$960.00', { exact: true }), page.getByText('$1,920.00', { exact: true }), page.locator('.cc-facts').first()].map(async (one) => (await one.boundingBox())!)) as [Box, Box, Box, Box];
+  expect(amount.y).toBe(name.y);
+  for (const { x, width } of [amount, usual]) expect(Math.abs(x + width - edge.x - edge.width)).toBeLessThan(1);
 });

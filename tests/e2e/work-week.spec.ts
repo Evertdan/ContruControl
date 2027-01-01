@@ -34,7 +34,10 @@ test('an Admin arrives from the index, sees the total while typing and saves', a
   await page.route(address, (route) => route.fulfill({ json: { ...usual, ...limits, ...changed, version: 5 } }));
   const sent = page.waitForRequest((request) => request.method() === 'PATCH');
   await save(page);
-  await expect(page.getByText('Guardamos la jornada y el descanso.')).toBeVisible();
+  const saved = page.getByRole('status').filter({ hasText: 'Guardamos la jornada y el descanso.' });
+  await expect(saved).toBeVisible();
+  const [notice, form] = [(await saved.boundingBox())!, (await page.getByRole('group', { name: 'Jornada y descanso' }).boundingBox())!];
+  expect([notice.x, notice.width]).toEqual([form.x, form.width]);
   expect((await sent).postDataJSON()).toEqual({ ...usual, ...changed });
   await expect(page.getByText('Todavía no contestas esta pregunta.')).toHaveCount(0);
 });

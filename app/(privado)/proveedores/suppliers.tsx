@@ -35,7 +35,7 @@ export function Suppliers() {
   );
   return (
     <Screen title="Proveedores" subtitle={totals && (totals.count === 1 ? '1 proveedor' : `${totals.count} proveedores`)} needs="supplier.read" action={actions}>
-      <div className="cc-row">
+      <div className="cc-row cc-row--search">
         <TextField label="Buscar por nombre o lo que venden" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
         <Filters filter={filter} categories={first?.categories ?? []} seesMoney={seesMoney} onChange={setFilter} />
       </div>

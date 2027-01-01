@@ -11,7 +11,7 @@ export type Price = { id: string; price_cents: number; change_cents: number | nu
 export function History({ title, prices }: { title: string; prices: Price[] }) {
   const [now] = useState(() => new Date());
   return (
-    <section className="cc-section" aria-labelledby="history">
+    <section className="cc-section cc-results" aria-labelledby="history">
       <h2 id="history">{title}</h2>
       <DataTable
         caption={title} rows={prices} rowKey={(one) => one.id} empty={null}

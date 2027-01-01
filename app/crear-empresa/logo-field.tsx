@@ -13,7 +13,7 @@ export function LogoField({ file, onChange }: { file: File | undefined; onChange
         {preview ? <img src={preview} alt={`Logo elegido: ${file?.name}`} /> : <Icon name="building" size={32} />}
       </span>
       <input id={id} type="file" accept="image/png,image/jpeg,image/svg+xml" onChange={({ target }) => { const one = target.files?.[0]; onChange(one); setPreview(one && URL.createObjectURL(one)); }} />
-      <label htmlFor={id} className="cc-btn cc-btn--secondary"><Icon name="add" />{file ? 'Cambiar logo' : 'Subir logo'}</label>
+      <label htmlFor={id} className="cc-btn cc-btn--secondary"><Icon name="upload" />{file ? 'Cambiar logo' : 'Subir logo'}</label>
     </div>
   );
 }

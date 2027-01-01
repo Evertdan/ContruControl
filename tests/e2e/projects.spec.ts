@@ -416,3 +416,37 @@ test('a suspension has its usual reasons, a cancellation says what was collected
   await expect(page.getByText('No queda nada pendiente.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Terminar obra' })).toBeVisible();
 });
+
+test('on a phone the search takes its row, with the filter beside it', async ({ page, isMobile }) => {
+  await enter(page);
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [garcia], next_cursor: null, counts } }));
+  await page.goto('/proyectos');
+  await expect(page.getByRole('link', { name: 'Casa García' })).toBeVisible();
+  const box = async (name: string) => (await (name ? page.getByRole('button', { name }) : page.getByRole('searchbox')).boundingBox())!;
+  if (!isMobile) return expect((await box('')).width).toBeLessThan(400);
+  await page.getByRole('button', { name: 'Suspendidas' }).click();
+  for (const width of [412, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [search, filter] = [await box(''), await box('Filtrar (1)')];
+    expect(Math.abs(search.y + search.height - filter.y - filter.height)).toBeLessThan(1);
+    expect([search.x, filter.x + filter.width].map(Math.round)).toEqual([16, width - 16]);
+    expect(filter.x - search.x - search.width).toBeLessThan(20);
+  }
+});
+
+for (const [path, api] of [['/clientes', 'clients'], ['/proveedores', 'suppliers'], ['/finanzas/movimientos', 'transactions']] as const) {
+  test(`on a phone the search of ${path} has its filter beside it too`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'the row of a phone');
+    await enter(page);
+    await page.route(`**/api/${api}?*`, (route) => route.fulfill({ json: { data: [], next_cursor: null, categories: [] } }));
+    await page.goto(path);
+    const [search, filter] = [page.getByRole('searchbox'), page.getByRole('button', { name: /^Filtrar/ })];
+    await expect(filter).toBeVisible();
+    for (const width of [412, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      const [one, other] = [(await search.boundingBox())!, (await filter.boundingBox())!];
+      expect(Math.abs(one.y + one.height - other.y - other.height)).toBeLessThan(1);
+      expect([one.x, other.x + other.width].map(Math.round)).toEqual([16, width - 16]);
+    }
+  });
+}

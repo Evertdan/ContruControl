@@ -26,7 +26,7 @@ export function WorkWeekSettings() {
   return (
     <Screen title="Jornada y descanso" back="/ajustes" needs="organization.read" footer={data && canEdit && <Button type="submit" form="work-week">Guardar jornada</Button>}>
       <SettingsTabs />
-      {isSaved && <Alert tone="success">Guardamos la jornada y el descanso.</Alert>}
+      {isSaved && <div className="cc-form"><Alert tone="success">Guardamos la jornada y el descanso.</Alert></div>}
       {status === undefined && !data && <LoadingList label="Cargando la jornada" />}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar la jornada" onRetry={reload} />}
       {data && !canEdit && <Alert tone="info">Solo un Admin puede cambiar estos datos.</Alert>}

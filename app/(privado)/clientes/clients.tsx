@@ -42,7 +42,7 @@ export function Clients() {
   return (
     <Screen title="Clientes" subtitle={totals && (totals.count === 1 ? '1 cliente' : `${totals.count} clientes`)} needs="client.read" action={<>{exporting}{canWrite && <Button onClick={() => { setNotice(undefined); setIsAdding(true); }}><Icon name="add" />Nuevo cliente</Button>}</>}>
       {notice && <Alert tone="success">{notice}</Alert>}
-      <div className="cc-row">
+      <div className="cc-row cc-row--search">
         <TextField label="Buscar por nombre, contacto, teléfono o correo" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
         <Filters filter={filter} onChange={setFilter} />
         {exporting && <div className="cc-only-phone">{exporting}</div>}

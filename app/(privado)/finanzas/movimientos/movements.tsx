@@ -31,7 +31,7 @@ export function Movements({ initial }: { initial: Partial<Filter> }) {
   return (
     <Screen title="Movimientos" subtitle={filter.from && filter.to ? periodTitle(filter) : undefined} back="/finanzas" needs="expense.read" action={income}>
       <div className="cc-only-phone">{income}</div>
-      <div className="cc-row">
+      <div className="cc-row cc-row--search">
         <TextField label="Buscar movimiento o folio" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
         <Filters filter={filter} seesIncome={seesIncome} onChange={setFilter} />
       </div>

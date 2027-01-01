@@ -37,6 +37,9 @@ function Form({ sending: { busy, problem, send }, onSaved }: { sending: ReturnTy
   const [place, setPlace] = useState('');
   const [wrong, setWrong] = useState<string>();
   const [unanswered, setUnanswered] = useState(false);
+  const kind = places.find((one) => one.id === place)?.kind;
+  /** The kind of place that the server answered about. */
+  const [sentKind, setSentKind] = useState(kind);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -47,14 +50,17 @@ function Form({ sending: { busy, problem, send }, onSaved }: { sending: ReturnTy
     setUnanswered(isUnanswered);
     if (cents === undefined || isUnanswered) return;
     const start = place ? { location_id: place, quantity: numberText(quantity ?? '') || '0', unit_cost_cents: cents, minimum_quantity: numberText(minimum ?? '') || null, is_in_costs: paid ? paid === 'yes' : null, is_tax_included: cents ? tax === 'yes' : null } : null;
+    setSentKind(kind);
     if (await send('POST', '/api/materials', { id, name, unit, category, start })) onSaved({ id, name: name! });
   }
-  const { fields = {} } = problem ?? {};
-  const kind = places.find((one) => one.id === place)?.kind;
+  // What only a project asks for is not wrong in another place.
+  const isLeft = sentKind === 'project' && kind !== 'project';
+  const fields = Object.fromEntries(Object.entries(problem?.fields ?? {}).filter(([name]) => !isLeft || !['start.unit_cost_cents', 'start.is_in_costs'].includes(name)));
+  const isSolved = isLeft && problem?.code === 'VALIDATION_FAILED' && Object.keys(fields).length === 0;
   const of = (field: string) => fields[`start.${field}`] ?? fields[field];
   return (
     <form id="material" className="cc-form" onSubmit={submit} noValidate>
-      {problem && <Alert tone="error">{problem.message}</Alert>}
+      {problem && !isSolved && <Alert tone="error">{problem.message}</Alert>}
       <TextField label="Material" name="name" maxLength={200} error={fields.name} />
       <div className={`cc-pair cc-pair--top${place ? ' cc-pair--short' : ''}`}>
         <TextField label="Unidad" name="unit" maxLength={20} hint="Por ejemplo: bulto, m³ o pza." error={fields.unit} />

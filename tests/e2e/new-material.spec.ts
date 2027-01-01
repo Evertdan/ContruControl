@@ -95,3 +95,27 @@ test('the form pairs its short fields', async ({ page, isMobile }) => {
   if (isMobile) await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button')).toHaveText('Guardar material');
   else await expect(async () => expect((await save.boundingBox())!.y).toBe((await page.getByRole('link', { name: 'Cancelar' }).boundingBox())!.y)).toPass({ timeout: 20_000 });
 });
+
+test('what only a project asks is no longer wrong in a warehouse', async ({ page }) => {
+  const server = await open(page, '/inventario/nuevo');
+  const cost = 'Escribe el costo para cargarlo a la obra.';
+  const refuse = (fields: object) => { server.problem = { code: 'VALIDATION_FAILED', message: 'Revisa los datos del material.', fields }; };
+  const [place, alert] = [page.getByLabel('Está en'), page.getByText('Revisa los datos del material.')];
+  refuse({ unit: 'Escribe la unidad.', 'start.unit_cost_cents': cost });
+  await page.getByLabel('Material', { exact: true }).fill('Arena');
+  await place.selectOption('Casa García');
+  await page.getByRole('button', { name: 'Guardar material' }).click();
+  await expect(page.getByText(cost)).toBeVisible();
+  await place.selectOption('Bodega central');
+  await expect(page.getByText(cost)).toHaveCount(0);
+  await expect(page.getByLabel('Costo unitario')).toHaveAttribute('aria-invalid', 'false');
+  // The rest is still to correct.
+  await expect(page.getByText('Escribe la unidad.')).toBeVisible();
+  await expect(alert).toBeVisible();
+  await place.selectOption('Casa García');
+  refuse({ 'start.unit_cost_cents': cost });
+  await page.getByRole('button', { name: 'Guardar material' }).click();
+  await expect(page.getByText('Escribe la unidad.')).toHaveCount(0);
+  await place.selectOption('Bodega central');
+  await expect(alert).toHaveCount(0);
+});

@@ -127,3 +127,13 @@ test('prices are one card: a table with its action on a desktop, a row per produ
   await panel.getByRole('button', { name: 'Cancelar' }).click();
   await expect(panel).toHaveCount(0);
 });
+
+test('the history of a price has its title once, and the table keeps its name', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/products/p1', (route) => route.fulfill({ json: { ...cement, prices: [{ id: 'h1', price_cents: 185_00, change_cents: 10_00, recorded_at: '2026-01-20T18:00:00Z', author: 'Ana' }] } }));
+  await page.goto('/proveedores/producto/p1');
+  await expect(page.getByRole('table', { name: 'Historial de precios' })).toBeVisible();
+  await expect(page.getByText('Subió $10.00')).toBeVisible();
+  expect(await page.getByText('Historial de precios').evaluateAll((all) => all.filter((one) => one.getBoundingClientRect().width > 1).length)).toBe(1);
+  expect(await violations(page)).toEqual([]);
+});

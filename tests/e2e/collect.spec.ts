@@ -135,3 +135,24 @@ for (const [who, role, obstacle, said] of [
     await expect(page.getByRole('link', { name: 'Cancelar EST-2026-0009' })).toHaveCount(0);
   });
 }
+
+test('a payment is read whole, and on a phone its actions go under it', async ({ page, isMobile }) => {
+  const server = await open(page, '/finanzas/cobro/r1');
+  Object.assign(server.account, { paid_cents: 30_044_00, pending_cents: 0, status: 'paid', payments: [{ id: 'c1', version: 1, paid_on: '2026-01-27', amount_cents: 30_044_00, withheld_cents: 0, payment_method: 'transfer', transaction_id: 't1', cancelled_at: null, cancel_reason: null }] });
+  await page.reload();
+  const row = page.getByRole('region', { name: 'Cobros' }).getByRole('listitem');
+  const box = async (one: ReturnType<Page['locator']>) => (await one.boundingBox())!;
+  const [day, method, amount] = [row.getByRole('link', { name: '27 ene 2026' }), row.getByText('Transferencia'), row.getByText('$30,044.00')];
+  const [print, cancel] = ['Recibo del 27 ene 2026', 'Cancelar el cobro del 27 ene 2026'].map((name) => row.getByRole('button', { name })) as [typeof day, typeof day];
+  await expect(cancel).toBeVisible();
+  if (!isMobile) return expect((await box(print)).y).toBeLessThan((await box(cancel)).y);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await violations(page)).toEqual([]);
+  expect((await box(print)).y).toBe((await box(cancel)).y);
+  expect((await box(print)).y).toBeGreaterThanOrEqual((await box(method)).y + (await box(method)).height);
+  const [one, other] = [await box(amount), await box(day)];
+  expect(Math.abs(one.y + one.height / 2 - other.y - other.height / 2)).toBeLessThan(2);
+  // With the letters of the phone half larger, no word is split.
+  await row.evaluate((one) => { const sizes = [...one.querySelectorAll<HTMLElement>('*')].map((each) => [each, parseFloat(getComputedStyle(each).fontSize)] as const); for (const [each, was] of sizes) each.style.fontSize = `${was * 1.5}px`; });
+  for (const text of [day, method, amount]) expect(await text.evaluate((each) => { const range = document.createRange(); range.selectNodeContents(each); return new Set([...range.getClientRects()].map(({ top }) => top)).size; })).toBe(1);
+});
