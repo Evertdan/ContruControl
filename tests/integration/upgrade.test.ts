@@ -35,8 +35,9 @@ test('the newest migration runs on the previous version and keeps its data', { t
     await client.query("insert into employees (id, organization_id, created_by, name, kind, category, daily_wage_cents, status, terminated_on) values ($2, $1, 'user', 'José', 'site', 'Albañil', 40000, 'terminated', '2026-01-10')", [org, worker]);
     await client.query("insert into employee_projects (id, organization_id, created_by, employee_id, project_id) values ($2, $1, 'user', $2, $3)", [org, worker, project]);
 
-    const people = [['Ana', 'sick'], ['Luis', 'injured'], ['Rosa', 'resting'], ['Tomás', 'active']];
-    for (const [name, status] of people) await client.query("insert into employees (id, organization_id, created_by, name, category, daily_wage_cents, status) values ($2, $1, 'user', $3, 'Albañil', 40000, $4)", [org, randomUUID(), name, status]);
+    // Rosa has a rate for her extra hours; the one of Tomás is not paid.
+    const people = [['Ana', 'sick', 40000, false, null], ['Luis', 'injured', 40000, false, null], ['Rosa', 'resting', 51234, true, 6789], ['Tomás', 'active', 40000, false, 5000]];
+    for (const [name, ...rest] of people) await client.query("insert into employees (id, organization_id, created_by, name, category, status, daily_wage_cents, pays_overtime, overtime_rate_cents) values ($2, $1, 'user', $3, 'Albañil', $4, $5, $6, $7)", [org, randomUUID(), name, ...rest]);
 
     // Another company, to know that no migration stops at the first one.
     const other = '00000000-0000-4000-8000-000000000002';
@@ -79,11 +80,22 @@ test('the newest migration runs on the previous version and keeps its data', { t
     const day = randomUUID();
     const casa = (await client.query('select id from projects')).rows[0].id;
     await client.query("insert into attendance (id, organization_id, created_by, employee_id, project_id, work_date, day_fraction, daily_wage_cents, payroll_item_id) values ($2, $1, 'user', $3, $4, '2026-01-05', 1, 40000, $5)", [org, day, worker, casa, item]);
+    // Before 0044, a worker only had the wage of now.
+    await upTo(44);
+    expect(await applied()).toBe(44);
+    const workers = async () => (await client.query('select * from employees order by id')).rows;
+    const workersBefore = await workers();
     await applyMigrations(url);
     expect((await client.query('select (select count(*)::int from payroll_item_days) as days, payroll_item_id from attendance')).rows).toEqual([{ days: 0, payroll_item_id: item }]);
     // Nobody guesses the lines of the receipts of before.
     expect([await receipts(), (await client.query('select 1 from payroll_item_lines')).rows]).toEqual([receiptsBefore, []]);
     expect(await applied()).toBe(journal.entries.length);
+    // Everybody keeps the wage that they had, for any day.
+    expect(await workers()).toEqual(workersBefore);
+    const wages = async () => (await client.query('select e.name, w.starts_on::text as day, w.daily_wage_cents::int as wage, w.overtime_rate_cents::int as rate from employee_wages w join employees e on e.id = w.employee_id order by e.name')).rows;
+    expect(await wages()).toEqual(
+      ['Ana', 'José', 'Luis', 'Rosa', 'Tomás'].map((name) => ({ name, day: '2000-01-01', wage: name === 'Rosa' ? 51234 : 40000, rate: name === 'Rosa' ? 6789 : null })));
+    expect((await client.query("select count(*)::int as n from pg_class where relname in ('employees', 'employee_wages') and relrowsecurity and relforcerowsecurity")).rows).toEqual([{ n: 2 }]);
     // Nobody answers for the companies of before, and nothing else of them changes.
     expect(await companies()).toEqual(before);
     const usual = { monday: 8, friday: 8, saturday: 6, sunday: 0, wage_includes_rest: null, wage_zone: 'general' };
@@ -106,6 +118,7 @@ test('the newest migration runs on the previous version and keeps its data', { t
     ]);
     await client.query("select set_config('app.organization_id', $1, false)", [other]);
     expect((await client.query('select name, status from employees where organization_id = $1', [other])).rows).toEqual([{ name: 'Eva', status: 'unavailable' }]);
+    expect(await wages()).toEqual([{ name: 'Eva', day: '2000-01-01', wage: 40000, rate: null }]);
     await client.query("select set_config('app.organization_id', $1, false)", [org]);
     expect((await client.query('select email from team_members')).rows).toEqual([{ email: 'admin@example.com' }]);
   } finally {

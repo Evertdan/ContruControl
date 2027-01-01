@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
 import type { Kind, Saved } from './records';
@@ -32,7 +32,37 @@ export async function lastAttendance(tx: Transaction, id: string): Promise<strin
   return rows[0]!.day;
 }
 
-type Owner = { organizationId: string; userId: string; projectId: string };
+/** No list is older: a wage that starts here was always the one of the worker. */
+export const always = '2000-01-01';
+type Author = { organizationId: string; userId: string };
+/** What a worker earned on a day, or nothing without a history. */
+export const wageOn = (worker: SQL, date: SQL, column: 'daily_wage_cents' | 'overtime_rate_cents') =>
+  sql`(select w.${sql.identifier(column)} from employee_wages w where w.employee_id = ${worker} and w.starts_on <= ${date} order by w.starts_on desc limit 1)`;
+
+export type Wage = { starts_on: string; daily_wage_cents: number; overtime_rate_cents: number | null };
+/** By date. Whoever was registered by the previous version while this one was being installed has none. */
+export async function readWages(tx: Transaction, id: string): Promise<Wage[]> {
+  const { rows } = await tx.execute<Wage>(sql`
+    select starts_on::text as starts_on, daily_wage_cents::float8 as daily_wage_cents, overtime_rate_cents::float8 as overtime_rate_cents from employee_wages where employee_id = ${id} order by starts_on`);
+  return rows;
+}
+/** Leaves only these ones; the caller writes in the audit the ones that there were. */
+export async function replaceWages(tx: Transaction, { organizationId, userId }: Author, id: string, wages: Wage[]): Promise<void> {
+  const asked = sql`json_to_recordset(${JSON.stringify(wages)}::json) as w(starts_on date, daily_wage_cents bigint, overtime_rate_cents bigint)`;
+  await tx.execute(sql`delete from employee_wages where employee_id = ${id} and starts_on not in (select w.starts_on from ${asked})`);
+  await tx.execute(sql`
+    insert into employee_wages as old (id, organization_id, created_by, employee_id, starts_on, daily_wage_cents, overtime_rate_cents)
+    select gen_random_uuid(), ${organizationId}, ${userId}, ${id}, w.starts_on, w.daily_wage_cents, w.overtime_rate_cents from ${asked}
+    on conflict (employee_id, starts_on) do update set daily_wage_cents = excluded.daily_wage_cents, overtime_rate_cents = excluded.overtime_rate_cents
+    where (old.daily_wage_cents, old.overtime_rate_cents) is distinct from (excluded.daily_wage_cents, excluded.overtime_rate_cents)`);
+}
+/** The first day of the worker for the company, in its zone. */
+export async function registeredOn(tx: Transaction, id: string): Promise<string> {
+  const { rows } = await tx.execute<{ day: string }>(sql`select (e.created_at at time zone o.timezone)::date::text as day from employees e join organizations o on o.id = e.organization_id where e.id = ${id}`);
+  return rows[0]!.day;
+}
+
+type Owner = Author & { projectId: string };
 /** Each stay in a project is a row, so whoever comes back owes no list for the days in between, and still owes the ones before. */
 export async function assignEmployees(tx: Transaction, { organizationId, userId, projectId }: Owner, ids: string[]): Promise<void> {
   await tx.execute(sql`

@@ -39,6 +39,7 @@ erDiagram
   projects ||--o{ daily_logs : documenta
   projects ||--o{ attendance : registra
   employees ||--o{ attendance : asiste
+  employees ||--o{ employee_wages : gana
   attendance }o--o| payroll_items : paga
   projects ||--o{ estimates : estima
   budget_items ||--o{ estimate_items : avanza
@@ -713,6 +714,18 @@ CREATE TABLE employees (LIKE _base INCLUDING ALL,
   CHECK (NOT pays_overtime OR coalesce(overtime_rate_cents, 0) > 0)
 );
 
+-- El sueldo de cada trabajador desde cada día. El vigente también está en employees (CC-807).
+CREATE TABLE employee_wages (LIKE _base INCLUDING ALL,
+  employee_id uuid NOT NULL,
+  -- El primero empieza el 2000-01-01, antes que cualquier lista.
+  starts_on date NOT NULL,
+  daily_wage_cents bigint NOT NULL CHECK (daily_wage_cents > 0),
+  -- NULL: ese sueldo no pagaba horas extra.
+  overtime_rate_cents bigint CHECK (overtime_rate_cents > 0),
+  UNIQUE (employee_id, starts_on),
+  FOREIGN KEY (organization_id, employee_id) REFERENCES employees(organization_id, id)
+);
+
 CREATE TABLE employee_projects (LIKE _base INCLUDING ALL,
   employee_id uuid NOT NULL,
   project_id uuid NOT NULL,
@@ -770,7 +783,7 @@ CREATE TABLE payroll_item_lines (LIKE _base INCLUDING ALL,
   FOREIGN KEY (organization_id, payroll_item_id) REFERENCES payroll_items(organization_id, id)
 );
 
--- El sueldo se copia al pasar lista: cambiarlo después no altera el pasado.
+-- Al pasar lista se copia el sueldo que regía ese día: cambiarlo después no altera el pasado.
 CREATE TABLE attendance (LIKE _base INCLUDING ALL,
   employee_id uuid NOT NULL,
   project_id uuid NOT NULL,

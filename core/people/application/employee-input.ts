@@ -33,7 +33,11 @@ export const newEmployee = z.strictObject({
 }).superRefine(checkTerms);
 
 /** Every field is required, so what is not sent is never erased. */
-export const employeeChanges = z.strictObject({ version: z.int().positive(), ...fields }).superRefine(checkTerms);
+export const employeeChanges = z.strictObject({
+  version: z.int().positive(), ...fields,
+  /** The first day of a new wage; without it, today. */
+  wage_from: z.iso.date('Elige desde qué día.').optional(),
+}).superRefine(checkTerms);
 
 /** Everybody who works in a project. */
 export const crewChanges = z.strictObject({ version: z.int().positive(), employees: z.array(z.uuid().toLowerCase()).max(500) });
