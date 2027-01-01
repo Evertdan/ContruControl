@@ -7,8 +7,8 @@ import { letterhead } from './quotes';
 import type { Kind, Saved } from './records';
 import type { Transaction } from './tenant';
 
-/** A delivery that was registered twice. It stays in the history and counts for nothing. */
-export const isVoided = (receptionId: ReturnType<typeof sql>) => sql`exists (select 1 from reception_items v where v.reception_id = ${receptionId} and v.excess_decision = 'duplicate')`;
+/** A delivery that was voided with a reason, or registered twice. It stays in the history and counts for nothing. */
+export const isVoided = (receptionId: ReturnType<typeof sql>) => sql`(exists (select 1 from receptions v where v.id = ${receptionId} and v.voided_at is not null) or exists (select 1 from reception_items v where v.reception_id = ${receptionId} and v.excess_decision = 'duplicate'))`;
 /** What the line `r` of a delivery already charged to the line `i` of its order, also what came over it and is owed. */
 export const charged = sql`(r.total_cents + case when r.excess_decision = 'arrived' then round(r.excess_quantity * i.unit_price_cents) else 0 end)`;
 /** What `tax`, the VAT of the account of a delivery, has of some of its lines `r`. */
@@ -205,8 +205,13 @@ export async function saveOrderDecision(tx: Transaction, id: string, { status, r
     update purchase_orders set status = ${status}, status_reason = ${reason}, decided_by = ${userId}, approved_by = ${reason ? null : userId}, approved_at = ${reason ? null : sql`now()`} where id = ${id}`);
 }
 
+/** Also the voided ones: their history needs the lines of the order. */
 export async function hasReceptions(tx: Transaction, id: string): Promise<boolean> {
   return (await tx.execute(sql`select 1 from receptions where order_id = ${id} limit 1`)).rows.length > 0;
+}
+/** Whether some delivery still counts. */
+export async function hasValidReceptions(tx: Transaction, id: string): Promise<boolean> {
+  return (await tx.execute(sql`select 1 from receptions r where r.order_id = ${id} and not ${isVoided(sql`r.id`)} limit 1`)).rows.length > 0;
 }
 
 export async function saveReopenedOrder(tx: Transaction, id: string): Promise<void> {

@@ -86,11 +86,13 @@ stateDiagram-v2
   approved --> partial: recibir parte
   approved --> received: recibir todo
   partial --> received
-  received --> partial: anular una entrega repetida
+  received --> partial: anular una entrega
+  received --> approved: anular todas
+  partial --> approved: anular todas
   partial --> closed: cerrar con faltantes
   draft --> cancelled
   pending_approval --> cancelled
-  approved --> cancelled: sin recepciones
+  approved --> cancelled: sin recepciones vigentes
 ```
 
 **Cancelar una cuenta por pagar.** Solo un Admin, con motivo y sin pagos vigentes. Se deja de deber al proveedor; el material y su costo se quedan. Una entrega mal registrada no se corrige así.
@@ -100,6 +102,14 @@ stateDiagram-v2
 - Lo faltante y dañado queda pendiente de surtir.
 - Recibir sin aprobación no se permite. Una recepción capturada sin red sobre un pedido que se canceló queda rechazada y visible.
 - El vencimiento es la fecha de recepción más los días de crédito.
+
+**Anular una entrega.** Un gerente de la obra o un Admin anula cualquier entrega con motivo, aunque no pase de lo pedido y aunque la obra esté detenida:
+
+- Sigue en el historial con quién, cuándo y por qué, y conserva sus fotos. Su material sale de lo recibido y del inventario, su cuenta por pagar se cancela con el motivo y su costo se compensa.
+- Se rechaza si su cuenta tiene pagos vigentes, si ya se decidió sobre su material de más o si ya está anulada.
+- Si al pedido le vuelve a faltar material, regresa a `partial`; si no le queda ninguna entrega vigente, a `approved`. Uno cerrado sigue cerrado.
+- Un pedido con todas sus entregas anuladas se puede cancelar, pero no editar: el historial usa sus renglones.
+- Lo que ya se usó o se trasladó, y lo que vuelve a caber en el pedido, sigue las reglas del material de más.
 
 **Material de más.** Entra al inventario sin deberse y queda por revisar. Cada renglón se decide una sola vez:
 

@@ -8,6 +8,7 @@ import { POST as PAY } from '@/app/api/payables/[id]/payments/route';
 import { GET as MATERIAL } from '@/app/api/materials/[id]/route';
 import { POST as CREATE } from '@/app/api/materials/route';
 import { POST as RESOLVE } from '@/app/api/purchase-orders/[id]/excess/route';
+import { POST as VOID } from '@/app/api/purchase-orders/[id]/receptions/[receptionId]/void/route';
 import { POST as RECEIVE } from '@/app/api/purchase-orders/[id]/receptions/route';
 import { getAuthContext } from '@/core/access/application/get-auth-context';
 import { moveCaptured } from '@/core/inventory/application/move';
@@ -65,7 +66,7 @@ async function arrive({ order, line }: Pick<Bought, 'order' | 'line'>, quantity:
 }
 const resolve = async ({ order }: Bought, item: { id: string }, answer: string) => expect((await ask(RESOLVE, order, { id: randomUUID(), reception_item_id: item.id, answer })).status).toBe(200);
 /** An order that arrives whole. Without a project it goes to the warehouse. */
-async function buy(quantity: string, price: number, { rate = 0.16, to, day = '10', arrives = quantity }: { rate?: number; to?: Place; day?: string; arrives?: string } = {}): Promise<Bought & { item: { id: string } }> {
+async function buy(quantity: string, price: number, { rate = 0.16, to, day = '10', arrives = quantity }: { rate?: number; to?: Place; day?: string; arrives?: string } = {}): Promise<Bought & { item: { id: string; reception: string } }> {
   const total = Math.round(Number(quantity) * price);
   const product_id = await add('products', { supplier_id, material_id: cement, name: 'Cemento', unit: 'bulto', current_price_cents: price });
   const order = await add('purchase_orders', { supplier_id, project_id: to?.project ?? null, location_id: to?.place ?? warehouse, tax_rate: rate, status: 'approved', folio: `PED-${randomUUID()}`, subtotal_cents: total, tax_cents: Math.round(total * rate), total_cents: total + Math.round(total * rate) });
@@ -144,6 +145,21 @@ test('a delivery that is voided does not change what the other one gives back', 
   await resolve(stored, await arrive(stored, '4', '12T17'), 'duplicate');
   await move(warehouse, other.place, '4');
   expect(await costs(other)).toEqual([464_00]);
+});
+
+test('any delivery that is voided gives back its VAT, and the material costs what the last good one says', async () => {
+  const lost = async ({ order }: Bought, { reception }: { reception: string }) => {
+    const answer = await VOID(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ reason: 'Precio equivocado' }) }), { params: Promise.resolve({ id: order, receptionId: reception }) });
+    expect(answer.status).toBe(200);
+  };
+  const direct = await buy('10', 185_00, { to: exempt });
+  await lost(direct, direct.item);
+  expect(await costs(exempt)).toEqual([2_146_00, -2_146_00]);
+  await buy('10', 200_00, { day: '11' });
+  const last = await buy('10', 300_00, { day: '12', rate: 0.08 });
+  await lost(last, last.item);
+  await move(warehouse, other.place, '1');
+  expect(await costs(other)).toEqual([232_00]);
 });
 
 test('what was in the stock before this rule is charged as before, and given back the same', async () => {

@@ -3213,3 +3213,22 @@ Depende de: CC-1004.
 - El comprobante de Stripe se llama «recibo de cobro», no factura.
 
 **PR 1. Factura por cobro y factura global**
+
+### CC-1206 · Anular una entrega con motivo
+
+Depende de: CC-1201, CC-606. **Riesgo alto.**
+
+**Criterios**
+
+- Un Admin o un gerente puede anular cualquier entrega de un pedido, con motivo, aunque no pase de lo pedido.
+- La entrega anulada sigue en el historial, con quién la anuló, cuándo y por qué.
+- El material sale de lo recibido y del inventario, su cuenta por pagar se cancela y su costo se compensa.
+- No se anula si su cuenta tiene pagos o si ya se decidió sobre su material de más, y la app explica por qué.
+- Repetir la solicitud no la anula dos veces.
+
+**PR 1. Servidor: anular con motivo**
+
+- **Rutas**
+  - `POST /api/purchase-orders/:id/receptions/:receptionId/void`: Anular una entrega con motivo.
+
+**PR 2. «Anular entrega» en el detalle del pedido**

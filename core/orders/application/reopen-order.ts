@@ -4,7 +4,7 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, permissions } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
 import { notify } from '@/db/notifications';
-import { hasReceptions, saveCancelledOrder, saveReopenedOrder, type Order } from '@/db/orders';
+import { hasReceptions, hasValidReceptions, saveCancelledOrder, saveReopenedOrder, type Order } from '@/db/orders';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields, text } from '@/lib/server/fields';
 import { changed, log } from './approve-order';
@@ -19,7 +19,7 @@ function authorizeChange(person: AuthContext, order: Order) {
   if (order.status === 'approved' && !permissions['order.approve'][person.role]) throw new AppError('FORBIDDEN', 'Este pedido ya está autorizado. Lo cambia un gerente o un Admin.');
   if (!reachesOrder(person, 'order.update', order)) throw new AppError('FORBIDDEN', 'Solo puedes cambiar los pedidos que creaste.');
 }
-const isUntouched = async (tx: Transaction, order: Order) => order.status !== 'approved' || !(await hasReceptions(tx, order.id));
+const isUntouched = async (tx: Transaction, order: Order, has = hasReceptions) => order.status !== 'approved' || !(await has(tx, order.id));
 
 /** A refused or approved order is a draft again, and needs its approval again. It keeps its folio. */
 export async function reopenOrder(person: AuthContext, id: string, input: unknown, db: Database = database()) {
@@ -48,7 +48,7 @@ export async function cancelOrder(person: AuthContext, id: string, input: unknow
     if (order.status === 'cancelled' && order.version === seen + 1 && order.decided_by === userId && order.status_reason === reason) return complete(tx, order);
     authorizeChange(person, order);
     if (order.version !== seen) throw await changed(tx, order);
-    if (!['draft', 'pending_approval', 'approved'].includes(order.status) || !(await isUntouched(tx, order))) throw new AppError('INVALID_TRANSITION', 'Este pedido ya no se puede cancelar.', undefined, await complete(tx, order));
+    if (!['draft', 'pending_approval', 'approved'].includes(order.status) || !(await isUntouched(tx, order, hasValidReceptions))) throw new AppError('INVALID_TRANSITION', 'Este pedido ya no se puede cancelar.', undefined, await complete(tx, order));
     await saveCancelledOrder(tx, id, { reason, userId });
     const name = order.folio ? `el pedido ${order.folio}` : 'un pedido en borrador';
     await log(tx, person, order, 'order.create', `Canceló ${name}.`, { status: 'cancelled', status_reason: reason });

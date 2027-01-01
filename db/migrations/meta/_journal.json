@@ -344,6 +344,13 @@
       "when": 1798391513103,
       "tag": "0048_holidays",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798391514103,
+      "tag": "0049_void_delivery",
+      "breakpoints": true
     }
   ]
 }
