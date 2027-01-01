@@ -100,6 +100,7 @@ const reviewed = `
   equipment.write               A A - -
   equipment.use                 A a a -
   equipment.use_without_project A - - -
+  equipment.void_use            A - - -
   simulator.use                 A A - -
   simulator.write               A A - -
   profile.update                o o o o

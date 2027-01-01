@@ -113,7 +113,18 @@ test('the newest migration runs on the previous version and keeps its data', { t
     expect(await applied()).toBe(51);
     // Before 0051, nobody knew in which session a phone turned its notices on.
     await client.query("insert into push_subscriptions (id, user_id, endpoint, p256dh, auth) values ($1, 'user', 'https://fcm.googleapis.com/1', 'x', 'x')", [randomUUID()]);
+    // Before 0052, a use could not be voided.
+    await upTo(52);
+    expect(await applied()).toBe(52);
+    const machine = randomUUID();
+    await client.query("insert into equipment (id, organization_id, created_by, name, kind, ownership, monthly_cost_cents, monthly_hours, meter_unit, meter_value, maintenance_interval) values ($2, $1, 'user', 'Retro', 'machinery', 'owned', 4000000, 160, 'hours', 2508, 500)", [org, machine]);
+    await client.query("insert into equipment_events (id, organization_id, created_by, equipment_id, project_id, type, occurred_on, meter_value, hours, cost_cents) values ($2, $1, 'user', $3, $4, 'usage', '2026-01-26', 2508, 8, 200000)", [org, randomUUID(), machine, casa]);
+    const uses = async () => (await client.query("select to_jsonb(e) - 'voided_at' - 'voided_by' - 'void_reason' as kept, to_jsonb(e) ->> 'voided_at' as voided from equipment_events e")).rows;
+    const usesBefore = await uses();
     await applyMigrations(url);
+    // Every use of before still counts.
+    expect(await uses()).toEqual(usesBefore);
+    expect((await client.query("select relforcerowsecurity as forced from pg_class where relname = 'equipment_events'")).rows).toEqual([{ forced: true }]);
     expect((await client.query('select is_fuel from products')).rows).toEqual([{ is_fuel: false }]);
     expect([await lists(), (await client.query('select is_holiday from attendance')).rows]).toEqual([listsBefore, [{ is_holiday: false }]]);
     // Nobody guesses it: it is still deducted whole.

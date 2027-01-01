@@ -1195,6 +1195,12 @@ CREATE TABLE equipment_events (LIKE _base INCLUDING ALL,
   description text,
   resolved_at timestamptz,
   resolution text,
+  -- Solo un uso se anula, con motivo: sigue en el historial y no cuenta.
+  voided_at timestamptz,
+  voided_by text,
+  void_reason text,
+  CHECK (num_nulls(voided_at, voided_by, void_reason) IN (0, 3)),
+  CHECK (voided_at IS NULL OR type = 'usage'),
   CHECK (type <> 'failure' OR (severity IS NOT NULL AND failure_type IS NOT NULL)),
   CHECK ((resolved_at IS NULL) = (resolution IS NULL)),
   CHECK (budget_category_id IS NULL OR project_id IS NOT NULL),
@@ -1543,7 +1549,7 @@ La base protege la integridad de cada fila. Estas reglas cruzan tablas y se vali
 - Al ligar un archivo se consulta el registro destino dentro de la misma transacción. RLS oculta los de otra empresa y la liga se rechaza con `404`.
 - Una prenómina no se cierra si falta la lista de algún día laborable; ver [08](08-estados-y-flujos.md#prenómina).
 - Siempre queda al menos un Admin activo. Se bloquea la empresa.
-- El contador de un equipo no retrocede. Se bloquea el equipo.
+- El contador de un equipo no retrocede, salvo al anular su último uso: vuelve a la lectura anterior. Se bloquea la obra y después el equipo.
 - Los archivos ligados a una bitácora cerrada o a un recibo firmado no se cambian ni se desligan. Se bloquea la bitácora o el recibo.
 - Todo cambio de una entidad sincronizable escribe en `change_log` en la misma transacción.
 
