@@ -110,3 +110,22 @@ export async function listPayments(tx: Transaction, organizationId: string): Pro
     from subscription_payments where organization_id = ${organizationId} order by subscription_payments.paid_at desc, id limit 120`);
   return rows;
 }
+
+export type Accepted = { user_id: string; at: string; total_cents: number; first_charge_at: string | null };
+export async function lastConsent(tx: Transaction, organizationId: string): Promise<Accepted | undefined> {
+  return (await tx.execute<Accepted>(sql`
+    select created_by as user_id, ${instant(sql`created_at`)} as at, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at
+    from subscription_consents where organization_id = ${organizationId} order by subscription_consents.created_at desc limit 1`)).rows[0];
+}
+/** What the activity keeps of the email before a charge: that it left, or that it did not in time. */
+export type RenewalMark = { renewal_mail: 'sent' | 'late'; user_id: string; charge_day: string; total_cents: number | null };
+/** Whether it is the last one of its kind for this person: a charge that changes and comes back is news again. */
+export async function hasRenewalMark(tx: Transaction, organizationId: string, mark: RenewalMark): Promise<boolean> {
+  const changes = Object.fromEntries(Object.entries(mark).filter(([, to]) => to !== null).map(([name, to]) => [name, { to }]));
+  const { rows } = await tx.execute<{ is_same: boolean }>(sql`
+    select changes @> ${JSON.stringify(changes)}::jsonb as is_same from audit_log where organization_id = ${organizationId} and entity_type = 'organization' and entity_id = ${organizationId}
+      and changes @> ${JSON.stringify({ renewal_mail: changes.renewal_mail, user_id: changes.user_id })}::jsonb order by created_at desc limit 1`);
+  return rows[0]?.is_same ?? false;
+}
+/** One at a time writes to this person. */
+export const lockRenewal = async (tx: Transaction, organizationId: string, userId: string): Promise<void> => void (await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`renewal:${organizationId}:${userId}`}, 0))`));

@@ -2319,6 +2319,11 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
 - **Funciones del módulo**
   - 15 · Cancelar suscripción
 
+**PR 5. Correo antes de cada renovación**
+
+- **Tareas y avisos**
+  - 08 · Correo antes de cada cobro del plan: A cada Admin, al menos 5 días naturales antes; no se puede apagar.
+
 ### CC-1005 · Exportar mis listas
 
 Depende de: CC-802, CC-1001. **Riesgo alto.**

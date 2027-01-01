@@ -868,6 +868,7 @@ tarea	02:Envío de correos	CC-1002	2	planeado	Canal de correo.
 tarea	02:Generación de avisos	CC-1002	1	planeado	Motor de avisos.
 tarea	08:Vencimiento diario de cotizaciones	CC-406	3	planeado	La tarea diaria según zona de la empresa.
 tarea	08:Fin de prueba, gracia y periodo de suscripción	CC-1004	3	planeado	La tarea que aplica los plazos.
+tarea	08:Correo antes de cada cobro del plan	CC-1004	5	planeado	A cada Admin, al menos 5 días naturales antes; no se puede apagar.
 tarea	07:Borrado definitivo a los 30 días del cierre	CC-1405	2	planeado	La tarea de eliminación.
 tarea	06:Depuración de change_log a 90 días	CC-501	3	planeado	La tarea y el 410 CURSOR_EXPIRED.
 tarea	08:Aviso Pase de lista pendiente	CC-1002	1	planeado	Cubierto; agregar hora 10:00 y días laborables.

@@ -255,6 +255,14 @@ Lo que ofrece «Plan y pago» al Admin, si `can_pay`:
 
 Con el cierre de la cuenta pedido solo queda cancelar. El próximo cobro es del precio contratado, no del de hoy. Al volver de pagar, la pantalla dice que hay un plan solo cuando la API responde `is_hired` y `active`.
 
+Antes de cada cobro del plan, también el primero después de la prueba, cada Admin recibe un correo con el plan, el total con IVA, la fecha y cómo cancelar:
+
+- Los términos prometen 5 días naturales, en la zona horaria de la empresa. Se envía desde 7 días antes, así que un día sin tareas o sin correo no lo retrasa.
+- Antes de enviarlo se consulta al proveedor. No sale si el plan está cancelado o terminó, ni si la empresa pidió cerrar.
+- Cada Admin lo recibe una vez por cobro; otra vez solo si la fecha o el total no son los últimos que se le avisaron. La prueba de cada envío queda en la actividad.
+- Si a 4 días todavía no sale, se reporta una vez al monitor, queda en la actividad y se sigue intentando cada hora hasta el cobro. El cobro no se pospone.
+- Si se contrata a menos de 5 días del primer cobro, el correo sale en ese momento a los demás Admin. Quien contrató ya aceptó esa fecha y ese total. No cuenta como tarde.
+
 En `read_only`, y en `cancelled` después de esa fecha, se consulta y exporta, pero no se captura. Lo capturado sin red antes del cambio sí se acepta. La gracia es de 7 días.
 
 ## Avisos
@@ -277,4 +285,4 @@ En `read_only`, y en `cancelled` después de esa fecha, se consulta y exporta, p
 | Avance desfasado | `projects` | Advertencia | Admin y gerente | Diferencia entre físico y financiero mayor al límite |
 | Cierre de la cuenta | `account` | Advertencia al pedirlo; después, crítica | Admin | Se pide el cierre, faltan 7 días o menos para el borrado y falta 1 día o menos. Con el borrado apagado solo sale el primero, sin fecha |
 
-Cada persona activa o silencia por tipo, y elige recibirlos en el teléfono o por correo. Los del cierre de la cuenta no se silencian y siempre llegan por correo. `dedupe_key` combina tipo, registro y periodo; por eso un aviso atendido no se repite. La hora del pase de lista y los días laborables (lunes a sábado) son valores propuestos.
+Cada persona activa o silencia por tipo, y elige recibirlos en el teléfono o por correo. Los del cierre de la cuenta no se silencian y siempre llegan por correo, igual que el correo antes de cada cobro del plan, que no aparece en la campana. `dedupe_key` combina tipo, registro y periodo; por eso un aviso atendido no se repite. La hora del pase de lista y los días laborables (lunes a sábado) son valores propuestos.

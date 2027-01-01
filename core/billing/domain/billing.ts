@@ -1,6 +1,6 @@
-import { formatDay, todayIn } from '../../shared/dates.ts';
+import { daysBetween, formatDay, todayIn } from '../../shared/dates.ts';
 import { formatMxn, mul, splitTaxIncluded } from '../../shared/money.ts';
-import { graceDays } from './plans.ts';
+import { graceDays, type PlanId } from './plans.ts';
 
 const HOUR = 60 * 60 * 1000;
 export const taxRate = '0.16';
@@ -45,6 +45,21 @@ type Account = Dates & { plan: string; status: string; trial_ends_at: string | n
 /** When the next charge would be: with a plan, its renewal; without one, the end of the trial or, as null, at once. */
 export const nextChargeAt = (account: Account, now: Date): string | null =>
   account.subscription_id ? account.current_period_ends_at : account.plan === 'trial' && account.status === 'trialing' ? firstChargeAt(account.trial_ends_at, now) : null;
+
+/** The terms promise an email at least five calendar days before each charge. It is asked for two days earlier, so a day without tasks or mail is not late. */
+const [promisedDays, askedDays] = [5, 7];
+type Accepted = { user_id: string; at: string; total_cents: number; first_charge_at: string | null };
+export type Renewal = { plan: PlanId; total_cents: number | null; /** In the time zone of the company, as `isLate`. */ day: string; isLate: boolean; /** Who hired so close to this charge that they just read it. */ acceptedBy?: string };
+/** The charge to announce now. If it was hired with less than those days, it is not late while it is the one that was accepted. */
+export function renewalOf(account: Account & { hired_total_cents: number | null }, { timezone, accepted, now }: { timezone: string; accepted?: Accepted; now: Date }): Renewal | undefined {
+  const { plan, status, subscription_id, current_period_ends_at: charge, hired_total_cents: total_cents } = account;
+  if (!subscription_id || status !== 'active' || plan === 'trial' || !charge || Date.parse(charge) <= now.getTime()) return undefined;
+  const day = todayIn(timezone, new Date(charge));
+  const daysFrom = (moment: Date) => daysBetween(todayIn(timezone, moment), day);
+  if (daysFrom(now) > askedDays) return undefined;
+  const isAccepted = accepted?.first_charge_at && todayIn(timezone, new Date(accepted.first_charge_at)) === day && (total_cents ?? accepted.total_cents) === accepted.total_cents && daysFrom(new Date(accepted.at)) < promisedDays;
+  return { plan: plan as PlanId, total_cents, day, isLate: !isAccepted && daysFrom(now) < promisedDays, ...(isAccepted && { acceptedBy: accepted.user_id }) };
+}
 /** Whether the charge would come before the one that the person read. Later is not a problem. */
 export const isSooner = (charge: string | null, read: string | null): boolean => read !== null && (charge === null || Date.parse(charge) < Date.parse(read));
 export const consentDay = (charge: string | null, timezone: string, now: Date): string => todayIn(timezone, charge ? new Date(charge) : now);
