@@ -56,13 +56,13 @@ export async function paymentsOfPayable(tx: Transaction, id: string): Promise<Ou
   return rows;
 }
 
-export type PaymentFields = { payable_id: string; paid_on: string; amount_cents: number; subtotal_cents: number; tax_cents: number; payment_method: string };
+export type PaymentFields = { payable_id: string; paid_on: string; amount_cents: number; subtotal_cents: number; tax_cents: number; payment_method: string; /** The VAT that a delivery to a warehouse does not recover because of this payment. */ lost_tax_cents: number };
 export const outgoing: Kind<PaymentFields> = {
   table: 'payable_payments',
   entityType: 'payable',
   action: 'order.pay',
-  fields: ['payable_id', 'paid_on', 'amount_cents', 'subtotal_cents', 'tax_cents', 'payment_method'],
-  columns: sql`id, version, payable_id, paid_on::text as paid_on, amount_cents::float8 as amount_cents, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, payment_method`,
+  fields: ['payable_id', 'paid_on', 'amount_cents', 'subtotal_cents', 'tax_cents', 'payment_method', 'lost_tax_cents'],
+  columns: sql`id, version, payable_id, paid_on::text as paid_on, amount_cents::float8 as amount_cents, subtotal_cents::float8 as subtotal_cents, tax_cents::float8 as tax_cents, payment_method, lost_tax_cents::float8 as lost_tax_cents`,
   messages: { missing: 'No encontramos este pago.', duplicate: 'Ese pago ya existe con otros datos.', changed: 'Alguien cambió este pago. Revisa los datos actuales.' },
 };
 
