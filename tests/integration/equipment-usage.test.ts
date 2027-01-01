@@ -117,8 +117,8 @@ test('a load of fuel is one expense of the project, once', async () => {
   const id = randomUUID();
   expect((await Promise.all([fill(machine.id, { id }), fill(machine.id, { id })])).map(({ status }) => status).sort()).toEqual([200, 201]);
   for (const other of [{ total_cents: 5_700_00 }, { payment_method: 'transfer' }]) expect((await fill(machine.id, { id, ...other })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
-  expect(await spending()).toEqual([{ folio: expect.any(String), description: 'Combustible de Retroexcavadora CAT 320: 200 L', category: 'tools', project_id: company.project, total: 5_600_00, status: 'approved', source_type: 'equipment_event' }]);
-  expect(await charged()).toEqual([{ project_id: company.project, budget_category_id: null, category: 'tools', cents: 5_600_00, source_type: 'transaction' }]);
+  expect(await spending()).toEqual([{ folio: expect.any(String), description: 'Combustible de Retroexcavadora CAT 320: 200 L', category: 'fuel', project_id: company.project, total: 5_600_00, status: 'approved', source_type: 'equipment_event' }]);
+  expect(await charged()).toEqual([{ project_id: company.project, budget_category_id: null, category: 'fuel', cents: 5_600_00, source_type: 'transaction' }]);
 });
 
 test('its work, its operator and its fuel are charged once each', async () => {

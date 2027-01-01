@@ -249,7 +249,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
   1. La obra cobra IVA.
   2. Hay factura.
   3. Se pagó con transferencia, cheque o tarjeta. El efectivo solo sirve hasta $2,000 de total, y nunca para combustible.
-- Un gasto es combustible si su categoría es «Combustible» o si se registró como carga en la ficha de un equipo; la copia que corrige una carga también cuenta. La app no detecta una compra dividida en varios gastos ni el combustible comprado con un pedido: a ese solo se le aplica el límite de $2,000.
+- Un gasto es combustible si su categoría es «Combustible» o si se registró como carga en la ficha de un equipo; la copia que corrige una carga también cuenta. Las cargas registradas antes de CC-606 siguen en la categoría «Equipos y herramienta». La app no detecta una compra dividida en varios gastos ni el combustible comprado con un pedido: a ese solo se le aplica el límite de $2,000.
 - El movimiento conserva su subtotal y su IVA; lo que cambia es el costo de la obra. Un gasto por autorizar muestra lo que costará. Cancelar devuelve exactamente lo que se cargó, y lo registrado antes de esta regla no cambia.
 - Lo que se recibe de un pedido se carga sin IVA en una obra General. Al registrar cada pago al proveedor se suma el IVA **de ese pago** si no se recupera: no hay factura, o se pagó en efectivo y el total de la cuenta pasa de $2,000. Se carga con la fecha del pago y se reparte entre las partidas en proporción al costo de esa entrega, redondeando lo acumulado.
 - El límite de $2,000 se mide con el total que tiene la cuenta al registrar el pago, aunque se pague en partes. Cada entrega tiene su cuenta. Lo que se sume después a la cuenta no cambia los pagos ya registrados.
