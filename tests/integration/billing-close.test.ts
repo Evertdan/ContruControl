@@ -44,7 +44,7 @@ const plan = async () => (await PLAN(new Request('https://app.test/'))).json();
 const close = async () => (await CLOSE(post({ name: 'Constructora ficticia', has_downloaded: true }))).status;
 const keepAccount = async () => (await KEEP(post())).status;
 const resume = async () => (await RESUME(post())).status;
-const cancel = async () => (await CANCEL(post())).status;
+const cancel = async () => (await CANCEL(post({ ends: 'period_end' }))).status;
 async function checkout() {
   const { plans, first_charge_at } = await plan();
   return (await CHECKOUT(post({ id: randomUUID(), plan: 'builder', total_cents: plans[1].total_cents, first_charge_at, accepts_charges: true }))).status;

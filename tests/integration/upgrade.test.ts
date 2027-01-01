@@ -169,7 +169,7 @@ test('the newest migration runs on the previous version and keeps its data', { t
     expect((await client.query('select name, files_erased_at as done from closed_accounts')).rows).toEqual([{ name: 'Empresa borrada', done: null }]);
     expect((await client.query('select kind, record from kept_billing')).rows).toEqual([{ kind: 'consent', record: {} }]);
     // The plan is the same, and nobody guesses its payments nor its consent.
-    expect(await plans()).toEqual([{ one: { ...planBefore, provider_checkout_id: null, provider_checkout_url: null, checkout_consent_id: null, provider_turn: 0 } }]);
+    expect(await plans()).toEqual([{ one: { ...planBefore, provider_checkout_id: null, provider_checkout_url: null, checkout_consent_id: null, provider_turn: 0, hired_total_cents: null } }]);
     expect((await client.query("select count(*)::int as n from pg_class where relname in ('subscriptions', 'subscription_consents', 'subscription_payments') and relrowsecurity and relforcerowsecurity")).rows).toEqual([{ n: 3 }]);
     // Nobody guesses the lines of the receipts of before.
     expect([await receipts(), (await client.query('select 1 from payroll_item_lines')).rows]).toEqual([receiptsBefore, []]);

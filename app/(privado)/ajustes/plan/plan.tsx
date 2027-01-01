@@ -45,10 +45,10 @@ function Hired({ one }: { one: Subscription }) {
   return (
     <section className="cc-card cc-section" aria-labelledby="hired">
       <div className="cc-split"><h2 id="hired">Plan {offer?.name}</h2><Badge tone={tone} icon={icon}>{label}</Badge></div>
-      {one.next_charge_at && offer && (
+      {one.next_charge_at && (
         <dl className="cc-facts">
           <div><dt>Próximo cobro</dt><dd>{dayOf(one.next_charge_at)}</dd></div>
-          <div><dt>Total</dt><dd>{monthly(offer)}</dd></div>
+          {one.hired_price && <div><dt>Total</dt><dd>{monthly(one.hired_price)}</dd></div>}
         </dl>
       )}
     </section>

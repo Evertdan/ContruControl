@@ -1,6 +1,6 @@
 'use client';
 import { useLoad } from '@/components/use-load';
-import { address, isOwed, monthly, offerOf, type Subscription, useDay } from '../plan/subscription';
+import { address, hiredFor, isOwed, offerOf, type Subscription, useDay } from '../plan/subscription';
 
 /**
  * What the closing does to the plan: before asking, while it is pending and after taking it back. Nothing in the trial, where
@@ -20,6 +20,6 @@ export function usePlanInClosing() {
   if (isOwed(one)) return say(`${name} tiene un cobro pendiente y termina al pedir el cierre. Desde ese momento puedes consultar y descargar, pero no capturar.`, `${name} tiene un cobro pendiente y todavía no pudimos terminarlo. Lo intentamos cada hora.`, `${name} tiene un cobro pendiente.`);
   if (one.read_only_since) return say(isReadOnly);
   if (one.status === 'cancelled') return say(`${name} ya está cancelado: no habrá más cobros. ${until}`, `${name} está cancelado: ya no habrá más cobros. ${until}`, `${name} sigue cancelado. ${until} Si quieres seguir, consérvalo en Plan y pago.`);
-  const charge = one.next_charge_at && offer ? ` y se cobra el ${dayOf(one.next_charge_at)}: ${monthly(offer)}` : '';
+  const charge = one.next_charge_at ? ` y se cobra el ${dayOf(one.next_charge_at)}${hiredFor(one)}` : '';
   return say(`${name} se cancela: ya no habrá más cobros. ${until}`, `Todavía no pudimos cancelar tu plan: sigue activo${charge}. Lo intentamos cada hora; también puedes cancelarlo en Plan y pago.`, `${name} sigue activo${charge}.`);
 }

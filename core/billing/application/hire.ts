@@ -21,6 +21,7 @@ const input = z.strictObject({
   id: z.uuid(), plan: z.enum(Object.keys(plans) as [PlanId, ...PlanId[]], 'Elige un plan.'), total_cents: z.int(), first_charge_at: z.iso.datetime().nullable(),
   accepts_charges: z.literal(true, 'Para contratar, autoriza el cobro de cada mes.'),
 });
+const ending = z.strictObject({ ends: z.enum(['period_end', 'now'], 'Di cuándo termina el plan.') });
 const refuse = (message: string) => new AppError('INVALID_TRANSITION', message);
 const hired = () => refuse('Ya recibimos tu contratación. Revisa tu plan.');
 const used = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esta solicitud ya se usó. Vuelve a elegir tu plan.');
@@ -110,13 +111,18 @@ const saveCustomerOf = async (provider: BillingProvider, organizationId: string,
   return withOrganization(db, organizationId, (tx) => saveCustomer(tx, organizationId, made));
 };
 
-/** Nothing else is charged. What was paid lasts until its end; what is owed ends now, or the provider would keep trying to charge it. */
-export async function cancelPlan(person: AuthContext, db: Database = database()) {
+/**
+ * Nothing else is charged. What was paid lasts until its end; what is owed ends now, or the provider would keep trying to charge it.
+ * `ends` is what the person read: if it would be something else, nothing is cancelled and they decide again.
+ */
+export async function cancelPlan(person: AuthContext, asked: unknown, db: Database = database()) {
   const provider = start(person);
+  const { ends } = readFields(ending, asked, problem);
   const account = await current(provider, person, db);
   if (!account.subscription_id) throw refuse('No tienes un plan contratado.');
   if (account.status !== 'cancelled') {
-    await provider.cancel(account.subscription_id, isOwed(account) ? 'now' : 'period_end');
+    if (ends !== (isOwed(account) ? 'now' : 'period_end')) throw refuse(isOwed(account) ? 'Hay un cobro pendiente: si cancelas, tu plan terminaría en este momento. Revísalo antes de continuar.' : 'Ya no hay un cobro pendiente: si cancelas, tu plan sigue hasta el final de lo pagado. Revísalo antes de continuar.');
+    await provider.cancel(account.subscription_id, ends);
     await settle(provider, account.subscription_id, { userId: person.userId }, db);
   }
   return getSubscription(person, db);

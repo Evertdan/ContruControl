@@ -33,7 +33,8 @@ const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => 
 const read = async (answer: Response) => ({ status: answer.status, body: await answer.json() });
 const request = (method: string, body?: object) => new Request('https://app.test/', { method, headers: { 'x-forwarded-for': '10.0.0.1, 203.0.113.7' }, ...(body && { body: JSON.stringify(body) }) });
 const plan = async () => (await PLAN(request('GET'))).json();
-const cancel = async () => read(await CANCEL(request('POST')));
+/** With what the screen says that will happen. */
+const cancel = async (ends = 'period_end') => read(await CANCEL(request('POST', { ends })));
 const keep = async () => read(await KEEP(request('DELETE')));
 const payments = async () => read(await PAYMENTS(request('GET')));
 /** Asks with what the screen shows. */
@@ -262,7 +263,7 @@ test('cancelling what is owed ends it at once, so nobody is charged later', asyn
   await notify(id);
   billing.change(id, { state: 'unpaid', failedAt: inDays(-1) });
   await notify(id);
-  expect(await cancel()).toMatchObject({ status: 200, body: { status: 'cancelled', is_hired: false, read_only_since: expect.any(String) } });
+  expect(await cancel('now')).toMatchObject({ status: 200, body: { status: 'cancelled', is_hired: false, hired_price: null, read_only_since: expect.any(String) } });
   expect(billing.subscriptions.get(id)!.state).toBe('over');
 });
 
@@ -273,7 +274,38 @@ test('cancelling what is owed does not move the day when the company was left wi
   await notify(id);
   const { read_only_since } = await plan();
   expect(Date.parse(read_only_since)).toBeLessThan(Date.now() - 2 * DAY);
-  expect(await cancel()).toMatchObject({ status: 200, body: { status: 'cancelled', read_only_since } });
+  expect(await cancel('now')).toMatchObject({ status: 200, body: { status: 'cancelled', read_only_since } });
+});
+
+test('cancelling never ends otherwise than what the person read', async () => {
+  const id = await hire(db, billing, company);
+  await notify(id);
+  for (const ends of ['', 'later']) expect(await cancel(ends)).toMatchObject({ status: 422, body: { error: { fields: { ends: expect.any(String) } } } });
+  // The charge failed and its notice did not arrive: the screen still says that the plan lasts.
+  billing.change(id, { state: 'unpaid', failedAt: inDays(-1) });
+  expect((await plan()).status).toBe('active');
+  expect(await cancel()).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION', message: expect.stringContaining('terminaría en este momento') } } });
+  expect(billing.subscriptions.get(id)).toMatchObject({ state: 'unpaid', cancelsAt: null, endedAt: null });
+  expect((await plan()).status).toBe('past_due'); // what the person sees now, to decide again
+  // And the other way: it was paid while the screen said that it was owed.
+  billing.change(id, { state: 'paid', failedAt: null });
+  expect(await cancel('now')).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION', message: expect.stringContaining('hasta el final de lo pagado') } } });
+  expect(billing.subscriptions.get(id)).toMatchObject({ cancelsAt: null, endedAt: null });
+  expect(await cancel()).toMatchObject({ status: 200, body: { status: 'cancelled', is_hired: true } });
+});
+
+test('the next charge is of the price that was hired, though the plan costs something else today', async () => {
+  expect((await plan()).hired_price).toBeNull();
+  // Hired when it cost $1,000 and its VAT.
+  const id = await hire(db, billing, company, 'builder', 116000);
+  await notify(id);
+  const now = await plan();
+  expect(now).toMatchObject({ is_hired: true, hired_price: { subtotal_cents: 100000, tax_cents: 16000, total_cents: 116000 } });
+  expect(now.plans[1].total_cents).toBe(139084);
+  // A price that is not ours is not guessed.
+  billing.change(id, { plan: null, totalCents: null });
+  await notify(id);
+  expect(await plan()).toMatchObject({ plan: 'builder', is_hired: true, hired_price: null });
 });
 
 test('a plan that was paid without a notice yet can be cancelled', async () => {

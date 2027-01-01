@@ -407,6 +407,13 @@
       "when": 1798391522103,
       "tag": "0057_late_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798391523103,
+      "tag": "0058_hired_price",
+      "breakpoints": true
     }
   ]
 }
