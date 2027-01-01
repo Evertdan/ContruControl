@@ -92,8 +92,9 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado. Con `?size=thumbnail`, a la miniatura; con `?download=true`, la imagen se guarda en lugar de abrirse |
 | `POST /api/account/export` | Copia de todos los datos y archivos: `{ "id" }`. Responde `202` mientras se prepara; con el mismo `id`, al terminar trae `parts`, con el nombre y la dirección temporal de cada ZIP. Solo Admin, también sin plan vigente |
 | `GET /api/account/export` | La última copia, de quien sea que la pidió: `copy`, con `status` (`pending`, `ready`, `failed` o `expired`) y sus `parts`, o `null`; y `left_today`, cuántas se pueden pedir todavía. No empieza ninguna. Solo Admin |
-| `POST /api/account/close` | Solicitar cierre: `{ "name", "has_downloaded": true }`: el nombre de la empresa para confirmar y la palabra de que ya se descargó lo que se debe conservar. Responde `closes_at`, la fecha en que se borra todo; también viene en `GET /api/settings/subscription`. Hasta entonces la empresa sigue funcionando. Solo Admin |
-| `POST /api/account/close/cancel` | Arrepentirse dentro de los 30 días. Después responde `409` |
+| `GET /api/account/close` | Cómo va el cierre: `closes_at`, cuando terminan los 30 días, o `null`; `erases_at`, la fecha del borrado, solo si el borrado está encendido; `can_cancel`; `must_ask_again`, si no se sabe quién lo pidió; e `is_erasing`. Admin y gerente |
+| `POST /api/account/close` | Solicitar cierre: `{ "name", "has_downloaded": true }`: el nombre de la empresa para confirmar y la palabra de que ya se descargó lo que se debe conservar. Responde como `GET`. Mientras tanto la empresa sigue funcionando. Con el borrado apagado, los datos se conservan hasta un nuevo aviso. Solo Admin |
+| `POST /api/account/close/cancel` | Arrepentirse antes de `erases_at`, o cuando sea si el borrado está apagado. Responde como `GET`; después del plazo, `409` |
 | `POST /api/invitations/:token/accept` | Aceptar la invitación con la sesión del correo invitado |
 | `POST /api/webhooks/billing` | Pagos; firma obligatoria |
 

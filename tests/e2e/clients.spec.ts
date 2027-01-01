@@ -126,6 +126,7 @@ test('a client is edited, archived when it has no active projects, and restored'
   const archive = async () => {
     await page.getByRole('button', { name: 'Archivar' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Archivar' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
   };
   await archive();
   await expect(page.getByText('tiene 1 obra activa')).toBeVisible();

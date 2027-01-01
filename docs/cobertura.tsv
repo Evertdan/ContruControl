@@ -741,6 +741,7 @@ ruta	POST /api/files/:id/complete	CC-108	1	planeado	Verificar tipo real, tamaño
 ruta	GET /api/files/:id	CC-108	1	planeado	URL temporal según permiso sobre el registro ligado.
 ruta	POST /api/account/export	CC-1405	1	planeado	Exportar datos.
 ruta	GET /api/account/export	CC-1405	3	planeado	Cómo va la última copia.
+ruta	GET /api/account/close	CC-1405	6	planeado	Cómo va el cierre.
 ruta	POST /api/account/close	CC-1405	2	planeado	Cierre de cuenta.
 ruta	POST /api/account/close/cancel	CC-1405	2	planeado	Plazo de recuperación.
 ruta	POST /api/invitations/:token/accept	CC-104	2	planeado	Aceptar la invitación con la sesión del correo invitado.

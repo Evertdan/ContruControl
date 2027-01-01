@@ -113,6 +113,7 @@ export const refused: Record<string, string[]> = {
     'POST receivables/[id]/payments',
   ],
   'resident accountant': [
+    'GET account/close',
     'GET settings/organization',
     'GET settings/subscription',
     'GET settings/team',

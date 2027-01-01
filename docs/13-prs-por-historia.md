@@ -3122,6 +3122,14 @@ Depende de: CC-1403. **Riesgo alto.**
 - **Reglas y pruebas**
   - Aviso sobre todas las pantallas mientras el cierre está pendiente, y cancelarlo.
 
+**PR 6. Plazos de los avisos y borrado apagado**
+
+- **Rutas**
+  - `GET /api/account/close`: Cómo va el cierre, y si de verdad se va a borrar.
+- **Reglas y pruebas**
+  - Cada aviso conserva su anticipación; sin saber quién pidió el cierre, se pide de nuevo.
+  - El borrado no se enciende mientras la copia esté incompleta. Apagado, ningún aviso anuncia una fecha.
+
 ### CC-1406 · Validar el producto con uso diario
 
 Depende de: CC-1404, CC-1405.

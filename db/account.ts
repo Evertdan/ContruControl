@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import type { Column, Table } from '@/lib/server/spreadsheet';
 import type { Database } from './client';
 import type { Transaction } from './tenant';
@@ -76,19 +76,22 @@ export async function findLastExport(tx: Transaction): Promise<{ last: LastExpor
 
 /** Days to change one's mind. The database checks them again before it erases. */
 export const closingDays = 30;
-const closesAt = sql`to_char((closure_requested_at + interval '30 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
-/** `closes_on` is the day in the time zone of the company. `is_due`: nothing is left to wait for before erasing it. */
-export type Closing = { name: string; closes_at: string | null; closes_on: string | null; is_due: boolean };
+/** The moments in milliseconds: when the 30 days end, when each notice went out and the clock of now. */
+export type Asked = { name: string; timezone: string; closes_at: string | null; closes: number | null; week: number | null; last: number | null; now: number; has_requester: boolean };
 
-/** Its time ended, somebody asked for it and the last notice was sent a day before. With the clock of now: a request may have waited for its turn. */
-const isDue = sql`(closure_requested_at <= clock_timestamp() - interval '30 days' and closure_requested_by is not null and exists (
-  select 1 from notifications n where n.dedupe_key = 'watch:account:' || organizations.id || ':' || ${closesAt} || ':last' and n.created_at <= clock_timestamp() - interval '1 day'))`;
-/** When the company will be erased, if someone asked for it. */
-export async function findClosing(tx: Transaction, id: string, lock = false): Promise<Closing> {
-  // Apart: in one query, whether it is due would be decided before waiting for the lock.
+const closesAt = sql`to_char((closure_requested_at + interval '30 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+const millis = (moment: SQL) => sql`(extract(epoch from ${moment}) * 1000)::float8`;
+/** When a notice of this closing went out to an admin who still is one. One that is closed does not count: the erasing was off, or it was cancelled. */
+const sentAt = (step: 'week' | 'last') => sql`(select ${millis(sql`min(n.created_at)`)} from notifications n join team_members m on m.organization_id = n.organization_id and m.user_id = n.user_id
+  where n.organization_id = organizations.id and m.role = 'admin' and m.status = 'active' and n.resolved_at is null and n.dedupe_key = 'watch:account:' || organizations.id || ':' || ${closesAt} || ':' || ${step}::text)`;
+/** Whether somebody asked to close the company. `core/account/application/closing.ts` says what is left. With the clock of now: a request may have waited for its turn. */
+export async function findClosing(tx: Transaction, id: string, lock = false): Promise<Asked> {
+  // Apart: in one query, everything would be read before waiting for the lock.
   if (lock) await tx.execute(sql`select 1 from organizations where id = ${id} for update`);
-  const { rows } = await tx.execute<Closing>(sql`
-    select name, ${closesAt} as closes_at, to_char((closure_requested_at + interval '30 days') at time zone timezone, 'YYYY-MM-DD') as closes_on, coalesce(${isDue}, false) as is_due from organizations where id = ${id}`);
+  const { rows } = await tx.execute<Asked>(sql`
+    select name, timezone, ${closesAt} as closes_at, ${millis(sql`closure_requested_at + interval '30 days'`)} as closes, ${sentAt('week')} as week, ${sentAt('last')} as last,
+      ${millis(sql`clock_timestamp()`)} as now, closure_requested_by is not null as has_requester
+    from organizations where id = ${id}`);
   return rows[0]!;
 }
 
@@ -97,7 +100,7 @@ export async function setClosing(tx: Transaction, id: string, userId: string | n
   await tx.execute(sql`update organizations set closure_requested_at = ${userId ? sql`now()` : sql`null`}, closure_requested_by = ${userId} where id = ${id}`);
 }
 
-/** The companies whose 30 days ended. `findClosing` says whether each one can be erased. */
+/** The companies whose 30 days ended. Whether each one can be erased is asked apart. */
 export async function dueToErase(db: Database): Promise<string[]> {
   const { rows } = await db.execute<{ id: string }>(sql`select id from organizations where closure_requested_at <= now() - interval '30 days' order by closure_requested_at`);
   return rows.map(({ id }) => id);
