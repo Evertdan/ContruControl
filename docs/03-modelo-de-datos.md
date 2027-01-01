@@ -888,6 +888,8 @@ CREATE TABLE products (LIKE _base INCLUDING ALL,
   unit text NOT NULL,
   category text,
   current_price_cents bigint NOT NULL CHECK (current_price_cents >= 0),
+  -- Al pagarlo en efectivo, su IVA nunca se recupera.
+  is_fuel boolean NOT NULL DEFAULT false,
   archived_at timestamptz,
   FOREIGN KEY (organization_id, supplier_id) REFERENCES suppliers(organization_id, id),
   FOREIGN KEY (organization_id, material_id) REFERENCES materials(organization_id, id)
@@ -1022,6 +1024,10 @@ CREATE TABLE payable_payments (LIKE _base INCLUDING ALL,
   -- El IVA que una entrega a bodega no recupera por este pago: es costo del material mientras el pago valga.
   lost_tax_cents bigint NOT NULL DEFAULT 0,
   CHECK (lost_tax_cents >= 0 AND lost_tax_cents <= tax_cents),
+  -- La parte de su IVA que es del combustible, con cualquier forma de pago, y qué renglones de la entrega (reception_items) lo eran al registrarlo.
+  fuel_tax_cents bigint NOT NULL DEFAULT 0,
+  fuel_lines uuid[] NOT NULL DEFAULT '{}',
+  CHECK (fuel_tax_cents >= 0 AND fuel_tax_cents <= tax_cents),
   CHECK (amount_cents = subtotal_cents + tax_cents),
   CHECK ((cancelled_at IS NULL) = (cancel_reason IS NULL)),
   FOREIGN KEY (organization_id, payable_id) REFERENCES payables(organization_id, id)

@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm';
 import type { Charge, Value } from '@/core/shared/material-value';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
-import { charged, isVoided } from './orders';
+import { charged, isVoided, taxOfLines } from './orders';
 import type { PlaceFields } from './places';
 import type { Transaction } from './tenant';
 
@@ -161,6 +161,7 @@ export const changeMaterial = async (tx: Transaction, organizationId: string, id
   void (await tx.execute(sql`insert into change_log (organization_id, entity_type, entity_id, operation) values (${organizationId}, 'material', ${id}, 'upsert')`));
 /**
  * Leaves the materials of a delivery at what the last one that counts says: its price, with the VAT that the valid payments of a warehouse lost, as a part of the VAT of its account.
+ * What a payment lost of the fuel is only of the lines that were fuel then, and the rest, of the others.
  * It is calculated from what is saved, so it does not matter in which order things happen, nor how many times. What already left keeps what it was charged.
  * Only a delivery that is new tells the VAT of a material of before. The accounts are always locked before the materials.
  */
@@ -171,7 +172,8 @@ export async function refreshCosts(tx: Transaction, delivery: string | Column, i
   await tx.execute(sql`
     update materials m set last_cost_cents = n.price, last_subtotal_cents = n.price + n.tax * n.lost, last_total_cents = n.price + n.tax
     from (select distinct on (s.material_id) s.material_id, r.id as reception_id, s.unit_cost_cents as price, s.unit_cost_cents * d.tax_rate as tax,
-        least(coalesce((select sum(p.lost_tax_cents) from payable_payments p where p.payable_id = a.id and p.cancelled_at is null) / nullif(a.tax_cents, 0), 0), 1) as lost
+        least(coalesce((select sum(case when i.id = any(p.fuel_lines) then least(p.lost_tax_cents, p.fuel_tax_cents) / nullif(f.tax, 0) else greatest(p.lost_tax_cents - p.fuel_tax_cents, 0) / nullif(a.tax_cents - f.tax, 0) end)
+          from payable_payments p cross join lateral (select ${taxOfLines(sql`a.tax_cents`, sql`a.reception_id`, sql`r.id = any(p.fuel_lines)`)} as tax) f where p.payable_id = a.id and p.cancelled_at is null), 0), 1) as lost
       from stock_movements s join reception_items i on i.id = s.reception_item_id join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id left join payables a on a.reception_id = r.id
       where s.material_id in (${some}) and not ${isVoided(sql`r.id`)} order by s.material_id, r.received_at desc, r.created_at desc, o.position desc, o.id) n
     where m.id = n.material_id and ${isNew ? sql`(m.last_total_cents is not null or n.reception_id = ${reception})` : sql`m.last_total_cents is not null`}`);

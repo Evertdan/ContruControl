@@ -122,6 +122,22 @@ test('a product is of one supplier and shares the unit of its material', async (
   expect((await edit(body.id, version)).body.error.fields.unit).toMatch(/^Ya hay historial/);
 });
 
+test('a product is fuel when somebody says so, and an old screen does not change it', async () => {
+  const { body } = await create();
+  expect(body.is_fuel).toBe(false);
+  const { body: marked } = await edit(body.id, body.version, { is_fuel: true });
+  expect(marked.is_fuel).toBe(true);
+  const { body: renamed } = await edit(body.id, marked.version, { name: 'Diésel' });
+  expect(renamed).toMatchObject({ name: 'Diésel', is_fuel: true });
+  expect([(await detail(body.id)).is_fuel, (await list())[0].is_fuel]).toEqual([true, true]);
+  expect((await edit(body.id, renamed.version, { is_fuel: false })).body.is_fuel).toBe(false);
+  expect((await create({ is_fuel: 'sí' })).status).toBe(422);
+  await as('resident');
+  const id = randomUUID();
+  expect((await create({ id, is_fuel: true })).body.is_fuel).toBe(true);
+  expect([(await create({ id, is_fuel: true })).status, (await create({ id })).status]).toEqual([200, 409]);
+});
+
 test('the list is of one supplier, and an archived product takes no prices', async () => {
   const { body: { id } } = await create();
   await create({ supplier_id: await addSupplier('Ferretería López'), name: 'Varilla 3/8', unit: 'pza', category: 'Acero' });

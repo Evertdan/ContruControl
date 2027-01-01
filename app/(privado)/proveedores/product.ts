@@ -1,7 +1,7 @@
 import { formatDay } from '@/core/shared/dates';
 import { money } from '../finanzas/movement-status';
 
-export type Product = { id: string; supplier_id: string; supplier: string; material_id: string | null; name: string; unit: string; category: string | null; current_price_cents: number; version: number; archived_at: string | null };
+export type Product = { id: string; supplier_id: string; supplier: string; material_id: string | null; name: string; unit: string; category: string | null; current_price_cents: number; is_fuel: boolean; version: number; archived_at: string | null };
 export type Move = { priced_on: string; change_cents: number | null };
 
 export const moved = (change: number | null) => (change === null ? 'Primer precio' : change === 0 ? 'Sin cambio' : `${change > 0 ? 'Subió' : 'Bajó'} ${money(Math.abs(change))}`);

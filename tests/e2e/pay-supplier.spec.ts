@@ -107,6 +107,31 @@ test('it says when the VAT of a payment becomes a cost of the project', async ({
   await expect(page.getByText('Sin factura, el IVA de este pago no se recupera y sube el costo del material en bodega.')).toBeVisible();
 });
 
+test('little cash only loses the VAT of the fuel, and it says so', async ({ page, isMobile }) => {
+  const server = await open(page, '/finanzas/pagar/a1/registrar');
+  const inCash = async (fuel_tax_cents: number, more = {}) => {
+    Object.assign(server.account, { subtotal_cents: 1_000_00, tax_cents: 160_00, total_cents: 1_160_00, pending_cents: 1_160_00, fuel_tax_cents, ...more });
+    await page.reload();
+    if (isMobile) await page.getByLabel('Efectivo').check();
+    else await page.getByLabel('Forma de pago').selectOption({ label: 'Efectivo' });
+  };
+  const without = page.getByText('Sin factura, el IVA de este pago no se recupera y se suma al costo.');
+  await inCash(0);
+  await expect(without).toBeVisible();
+  await inCash(160_00);
+  await expect(page.getByText('Combustible en efectivo: el IVA no se recupera y se suma al costo.')).toBeVisible();
+  await inCash(80_00);
+  const some = page.getByText('Combustible en efectivo: solo el IVA del combustible no se recupera y se suma al costo.');
+  await expect(some).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // Without an invoice, all of it is lost.
+  await answer(page, 'No');
+  await expect(without).toBeVisible();
+  await expect(some).toBeHidden();
+  await inCash(80_00, { tax_kind: null, project_id: null, project_name: null });
+  await expect(page.getByText('Combustible en efectivo: solo el IVA del combustible no se recupera y sube el costo del material en bodega.')).toBeVisible();
+});
+
 const methods = ['Transferencia', 'Efectivo', 'Cheque', 'Tarjeta de débito', 'Tarjeta de crédito'];
 
 test('the form starts with the order and what is owed, and offers transfer first', async ({ page, isMobile }) => {

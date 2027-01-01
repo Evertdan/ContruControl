@@ -70,11 +70,34 @@ test('a product tied to a material takes its unit', async ({ page }) => {
   await page.getByLabel('Material (opcional)').selectOption('m3');
   await expect(page.getByLabel('Unidad')).toHaveValue('pza');
   await page.getByLabel('Precio', { exact: true }).fill('95');
+  await expect(page.getByLabel('Es combustible')).not.toBeChecked();
+  await page.getByLabel('Es combustible').check();
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Guardar producto' }).click();
   await expect(page.getByText('Guardamos el producto.')).toBeVisible();
-  expect(server.sent[0]!.body).toMatchObject({ supplier_id: 's1', material_id: 'm3', unit: 'pza', price_cents: 95_00 });
+  expect(server.sent[0]!.body).toMatchObject({ supplier_id: 's1', material_id: 'm3', unit: 'pza', price_cents: 95_00, is_fuel: true });
   await expect(shown(page, 'Primer precio')).toBeVisible();
+});
+
+test('a product says that it is fuel, and editing it changes the mark', async ({ page }) => {
+  const server = await open(page);
+  const product = { ...cement, is_fuel: true, prices: [] };
+  await page.route('**/api/products/p1', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: product });
+    const body = route.request().postDataJSON();
+    server.sent.push({ path: '', body });
+    return route.fulfill({ json: Object.assign(product, body) });
+  });
+  await page.goto('/proveedores/producto/p1');
+  const says = page.getByText('Es combustible: si se paga en efectivo, su IVA no se recupera.');
+  await expect(says).toBeVisible();
+  await page.getByRole('button', { name: 'Editar producto' }).click();
+  await expect(page.getByLabel('Es combustible')).toBeChecked();
+  expect(await violations(page)).toEqual([]);
+  await page.getByLabel('Es combustible').uncheck();
+  await page.getByRole('button', { name: 'Guardar cambios' }).click();
+  await expect(says).toBeHidden();
+  expect(server.sent[0]!.body).toMatchObject({ is_fuel: false, name: 'Cemento gris' });
 });
 
 test('nothing is added to an archived supplier', async ({ page }) => {

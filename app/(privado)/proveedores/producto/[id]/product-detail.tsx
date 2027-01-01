@@ -42,6 +42,7 @@ export function ProductDetail({ id }: { id: string }) {
           <section className="cc-card" aria-label="Precio de hoy">
             <p><strong className="cc-amount">{money(product.current_price_cents)}</strong></p>
             <p className="cc-note">Sin flete</p>
+            {product.is_fuel && <p className="cc-note">Es combustible: si se paga en efectivo, su IVA no se recupera.</p>}
             {product.material_id && !product.archived_at && <Link href={`/proveedores/comparar?material=${product.material_id}`}>Comparar con otros proveedores</Link>}
           </section>
           <History title="Historial de precios" prices={product.prices} />

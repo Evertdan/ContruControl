@@ -8,4 +8,5 @@ export type Payable = {
 /** `due` only comes while something is owed. */
 export type ListedPayable = Payable & { due: 'overdue' | 'soon' | 'later' | null };
 export type Payment = { id: string; version: number; paid_on: string; amount_cents: number; payment_method: PaymentMethod; transaction_id: string | null; cancelled_at: string | null; cancel_reason: string | null };
-export type WholePayable = Payable & { payments: Payment[] };
+/** `fuel_tax_cents` is how much of its VAT is of fuel now. */
+export type WholePayable = Payable & { fuel_tax_cents: number; payments: Payment[] };

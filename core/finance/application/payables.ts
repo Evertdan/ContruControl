@@ -3,7 +3,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
 import { database, type Database } from '@/db/client';
-import { findPayable, listPayables, paymentsOfPayable, totalPayables, type Payable } from '@/db/payables';
+import { findPayable, fuelOf, listPayables, paymentsOfPayable, totalPayables, type Payable } from '@/db/payables';
 import { receivableViews } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
@@ -18,7 +18,8 @@ export async function reachPayable(tx: Transaction, id: string, lock = false): P
   if (!found) throw new AppError('NOT_FOUND', 'No encontramos esta cuenta por pagar.');
   return found;
 }
-export const withPayments = async (tx: Transaction, id: string) => ({ ...(await reachPayable(tx, id)), payments: await paymentsOfPayable(tx, id) });
+/** With how much of its VAT is of fuel now: in cash it is lost, whatever the total. */
+export const withPayments = async (tx: Transaction, id: string) => ({ ...(await reachPayable(tx, id)), fuel_tax_cents: (await fuelOf(tx, id)).tax_cents, payments: await paymentsOfPayable(tx, id) });
 
 /** What the company owes, with the totals of today. */
 export async function getPayables(person: AuthContext, query: URLSearchParams, db: Database = database()) {
