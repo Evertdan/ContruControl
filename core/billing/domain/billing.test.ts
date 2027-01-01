@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { consentDay, consentText, firstChargeAt, isSooner, nextChargeAt, standingOf, withTax } from './billing.ts';
+import { consentDay, consentText, firstChargeAt, isSooner, nextChargeAt, postponedTo, standingOf, withTax } from './billing.ts';
 
 const now = new Date('2027-01-10T12:00:00Z');
 const paid = { state: 'paid', startsAt: '2027-01-05T00:00:00Z', endsAt: '2027-02-05T00:00:00Z', cancelsAt: null, failedAt: null, endedAt: null } as const;
@@ -41,4 +41,15 @@ test('the next charge is the renewal, the end of the trial or now, and it is nev
   const [soon, late] = ['2027-01-20T00:00:00Z', '2027-01-21T00:00:00Z'];
   expect([isSooner(soon, late), isSooner(null, late), isSooner(late, soon), isSooner(soon, soon), isSooner(soon, null)]).toEqual([true, true, false, false, false]);
   expect([consentDay('2027-01-28T03:00:00Z', 'America/Mexico_City', now), consentDay(null, 'America/Mexico_City', now)]).toEqual(['2027-01-27', '2027-01-10']);
+});
+
+test('a charge is moved to the same hour of the first day that leaves five, unless it is about to come or the plan was just resumed', () => {
+  const to = (charge: string, when: string, resumedAt?: string, timezone = 'America/Mexico_City') => postponedTo(charge, { timezone, resumedAt, now: new Date(when) });
+  expect(to('2027-01-13T12:00:00Z', '2027-01-10T12:00:00Z')).toBe('2027-01-15T12:00:00.000Z');
+  // In Mexico it is still the 9th, and the charge is at 23:00 of the 12th.
+  expect(to('2027-01-13T05:00:00Z', '2027-01-10T04:00:00Z')).toBe('2027-01-15T05:00:00.000Z');
+  // The clocks go back on November 7th: the same hour in UTC would be the day before.
+  expect(to('2027-11-06T07:30:00Z', '2027-11-03T12:00:00Z', undefined, 'America/Tijuana')).toBe('2027-11-09T07:30:00.000Z');
+  expect([to('2027-01-10T12:01:59Z', '2027-01-10T12:00:00Z'), to('2027-01-13T12:00:00Z', '2027-01-10T12:00:00Z', '2027-01-09T12:00:00Z')]).toEqual([undefined, undefined]);
+  expect(to('2027-01-13T12:00:00Z', '2027-01-10T12:00:00Z', '2027-01-08T12:00:00Z')).toBe('2027-01-15T12:00:00.000Z');
 });

@@ -117,8 +117,14 @@ export async function lastConsent(tx: Transaction, organizationId: string): Prom
     select created_by as user_id, ${instant(sql`created_at`)} as at, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at
     from subscription_consents where organization_id = ${organizationId} order by subscription_consents.created_at desc limit 1`)).rows[0];
 }
-/** What the activity keeps of the email before a charge: that it left, or that it did not in time. */
-export type RenewalMark = { renewal_mail: 'sent' | 'late'; user_id: string; charge_day: string; total_cents: number | null };
+/** When the plan last stopped being cancelled. */
+export async function lastResumption(tx: Transaction, organizationId: string): Promise<string | undefined> {
+  return (await tx.execute<{ at: string }>(sql`
+    select ${instant(sql`created_at`)} as at from audit_log where organization_id = ${organizationId} and entity_type = 'organization' and entity_id = ${organizationId}
+      and changes @> '{"status":{"from":"cancelled","to":"active"}}'::jsonb order by created_at desc limit 1`)).rows[0]?.at;
+}
+/** What the activity keeps of the email before a charge: that it left, that it did not in time, or that the charge was asked to wait for it. */
+export type RenewalMark = { renewal_mail: 'sent' | 'late' | 'moved'; user_id: string; charge_day: string; total_cents: number | null; /** Of one that was sent. */ on_time?: boolean; moved_to?: string };
 /** Whether it is the last one of its kind for this person: a charge that changes and comes back is news again. */
 export async function hasRenewalMark(tx: Transaction, organizationId: string, mark: RenewalMark): Promise<boolean> {
   const changes = Object.fromEntries(Object.entries(mark).filter(([, to]) => to !== null).map(([name, to]) => [name, { to }]));
@@ -127,5 +133,14 @@ export async function hasRenewalMark(tx: Transaction, organizationId: string, ma
       and changes @> ${JSON.stringify({ renewal_mail: changes.renewal_mail, user_id: changes.user_id })}::jsonb order by created_at desc limit 1`);
   return rows[0]?.is_same ?? false;
 }
-/** One at a time writes to this person. */
-export const lockRenewal = async (tx: Transaction, organizationId: string, userId: string): Promise<void> => void (await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`renewal:${organizationId}:${userId}`}, 0))`));
+/** Whether anybody was told of this charge in time, also if they left. If another one was told later, this one is news again. */
+export async function wasAnnounced(tx: Transaction, organizationId: string, { charge_day, total_cents }: Pick<RenewalMark, 'charge_day' | 'total_cents'>): Promise<boolean> {
+  const same = { charge_day: { to: charge_day }, ...(total_cents !== null && { total_cents: { to: total_cents } }) };
+  const { rows } = await tx.execute<{ is_told: boolean }>(sql`
+    with sent as (select created_at, changes from audit_log where organization_id = ${organizationId} and entity_type = 'organization' and entity_id = ${organizationId} and changes @> '{"renewal_mail":{"to":"sent"}}'::jsonb)
+    select exists (select 1 from sent where changes @> ${JSON.stringify({ ...same, on_time: { to: true } })}::jsonb
+      and created_at > coalesce((select max(created_at) from sent where not changes @> ${JSON.stringify(same)}::jsonb), '-infinity')) as is_told`);
+  return rows[0]!.is_told;
+}
+/** One at a time writes to this person or, with `charge`, moves the charge of the company. */
+export const lockRenewal = async (tx: Pick<Transaction, 'execute'>, organizationId: string, userId: string): Promise<void> => void (await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`renewal:${organizationId}:${userId}`}, 0))`));

@@ -116,6 +116,15 @@ test('cancelling, going on and paying what is owed', async () => {
   expect(await stripe().dropCheckout('cs_1')).toBeNull();
 });
 
+test('moving a charge neither charges now nor credits anything, and the same move is asked for once', async () => {
+  const calls = network(remote({ status: 'trialing' }), [409, {}], remote(), [400, { error: { message: 'secreto' } }]);
+  await stripe().postpone('sub_1', iso(end), iso(end + 86_400));
+  await stripe().postpone('sub_1', iso(end), iso(end + 86_400));
+  expect(calls[0]).toMatchObject({ method: 'POST', path: '/v1/subscriptions/sub_1' });
+  for (const { fields, headers } of calls) expect([fields, headers['idempotency-key']]).toEqual([{ trial_end: String(end + 86_400), proration_behavior: 'none' }, `postpone:sub_1:${end}:${end + 86_400}`]);
+  await expect(stripe().postpone('sub_1', iso(end), iso(end + 86_400))).rejects.toThrow('The billing service answered 400');
+});
+
 test('the subscriptions of a customer are those that did not end, and those of a company are all', async () => {
   const data = ['active', 'trialing', 'past_due', 'unpaid', 'paused', 'incomplete', 'incomplete_expired'].map((status) => ({ id: `sub_${status}`, status }));
   let calls = network({ data, has_more: false });

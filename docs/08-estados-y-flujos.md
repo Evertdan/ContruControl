@@ -264,7 +264,10 @@ Antes de cada cobro del plan, también el primero después de la prueba, cada Ad
 - Los términos prometen 5 días naturales, en la zona horaria de la empresa. Se envía desde 7 días antes, así que un día sin tareas o sin correo no lo retrasa.
 - Antes de enviarlo se consulta al proveedor. No sale si el plan está cancelado o terminó, ni si la empresa pidió cerrar.
 - Cada Admin lo recibe una vez por cobro; otra vez solo si la fecha o el total no son los últimos que se le avisaron. La prueba de cada envío queda en la actividad.
-- Si a 4 días todavía no sale, se reporta una vez al monitor, queda en la actividad y se sigue intentando cada hora hasta el cobro. El cobro no se pospone.
+- Si a 4 días nadie lo ha recibido a tiempo, el cobro se pospone en el proveedor, a la misma hora del quinto día contado desde hoy, y el correo dice la nueva fecha. Mientras el correo no salga, se pospone un día más cada día. El plan sigue activo, los días agregados no se cobran y los siguientes cobros siguen la nueva fecha. Queda en la actividad y se reporta al monitor.
+- Basta un Admin avisado a tiempo para que el cobro no se mueva. A los demás se les avisa aunque sea tarde.
+- Si el proveedor no lo mueve, se reporta, se avisa con la fecha que tiene y se intenta cada hora. En los dos últimos minutos ya no se mueve, porque podría cobrarse dos veces.
+- Si se quita la cancelación a menos de 5 días del cobro, se avisa tarde y no se pospone.
 - Si se contrata a menos de 5 días del primer cobro, el correo sale en ese momento a los demás Admin. Quien contrató ya aceptó esa fecha y ese total. No cuenta como tarde.
 
 En `read_only`, y en `cancelled` después de esa fecha, se consulta y exporta, pero no se captura. Lo capturado sin red antes del cambio sí se acepta. La gracia es de 7 días.
