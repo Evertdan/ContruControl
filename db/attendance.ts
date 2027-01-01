@@ -9,6 +9,8 @@ export type SavedDay = DayFields & { id: string; version: number; is_paid: boole
 export type ListedWorker = { employee_id: string; name: string; category: string; status: string; pays_overtime: boolean; /** Days in other projects. */ elsewhere: string; saved: SavedDay | null };
 type List = { projectId: string; date: string };
 
+/** Whether the worker `e` still was in the company and in the project of the stay `p`. */
+const wasThere = (date: string) => sql`(e.terminated_on is null or e.terminated_on >= ${date}) and (p.removed_at is null or (p.removed_at at time zone (select timezone from organizations where id = e.organization_id))::date >= ${date})`;
 /** Who has to be in the list of that day: who was in the project, still worked in the company, or already is in the list. */
 export async function listDay(tx: Transaction, { projectId, date }: List): Promise<ListedWorker[]> {
   const { rows } = await tx.execute<ListedWorker>(sql`
@@ -17,10 +19,24 @@ export async function listDay(tx: Transaction, { projectId, date }: List): Promi
       case when a.id is not null then json_build_object('id', a.id, 'version', a.version, 'is_paid', a.payroll_item_id is not null, 'day_fraction', trim_scale(a.day_fraction)::text,
         'entry_time', to_char(a.entry_time, 'HH24:MI'), 'exit_time', to_char(a.exit_time, 'HH24:MI'), 'overtime_hours', trim_scale(a.overtime_hours)::text, 'budget_category_id', a.budget_category_id, 'is_holiday', a.is_holiday) end as saved
     from employees e left join attendance a on a.employee_id = e.id and a.project_id = ${projectId} and a.work_date = ${date}
-    where a.id is not null or ((e.terminated_on is null or e.terminated_on >= ${date}) and exists (
-      select 1 from employee_projects p where p.employee_id = e.id and p.project_id = ${projectId} and (p.removed_at is null or (p.removed_at at time zone (select timezone from organizations where id = e.organization_id))::date >= ${date})))
+    where a.id is not null or exists (select 1 from employee_projects p where p.employee_id = e.id and p.project_id = ${projectId} and ${wasThere(date)})
     order by lower(e.name), e.id`);
   return rows;
+}
+
+export type DayCount = { expected: number; present: number; /** Null until the list is taken. */ absent: string[] | null; on_holiday: number };
+/** What the lists of that day say, with the people of `listDay`: all the projects in one query, because planning it is what takes the time. */
+export async function countDays(tx: Transaction, projectIds: string[], date: string): Promise<Map<string, DayCount>> {
+  if (projectIds.length === 0) return new Map();
+  const asked = sql`any(${sql.param(projectIds)}::uuid[])`;
+  const { rows } = await tx.execute<DayCount & { id: string }>(sql`
+    select l.project_id as id, count(*)::int as expected, (count(*) filter (where a.day_fraction > 0))::int as present, (count(*) filter (where a.day_fraction = 0 and a.is_holiday))::int as on_holiday,
+      case when count(a.id) > 0 then coalesce(json_agg(e.name order by lower(e.name), e.id) filter (where a.day_fraction = 0 and not a.is_holiday), '[]') end as absent
+    from (select project_id, employee_id from attendance where project_id = ${asked} and work_date = ${date}
+      union select p.project_id, p.employee_id from employee_projects p join employees e on e.id = p.employee_id where p.project_id = ${asked} and ${wasThere(date)}) l
+      join employees e on e.id = l.employee_id left join attendance a on a.employee_id = l.employee_id and a.project_id = l.project_id and a.work_date = ${date}
+    group by l.project_id`);
+  return new Map(rows.map(({ id, ...day }) => [id, day]));
 }
 
 /** In a fixed order, so two lists with the same people wait for each other instead of blocking. */

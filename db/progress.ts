@@ -15,18 +15,18 @@ export const doneOfBudget = (projectId: SQL) => sql`trim_scale(round((select coa
   / nullif((select sum(b.quantity * b.unit_price_cents) from budget_items b where b.project_id = ${projectId}), 0), 6))`;
 
 const collectedShare = (projectId: SQL, contract: SQL) => sql`trim_scale(round((${collectedOfContract(projectId)} + ${withheldOfContract(projectId)}) / ${contract}::numeric, 6))`;
+/** Both of the project `p`, to read them as `s`. Without `offset 0` the database adds them up again in every place that reads them. */
+export const shares = (p: SQL) => sql`(select ${doneOfBudget(sql`${p}.id`)} as done, ${collectedShare(sql`${p}.id`, sql`${p}.contract_cents`)} as collected offset 0)`;
 /** Whether they differ more than the limit of the company, in any direction. Without a budget there is nothing to compare. */
-export const outOfStep = (p: SQL) => sql`(${p}.status = 'active' and coalesce(abs(${doneOfBudget(sql`${p}.id`)} - ${collectedShare(sql`${p}.id`, sql`${p}.contract_cents`)}) > (select progress_gap_alert from organizations where id = ${p}.organization_id), false))`;
+export const outOfStep = (p: SQL) => sql`(${p}.status = 'active' and coalesce(abs(s.done - s.collected) > (select progress_gap_alert from organizations where id = ${p}.organization_id), false))`;
 /** Both, as a person reads them. */
-export const progressText = (p: SQL) => sql`'Ejecutado ' || round(${doneOfBudget(sql`${p}.id`)} * 100) || '% · Cobrado ' || round(${collectedShare(sql`${p}.id`, sql`${p}.contract_cents`)} * 100) || '%'`;
+export const progressText = sql`'Ejecutado ' || round(s.done * 100) || '% · Cobrado ' || round(s.collected * 100) || '%'`;
 
 /** What was done, by the estimates that the client approved, and what was collected of the contract. Both without VAT. */
 export async function progressOf(tx: Transaction, projectIds: string[]): Promise<Map<string, Progress>> {
   const { rows } = await tx.execute<Progress & { id: string }>(sql`
-    select p.id,
-      ${doneOfBudget(sql`p.id`)}::text as physical_progress,
-      ${collectedShare(sql`p.id`, sql`p.contract_cents`)}::text as financial_progress, ${outOfStep(sql`p`)} as is_out_of_step
-    from projects p
+    select p.id, s.done::text as physical_progress, s.collected::text as financial_progress, ${outOfStep(sql`p`)} as is_out_of_step
+    from projects p cross join lateral ${shares(sql`p`)} s
     where p.id = any(${sql.param(projectIds)}::uuid[])`);
   return new Map(rows.map(({ id, ...progress }) => [id, progress]));
 }
