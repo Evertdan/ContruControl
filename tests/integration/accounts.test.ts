@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
+import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST } from '@/app/api/auth/[action]/route';
 import { GET as readMe } from '@/app/api/me/route';
@@ -16,6 +17,7 @@ import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { notify } from '@/db/notifications';
 import type { Tasks } from '@/db/tasks';
+import { onRequestError } from '@/instrumentation';
 import { auth } from '@/lib/server/auth';
 import { sendMail } from '@/lib/server/mail';
 import { currentIdentity } from '@/lib/server/session';
@@ -249,6 +251,44 @@ test('signing out ends the session in the base, not only in the browser', async 
   const before = new Map(jar);
   expect((await call('sign-out', {})).status).toBe(200);
   expect(await who(before)).toBeNull();
+});
+
+test('the error of a screen says which person and company had it, and leaves the session as it was', async () => {
+  await register();
+  const company = await createCompany(db);
+  const { userId, sessionId } = (await who())!;
+  await db.execute(sql`update auth_sessions set active_organization_id = ${company.id}, expires_at = now() + interval '1 day' where id = ${sessionId}`);
+  const kept = async () => (await db.execute(sql`select * from auth_sessions where user_id = ${userId}`)).rows;
+  const before = await kept();
+  const cookie = seen.headers.get('cookie')!;
+  const lines: string[] = [];
+  vi.spyOn(process.stdout, 'write').mockImplementation((line) => lines.push(String(line)) > 0);
+  vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+  const fail = () => onRequestError(new Error(`${email} debe $98,765.00`), { path: '/obras/1?name=Juan', method: 'GET', headers: { cookie } }, { routerKind: 'App Router', routePath: '/obras/[id]', routeType: 'render', revalidateReason: undefined });
+  try {
+    await fail();
+    await vi.waitFor(() => expect(lines).toHaveLength(1), 5000);
+    expect(JSON.parse(lines[0]!)).toEqual({ time: expect.any(String), level: 'error', event: 'error', version: expect.any(String), request_id: expect.any(String), route: '/obras/[id]', user_id: userId, organization_id: company.id, error_type: 'Error', at: expect.any(String) });
+    expect(await kept()).toEqual(before);
+    // One that ended names nobody, and asking does not delete it.
+    await db.execute(sql`update auth_sessions set expires_at = now() - interval '1 day' where id = ${sessionId}`);
+    const ended = await kept();
+    await fail();
+    await vi.waitFor(() => expect(lines).toHaveLength(2), 5000);
+    expect(JSON.parse(lines[1]!)).not.toHaveProperty('user_id');
+    expect(await kept()).toEqual(ended);
+    // The base stops: every error is reported once, its own failure is not, and a burst does not pile up on it.
+    lines.length = 0;
+    const connect = vi.spyOn(pg.Pool.prototype, 'connect').mockImplementation(() => new Promise((_, reject) => setTimeout(() => reject(new Error('ECONNREFUSED')), 200)) as never);
+    await Promise.all(Array.from({ length: 10 }, fail));
+    await vi.waitFor(() => expect(lines).toHaveLength(10), 5000);
+    await new Promise((done) => setTimeout(done, 500));
+    expect(connect).toHaveBeenCalledTimes(3);
+    expect(lines.map((line) => JSON.parse(line).at)).toEqual(Array(10).fill(expect.stringContaining('accounts.test.ts')));
+  } finally {
+    vi.restoreAllMocks();
+    vi.stubEnv('NEXT_RUNTIME', undefined);
+  }
 });
 
 test('guessing a password stops after ten attempts from the same place', async () => {

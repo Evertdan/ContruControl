@@ -156,6 +156,8 @@ Cada registro incluye `request_id`, versión, ruta, duración e ids internos. Nu
 
 Los registros son una línea JSON por petición en la salida del servidor; en el laboratorio se leen con `journalctl -u contrucontrol -o cat`. Toda ruta de `app/api/` se envuelve con `observed` de `lib/server/observed.ts`; una prueba lo exige, salvo en `/api/health`. `getAuthContext` agrega la persona y la empresa con `identify`.
 
+El error de una pantalla que dibuja el servidor llega por `onRequestError` de `instrumentation.ts`, que toma de la sesión los ids de la persona y de la empresa. Si no hay sesión, o la base no contesta en tres segundos, se registra sin ellos. Los errores que ocurren dentro del navegador no se envían.
+
 Un error inesperado también se envía al servicio de `ERROR_MONITOR_DSN`, que debe aceptar el protocolo de Sentry. Solo salen el tipo de error, el código, el lugar del programa y los ids internos: el mensaje se descarta, porque puede citar lo que alguien escribió. Sin esa variable, el error queda solo en los registros.
 
 Cada minuto, `scripts/watch.mjs` revisa las cinco alertas, consulta la cola de tareas y pregunta a `/api/system/status` si la app responde. También avisa si la app no responde dos minutos seguidos. El mismo servicio recibe un aviso cuando una alerta empieza y otro cuando termina; si no lo recibió, se repite al minuto siguiente. `infra/lab/provision-watch.sh` lo instala, después de publicar la app. El registro `watch` muestra las alertas activas y la disponibilidad del mes; la meta es 99.5 %. Un minuto sin revisar cuenta como caída.
