@@ -67,3 +67,26 @@ test('an answer that was on its way when the access changed is not kept', async 
   await serve(page, 500, {});
   expect(await load(page)).toBeUndefined();
 });
+
+test('what was asked ahead is kept without asking again, unless it failed, is of somebody else or the access changed', async ({ page }) => {
+  await openPhone(page);
+  let asked = 0;
+  await page.route('**/api/dashboard**', (route) => { asked += 1; return route.fulfill({ json: { ...start, generated_at: 'asked' } }); });
+  const loadAhead = (ahead: object | null, restarts = false) => page.evaluate(async ([account, first, isRestarted]) => {
+    const store = await offline.LocalStore.open(account);
+    const before = await offline.readRestarts(store);
+    const arrives = new Promise<void>((resolve) => { setTimeout(resolve, 100); }).then(async () => {
+      if (isRestarted) await offline.saveDownload(store, undefined, { changes: [], next_cursor: 'c1', has_more: false, project_ids: [], is_first: true });
+      return first ? { restarts: before, data: first as Dashboard.Dashboard } : undefined;
+    });
+    const shown = await offline.loadDashboard(store, {}, arrives);
+    const isKept = await offline.isStartKept(store);
+    store.close();
+    return [shown?.data.generated_at, isKept];
+  }, [ana, ahead, restarts] as const);
+  expect(await loadAhead(start, true)).toEqual([start.generated_at, false]);
+  expect(await loadAhead(start)).toEqual([start.generated_at, true]);
+  expect(asked).toBe(0);
+  for (const other of [null, { ...start, user_id: 'luis' }, { ...start, organization_id: 'two' }]) expect(await loadAhead(other)).toEqual(['asked', true]);
+  expect(asked).toBe(3);
+});
