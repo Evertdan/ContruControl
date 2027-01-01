@@ -20,6 +20,21 @@ export async function listTeam(tx: Transaction, id?: string): Promise<TeamMember
   return rows;
 }
 
+/** Who of the company has the two steps on. Only for an Admin: it says which accounts are easier to take. */
+export async function withTwoSteps(tx: Transaction): Promise<Set<string>> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select m.id from team_members m join auth_users u on u.id = m.user_id join auth_two_factors t on t.user_id = u.id where m.status = 'active' and u.two_factor_enabled and t.verified`);
+  return new Set(rows.map(({ id }) => id));
+}
+
+/** Whether this account also works in another company. The policy `own_membership` shows its places only for this question. */
+export async function worksElsewhere(tx: Transaction, userId: string, organizationId: string): Promise<boolean> {
+  await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
+  const { rows } = await tx.execute(sql`select 1 from team_members where user_id = ${userId} and status = 'active' and organization_id <> ${organizationId} limit 1`);
+  await tx.execute(sql`select set_config('app.user_id', '', true)`);
+  return rows.length > 0;
+}
+
 export type Invitation = { email: string; role: Role };
 /** Undefined when the email already is in the team or invited. Whoever left can be invited again, and keeps their history. */
 export async function insertInvitation(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, { email, role }: Invitation): Promise<string | undefined> {

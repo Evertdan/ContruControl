@@ -26,7 +26,7 @@ test('the first work of the day waits for the base to answer, and the queue does
   base.execute.mockRejectedValueOnce(new Error('timeout')).mockRejectedValueOnce(new Error('timeout')).mockResolvedValue({ rows: [] });
   void startTasks();
   await vi.advanceTimersByTimeAsync(500);
-  expect(runTasks).toHaveBeenCalledTimes(1);
+  expect(runTasks).toHaveBeenCalledWith(base, undefined, expect.objectContaining({ 'two-steps.mail': expect.any(Function) }));
   expect(expireAllQuotes).not.toHaveBeenCalled();
   expect(watchAll).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1000);

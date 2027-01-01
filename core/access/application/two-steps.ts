@@ -29,6 +29,13 @@ function confirmed(identity: Identity | null, input: unknown) {
   return { userId, body };
 }
 
+/** Also before touching the two steps of somebody else: it is always the password of who is asking. */
+export async function confirmPassword(identity: Identity | null, input: unknown, headers: Headers): Promise<string> {
+  const { userId, body } = confirmed(identity, input);
+  await auth().api.verifyPassword({ body, headers }).catch(refuse);
+  return userId;
+}
+
 export async function readTwoSteps(identity: Identity | null) {
   const { userId } = known(identity);
   const isOn = Boolean((await findTwoSteps(database(), userId))?.is_on);
@@ -57,9 +64,7 @@ export async function confirmTwoSteps(identity: Identity | null, input: unknown)
 }
 
 export async function stopTwoSteps(identity: Identity | null, input: unknown, headers: Headers): Promise<void> {
-  const { userId, body } = confirmed(identity, input);
-  await auth().api.verifyPassword({ body, headers }).catch(refuse);
-  await turnOff(database(), userId);
+  await turnOff(database(), await confirmPassword(identity, input, headers));
 }
 
 /** The ones of before stop working. */

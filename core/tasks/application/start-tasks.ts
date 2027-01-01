@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { makeAccountPart } from '@/core/account/application/export-account';
+import { sendTwoStepsMail } from '@/core/access/application/remove-two-steps';
 import { eraseClosedAccounts } from '@/core/account/application/close-account';
 import { announceRenewals, sendRenewalMail } from '@/core/billing/application/announce-renewals';
 import { reconcilePlans } from '@/core/billing/application/stop-and-review';
@@ -33,6 +34,7 @@ const handlers: TaskHandlers = {
   'notification.push': (data) => sendPush(data),
   'notification.mail': (data) => sendNoticeMail(data),
   'renewal.mail': (data) => sendRenewalMail(data),
+  'two-steps.mail': (data) => sendTwoStepsMail(data),
   'report.pdf': (data) => makeReport(data),
   'export.pdf': (data) => makeExport(data),
   'account.export': (data, save) => makeAccountPart(data, save),

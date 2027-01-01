@@ -516,6 +516,11 @@ Depende de: CC-103. **Riesgo alto.**
   - 07 · Sesiones MFA opcional: MFA.
   - 07 · Cambiar contraseña cierra sesiones: Cierre de sesiones.
 
+**PR 3. Quitar los dos pasos a quien los perdió**
+
+- **Rutas**
+  - `DELETE /api/settings/team/members/:id/two-steps`: Otro Admin, con su contraseña.
+
 ### CC-108 · Archivos privados y tareas en segundo plano confiables
 
 Depende de: CC-003. **Riesgo alto.**

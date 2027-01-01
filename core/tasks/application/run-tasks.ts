@@ -33,7 +33,7 @@ export async function runTasks(db: Database, connectionString: string, handlers:
         let saved = false;
         const save: Save = async (work) => {
           signal.throwIfAborted();
-          await withOrganization(db, data.organizationId, async (tx) => {
+          await withOrganization(db, data.organizationId!, async (tx) => {
             await work(tx);
             const { affected } = await boss.complete(name, { id, retryCount }, null, { db: fromDrizzle(tx, sql) });
             // Another attempt has it: that one saves.

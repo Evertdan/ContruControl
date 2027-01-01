@@ -5,7 +5,7 @@ import { authorize, permissions, type Role } from '@/core/shared/permissions';
 import { findCompany } from '@/db/access';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
-import { cancelInvitation, findByEmail, insertInvitation, listTeam, lockPending, saveLink, setProjects, type TeamMember } from '@/db/team';
+import { cancelInvitation, findByEmail, insertInvitation, listTeam, lockPending, saveLink, setProjects, withTwoSteps, type TeamMember } from '@/db/team';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
 import { sendMail } from '@/lib/server/mail';
@@ -35,7 +35,10 @@ const changed = (tx: Transaction, { organizationId, userId }: AuthContext, summa
 
 export async function getTeam(person: AuthContext, db: Database = database()) {
   authorize(person, 'organization.read');
-  return { items: (await withOrganization(db, person.organizationId, (tx) => listTeam(tx))).map((one) => ({ ...shown(person, one), user_id: one.user_id })) }; // the activity is asked by person
+  return withOrganization(db, person.organizationId, async (tx) => {
+    const protectedOnes = permissions['team.manage'][person.role] && (await withTwoSteps(tx));
+    return { items: (await listTeam(tx)).map((one) => ({ ...shown(person, one), user_id: one.user_id, ...(protectedOnes && { has_two_steps: protectedOnes.has(one.id) }) })) }; // the activity is asked by person
+  });
 }
 
 /** The emails that are leaving now. In memory, like the limits: the app is one process. */
