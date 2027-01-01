@@ -13,13 +13,13 @@ export type LaborRules = {
 /** One line of the list of one worker, with the wage that it had. A date has several when the worker was in several projects. */
 export type LaborDay = { date: string; day_fraction: DayFraction; holiday: boolean; daily_wage_cents: number; overtime_hours: string; overtime_rate_cents: number };
 
-const workDayHours = 8;
+export const workDayHours = 8;
 const byDate = (a: { date: string }, b: { date: string }) => a.date.localeCompare(b.date);
 /** January 1, 2024 was a Monday. */
 export const mondayOf = (day: string) => addDays('2024-01-01', Math.floor(daysBetween('2024-01-01', day) / 7) * 7);
 
 /** The rules in force on a date, or nothing before the first ones. */
-export const rulesOn = (rules: LaborRules[], date: string): LaborRules | undefined =>
+export const rulesOn = <Rule extends { starts_on: string }>(rules: Rule[], date: string): Rule | undefined =>
   rules.filter((one) => one.starts_on <= date).sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0];
 
 /** Some hours paid at the same number of times. The rate is what one hour is worth: only `amount_cents` is exact. */
@@ -97,10 +97,13 @@ export function belowMinimum(one: { daily_wage_cents: number; rest_included: boo
   return { general: under(rules.minimum_cents[one.zone]), trade: under(rules.trade_minimum_cents[one.trade ?? ''] ?? 0) };
 }
 
-export type LaborWarning = { code: 'overtime_day' | 'work_day' | 'overtime_days' | 'overtime_week'; /** The day, or the Monday of the week. */ date: string };
+/** What a day and a week can have before somebody is warned. The extra hours of a week are in the yearly table. */
+export const warnOver = { overtime_day: 4, work_day: 12, overtime_days: 4 };
+export type OvertimeLimits = Pick<LaborRules, 'starts_on' | 'double_hours' | 'triple_hours'>;
+export type LaborWarning = { code: 'overtime_day' | 'work_day' | 'overtime_days' | 'overtime_week'; /** The day, or the Monday of the week. */ date: string; /** The extra hours that the week can have. */ most?: number };
 
 /** What to warn about in whole weeks of one worker. Nothing here stops a list from being saved: what was worked is paid. */
-export function laborWarnings(days: (LaborDay & { /** Of a full day. */ scheduled_hours: string })[], rules: LaborRules[]): LaborWarning[] {
+export function laborWarnings(days: (Pick<LaborDay, 'date' | 'day_fraction' | 'overtime_hours'> & { /** Of a full day. */ scheduled_hours: string })[], rules: OvertimeLimits[]): LaborWarning[] {
   const warnings: LaborWarning[] = [];
   const dates = new Map<string, { extra: bigint; worked: bigint }>();
   for (const day of days.filter((one) => rulesOn(rules, one.date)).sort(byDate)) {
@@ -108,18 +111,19 @@ export function laborWarnings(days: (LaborDay & { /** Of a full day. */ schedule
     const hours = dec(day.overtime_hours);
     dates.set(day.date, { extra: extra + hours, worked: worked + hours + mul(dec(day.scheduled_hours), day.day_fraction) });
   }
-  const weeks = new Map<string, { extra: bigint; days: number; isOver: boolean }>();
+  const weeks = new Map<string, { extra: bigint; days: number; over?: number | undefined }>();
   for (const [date, { extra, worked }] of dates) {
-    if (extra > dec('4')) warnings.push({ code: 'overtime_day', date });
-    if (worked > dec('12')) warnings.push({ code: 'work_day', date });
+    if (extra > dec(String(warnOver.overtime_day))) warnings.push({ code: 'overtime_day', date });
+    if (worked > dec(String(warnOver.work_day))) warnings.push({ code: 'work_day', date });
     const rule = rulesOn(rules, date)!;
     const week = weeks.get(mondayOf(date));
     const total = (week?.extra ?? 0n) + extra;
-    weeks.set(mondayOf(date), { extra: total, days: (week?.days ?? 0) + (extra > 0n ? 1 : 0), isOver: Boolean(week?.isOver) || (extra > 0n && total > dec(String(rule.double_hours + rule.triple_hours))) });
+    const most = rule.double_hours + rule.triple_hours;
+    weeks.set(mondayOf(date), { extra: total, days: (week?.days ?? 0) + (extra > 0n ? 1 : 0), over: week?.over ?? (extra > 0n && total > dec(String(most)) ? most : undefined) });
   }
   for (const [date, week] of weeks) {
-    if (week.days > 4) warnings.push({ code: 'overtime_days', date });
-    if (week.isOver) warnings.push({ code: 'overtime_week', date });
+    if (week.days > warnOver.overtime_days) warnings.push({ code: 'overtime_days', date });
+    if (week.over !== undefined) warnings.push({ code: 'overtime_week', date, most: week.over });
   }
   return warnings;
 }

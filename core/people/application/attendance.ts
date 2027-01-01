@@ -14,6 +14,8 @@ import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
 import { attendances, dayProblem, dayText, type DayFraction, firstLawDay, hasLaw, type OtherList } from '../domain/attendance';
+import type { LaborWarning } from '../domain/labor';
+import { warned, warningsOf } from './labor-warnings';
 
 const invalid = 'Revisa el pase de lista.';
 const uuid = z.uuid().toLowerCase();
@@ -39,6 +41,7 @@ const savedList = z.strictObject({
   entries: z.array(entry).min(1, 'Marca al menos a una persona.').max(500).refine((all) => new Set(all.map((one) => one.employee_id)).size === all.length, 'Hay una persona repetida.'),
 });
 export type DayList = { project_id: string; date: string; employees: ListedWorker[] };
+type WarnedList = DayList & { employees: { warnings?: LaborWarning[] }[] };
 
 const fieldsOf = ({ day_fraction, overtime_hours, entry_time, exit_time, budget_category_id, is_holiday }: DayFields): DayFields => ({ day_fraction, overtime_hours, entry_time, exit_time, budget_category_id, is_holiday });
 const isSame = (one: DayFields, other: DayFields) => JSON.stringify(fieldsOf(one)) === JSON.stringify(fieldsOf(other));
@@ -49,12 +52,15 @@ async function readDay(tx: Transaction, projectId: string, date: string): Promis
   return { project_id: projectId, date, employees };
 }
 
-export async function getDay(person: AuthContext, query: URLSearchParams, db: Database = database()): Promise<DayList> {
+/** What goes over the limits of the law is told, and never stops a list from being saved. */
+export async function getDay(person: AuthContext, query: URLSearchParams, db: Database = database()): Promise<WarnedList> {
   const { project_id, date } = readFields(z.object(list), Object.fromEntries(query), 'Elige la obra y la fecha.');
   authorizeProject(person, 'attendance.read', project_id);
   return withOrganization(db, person.organizationId, async (tx) => {
     await findProject(tx, project_id);
-    return readDay(tx, project_id, date);
+    const day = await readDay(tx, project_id, date);
+    const here = day.employees.flatMap(({ employee_id, saved }) => (saved ? [{ employee_id, date, day_fraction: saved.day_fraction, overtime_hours: saved.overtime_hours }] : []));
+    return { ...day, employees: warned(day.employees, await warningsOf(tx, person.organizationId, here)) };
   });
 }
 

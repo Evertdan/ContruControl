@@ -141,3 +141,17 @@ test('a holiday has its name in the week and in the days of the worker, and is c
   await expect(page.getByRole('img', { name: 'Festivo' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Totales' })).toContainText('Festivos1');
 });
+
+test('the week says who goes over the limits and on which days', async ({ page }) => {
+  await enter(page, 'manager', '2027-01-11T18:00:00Z');
+  const one = (date: string, overtime_hours: string) => ({ id: date, date, version: 1, day_fraction: '1', overtime_hours, is_paid: false });
+  const days = Array.from({ length: 7 }, (_, i) => `2027-01-${String(i + 4).padStart(2, '0')}`);
+  const warnings = [{ code: 'overtime_day', date: '2027-01-04' }, { code: 'overtime_day', date: '2027-01-05' }, { code: 'overtime_week', date: '2027-01-04', most: 13 }];
+  await page.route('**/api/attendance**', (route) => route.fulfill({ json: { days, employees: [{ ...jose, days: [one('2027-01-04', '5'), one('2027-01-05', '9')], missing: [], warnings }, { ...raul, days: [one('2027-01-04', '0')], missing: [] }] } }));
+  await page.goto('/personal/asistencia');
+  await page.getByRole('button', { name: 'Semana anterior' }).click();
+  await expect(page.getByText('José Martínez pasa de 4 horas extra en un día (Lun 4 y Mar 5) y 13 horas extra en la semana.')).toBeVisible();
+  await expect(page.getByText('Cuentan las horas de todas sus obras. Son avisos: lo que se trabajó se paga.')).toBeVisible();
+  await expect(page.getByText(/^Raúl Gómez pasa/)).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+});

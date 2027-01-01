@@ -117,6 +117,14 @@ export async function missingDays(tx: Transaction, { projectId, from, to }: Miss
   return rows;
 }
 
+/** The hours of these workers in every project, for the limits of a week. */
+export async function hoursBetween(tx: Transaction, ids: string[], { from, to }: Span): Promise<{ employee_id: string; date: string; day_fraction: Fraction; overtime_hours: string }[]> {
+  const { rows } = await tx.execute<{ employee_id: string; date: string; day_fraction: Fraction; overtime_hours: string }>(sql`
+    select employee_id, work_date::text as date, trim_scale(day_fraction)::text as day_fraction, trim_scale(overtime_hours)::text as overtime_hours
+    from attendance where employee_id = any(${sql.param(ids)}::uuid[]) and work_date between ${from} and ${to}`);
+  return rows;
+}
+
 type Period = Span & { projectId?: string; employeeId?: string; projectIds?: string[] };
 export type PeriodDay = SyncedDay & { project_name: string };
 export async function listPeriod(tx: Transaction, { projectId, employeeId, projectIds, from, to }: Period): Promise<PeriodDay[]> {
