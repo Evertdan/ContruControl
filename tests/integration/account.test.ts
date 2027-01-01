@@ -343,7 +343,7 @@ test('a record of the erasing stays, only with the company, the dates and who as
   await ripen(person.userId);
   await eraseClosedAccounts();
   expect(await exists(company.id)).toBe(false);
-  expect(await record()).toEqual([{ id: company.id, name: 'Constructora ficticia', requested_at: expect.any(String), requested_by: person.userId, requested_by_name: 'Persona ficticia', requested_by_email: `${person.userId}@ejemplo.test`, erased_at: expect.any(String) }]);
+  expect(await record()).toEqual([{ id: company.id, name: 'Constructora ficticia', requested_at: expect.any(String), requested_by: person.userId, requested_by_name: 'Persona ficticia', requested_by_email: `${person.userId}@ejemplo.test`, erased_at: expect.any(String), files_erased_at: null }]);
   expect((await db.execute(sql`select 1 from closed_accounts`)).rows).toEqual([]);
   expect(await reason(db.execute(sql`insert into closed_accounts (id, name, requested_at, requested_by) values (${randomUUID()}, 'Inventada', now(), 'user')`))).toContain('row-level security');
   expect([(await db.execute(sql`delete from closed_accounts`)).rowCount, (await record()).length]).toEqual([0, 1]);
@@ -414,4 +414,57 @@ test('a closing of nobody knows who warns of no erasing, and asking again starts
   expect((Date.parse(body.erases_at) - Date.now()) / 86_400_000).toBeCloseTo(30, 1);
   expect(body.must_ask_again).toBe(false);
   expect(await run(sql`select closure_requested_by as who from organizations where id = ${company.id}`)).toEqual([{ who: person.userId }]);
+});
+
+test('files that stay after the company is gone are erased later, for a day', async () => {
+  await ripen();
+  const real = fileServices();
+  let turns = 0;
+  const failing = { ...real, storage: { ...real.storage, eraseAll: async (id: string) => { turns += 1; if (turns > 1) throw new Error('503'); await real.storage.eraseAll(id); await real.storage.write(`files/${id}/late`, new Uint8Array([1]), 'image/jpeg'); } } };
+  await eraseClosedAccounts(failing);
+  expect([await exists(company.id), await files.countVersions(company.id)]).toEqual([false, 1]);
+  await eraseClosedAccounts();
+  expect(await files.countVersions(company.id)).toBe(0);
+  await files.storage.write(`files/${company.id}/later`, new Uint8Array([1]), 'image/jpeg'); // an upload that was on its way
+  await eraseClosedAccounts();
+  expect(await files.countVersions(company.id)).toBe(0);
+  const done = async () => (await owner.execute(sql`select files_erased_at is not null as done from closed_accounts where id = ${company.id}`)).rows[0]!.done;
+  await db.execute(sql`select files_erased(${company.id})`);
+  expect(await done()).toBe(false); // not before a day, whoever says so
+  await owner.execute(sql`update closed_accounts set erased_at = now() - interval '25 hours' where id = ${company.id}`);
+  await eraseClosedAccounts();
+  expect(await done()).toBe(true);
+});
+
+test('once the erasing began nobody cancels it, even with the switch off, and it goes on when it is on', async () => {
+  await ripen();
+  const real = fileServices();
+  await eraseClosedAccounts({ ...real, storage: { ...real.storage, eraseAll: async (id: string) => { await real.storage.eraseAll(id); throw new Error('crash'); } } });
+  expect(await exists(company.id)).toBe(true);
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', '');
+  expect((await keep()).status).toBe(409);
+  expect(await state()).toMatchObject({ can_cancel: false });
+  await watch();
+  expect(await openNotices()).toEqual(['El borrado de los datos ya empezó']);
+  await eraseClosedAccounts();
+  expect(await exists(company.id)).toBe(true);
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
+  await eraseClosedAccounts();
+  expect(await exists(company.id)).toBe(false);
+});
+
+test('a copy that failed does not count for the day, and one that is gone does not start again for free', async () => {
+  const left = async () => (await (await LAST(new Request('https://app.test/'))).json()).left_today;
+  const failed = randomUUID();
+  await ask(failed);
+  await run(sql`update pgboss.job set state = 'failed' where data ->> 'exportId' = ${failed}`);
+  expect(await left()).toBe(3);
+  const gone = randomUUID();
+  await ask(gone);
+  await run(sql`update pgboss.job set state = 'completed' where data ->> 'exportId' = ${gone}`);
+  expect(await left()).toBe(2);
+  expect((await ask(gone)).body.error?.code).toBe('NOT_FOUND');
+  for (let i = 0; i < 2; i += 1) expect((await ask(randomUUID())).status).toBe(202);
+  expect([(await ask(randomUUID())).status, (await ask(failed)).status]).toEqual([429, 429]); // nor does the failed one jump the limit
+  expect(await run(sql`select 1 from pgboss.job where data ->> 'exportId' in (${gone}, ${failed}) and state = 'created'`)).toEqual([]);
 });

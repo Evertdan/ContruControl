@@ -6,10 +6,11 @@ import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
 import { exported, filesAfter, findLastExport, lockExports, readTable, type ExportedTable } from '@/db/account';
 import { recordChange } from '@/db/activity';
-import { addTask, hasTask, type Tasks } from '@/db/tasks';
+import { addTask, type Tasks } from '@/db/tasks';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
 import { writeCsv } from '@/lib/server/spreadsheet';
+import { missingFromCopy } from '../domain/copy-content';
 
 const input = z.strictObject({ id: z.uuid('No pudimos identificar esta copia.').toLowerCase() });
 const perDay = 3;
@@ -23,33 +24,39 @@ const guide = `Copia de los datos de tu empresa en ContruControl.
 Cada archivo CSV es una lista y se abre con Excel. Los importes están en pesos.
 Las columnas que terminan en _id dicen con qué registro de otra lista se relaciona cada renglón.
 Tus fotos y documentos vienen aparte, en los archivos ZIP numerados: su nombre empieza con el id de la lista «Archivos», y «Archivos por registro» dice a qué pertenece cada uno.
-`;
+${missingFromCopy.length > 0 ? `
+No incluye los PDF que hace la app: ${missingFromCopy.join(', ')}. Descárgalos desde cada pantalla.
+` : ''}`;
 
 export type AccountCopy = { name: string; url: string }[];
 /** Asks for a copy of everything, and with the same id, whether it is ready: then it answers where each part is. */
-export async function exportAccount(person: AuthContext, asked: unknown, { db, storage } = fileServices()): Promise<AccountCopy | undefined> {
+export async function exportAccount(person: AuthContext, request: unknown, { db, storage } = fileServices()): Promise<AccountCopy | undefined> {
   authorize(person, 'organization.export');
-  const { id } = readFields(input, asked, 'No pudimos preparar la copia.');
+  const { id } = readFields(input, request, 'No pudimos preparar la copia.');
   const { organizationId, userId } = person;
   const start = (tx: Transaction) => addTask(tx, 'account.export', { organizationId, exportId: id, part: 0, after: null });
-  const isAsked = await withOrganization(db, organizationId, async (tx) => {
-    const { isAsked, recent } = await lockExports(tx, organizationId, id);
-    if (isAsked) return true;
-    if (recent >= perDay) throw new AppError('RATE_LIMITED', `Pediste ${perDay} copias en un día. Mañana puedes pedir otra.`);
+  const checkLimit = (recent: number) => { if (recent >= perDay) throw new AppError('RATE_LIMITED', `Pediste ${perDay} copias en un día. Mañana puedes pedir otra.`); };
+  const asked = await withOrganization(db, organizationId, async (tx) => {
+    const { asked, recent } = await lockExports(tx, organizationId, id);
+    if (asked) return asked;
+    checkLimit(recent);
     await recordChange(tx, { organizationId, userId, action: 'organization.export', entityType: 'organization', entityId: id, summary: 'Pidió una copia de todos los datos de la empresa.' });
     await start(tx);
-    return false;
-  });
-  const parts = isAsked ? await partsOf(storage, organizationId, id) : undefined;
-  if (!parts) {
-    // One that failed for good starts again; doing a part twice writes the same place.
-    if (isAsked) await withOrganization(db, organizationId, async (tx) => {
-      await lockExports(tx, organizationId, id);
-      if (!(await hasTask(tx, 'account.export', { exportId: id }))) await start(tx);
-    });
     return undefined;
-  }
-  return parts;
+  });
+  if (!asked) return undefined;
+  // Read after its task: one that ends in between is ready.
+  const parts = await partsOf(storage, organizationId, id);
+  if (parts || asked.isWaiting) return parts;
+  if (!asked.canRestart) throw new AppError('NOT_FOUND', 'Esta copia ya no está disponible. Pide una nueva.');
+  // Doing a part twice writes the same place.
+  await withOrganization(db, organizationId, async (tx) => {
+    const { asked: now, recent } = await lockExports(tx, organizationId, id);
+    if (!now?.canRestart) return; // somebody else started it
+    checkLimit(recent);
+    await start(tx);
+  });
+  return undefined;
 }
 
 type Files = ReturnType<typeof fileServices>['storage'];
@@ -70,15 +77,12 @@ export type LastCopy = { id: string; requested_at: string; status: 'pending' | '
 export async function lastCopy(person: AuthContext, { db, storage } = fileServices()): Promise<{ copy: LastCopy | null; left_today: number }> {
   authorize(person, 'organization.export');
   const { organizationId } = person;
-  const { last, recent, isWaiting } = await withOrganization(db, organizationId, async (tx) => {
-    const found = await findLastExport(tx);
-    return { ...found, isWaiting: found.last !== undefined && (await hasTask(tx, 'account.export', { organizationId, exportId: found.last.id })) };
-  });
+  const { last, recent } = await withOrganization(db, organizationId, findLastExport);
   const left_today = Math.max(0, perDay - recent);
   if (!last) return { copy: null, left_today };
   // Read after the tasks: one that ends in between is ready, not failed.
   const parts = await partsOf(storage, organizationId, last.id);
-  const status = parts ? 'ready' : isWaiting ? 'pending' : last.is_old ? 'expired' : 'failed';
+  const status = parts ? 'ready' : last.state === 'failed' ? 'failed' : last.state === null || last.state === 'completed' || last.state === 'cancelled' ? 'expired' : 'pending';
   return { copy: { id: last.id, requested_at: last.requested_at, status, parts: parts ?? [] }, left_today };
 }
 

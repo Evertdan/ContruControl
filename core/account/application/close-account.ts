@@ -4,7 +4,7 @@ import { fileServices } from '@/core/files/application/files';
 import { watchAll } from '@/core/notifications/application/watch';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
-import { closingDays, dueToErase, eraseOrganization, setClosing } from '@/db/account';
+import { closingDays, dueToErase, eraseOrganization, filesToErase, markFilesErased, setClosing, startErasing } from '@/db/account';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { withOrganization } from '@/db/tenant';
@@ -20,8 +20,8 @@ const input = z.strictObject({ name: z.string(help).trim(), has_downloaded: z.li
 const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
 /** `erases_at` only when it is true: with the erasing off, or without knowing who asked, there is no date. */
 export type ClosingState = { closes_at: string | null; erases_at: string | null; can_cancel: boolean; must_ask_again: boolean; is_erasing: boolean };
-const stateOf = ({ closes_at, erases_at, is_due, must_ask_again }: Closing): ClosingState => ({
-  closes_at, erases_at: isErasing() ? erases_at : null, can_cancel: !(is_due && isErasing()), must_ask_again, is_erasing: isErasing(),
+const stateOf = ({ closes_at, erases_at, is_due, must_ask_again, has_started }: Closing): ClosingState => ({
+  closes_at, erases_at: isErasing() ? erases_at : null, can_cancel: !has_started && !(is_due && isErasing()), must_ask_again, is_erasing: isErasing(),
 });
 
 export async function readClosing(person: AuthContext, db: Database = database()): Promise<ClosingState> {
@@ -47,12 +47,13 @@ export async function closeAccount(person: AuthContext, asked: unknown, db: Data
   return answer;
 }
 
-/** Until the last day, or whenever they want while the erasing is off. */
+/** Until the last day, or whenever they want while the erasing is off. Never once it began: the files may be gone. */
 export async function keepAccount(person: AuthContext, db: Database = database()): Promise<ClosingState> {
   authorize(person, 'organization.close');
   const { organizationId, userId } = person;
   const answer = await withOrganization(db, organizationId, async (tx) => {
     const closing = await closingOf(tx, organizationId, true);
+    if (closing.has_started) throw new AppError('INVALID_TRANSITION', 'El borrado de los datos ya empezó y no se puede cancelar.');
     if (closing.is_due && isErasing()) throw new AppError('INVALID_TRANSITION', 'El plazo para conservar la cuenta terminó.');
     if (closing.closes_at) {
       await setClosing(tx, organizationId, null);
@@ -76,9 +77,18 @@ export async function eraseClosedAccounts({ db, storage } = fileServices()): Pro
   };
   await each(await dueToErase(db), async (id) => {
     // The files cannot come back, so everything is checked before them, waiting for whoever is changing their mind.
-    if (!(await withOrganization(db, id, (tx) => closingOf(tx, id, true))).is_due) return;
+    const isStarted = await withOrganization(db, id, async (tx) => {
+      if (!(await closingOf(tx, id, true)).is_due) return false;
+      await startErasing(tx, id);
+      return true;
+    });
+    if (!isStarted) return;
     await storage.eraseAll(id);
     await withOrganization(db, id, (tx) => eraseOrganization(tx, id));
-    await storage.eraseAll(id); // what was being uploaded in the meantime
+  });
+  // What was being uploaded in the meantime, or could not be erased before: for a day, and until nothing is left.
+  await each(await filesToErase(db), async (id) => {
+    await storage.eraseAll(id);
+    await markFilesErased(db, id);
   });
 }

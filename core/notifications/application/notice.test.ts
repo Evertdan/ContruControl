@@ -22,11 +22,12 @@ test('the rest say what happened and where', () => {
 });
 
 test('a closing is told when it is asked for, a week before and a day before', () => {
-  const at = (more: Partial<Parameters<typeof closingNotice>[1]>) => { const { type, title, body, severity, period } = closingNotice('a', { closes_at: '2026-02-28T18:00:00Z', erases_on: '2026-02-28', step: 'asked', ...more }); return [type, severity, title, body, period]; };
+  const at = (more: Partial<Parameters<typeof closingNotice>[1]>) => { const { type, title, body, severity, period } = closingNotice('a', { closes_at: '2026-02-28T18:00:00Z', erases_on: '2026-02-28', step: 'asked', has_started: false, ...more }); return [type, severity, title, body, period]; };
   const body = 'Desde el 28 feb 2026 se borra todo lo que capturó la empresa. Descarga tu copia o cancela el cierre en Ajustes, «Datos y cierre».';
   expect(at({})).toEqual(['account', 'warning', 'Se pidió cerrar la cuenta', body, '2026-02-28T18:00:00Z:asked']);
   expect(at({ step: 'week' })).toEqual(['account', 'critical', 'En una semana o menos se borran tus datos', body, '2026-02-28T18:00:00Z:week']);
   expect(at({ step: 'last' })).toEqual(['account', 'critical', 'Último aviso: tus datos se van a borrar', body, '2026-02-28T18:00:00Z:last']);
   // With the erasing off there is no date.
   expect(at({ erases_on: null })).toEqual(['account', 'warning', 'Se pidió cerrar la cuenta', 'La cuenta queda en proceso de cierre. Por ahora no se borra nada: conservamos los datos y solo se borrarán después de un nuevo aviso. Puedes cancelar el cierre cuando quieras en Ajustes, «Datos y cierre».', '2026-02-28T18:00:00Z:asked']);
+  expect(at({ step: 'last', has_started: true, erases_on: null }).slice(1, 4)).toEqual(['critical', 'El borrado de los datos ya empezó', 'Ya no se puede cancelar el cierre de la cuenta.']);
 });

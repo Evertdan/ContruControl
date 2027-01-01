@@ -379,6 +379,13 @@
       "when": 1798391518103,
       "tag": "0053_closed_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798391519103,
+      "tag": "0054_erasure_started",
+      "breakpoints": true
     }
   ]
 }
