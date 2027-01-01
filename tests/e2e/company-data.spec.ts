@@ -6,6 +6,7 @@ const copy = { id: '7b1f7c52-0d0c-4c57-8f0e-2f3f0a4f1a11', requested_at: '2026-0
 async function open(page: Page, found: object, role = 'admin', path = '/ajustes/cuenta') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route(address, (route) => route.fulfill({ json: found }));
+  await page.route('**/api/account/close', (route) => route.fulfill({ json: { closes_at: null, erases_at: null, can_cancel: true, must_ask_again: false, is_erasing: false } }));
   await page.goto(path);
 }
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
@@ -47,10 +48,11 @@ test('the limit of the day, a copy that failed and one that is gone say what to 
   await open(page, { copy: { ...copy, status: 'expired', parts: [] }, left_today: 3 });
   await expect(page.getByText('Ya no está disponible')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pedir otra copia' })).toBeVisible();
-  await open(page, { copy: { ...copy, status: 'failed', parts: [] }, left_today: 0 });
+  await open(page, { copy: { ...copy, status: 'failed', parts: [] }, left_today: 3 });
+  await expect(page.getByText('Este intento no cuenta para el límite del día.')).toBeVisible();
   const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/account/export'));
   await page.getByRole('button', { name: 'Intentar de nuevo' }).click();
-  expect((await sent).postDataJSON()).toEqual({ id: copy.id }); // the same one, so it does not count again
+  expect((await sent).postDataJSON()).not.toEqual({ id: copy.id });
 });
 
 test('without a signal it can be tried again, and a refusal is told', async ({ page }) => {

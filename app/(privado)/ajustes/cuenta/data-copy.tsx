@@ -7,6 +7,7 @@ import { Icon, type IconName } from '@/components/ui/icon';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { useSend } from '@/components/use-send';
+import { missingFromCopy } from '@/core/account/domain/copy-content';
 
 type Copy = { id: string; requested_at: string; status: 'pending' | 'ready' | 'failed' | 'expired'; parts: { name: string; url: string }[] };
 type Found = { copy: Copy | null; left_today: number };
@@ -18,6 +19,8 @@ const states: Record<Copy['status'], { tone: Tone; icon: IconName; label: string
   expired: { tone: 'neutral', icon: 'clock', label: 'Ya no está disponible', detail: 'Pide una copia nueva para descargar tus datos.' },
 };
 const moment = (date: string) => new Date(date).toLocaleString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+const missing = new Intl.ListFormat('es').format(missingFromCopy);
 
 /** Asks for a copy of everything, says how it goes and downloads its files. */
 export function DataCopy() {
@@ -32,8 +35,8 @@ export function DataCopy() {
     const timer = setTimeout(reload, 5_000);
     return () => clearTimeout(timer);
   }, [isPending, data, reload]);
-  async function ask(id: string) {
-    if (!(await send('POST', address, { id }))) return;
+  async function ask() {
+    if (!(await send('POST', address, { id: next }))) return;
     setNext(crypto.randomUUID());
     reload();
   }
@@ -49,7 +52,8 @@ export function DataCopy() {
   return (
     <section className="cc-card cc-section" aria-labelledby="copy">
       <h2 id="copy">Copia de tus datos</h2>
-      <p>Incluye todas las listas de la empresa, que se abren con Excel, y las fotos y documentos que subiste.</p>
+      <p>Incluye todas las listas de la empresa en archivos CSV, que se abren con Excel, y las fotos y documentos que subiste.</p>
+      {missing && <p>No incluye los PDF que hace la app: {missing}. Descárgalos desde cada pantalla.</p>}
       {problem && <Alert tone="error">{problem.message}</Alert>}
       {!copy && <p className="cc-note">Todavía no has pedido ninguna copia.</p>}
       {copy && state && (
@@ -74,8 +78,7 @@ export function DataCopy() {
           ))}
         </ul>
       )}
-      {copy?.status === 'failed' && <Button busy={busy} onClick={() => void ask(copy.id)}>Intentar de nuevo</Button>}
-      {!isPending && copy?.status !== 'failed' && data.left_today > 0 && <Button variant={copy?.status === 'ready' ? 'secondary' : 'primary'} busy={busy} onClick={() => void ask(next)}>{copy ? 'Pedir otra copia' : 'Pedir una copia'}</Button>}
+      {!isPending && data.left_today > 0 && <Button variant={copy?.status === 'ready' ? 'secondary' : 'primary'} busy={busy} onClick={() => void ask()}>{!copy ? 'Pedir una copia' : copy.status === 'failed' ? 'Intentar de nuevo' : 'Pedir otra copia'}</Button>}
       <p className="cc-note">
         {data.left_today === 0 ? 'Ya pediste 3 copias en un día. Mañana puedes pedir otra.' : 'Puedes pedir hasta 3 copias al día.'} Las fotos y documentos se reparten en archivos ZIP de unos 50 MB.
       </p>

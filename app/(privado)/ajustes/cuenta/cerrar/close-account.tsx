@@ -1,14 +1,16 @@
 'use client';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
-import { closingDay, useClosing } from '@/components/navigation/closing';
+import { type Closing, closingDay, useClosing } from '@/components/navigation/closing';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
+import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useSend } from '@/components/use-send';
+import { missingFromCopy } from '@/core/account/domain/copy-content';
 import { DataCopy } from '../data-copy';
 
 type Rule = { what: string; time: string; who: 'Nosotros' | 'Tu empresa' };
@@ -27,31 +29,47 @@ const columns: Column<Rule>[] = [
   { key: 'who', header: 'Quién lo conserva', cell: ({ who }) => who },
 ];
 
+const erased = [
+  'Durante 30 días todo sigue funcionando y puedes cancelar el cierre.',
+  'Después se borra todo lo que capturó la empresa: clientes, cotizaciones, obras, dinero, personal, inventario, fotos y documentos. Nadie lo puede recuperar.',
+  'Las copias de seguridad desaparecen en otros 30 días como máximo.',
+  'Queda una constancia con el nombre de la empresa, la fecha y quién lo pidió.',
+  'Avisamos a los Admin al cerrar, 7 días antes y 1 día antes del borrado.',
+];
+/** With the erasing off: nothing here may promise a date. */
+const kept = [
+  'La cuenta queda en proceso de cierre y todo sigue funcionando.',
+  'Por ahora no se borra nada: conservamos los datos.',
+  'Solo se borrarán después de un nuevo aviso a los Admin.',
+  'Puedes cancelar el cierre cuando quieras.',
+];
+
 export function CloseAccount() {
-  const { closesAt } = useClosing();
+  const { closing, status, reload } = useClosing();
   return (
     <Screen title="Cerrar la cuenta" back="/ajustes/cuenta" needs="organization.close">
-      {closesAt ? (
+      {!closing ? (
+        status === undefined ? <LoadingList label="Cargando el cierre" /> : <LoadProblem status={status} title="No pudimos cargar el cierre" onRetry={reload} />
+      ) : closing.closes_at && !closing.must_ask_again ? (
         <section className="cc-card cc-section">
           <h2>El cierre está pedido</h2>
-          <p>Desde el {closingDay(closesAt)} se borran los datos. Hasta entonces todo sigue funcionando. Avisamos a los Admin ahora, 7 días antes y 1 día antes.</p>
-          <Link className="cc-btn cc-btn--secondary" href="/ajustes/cuenta">Descargar la copia o cancelar el cierre</Link>
+          <p>
+            {closing.erases_at
+              ? `Desde el ${closingDay(closing.erases_at)} se borran los datos. Hasta entonces todo sigue funcionando. Avisamos a los Admin ahora, 7 días antes y 1 día antes.`
+              : 'Todo sigue funcionando. Los datos solo se borrarán después de un nuevo aviso a los Admin.'}
+          </p>
+          <Link className="cc-btn cc-btn--secondary" href="/ajustes/cuenta">{closing.can_cancel ? 'Descargar la copia o cancelar el cierre' : 'Ver el cierre'}</Link>
         </section>
       ) : (
         <>
           <section className="cc-card cc-section" aria-labelledby="erased">
             <h2 id="erased">Qué pasa al cerrar</h2>
-            <ul>
-              <li>Durante 30 días todo sigue funcionando y puedes cancelar el cierre.</li>
-              <li>Después se borra todo lo que capturó la empresa: clientes, cotizaciones, obras, dinero, personal, inventario, fotos y documentos. Nadie lo puede recuperar.</li>
-              <li>Las copias de seguridad desaparecen en otros 30 días como máximo.</li>
-              <li>Queda una constancia con el nombre de la empresa, la fecha y quién lo pidió.</li>
-              <li>Avisamos a los Admin al cerrar, 7 días antes y 1 día antes del borrado.</li>
-            </ul>
+            <ul>{(closing.is_erasing ? erased : kept).map((one) => <li key={one}>{one}</li>)}</ul>
+            <p>Antes de cerrar, sincroniza los teléfonos de tu equipo. Lo capturado que no se haya enviado se pierde.</p>
           </section>
           <section className="cc-card cc-section" aria-labelledby="kept">
             <h2 id="kept">Qué se debe conservar</h2>
-            <p>La ley pide guardar estos documentos. Lo que dice «Tu empresa» ya no estará aquí: descárgalo antes.</p>
+            <p>La ley pide guardar estos documentos. Lo que dice «Tu empresa» lo guardas tú: descárgalo antes de cerrar.</p>
             <DataTable caption="Documentos y plazos" columns={columns} rows={rules} rowKey={({ what }) => what} empty={null} />
           </section>
           <DataCopy />
@@ -72,16 +90,16 @@ function Confirm() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const answer = await send<{ closes_at: string }>('POST', '/api/account/close', { name: typed, has_downloaded: hasDownloaded });
+    const answer = await send<Closing>('POST', '/api/account/close', { name: typed, has_downloaded: hasDownloaded });
     if (!answer) return;
-    tell(answer.closes_at);
+    tell(answer);
     window.scrollTo(0, 0);
   }
   return (
     <form className="cc-card cc-section" aria-labelledby="confirm" onSubmit={submit} noValidate>
       <h2 id="confirm">Confirma el cierre</h2>
       {problem && <Alert tone="error">{problem.message}</Alert>}
-      <label className="cc-choice"><input type="checkbox" checked={hasDownloaded} aria-invalid={Boolean(missing)} aria-describedby={missing ? 'missing' : undefined} onChange={(event) => setHasDownloaded(event.target.checked)} />Ya descargué lo que mi empresa debe conservar.</label>
+      <label className="cc-choice"><input type="checkbox" checked={hasDownloaded} aria-invalid={Boolean(missing)} aria-describedby={missing ? 'missing' : undefined} onChange={(event) => setHasDownloaded(event.target.checked)} />{missingFromCopy.length > 0 ? 'Ya descargué lo que mi empresa debe conservar, también los PDF.' : 'Ya descargué lo que mi empresa debe conservar.'}</label>
       {missing && <p id="missing" className="cc-field__error">{missing}</p>}
       <TextField label="Nombre de la empresa" hint={`Escribe «${name}» para confirmar.`} autoComplete="off" value={typed} error={problem?.fields.name} onChange={(event) => setTyped(event.target.value)} />
       <div className="cc-row">
