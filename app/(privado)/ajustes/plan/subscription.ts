@@ -8,7 +8,7 @@ export type Price = { subtotal_cents: number; tax_cents: number; total_cents: nu
 /** What the server says of the plan: docs/05. The tests check that it is the same type. */
 export type Subscription = {
   plan: string; status: 'trialing' | 'active' | 'past_due' | 'read_only' | 'cancelled'; trial_ends_at: string; trial_days_left: number | null; read_only_since: string | null; grace_ends_at: string | null; current_period_ends_at: string | null;
-  closes_at: string | null; can_pay: boolean; is_hired: boolean; /** Null is not known. */ hired_price: Price | null; /** Null is at once. */ first_charge_at: string | null; /** A smaller one, that starts with the next charge. */ next_plan: string | null; next_charge_at: string | null;
+  closes_at: string | null; can_pay: boolean; is_hired: boolean; /** Null is not known. */ hired_price: Price | null; /** Null is at once. */ first_charge_at: string | null; /** A smaller one, that starts with the next charge. */ next_plan: string | null; /** What the charge will be if a cancelled one goes on. */ keep: (Price & { plan: string; next_charge_at: string; consent_text: string }) | null; next_charge_at: string | null;
   limits: Limits; usage: { users: number; projects: number }; plans: Offer[];
 };
 export const address = '/api/settings/subscription';

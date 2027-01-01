@@ -35,3 +35,7 @@ export async function hire(db: Database, billing: FakeBilling, company: Awaited<
   const checkout = await billing.startCheckout({ id: randomUUID(), customerId, organizationId: company.id, plan, name: 'Plan', totalCents, firstChargeAt: null });
   return billing.pay(checkout.id);
 }
+
+/** What the screen sends to keep a cancelled plan, once its date and amount are accepted. */
+export const keeping = ({ keep }: { keep: { total_cents: number; next_charge_at: string } | null }, more: object = {}) =>
+  ({ id: randomUUID(), total_cents: keep?.total_cents ?? 0, next_charge_at: keep?.next_charge_at ?? inDays(1), accepts_charges: true, ...more });

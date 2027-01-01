@@ -92,7 +92,7 @@ export function Plan({ isBack, hasLeft }: { isBack: boolean; hasLeft: boolean })
           {told?.now === one && told.news && <Alert tone="success">{told.news}</Alert>}
           <Situation one={one} />
           {one.can_pay && isAdmin && !one.closes_at && isOwed(one) && one.first_charge_at && <PayOwed one={one} onReload={reload} />}
-          {one.can_pay && isAdmin && !one.closes_at && one.is_hired && one.status === 'cancelled' && !one.read_only_since && <ChangePlan one={one} kind="keep" {...change} />}
+          {one.can_pay && isAdmin && !one.closes_at && one.keep && !one.read_only_since && <ChangePlan one={one} kind="keep" {...change} />}
           {one.is_hired && <Hired one={one} />}
           <section className="cc-card cc-section" aria-labelledby="usage">
             <h2 id="usage">Lo que usas</h2>
