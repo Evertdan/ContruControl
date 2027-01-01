@@ -100,6 +100,7 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
 - Cerrar una sesión, de cualquier forma, también calla los avisos de ese dispositivo y de ningún otro. Si la sesión solo venció, los avisos siguen, y al volver a entrar quedan ligados a la sesión nueva.
 - Si otra persona entra en un navegador que tenía avisos activos, los de la persona anterior terminan ahí, aunque no haya cerrado su sesión, y quien entró puede activar los suyos. Pasa al terminar de entrar, no al escribir la contraseña de una cuenta con dos pasos.
 - El navegador se reconoce por una cookie privada con el id aleatorio de su suscripción. Quien la copie solo podría callar ese teléfono, entrando con su propia cuenta. Al activarlos otra vez, el id cambia.
+- El acceso lee como máximo 8 KB por petición. Lo que no se entiende se rechaza sin contarlo, para no bloquear a quienes comparten la conexión. Los intentos bien escritos sí tienen límite.
 
 ## Datos personales
 

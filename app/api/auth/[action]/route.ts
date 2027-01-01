@@ -4,6 +4,9 @@ import { observed } from '@/lib/server/observed';
 import { addressOf } from '@/lib/server/rate-limit';
 import { readJson } from '@/lib/server/read-json';
 
+/** No form of the access is longer. Reading this little costs less than a count that would also stop who shares the address; the attempts have their own limit. */
+const read = (request: Request) => readJson(request, 8 * 1024);
+
 const pendingOf = (request: Request) => request.headers.get('cookie')?.match(/(?:^|; )cc_pending=([\w-]{36})(?:;|$)/)?.[1];
 const pendingCookie = (id: string, seconds: number) => `cc_pending=${id}; Path=/api/auth; Max-Age=${seconds}; HttpOnly; SameSite=Strict${process.env.APP_URL!.startsWith('https:') ? '; Secure' : ''}`;
 
@@ -17,30 +20,30 @@ function waiting(id: string): Response {
 }
 
 const actions: Record<string, (request: Request, address: string) => Promise<Response>> = {
-  'sign-up': async (request, address) => waiting((await signUp(await readJson(request), address)).pending),
+  'sign-up': async (request, address) => waiting((await signUp(await read(request), address)).pending),
   'sign-in': async (request, address) => {
-    const { cookies, ...entry } = await signIn(await readJson(request), request.headers, address);
+    const { cookies, ...entry } = await signIn(await read(request), request.headers, address);
     return answer(entry, cookies);
   },
   'second-step': async (request, address) => {
-    const { rings, cookies } = await secondStep(await readJson(request), request.headers, address);
+    const { rings, cookies } = await secondStep(await read(request), request.headers, address);
     return answer({ next: 'home', rings }, cookies);
   },
   verify: async (request, address) => {
-    const { rings, cookies } = await verifyEmail(await readJson(request), pendingOf(request), request.headers, address);
+    const { rings, cookies } = await verifyEmail(await read(request), pendingOf(request), request.headers, address);
     cookies.append('set-cookie', pendingCookie('', 0));
     return answer({ next: 'home', rings }, cookies);
   },
   resend: async (request, address) => {
-    await resendCode(await readJson(request), pendingOf(request), address);
+    await resendCode(await read(request), pendingOf(request), address);
     return answer({ next: 'verify' });
   },
   recover: async (request, address) => {
-    await recover(await readJson(request), address);
+    await recover(await read(request), address);
     return answer({ next: 'reset' });
   },
   reset: async (request, address) => {
-    await resetPassword(await readJson(request), address);
+    await resetPassword(await read(request), address);
     return answer({ next: 'sign-in' });
   },
   'sign-out': async (request) => answer({ next: 'sign-in' }, await signOut(request.headers)),

@@ -7,7 +7,7 @@ export async function askPdf(address: string, gone: string, /** What is asked fo
       const answer = await fetch(address, { ...(ask && { method: 'POST', headers: { 'content-type': 'application/json' }, body: ask }), signal: AbortSignal.timeout(15_000) });
       if (answer.status === 200) return { url: (await answer.json()).url };
       if (answer.status === 404) return { problem: gone };
-      if (answer.status === 429) return { problem: 'Hubo muchos intentos desde tu conexión. Espera unos minutos.' };
+      if (answer.status === 429) return { problem: 'Hubo muchos intentos. Espera unos minutos.' };
       if (answer.status !== 202) return { problem: failed };
       await new Promise((resolve) => setTimeout(resolve, 2_000));
     }

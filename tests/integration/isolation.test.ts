@@ -8,6 +8,7 @@ import { call, fill, isById, kindOf, label, loadRoutes, open, queries, type Comp
 import { createCompany, signIn } from './fixtures';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+vi.mock('@/lib/server/mail', () => ({ sendMail: vi.fn(async () => {}) }));
 
 const url = process.env.INTEGRATION_DATABASE_URL!;
 const db = createDatabase(url);
@@ -47,10 +48,13 @@ test('without a session nothing answers, and neither does it after the access en
   expect((await answers()).filter(([, status]) => status !== 403)).toEqual([]);
 });
 
-test('a record of another company answers as one that does not exist, and nothing of it changes', async () => {
-  const picture = async () => JSON.stringify((await theirs.run((tx) => tx.execute(sql`
+/** Everything that a company has. */
+const pictureOf = async (company: Company) => JSON.stringify((await company.run((tx) => tx.execute(sql`
     select table_name, (xpath('/row/all/text()', query_to_xml(format('select coalesce(string_agg(t::text, chr(10) order by t::text), '''') as all from %I t', table_name), false, true, '')))[1]::text as rows
     from information_schema.columns where table_schema = 'public' and column_name = 'organization_id' order by table_name`))).rows);
+
+test('a record of another company answers as one that does not exist, and nothing of it changes', async () => {
+  const picture = () => pictureOf(theirs);
   vi.mocked(currentIdentity).mockResolvedValue(await signIn(mine, 'admin'));
   const before = await picture();
   expect(before).toContain('Simulación secreta');
@@ -94,5 +98,62 @@ test('a resident without projects does not reach the ones of its own company', a
       expect([403, 404], `${label(route)}: ${status}`).toContain(status);
       expect(text, label(route)).not.toMatch(/secret/);
     }
+  }
+});
+
+type Ids = Record<string, string>;
+const newId = () => ({ id: randomUUID() });
+const [day, file] = ['2026-01-20', { name: 'foto.jpg', type: 'image/jpeg', size: 10, sha256: 'a'.repeat(64) }];
+const expense = { type: 'expense', total_cents: 100_00, has_invoice: false, category: 'materials', payment_method: 'cash', description: 'Gasto de prueba', occurred_on: day };
+const project = { name: 'Obra de prueba', location: 'Puebla', start_date: '2026-01-05', execution_days: 30, contract_cents: 100_00 };
+const contact = { name: 'Nombre de prueba', contact_name: 'Contacto', phone: '7715550100' };
+/** A body that is right except for one id, which `ids` gives: of the own company, or of the other. `own` are always of the own one. */
+const nested: [string, string, (ids: Ids, own: Ids) => object][] = [
+  ['POST projects', 'client', (ids) => ({ ...newId(), ...project, client_id: ids.clients })],
+  ['POST projects', 'member', (ids, own) => ({ ...newId(), ...project, client_id: own.clients, members: [ids['settings/team/members']] })],
+  ['PUT projects/[id]/members', 'member', (ids) => ({ members: [ids['settings/team/members']] })],
+  ['PATCH settings/team/members/[id]', 'project', (ids) => ({ role: 'resident', project_ids: [ids.projects] })],
+  ['POST settings/team', 'project', (ids) => ({ email: `${randomUUID()}@ejemplo.test`, role: 'resident', project_ids: [ids.projects] })],
+  ['POST employees', 'project', (ids) => ({ ...newId(), name: 'Trabajador', category: 'Albañil', daily_wage_cents: 500_00, project_ids: [ids.projects] })],
+  ['POST materials', 'place', (ids) => ({ ...newId(), name: `Material ${randomUUID()}`, unit: 'pza', start: { location_id: ids['inventory/locations'], quantity: '1', unit_cost_cents: 100 } })],
+  ['POST purchase-orders', 'supplier', (ids, own) => ({ ...newId(), supplier_id: ids.suppliers, location_id: own['inventory/locations'], items: [] })],
+  ['POST purchase-orders', 'place', (ids, own) => ({ ...newId(), supplier_id: own.suppliers, location_id: ids['inventory/locations'], items: [] })],
+  ['POST purchase-orders', 'product', (ids, own) => ({ ...newId(), supplier_id: own.suppliers, location_id: own['inventory/locations'], items: [{ ...newId(), product_id: ids.products, quantity: '1' }] })],
+  ['POST transactions', 'project', (ids) => ({ ...newId(), ...expense, project_id: ids.projects })],
+  ...([['transaction_id', 'transactions'], ['daily_log_id', 'daily-logs'], ['project_id', 'projects'], ['estimate_id', 'estimates'], ['material_id', 'materials'], ['asset_id', 'assets']] as const).map(([field, kind]) => ['POST files', field, (ids: Ids) => ({ ...newId(), ...file, [field]: ids[kind] })] as [string, string, (ids: Ids) => object]),
+];
+/** The own id of a new record can also be one that the other company has. */
+const taken: [string, string, object][] = [['POST clients', 'clients', contact], ['POST suppliers', 'suppliers', contact], ['POST materials', 'materials', { name: 'Material nuevo', unit: 'pza' }], ['POST files', 'files', file]];
+
+test('an id of another company inside a right body is refused, and nothing is saved', async () => {
+  vi.mocked(currentIdentity).mockResolvedValue(await signIn(mine, 'admin'));
+  const own = await fill(db, mine);
+  const send = async (name: string, body: object) => {
+    const route = routes.find((one) => label(one) === name)!;
+    const id = own[kindOf(route.name)] ?? '';
+    // With an old version, it would be refused for that and not for the id.
+    const table = { PUT: 'projects', PATCH: 'team_members' }[route.method];
+    const version = table && (await mine.run((tx) => tx.execute(sql`select version from ${sql.identifier(table)} where id = ${id}`))).rows[0];
+    const answer = await route.handler(new Request('https://app.test/', { method: route.method, body: JSON.stringify({ ...version, ...body }) }), { params: Promise.resolve({ id }) });
+    return { status: answer.status, text: await answer.text() };
+  };
+  await call(routes.find((one) => label(one) === 'GET me')!, ''); // the first request writes when this person came
+  for (const [name, what, bodyOf] of nested) {
+    const place = `${name}: ${what}`;
+    const before = [await pictureOf(mine), await pictureOf(theirs)];
+    const refused = await send(name, bodyOf(records, own));
+    expect([404, 422], `${place} ${refused.status} ${refused.text}`).toContain(refused.status);
+    expect(refused.text, place).not.toMatch(/secret/);
+    expect([await pictureOf(mine), await pictureOf(theirs)], place).toEqual(before);
+    // The same one with an id of its own company is accepted, so only that id was wrong.
+    const accepted = await send(name, bodyOf(own, own));
+    expect([200, 201], `${place} ${accepted.status} ${accepted.text}`).toContain(accepted.status);
+  }
+  for (const [name, kind, body] of taken) {
+    const before = [await pictureOf(mine), await pictureOf(theirs)];
+    const refused = await send(name, { id: records[kind], ...body });
+    expect([404, 409], `${name} ${refused.status} ${refused.text}`).toContain(refused.status);
+    expect(refused.text, name).not.toMatch(/secret/);
+    expect([await pictureOf(mine), await pictureOf(theirs)], name).toEqual(before);
   }
 });

@@ -45,6 +45,8 @@ Rutas bajo `/api`, JSON en UTF-8. La empresa sale de la sesión: si el cliente e
 | 429 | `RATE_LIMITED` | Reintenta según `Retry-After` |
 | 500 | `INTERNAL` | Reintenta si la operación tiene `id` |
 
+Cada persona puede pedir 300 veces en 10 minutos cada una de estas rutas: `/api/exports`, `/api/reports`, `/api/reports/flow`, `/api/reports/clients` y `/api/search`. El JSON admite hasta 10 MB; en los reportes y las exportaciones, 64 KB, y en el acceso, 8 KB. Si pasa, responde `INVALID_JSON`.
+
 ## Rutas
 
 Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET` lista, `POST`, `GET /:id` y `PATCH /:id`. No existe `DELETE` salvo donde se indica.
@@ -53,7 +55,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 
 | Ruta | Uso |
 | --- | --- |
-| `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at` |
+| `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at`. Se mide como máximo cada 5 segundos |
 | `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `second-step`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue, y al abrir la sesión `rings`: si los avisos de este navegador son de quien entró. Si es falso, el navegador los apaga. Con dos pasos, `sign-in` responde `code` sin abrir la sesión y `second-step` la abre con `code` o `recovery_code`. `sign-up` exige `accept_terms: true`, recibe `accept_promotions` y responde `403` en producción mientras los textos legales sean un borrador, salvo donde existe `DEMO_DATA=yes`. Solo acepta peticiones de su propio sitio |
 | `GET /api/me` | `user_id`, `profile` y `organization`: empresa activa, rol, proyectos, zona horaria, límites y desde cuándo es de solo lectura. Sin empresa elegida, `organization` es nulo |
 | `GET, PATCH /api/settings/profile` | Perfil propio: nombre y teléfono se editan, el correo no |
