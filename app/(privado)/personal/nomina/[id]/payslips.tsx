@@ -17,10 +17,15 @@ function StateOf({ slip: { missing_days, signed_at, paid_at }, status }: { slip:
   return signed_at ? <Badge tone="info" icon="check">Firmada, por pagar</Badge> : <Badge tone="warning" icon="clock">Por firmar</Badge>;
 }
 
-/** `12 días, 1 medio, 6 h extra`. */
-function workedOf({ full_days, half_days, overtime_hours }: NonNullable<Payslip['pay']>) {
+/** `1 festivo, 1 festivo trabajado`. */
+const holidaysOf = ({ holidays }: Payslip) =>
+  holidays ? [[holidays.unworked, ''], [holidays.worked, ' trabajado']].filter(([count]) => Number(count) > 0).map(([count, more]) => (Number(count) === 1 ? `1 festivo${more}` : `${count} festivos${more && `${more}s`}`)) : [];
+
+/** `12 días, 1 medio, 1 festivo, 6 h extra`. */
+function workedOf(slip: Payslip, { full_days, half_days, overtime_hours }: NonNullable<Payslip['pay']>) {
   const parts = [full_days === 1 ? '1 día' : `${full_days} días`];
   if (half_days > 0) parts.push(half_days === 1 ? '1 medio' : `${half_days} medios`);
+  parts.push(...holidaysOf(slip));
   if (Number(overtime_hours) > 0) parts.push(`${overtime_hours} h extra`);
   return parts.join(', ');
 }
@@ -46,7 +51,7 @@ export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
       <span className="cc-avatar" aria-hidden="true">{initials(one.name)}</span>
       <span className="cc-grow">
         <strong className="cc-block">{one.name}</strong>
-        <span className="cc-note cc-block">{one.pay ? workedOf(one.pay) : one.category}</span>
+        <span className="cc-note cc-block">{one.pay ? workedOf(one, one.pay) : one.category}</span>
         {notesOf(one)}
         <StateOf slip={one} status={payroll.status} />
         {more}
@@ -54,6 +59,7 @@ export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
       <strong>{one.pay ? money(one.pay.net_cents) : 'Sin calcular'}</strong>
     </>
   );
+  const hasHolidays = payroll.employees.some(({ holidays }) => holidays);
   // Once closed, each person has a receipt to open. A draft has none yet.
   const hasReceipts = payroll.employees.every(({ id }) => id);
   return (
@@ -83,6 +89,7 @@ export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
             { key: 'name', header: 'Nombre', cell: (one) => <>{one.id ? <Link href={`/personal/nomina/recibo/${one.id}`}>{one.name}</Link> : one.name}<span className="cc-note cc-block">{one.category}</span>{notesOf(one)}</> },
             { key: 'days', header: 'Días', numeric: true, cell: ({ pay }) => count(pay?.full_days) },
             { key: 'half', header: 'Medios', numeric: true, cell: ({ pay }) => count(pay?.half_days) },
+            ...(hasHolidays ? [{ key: 'holidays', header: 'Festivos', cell: (one: Payslip) => holidaysOf(one).join(', ') || '–' }] : []),
             { key: 'extra', header: 'H. extra', numeric: true, cell: ({ pay }) => count(pay?.overtime_hours) },
             { key: 'advances', header: 'Adelantos', numeric: true, cell: advanceOf },
             { key: 'net', header: 'A pagar', numeric: true, total: money(payroll.net_cents), cell: ({ pay }) => (pay ? <strong>{money(pay.net_cents)}</strong> : 'Sin calcular') },

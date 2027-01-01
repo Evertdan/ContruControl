@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { SelectField, TextField } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
-import { dayProblem } from '@/core/people/domain/attendance';
+import { dayProblem, hasLaw } from '@/core/people/domain/attendance';
 import { useAskedId } from '@/components/use-asked-id';
 import { formatDay } from '@/core/shared/dates';
 import { numberText } from '@/core/shared/number';
@@ -63,7 +63,7 @@ export function TakeList() {
 
 const hours = /^\d{1,2}(\.\d{1,2})?$/;
 const extraOf = ({ overtime_hours }: Choice) => numberText(overtime_hours.trim());
-const isSame = (one: Choice, other: Line['entry']) => other !== null && one.day_fraction === other.day_fraction && Number(extraOf(one)) === Number(other.overtime_hours) && one.budget_category_id === other.budget_category_id;
+const isSame = (one: Choice, other: Line['entry']) => other !== null && one.day_fraction === other.day_fraction && Number(extraOf(one)) === Number(other.overtime_hours) && one.budget_category_id === other.budget_category_id && (one.is_holiday ?? false) === (other.is_holiday ?? false);
 
 type ListProps = { projectId: string; date: string; isPast: boolean; lines: Line[]; onSaved: (id: string) => void };
 function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
@@ -95,9 +95,9 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
     if (busy || !store) return;
     const wrong: Record<string, string> = {};
     for (const { employee_id: id, name, pays_overtime } of changed) {
-      const { day_fraction } = touched[id]!;
+      const { day_fraction, is_holiday } = touched[id]!;
       const overtime_hours = extraOf(touched[id]!);
-      const problem = !hours.test(overtime_hours) || Number(overtime_hours) > 16 ? 'Escribe las horas extra, hasta 16.' : dayProblem(name, { day_fraction, overtime_hours }, '0', pays_overtime);
+      const problem = !hours.test(overtime_hours) || Number(overtime_hours) > 16 ? 'Escribe las horas extra, hasta 16.' : dayProblem(name, { day_fraction, overtime_hours, is_holiday }, '0', pays_overtime);
       if (problem) wrong[id] = problem;
     }
     if (asksReason && reason.trim().length < 3) wrong.reason = 'Escribe por qué corriges ese día.';
@@ -123,7 +123,7 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
       </div>
       {failure && <Alert tone="error">{failure}</Alert>}
       <ul className="cc-days" aria-label="Personal de la obra">
-        {lines.map((line) => <WorkerLine key={line.employee_id} line={line} choice={choiceOf(line)} error={errors[line.employee_id]} categories={categories} onChange={(choice) => { setTouched((all) => ({ ...all, [line.employee_id]: choice })); setErrors({}); }} />)}
+        {lines.map((line) => <WorkerLine key={line.employee_id} line={line} canBeHoliday={hasLaw(date)} choice={choiceOf(line)} error={errors[line.employee_id]} categories={categories} onChange={(choice) => { setTouched((all) => ({ ...all, [line.employee_id]: choice })); setErrors({}); }} />)}
       </ul>
       {missing > 0 && present > 0 && <p className="cc-note">{missing === 1 ? 'Falta marcar a 1 persona.' : `Falta marcar a ${missing} personas.`} Puedes guardar y completarla después.</p>}
       {asksReason && <TextField label="Motivo de la corrección" maxLength={500} value={reason} error={errors.reason} onChange={(event) => setReason(event.target.value)} />}

@@ -21,7 +21,7 @@ const inProject = async <Row>(stores: Stores, type: string, project: string): Pr
 export const standInDay = (projectId: string, date: string, employeeId: string) => `local:${projectId}:${date}:${employeeId}`;
 
 type Day = Mark & { id: string; work_date: string; version: number };
-const marked = ({ day_fraction, overtime_hours, entry_time, exit_time, budget_category_id }: Mark) => JSON.stringify([day_fraction, Number(overtime_hours), entry_time, exit_time, budget_category_id]);
+const marked = ({ day_fraction, overtime_hours, entry_time, exit_time, budget_category_id, is_holiday = false }: Mark) => JSON.stringify([day_fraction, Number(overtime_hours), entry_time, exit_time, budget_category_id, is_holiday]);
 
 export async function keepList(stores: Stores, { payload }: Queued): Promise<void> {
   const { project_id, date, entries } = payload as unknown as { project_id: string; date: string; entries: Mark[] };
@@ -32,7 +32,7 @@ export async function keepList(stores: Stores, { payload }: Queued): Promise<voi
     const seen = Math.max(before?.version ?? 0, mark.version ?? 0);
     // Like the server, which only counts a version when the day really changes. After comparing two lists
     // it may be the one that the server had, so it does not count: a version too low only asks again.
-    const isChanged = seen === (before?.version ?? 0) && !(before && marked(before) === marked(mark));
+    const isChanged = seen === (before?.version ?? 0) && !(before && marked(before) === marked({ is_holiday: before.is_holiday, ...mark }));
     const id = before?.id ?? standInDay(project_id, date, mark.employee_id);
     await put(stores, 'attendance', id, project_id, { ...crew.find((one) => one.employee_id === mark.employee_id), is_paid: false, ...before, ...mark, id, project_id, work_date: date, version: isChanged ? seen + 1 : seen });
   }

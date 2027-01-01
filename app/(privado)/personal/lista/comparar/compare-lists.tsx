@@ -7,7 +7,7 @@ import { Screen } from '@/components/navigation/screen';
 import { useAskedId } from '@/components/use-asked-id';
 import { Button } from '@/components/ui/button';
 import { LoadingList, Message } from '@/components/ui/states';
-import type { Entry } from '@/core/people/domain/attendance';
+import { type Entry, holidays } from '@/core/people/domain/attendance';
 import { formatDay } from '@/core/shared/dates';
 import { compareLists, decideList } from '@/lib/offline/attendance';
 import { listQueue } from '@/lib/offline/queue';
@@ -52,7 +52,7 @@ function Decision({ id, clash: { project_id, differences, equal, mine_at } }: { 
   const categories = useRecords<{ id: string; categories: { id: string; name: string }[] }>('budget')?.find((one) => one.id === project_id)?.categories ?? [];
   const [now] = useState(() => new Date());
   const others = [...new Set(differences.map(({ author }) => author?.name ?? 'otra persona'))].join(' y ');
-  const side = (entry: Entry, who: string) => ({ label: names[entry.day_fraction], detail: detailOf(entry, categories), who });
+  const side = (entry: Entry, who: string) => ({ label: (entry.is_holiday ? holidays : names)[entry.day_fraction], detail: detailOf(entry, categories), who });
   return (
     <ChooseSide
       form="compare" intro={`Tú y ${others} pasaron lista el mismo día. Elige cuál vale para cada diferencia.`} question="¿Cómo asistió?" note="La única diferencia entre las dos listas." missing="Elige cuál vale para cada persona."

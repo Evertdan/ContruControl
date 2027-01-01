@@ -10,7 +10,8 @@ const save = (page: Page) => page.getByRole('button', { name: 'Guardar lista' })
 const day = (page: Page, name: string, label: string) => page.getByRole('group', { name }).getByRole('button', { name: label });
 
 /** A resident with the crew downloaded. `saved` are the days that the server already has. */
-async function open(page: Page, saved: object[] = [], employees = [jose, miguel, raul]) {
+async function open(page: Page, saved: object[] = [], employees = [jose, miguel, raul], today = '2026-01-28') {
+  await page.clock.setFixedTime(new Date(`${today}T18:00:00Z`));
   const phone = { isOffline: false, sent: [] as { date: string; reason: string | null; entries: Record<string, unknown>[] }[], answer: { status: 'applied' } as object };
   const records = [['project', garcia], ['budget', { id: garcia.id, categories: [walls], items: [] }], ['crew', { id: garcia.id, employees }], ...saved.map((one) => ['attendance', one])] as [string, { id: string }][];
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
@@ -157,4 +158,51 @@ test('two lists of the same day are compared, and each difference has a choice',
   const last = phone.sent.at(-1)!;
   expect(last.reason).toBe('Comparó las dos listas.');
   expect(last.entries.find(({ employee_id }) => employee_id === raul.employee_id)).toMatchObject({ day_fraction: '0.5', version: 4 });
+});
+
+test('from 2027 a day can be a holiday, worked or not, and it waits without a signal like the rest', async ({ page }) => {
+  const phone = await open(page, [], [jose, miguel, raul], '2027-01-02');
+  await page.getByLabel('Fecha').fill('2026-12-31');
+  await expect(page.getByLabel(/^Festivo/)).toHaveCount(0);
+  await page.getByLabel('Fecha').fill('2027-01-01');
+  phone.isOffline = true;
+  const holiday = (name: string) => page.getByLabel(`Festivo, ${name}`);
+  await holiday('José Martínez').check();
+  await expect(day(page, 'José Martínez', 'No trabajó')).toHaveAttribute('aria-pressed', 'true');
+  await day(page, 'Miguel Torres', 'Completo').click();
+  await holiday('Miguel Torres').check();
+  await expect(day(page, 'Miguel Torres', 'Completo')).toHaveAttribute('aria-pressed', 'true');
+  await day(page, 'Raúl Gómez', 'Falta').click();
+  await expect(page.getByRole('status').filter({ hasText: 'presentes' })).toHaveText('1 de 3 presentes');
+  expect(await day(page, 'José Martínez', 'No trabajó').evaluate((button) => button.scrollWidth <= button.clientWidth)).toBe(true);
+  // Anybody has extra hours, also who had none before.
+  await page.getByText('Horas extra y partida').click();
+  await page.getByLabel('Horas extra', { exact: true }).fill('2');
+  expect(await violations(page)).toEqual([]);
+  await save(page);
+  await expect(page.getByText('Guardada en este dispositivo')).toBeVisible();
+  await page.reload();
+  await page.getByLabel('Fecha').fill('2027-01-01');
+  await expect(holiday('José Martínez')).toBeChecked();
+  phone.isOffline = false;
+  await day(page, 'Raúl Gómez', 'Medio').click();
+  await save(page);
+  await expect(page.getByText('Lista guardada')).toBeVisible();
+  expect(phone.sent.at(-1)!.entries.map(({ employee_id, day_fraction, overtime_hours, is_holiday = false }) => [employee_id, day_fraction, overtime_hours, is_holiday]).sort()).toEqual([[jose.employee_id, '0', '0', true], [miguel.employee_id, '1', '2', true], [raul.employee_id, '0.5', '0', false]]);
+});
+
+test('two lists that only disagree about the holiday are compared by its name', async ({ page }) => {
+  const phone = await open(page, [], [jose, miguel, raul], '2027-01-01');
+  phone.answer = { status: 'conflict', error: { code: 'VERSION_CONFLICT', message: 'Otra persona pasó lista ese día.' }, current: { employees: [{ ...raul, saved: { version: 4, day_fraction: '0', overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null, is_holiday: true } }], authors: {} } };
+  await day(page, 'Raúl Gómez', 'Falta').click();
+  await page.getByLabel('Festivo, Raúl Gómez').check();
+  await page.getByLabel('Festivo, Raúl Gómez').uncheck();
+  await save(page);
+  await page.getByRole('link', { name: 'Comparar listas' }).click();
+  await expect(page.getByRole('radio', { name: /Falta/ })).toBeVisible();
+  await page.getByRole('radio', { name: /Festivo/ }).check();
+  phone.answer = { status: 'applied' };
+  await page.getByRole('button', { name: 'Guardar decisión' }).filter({ visible: true }).click();
+  await page.waitForURL('**/pendientes');
+  await expect.poll(() => phone.sent.at(-1)!.entries[0]).toMatchObject({ day_fraction: '0', is_holiday: true, version: 4 });
 });

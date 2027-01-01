@@ -1,4 +1,5 @@
 import type { Entry, OtherList } from '@/core/people/domain/attendance';
+import { hasLaw } from '../../core/people/domain/attendance.ts';
 import type { WorkerStatus } from '@/core/people/domain/worker';
 import { correct, type Queued } from './queue.ts';
 import { request, type LocalStore, type Stores } from './store.ts';
@@ -10,7 +11,7 @@ export type ListOf = { projectId: string; date: string };
 type Captured = Queued & { payload: { id: string; project_id: string; date: string; reason: string | null; entries: Entry[] } };
 
 const type = 'attendance.upsert';
-const entryOf = ({ employee_id, version, day_fraction, overtime_hours, entry_time, exit_time, budget_category_id }: Entry): Entry => ({ employee_id, version, day_fraction, overtime_hours, entry_time, exit_time, budget_category_id });
+const entryOf = ({ employee_id, version, day_fraction, overtime_hours, entry_time, exit_time, budget_category_id, is_holiday }: Entry): Entry => ({ employee_id, version, day_fraction, overtime_hours, entry_time, exit_time, budget_category_id, ...(is_holiday !== undefined && { is_holiday }) });
 const queued = async (stores: Stores, { projectId, date }: ListOf): Promise<Captured | undefined> =>
   ((await request(stores('outbox').getAll())) as Captured[]).find((one) => one.type === type && one.payload.project_id === projectId && one.payload.date === date);
 
@@ -25,7 +26,7 @@ export const readList = (store: LocalStore, list: ListOf): Promise<Line[]> =>
     for (const { employee_id, name, category, pays_overtime, status } of crew) lines.set(employee_id, { employee_id, name, category, pays_overtime, status, is_paid: false, entry: null });
     // Someone who already left the project is still in the lists of their days.
     for (const one of saved) lines.set(one.employee_id, { ...(lines.get(one.employee_id) ?? { employee_id: one.employee_id, name: one.name, category: one.category, pays_overtime: one.pays_overtime }), is_paid: one.is_paid, entry: entryOf(one) });
-    return [...lines.values()].map((line) => ({ ...line, entry: mine.get(line.employee_id) ?? line.entry })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
+    return [...lines.values()].map((line) => ({ ...line, pays_overtime: line.pays_overtime || hasLaw(list.date), entry: mine.get(line.employee_id) ?? line.entry })).sort((a, b) => a.name.localeCompare(b.name, 'es'));
   });
 
 type Choice = Pick<Entry, 'employee_id' | 'day_fraction'> & Partial<Entry>;
@@ -63,7 +64,11 @@ export async function captureList(store: LocalStore, list: ListOf, choices: Choi
 }
 
 export type Difference = { employee_id: string; name: string; mine: Entry; theirs: Entry; author?: OtherList['authors'][string] };
-const isSame = (one: Entry, other: Entry) => JSON.stringify({ ...entryOf(one), version: 0 }) === JSON.stringify({ ...entryOf(other), version: 0 });
+/** Who does not say whether it was a holiday does not disagree: the server keeps what it has. */
+const isSame = (mine: Entry, theirs: Entry) => {
+  const is_holiday = theirs.is_holiday ?? false;
+  return JSON.stringify(entryOf({ ...mine, version: 0, is_holiday: mine.is_holiday ?? is_holiday })) === JSON.stringify(entryOf({ ...theirs, version: 0, is_holiday }));
+};
 const isConflict = (one: Queued): one is Captured & { current: OtherList } => one.type === type && one.state === 'conflict' && one.current !== undefined;
 
 /** What this person and somebody else saved differently for the same day, and in how many people they agree. Whoever is only in one list is neither. */

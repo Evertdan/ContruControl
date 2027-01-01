@@ -1,5 +1,5 @@
 import type { Tone } from '@/components/ui/badge';
-import type { DayFraction } from '@/core/people/domain/attendance';
+import { type DayFraction, holidays } from '@/core/people/domain/attendance';
 import { addDays, formatDay } from '@/core/shared/dates';
 
 const weekdays = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
@@ -20,4 +20,7 @@ export const rangeName = (from: string, to: string): string => `Del ${Number(fro
 export const recentSpan = (today: string) => { const from = addDays(mondayOf(today), -7); return { from, to: addDays(from, 13) }; };
 
 export const fractions: Record<DayFraction, { tone: Tone; label: string }> = { '1': { tone: 'success', label: 'Completo' }, '0.5': { tone: 'warning', label: 'Medio' }, '0': { tone: 'error', label: 'Falta' } };
+/** A holiday has its own names. One that nobody worked is no absence. */
+export const markOf = ({ day_fraction, is_holiday }: { day_fraction: DayFraction; is_holiday?: boolean }): { tone: Tone; label: string } =>
+  is_holiday ? { tone: day_fraction === '0' ? 'info' : fractions[day_fraction].tone, label: holidays[day_fraction] } : fractions[day_fraction];
 export const extraOf = (hours: string): string => (Number(hours) > 0 ? ` · ${hours} h extra` : '');

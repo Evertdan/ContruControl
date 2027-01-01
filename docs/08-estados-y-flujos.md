@@ -143,6 +143,8 @@ stateDiagram-v2
 
 "Todos completos" marca día completo solo a quien está activo y no tiene nada marcado. No cambia una falta, un medio día ni horas extra; a los demás se les marca uno por uno.
 
+Desde el 1 de enero de 2027 cada persona tiene además «Festivo». Marcarlo sin elegir otra cosa dice que no trabajó: se le paga el día y no es una falta. Con «Completo» o «Medio» es un festivo trabajado. Quitarlo deja lo que estaba elegido, y sin trabajar vuelve a ser falta. También desde esa fecha se pueden capturar horas extra a cualquiera.
+
 ## Prenómina
 
 ```mermaid
@@ -155,16 +157,16 @@ stateDiagram-v2
 ```
 
 1. Se eligen fechas y una obra, o todas. El sistema toma las asistencias sin pagar de ese alcance.
-2. Se revisan días, horas extra y adelantos.
+2. Se revisan días, festivos, horas extra y adelantos.
 3. **Cerrar** liga cada asistencia, descuenta los adelantos entregados hasta el último día del periodo (completos solo hasta lo que paga por días trabajados hasta su fecha), guarda los renglones de cada recibo y carga el costo por obra y partida.
 4. El trabajador firma en pantalla. Desde ahí el recibo no cambia.
 5. **Pagar** genera la salida de dinero por el neto.
 
-No se puede cerrar si falta la lista de un trabajador activo en algún día laborable (lunes a sábado) desde su asignación a una obra activa del periodo hasta su retiro. Una falta sí cuenta como lista: se registra con fracción 0. La respuesta enumera persona y día.
+No se puede cerrar si falta la lista de un trabajador activo en algún día laborable (lunes a sábado) desde su asignación a una obra activa del periodo hasta su retiro. Una falta sí cuenta como lista: se registra con fracción 0. Un festivo también se marca en la lista. La respuesta enumera persona y día.
 
 Tampoco se puede cerrar con días desde 2027 si falta decir si el sueldo de algún trabajador ya incluye el descanso. El borrador se muestra sin sumarlo, y un Admin lo contesta en Ajustes, «Jornada y descanso».
 
-Un periodo no se cancela mientras otro vigente haya pagado una diferencia de horas extra de sus días: se cancela primero ese otro. Si ya tiene recibos firmados o pagados, el ajuste va en el siguiente periodo.
+Un periodo no se cancela mientras otro vigente haya pagado una diferencia de sus días: se cancela primero ese otro. Si ya tiene recibos firmados o pagados, el ajuste va en el siguiente periodo.
 
 Un error posterior a la firma se corrige con un ajuste en el siguiente periodo: un adelanto si se pagó de más, o una asistencia faltante si se pagó de menos.
 

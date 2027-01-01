@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 const [garcia, norte] = [{ id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' }, { id: '30000000-0000-4000-8000-000000000002', name: 'Bodega Norte', status: 'active' }];
 const worker = (last: number, name: string) => ({ employee_id: `20000000-0000-4000-8000-00000000000${last}`, name, category: 'Ayudante', pays_overtime: false, status: 'active' });
 const crew = [worker(1, 'José Martínez'), worker(2, 'Tomás Vega')];
-const attended = (last: number, day_fraction: string) => ({ ...crew[last - 1], id: `a${last}`, version: 1, project_id: garcia.id, work_date: '2026-01-28', day_fraction, overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null, is_paid: false });
+const attended = (last: number, day_fraction: string, is_holiday = false) => ({ ...crew[last - 1], id: `a${last}`, version: 1, project_id: garcia.id, work_date: '2026-01-28', day_fraction, overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null, is_paid: false, is_holiday });
 const closed = { id: 'c0000000-0000-4000-8000-000000000001', version: 2, project_id: garcia.id, type: 'daily', log_date: '2026-01-28', weather: 'sunny', workers_present: 1, status: 'closed', entries: [] };
 
 async function open(page: Page, projects: { id: string }[], more: [string, { id: string }][] = []) {
@@ -62,4 +62,12 @@ test('a delivery that is expected leads to its receiving screen', async ({ page 
   await expect(link).toHaveCount(1);
   await expect(link).toContainText('PED-2026-0045 · 30 ene 2026');
   await expect(link).toHaveAttribute('href', '/pedidos/recibir?id=70000000-0000-4000-8000-000000000005');
+});
+
+test('who rests because of a holiday is not left to be marked', async ({ page }) => {
+  await open(page, [garcia], [['attendance', attended(1, '1')], ['attendance', attended(2, '0', true)]]);
+  const day = page.getByRole('region', { name: 'Hoy en Casa García' });
+  await expect(day.getByText('1 de 2 en obra')).toBeVisible();
+  await expect(day.getByText('1 de festivo', { exact: true })).toBeVisible();
+  for (const text of [/sin registrar/, /falta:/]) await expect(day.getByText(text)).toHaveCount(0);
 });
