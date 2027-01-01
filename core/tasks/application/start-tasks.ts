@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { makeAccountPart } from '@/core/account/application/export-account';
 import { eraseClosedAccounts } from '@/core/account/application/close-account';
 import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
@@ -51,13 +52,24 @@ async function expire() {
   await eraseClosedAccounts().catch(reportError);
 }
 
+/** The server is busy when it starts, and a connection can run out of time. Opens one for each work, so neither loses its first turn. */
+async function baseAnswers() {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const opened = await Promise.allSettled([1, 2].map(() => database().execute(sql`select 1`)));
+    if (opened.every(({ status }) => status === 'fulfilled')) return;
+    await new Promise((done) => setTimeout(done, 1000));
+  }
+}
+
 /**
  * Runs with the server; a failure here does not stop the app. Closing the app does not wait for
  * the running tasks: the queue gives them up after 5 minutes and tries them again.
  */
 export async function startTasks() {
-  void expireEveryHour();
-  void watchEveryQuarter();
+  void baseAnswers().then(() => {
+    void expireEveryHour();
+    void watchEveryQuarter();
+  });
   try {
     await runTasks(database(), process.env.DATABASE_URL!, handlers);
   } catch (error) {
