@@ -13,12 +13,13 @@ import { DataTable } from '@/components/ui/table';
 import { useAskedId } from '@/components/use-asked-id';
 import { approvalNotice } from '@/core/finance/domain/expense-draft';
 import { amountsOf, checkOrder, type FormDraft, type LineDraft, orderOf } from '@/core/orders/domain/order-draft';
+import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { toPercent } from '@/core/shared/percent';
 import { captureOrder, type OrderDraft } from '@/lib/offline/orders';
 
 export type Supplier = { id: string; name: string; archived_at: string | null };
-export type Product = { id: string; supplier_id: string; name: string; unit: string; current_price_cents: number; archived_at: string | null };
+export type Product = { id: string; supplier_id: string; name: string; unit: string; current_price_cents: number; /** What this phone kept from before does not have it. */ priced_on?: string | null; archived_at: string | null };
 export type Place = { id: string; name: string; project_id: string | null; archived_at: string | null };
 type Company = { tax_rate: string; auto_approve_limit_cents: number; manager_approve_limit_cents: number };
 type Category = { id: string; name: string };
@@ -191,7 +192,7 @@ function AddMaterial({ sold, supplier, categories, usualCategory, onAdd, onClose
           <TextField label="Precio" inputMode="decimal" autoComplete="off" value={line.price} onChange={({ target }) => setLine({ ...line, price: target.value })} />
         </div>
         {categories && <Categories categories={categories} value={line.budget_category_id} onChange={(budget_category_id) => setLine({ ...line, budget_category_id })} />}
-        <Alert tone="info">Último precio de {supplier}: {formatMxn(BigInt(product.current_price_cents))}.</Alert>
+        <Alert tone="info">Último precio de {supplier}: {formatMxn(BigInt(product.current_price_cents))}{product.priced_on && `, del ${formatDay(product.priced_on)}`}.</Alert>
         <div className="cc-row"><Button variant="secondary" onClick={onClose}>Cancelar</Button><Button type="submit">Agregar</Button></div>
       </form>
     </Sheet>

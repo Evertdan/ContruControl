@@ -9,10 +9,10 @@ import { Sheet } from '../ui/sheet';
 import { useCompanyChange } from './company-change';
 import { LinkList } from './link-list';
 import { SignOut } from './sign-out';
-import { currentPlace, currentTab, quickActions, roleNames, sideBar, tabs, type Destination } from './modules';
+import { currentPlace, currentTab, keepsBar, quickActions, roleNames, sideBar, tabs, type Destination } from './modules';
 
 export type Member = { name: string; company: string; companies?: number; role: Role; /** Notices without reading. */ unread?: number };
-/** `back` is for a screen inside another: on a phone the way back and its main action (`footer`) take the place of the bars. */
+/** `back` is for a screen inside another: on a phone the way back and its main action (`footer`) take the place of the bars, except in a list that keeps the one below. */
 type Props = { member: Member; title?: string; subtitle?: string; back?: string; /** There is no signal. */ isCut?: boolean; footer?: ReactNode; /** Beside the title of a desktop. */ action?: ReactNode; children: ReactNode };
 
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
@@ -41,7 +41,7 @@ export function AppShell({ member: { name, company, companies, role, unread = 0 
     <Link key={href} href={href} prefetch={false} aria-current={href === current ? 'page' : undefined}><Icon name={icon} size={24} />{label}</Link>
   );
   return (
-    <div className={`cc-shell${back ? ' cc-shell--inner' : ''}`}>
+    <div className={`cc-shell${back ? ' cc-shell--inner' : ''}${keepsBar(pathname) ? ' cc-shell--list' : ''}`}>
       <a href="#contenido" className="cc-skip">Ir al contenido</a>
       <nav className="cc-side" aria-label="Principal">
         {/* eslint-disable-next-line @next/next/no-img-element -- a brand SVG needs no optimization */}

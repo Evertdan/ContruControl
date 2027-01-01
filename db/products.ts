@@ -13,7 +13,9 @@ export const products: Kind<ProductFields> = {
   entityType: 'product',
   action: 'product.write',
   fields: ['supplier_id', 'material_id', 'name', 'unit', 'category', 'current_price_cents', 'is_fuel'],
-  columns: sql.raw('id, supplier_id, material_id, name, unit, category, current_price_cents::float8 as current_price_cents, is_fuel, version, archived_at'),
+  // With the day of its last price, which the phone keeps to say it without a signal.
+  columns: sql.raw(`id, supplier_id, material_id, name, unit, category, current_price_cents::float8 as current_price_cents, is_fuel, version, archived_at,
+    (select (h.created_at at time zone o.timezone)::date::text from product_prices h join organizations o on o.id = h.organization_id where h.product_id = products.id order by h.created_at desc, h.id desc limit 1) as priced_on`),
   messages: { missing: 'No encontramos este producto.', duplicate: 'Ese producto ya existe con otros datos.', changed: 'Alguien cambió este producto. Revisa los datos actuales.' },
 };
 
