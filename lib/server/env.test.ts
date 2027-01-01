@@ -36,3 +36,8 @@ test('.env.example lists every variable of guide 12 without values', () => {
   const example = readFileSync('.env.example', 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
   expect(example.sort()).toEqual(names.map((n) => `${n}=`).sort());
 });
+
+test('the data of the legal texts can wait, but a wrong one stops the start', () => {
+  expect(() => parseEnv({ ...valid, LEGAL_RFC: '', LEGAL_DATE: '', LEGAL_EMAIL: '' })).not.toThrow();
+  for (const [name, value] of [['LEGAL_RFC', 'ABC'], ['LEGAL_DATE', '15/01/2027'], ['LEGAL_EMAIL', 'correo']] as const) expect(() => parseEnv({ ...valid, [name]: value })).toThrow(new RegExp(name));
+});

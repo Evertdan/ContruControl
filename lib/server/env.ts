@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { parseRfc } from '@/core/shared/contact';
+import { isDay } from '@/core/shared/dates';
 
 // Each story adds here the variables it starts to use, so the app never stops
 // for a service that does not exist yet. The full list is in docs/12.
@@ -18,6 +20,10 @@ const schema = z.object({
   VAPID_PRIVATE_KEY: vapidKey(32),
   // Erases for good the companies that closed 30 days ago. Off until a lawyer confirms how long to keep the data: docs/07.
   ERASE_CLOSED_ACCOUNTS: z.enum(['', 'on', 'off']).optional(),
+  // Without all of them (docs/12) the legal texts are a draft and nobody registers in production.
+  LEGAL_RFC: z.string().refine((rfc) => rfc === '' || parseRfc(rfc) !== undefined).optional(),
+  LEGAL_EMAIL: z.union([z.literal(''), z.email()]).optional(),
+  LEGAL_DATE: z.string().refine((day) => day === '' || isDay(day)).optional(),
   // Without it, errors only stay in the server records.
   ERROR_MONITOR_DSN: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]).optional(),
 }).refine((env) => !env.NEXT_PUBLIC_VAPID_PUBLIC_KEY === !env.VAPID_PRIVATE_KEY, { path: ['VAPID_PRIVATE_KEY'] }).refine((env) => !env.VAPID_PRIVATE_KEY || env.APP_URL.startsWith('https:'), { path: ['APP_URL'] })

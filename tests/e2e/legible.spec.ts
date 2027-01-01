@@ -6,7 +6,7 @@ const quote = {
   issued_on: '2026-01-27', expires_on: '2026-02-26', status: 'sent', rounding_cents: 0, subtotal_cents: 53_125_000, tax_rate: '0.16', tax_cents: 8_500_000, total_cents: 61_625_000,
   payment_terms: '50 % de anticipo y 50 % al finalizar', notes: null, items: [{ name: 'Impermeabilización', unit: 'm²', quantity: '240', unit_price_cents: 52_500, total_cents: 12_600_000 }],
 };
-const places = ['/', '/estado', '/componentes', '/componentes/navegacion', '/ajustes/permisos', '/cotizacion/empresa.secreto'];
+const places = ['/', '/terminos', '/crear-cuenta', '/estado', '/componentes', '/componentes/navegacion', '/ajustes/permisos', '/cotizacion/empresa.secreto'];
 const open = async (page: Page, place: string) => {
   await page.route('**/api/public/quotes/*', (route) => route.fulfill({ json: quote }));
   await page.goto(place);
