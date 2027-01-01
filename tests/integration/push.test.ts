@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { DELETE } from '@/app/api/push-subscriptions/[id]/route';
@@ -117,6 +117,27 @@ test('a person keeps their ten latest phones', async () => {
   for (let i = 0; i < 11; i += 1) await add(browser(`${userId}-${i}`));
   const names = (await devices()).map(({ endpoint }) => (endpoint as string).split('-').at(-1));
   expect([names.length, names.includes('0'), names.includes('10')]).toEqual([10, false, true]);
+});
+
+test('a phone where nobody entered for 30 days is silent, until the person enters again', async () => {
+  const session = randomUUID();
+  await db.execute(sql`insert into auth_users (id, name, email, email_verified, phone, terms_version, terms_accepted_at) values (${userId}, 'Persona ficticia', ${`${userId}@ejemplo.test`}, true, '7715550100', '2026-12', now())`);
+  await db.execute(sql`insert into auth_sessions (id, user_id, token, expires_at) values (${session}, ${userId}, ${session}, now() + interval '7 days')`);
+  const { body: { id } } = await add(browser());
+  await db.execute(sql`update push_subscriptions set session_id = ${session} where id = ${id}`);
+  const entered = (days: string) => db.execute(sql`update auth_sessions set created_at = now() - ${days}::interval, expires_at = now() - ${days}::interval + interval '7 days' where id = ${session}`);
+  // The session ended weeks ago, and the phone still rings.
+  await entered('29 days 23 hours');
+  await tell('Gasto autorizado');
+  const [task] = await tasks();
+  expect(await deliver(task!)).toHaveLength(1);
+  // Neither what was waiting nor what comes after.
+  await entered('30 days');
+  expect(await deliver(task!)).toEqual([]);
+  await tell('Otro gasto');
+  expect(await tasks()).toHaveLength(1);
+  await entered('0 days');
+  expect(await deliver(task!)).toHaveLength(1);
 });
 
 test('nothing rings for who turned it off or no longer works here', async () => {

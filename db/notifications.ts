@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { AppError } from '@/core/shared/errors';
 import type { EntityType } from '@/core/shared/permissions';
 import type { Page } from '@/lib/server/page';
+import { isInUse } from './push';
 import { addTask } from './tasks';
 import type { Transaction } from './tenant';
 
@@ -42,7 +43,7 @@ export type Notice = {
 /** Asks for the sound in their phones, if they have any, and for the email. */
 async function ring(tx: Transaction, organizationId: string, userId: string, noticeIds: string[], isOfAccount = false): Promise<void> {
   if (noticeIds.length === 0) return;
-  const { rows } = await tx.execute<{ id: string }>(sql`select id from push_subscriptions where user_id = ${userId}`);
+  const { rows } = await tx.execute<{ id: string }>(sql`select id from push_subscriptions where user_id = ${userId} and ${isInUse}`);
   for (const { id } of rows) await addTask(tx, 'notification.push', { organizationId, userId, deviceId: id, noticeIds });
   if (isOfAccount || (await preferencesOf(tx, userId)).email) await addTask(tx, 'notification.mail', { organizationId, userId, noticeIds });
 }
