@@ -3,12 +3,14 @@ import { sql } from 'drizzle-orm';
 import type { Role } from '@/core/shared/permissions';
 import type { Database } from '@/db/client';
 import { withOrganization, type Transaction } from '@/db/tenant';
+import { madeCompanies } from './made-companies';
 
 /** A fictional company with one client and one project. `run` works as that company. */
 export async function createCompany(app: Database) {
   const [id, client, project] = [randomUUID(), randomUUID(), randomUUID()];
   const run = <T>(work: (tx: Transaction) => Promise<T>) => withOrganization(app, id, work);
   await app.execute(sql`insert into organizations (id, name) values (${id}, 'Constructora ficticia')`);
+  madeCompanies.add(id);
   await run(async (tx) => {
     await tx.execute(sql`insert into clients (id, organization_id, created_by, name, contact_name, phone) values (${client}, ${id}, 'user', 'Cliente ficticio', 'Contacto', '5500000000')`);
     await tx.execute(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) values (${project}, ${id}, 'user', ${client}, 'Casa de prueba', 'Puebla', 100, 0.16, '2026-01-05', 30)`);
