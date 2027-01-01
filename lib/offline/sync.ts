@@ -35,7 +35,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<{ status: numb
   if (answer.status === 401) throw new Stopped('signed_out');
   if (answer.status === 426) throw new Stopped('outdated');
   // Only this receipt: the account was already checked when downloading.
-  if (code === 'FORBIDDEN' && path === '/api/files') throw new Refused(body.error.message);
+  if ((code === 'FORBIDDEN' || code === 'SUBSCRIPTION_READ_ONLY') && path === '/api/files') throw new Refused(body.error.message);
   if (code === 'FORBIDDEN' || code === 'NO_ACTIVE_ORGANIZATION') throw new Stopped('other_account');
   if (code === 'VALIDATION_FAILED' || code === 'NOT_FOUND' || code === 'IDEMPOTENCY_CONFLICT' || code === 'DAILY_LOG_CLOSED') throw new Refused(body.error.message);
   throw new Error(`HTTP ${answer.status}`);

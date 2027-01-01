@@ -120,15 +120,15 @@ test('the record goes first, and its photo leaves the phone only when the server
   expect(await photos(page)).toEqual([]);
 });
 
-test('a refused photo waits with its reason without stopping the rest, and can be sent again', async ({ page }) => {
+for (const [status, code, message] of [[422, 'VALIDATION_FAILED', 'La imagen está dañada.'], [402, 'SUBSCRIPTION_READ_ONLY', 'Tu plan terminó.']] as const) test(`a photo refused with ${status} waits with its reason without stopping the rest, and can be sent again`, async ({ page }) => {
   await openPhone(page);
   const server = await serve(page);
   await capture(page, 'bad', 'a');
   await capture(page, 'good', 'b');
-  server.ask = (route, file) => (file.transaction_id === 'bad' ? route.fulfill({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'La imagen está dañada.' } } }) : undefined);
+  server.ask = (route, file) => (file.transaction_id === 'bad' ? route.fulfill({ status, json: { error: { code, message } } }) : undefined);
   await start(page);
   await state(page).toBe('synced');
-  expect(await photos(page)).toEqual([['bad', 'La imagen está dañada.']]);
+  expect(await photos(page)).toEqual([['bad', message]]);
   server.ask = (route, file) => route.fulfill({ json: { id: file.id, status: 'ready' } });
   await page.evaluate(async (who) => {
     const store = await offline.LocalStore.open(who);
