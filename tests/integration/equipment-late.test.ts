@@ -75,6 +75,29 @@ test('who has the machine now does not charge to their project a day when it was
   expect(await places()).toEqual([other]);
 });
 
+test('only an admin registers without a project the work of a machine that has one', async () => {
+  const nowhere = use({ project_id: null });
+  for (const role of ['resident', 'manager'] as const) {
+    await expect(registerEvent(await who(role), machine, nowhere, db)).rejects.toMatchObject({ code: 'VALIDATION_FAILED', message: 'Este equipo está asignado a una obra. Solo un Admin registra su uso sin obra.', fields: { project_id: 'Elige la obra donde trabajó.' } });
+    expect(await send(await who(role), use({ project_id: null }))).toEqual(['VALIDATION_FAILED']);
+  }
+  expect(await places()).toEqual([]);
+  const admin = await who('admin');
+  expect(await registerEvent(admin, machine, nowhere, db)).toMatchObject({ created: true });
+  expect([await places(), await run(sql`select 1 from cost_entries`)]).toEqual([[null], []]);
+});
+
+test('whoever could use it without a project the day that it was in none still can, and what was saved before is not refused', async () => {
+  const resident = await who('resident');
+  await assignEquipment(await who('admin'), machine, { id: randomUUID(), type: 'assignment', version: 1, project_id: null, occurred_on: '2026-01-27' }, db);
+  const captured = use({ project_id: null, occurred_on: '2026-01-27' });
+  expect(await send(resident, captured, use({ meter_start: '8', meter_value: '9', project_id: null }))).toEqual(['applied', 'VALIDATION_FAILED']);
+  expect(await places()).toEqual([null]);
+  // Saved when it was allowed: its answer was lost, and it is sent again.
+  await run(sql`update equipment_events set occurred_on = '2026-01-26' where id = ${captured.id}`);
+  expect(await registerEvent(resident, machine, { ...captured, occurred_on: '2026-01-26' }, db)).toMatchObject({ created: false });
+});
+
 test('a manager registers from the phone in their projects, and in no other', async () => {
   const manager = await who('manager');
   expect(await send(manager, use(), failure({ severity: 'critical' }))).toEqual(['applied', 'applied']);

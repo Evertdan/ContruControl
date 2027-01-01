@@ -93,7 +93,7 @@ En `attendance.upsert` va la lista de una obra y fecha. Una lista nueva sustituy
 
 `reception.create` lleva `order_id` y lo que llegó. Si excede lo pedido se guarda con `needs_review`; si el pedido se canceló, responde `rejected` con el motivo. Sus fotos se envían después.
 
-`equipment_event.create` lleva `equipment_id` y los datos de la falla o del uso, y sus fotos se envían después. El teléfono lo muestra desde que se captura. Un uso que empieza antes de lo que ya marcaba el contador responde `rejected`.
+`equipment_event.create` lleva `equipment_id` y los datos de la falla o del uso, y sus fotos se envían después. El teléfono lo muestra desde que se captura. Un uso que empieza antes de lo que ya marcaba el contador responde `rejected`. También uno «Sin obra» de un equipo asignado, si no lo capturó un Admin: sigue en el teléfono con su foto, y «Registrar en su obra» lo envía a la obra donde estaba ese día.
 
 ## Descargar
 

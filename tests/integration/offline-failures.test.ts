@@ -11,6 +11,7 @@ import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { captureFailure, captureUse, readFleet, type Report } from '@/lib/offline/equipment';
+import { listWaiting, sendToItsProject } from '@/lib/offline/pending';
 import { listPhotos } from '@/lib/offline/photos';
 import { listQueue } from '@/lib/offline/queue';
 import { LocalStore } from '@/lib/offline/store';
@@ -148,4 +149,17 @@ test('hours of work without a signal arrive once, and the meter never goes back'
   isCut = false;
   expect((await readFleet(store)).waiting).toMatchObject([{ state: 'rejected', error: { fields: { meter_start: 'El contador ya marcaba 2,520 h.' } } }]);
   expect([await meter(), await run(sql`select sum(hours)::float8 as hours from equipment_events`)]).toEqual(['2510', [{ hours: 10 }]]);
+});
+
+test('hours captured without a project are refused with their reason, stay in the phone, and go to the project of the machine', async () => {
+  const id = await eventOf(await captureUse(store, { equipment_id: digger, meter_start: '2500', meter_value: '2508', occurred_on: '2026-01-26', project_id: null }, [photo]));
+  isCut = true;
+  await synchronize();
+  isCut = false;
+  const [refused] = (await listWaiting(store)).items;
+  expect(refused).toMatchObject({ problem: 'Este equipo está asignado a una obra. Solo un Admin registra su uso sin obra.', operation: { state: 'rejected', error: { fields: { project_id: expect.any(String) } } } });
+  expect([await events(), (await listPhotos(store)).length]).toEqual([[], 1]);
+  await sendToItsProject(store, refused!);
+  await synchronize();
+  expect([await events(), await listQueue(store)]).toEqual([[{ id, severity: null, project_id: company.project }], []]);
 });
