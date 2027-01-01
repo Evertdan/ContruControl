@@ -9,6 +9,8 @@ import { GET as PLAN } from '@/app/api/settings/subscription/route';
 import { eraseClosedAccounts } from '@/core/account/application/close-account';
 import { makeAccountPart } from '@/core/account/application/export-account';
 import { fileServices } from '@/core/files/application/files';
+import { sendNoticeMail } from '@/core/notifications/application/mail';
+import { watchAll } from '@/core/notifications/application/watch';
 import type { Role } from '@/core/shared/permissions';
 import { exported, internal } from '@/db/account';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -143,6 +145,18 @@ const keep = async () => { const answer = await KEEP(new Request('https://app.te
 const owner = createDatabase(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
 const backdate = (days: number, where: Pick<typeof db, 'execute'>) => where.execute(sql`update organizations set closure_requested_at = now() - make_interval(days => ${days}) where id = ${company.id}`);
 const goBack = (days: number) => backdate(days, owner);
+const askedBy = (userId: string | null) => owner.execute(sql`update organizations set closure_requested_by = ${userId} where id = ${company.id}`);
+/** The last notice, as if it had been sent a day ago. */
+async function warn() {
+  await watchAll(db, [company.id]);
+  await run(sql`update notifications set created_at = now() - interval '25 hours' where type = 'account' and dedupe_key like '%:last'`);
+}
+/** A company with nothing left before it is erased. */
+async function ripen() {
+  await goBack(31);
+  await askedBy('user');
+  await warn();
+}
 const exists = async (id: string) => (await db.execute(sql`select 1 from organizations where id = ${id}`)).rows.length === 1;
 
 test('closing is confirmed with the name, says its date, and can be undone for 30 days', async () => {
@@ -163,7 +177,7 @@ test('closing is confirmed with the name, says its date, and can be undone for 3
   await eraseClosedAccounts();
   expect([await exists(company.id), (await keep()).status]).toEqual([true, 200]);
   vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
-  await goBack(31);
+  await ripen();
   expect((await keep()).status).toBe(409);
   for (const role of ['manager', 'resident', 'accountant'] as const) {
     await as(role);
@@ -202,7 +216,7 @@ test('after 30 days nothing of the company is left, not even its evidence, and t
   await goBack(29);
   expect(await reason(run(sql`select erase_organization(${company.id})`))).toBe('CLOSURE_NOT_DUE');
   expect(await reason(run(sql`delete from audit_log`))).toBe('IMMUTABLE_RECORD');
-  await goBack(31);
+  await ripen();
   await eraseClosedAccounts();
   expect(await exists(company.id)).toBe(true); // it is off until someone turns it on
   vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
@@ -219,7 +233,7 @@ test('after 30 days nothing of the company is left, not even its evidence, and t
 
 test('erasing a company does not stop the others from saving, and nobody can pretend to be erasing', async () => {
   const other = await createCompany(db);
-  await goBack(31);
+  await ripen();
   vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
   await other.run(async (tx) => {
     await tx.execute(sql`update projects set name = 'Obra editada' where id = ${other.project}`);
@@ -236,4 +250,87 @@ test('erasing a company does not stop the others from saving, and nobody can pre
   company = other;
   await backdate(31, db);
   expect(await reason(run(sql`select erase_organization(${other.id})`))).toBe('CLOSURE_NOT_DUE');
+});
+
+test('the admins are told when closing, 7 days before and 1 day before, once each, until it is cancelled', async () => {
+  const [admin, accountant] = [await signIn(company, 'admin'), await signIn(company, 'accountant')];
+  await as('admin');
+  await close('Constructora ficticia');
+  const mine = (userId: string) => run(sql`select title from notifications where type = 'account' and user_id = ${userId}`);
+  expect([(await mine(admin.userId)).length, (await mine(accountant.userId)).length]).toEqual([1, 0]);
+  await run(sql`update team_members set status = 'revoked' where user_id <> ${admin.userId}`);
+  const seen: unknown[] = [];
+  for (const days of [23.1, 29.1]) {
+    await owner.execute(sql`update organizations set closure_requested_at = now() - make_interval(secs => ${days * 86_400}) where id = ${company.id}`);
+    const before = (await mine(admin.userId)).length;
+    for (let i = 0; i < 2; i += 1) await watchAll(db, [company.id]);
+    const open = (await run(sql`select title from notifications where type = 'account' and resolved_at is null and user_id = ${admin.userId}`)).map(({ title }) => title);
+    seen.push([(await mine(admin.userId)).length - before, open]);
+  }
+  expect(seen).toEqual([[1, ['En una semana o menos se borran tus datos']], [1, ['Último aviso: tus datos se van a borrar']]]);
+  vi.mocked(currentIdentity).mockResolvedValue(admin);
+  expect((await keep()).status).toBe(200);
+  expect(await run(sql`select 1 from notifications where type = 'account' and user_id = ${admin.userId} and resolved_at is null`)).toEqual([]);
+});
+
+test('nobody can silence the notice of the closing, not even by email', async () => {
+  const person = await signIn(company, 'admin');
+  await db.execute(sql`insert into user_settings (user_id, name, notification_types, email_notifications) values (${person.userId}, 'Persona ficticia', '[]', false)`);
+  await close('Constructora ficticia');
+  const [job] = await run(sql`select data from pgboss.job where name = 'notification.mail' and data ->> 'userId' = ${person.userId}`);
+  const got: { subject: string; text: string }[] = [];
+  await sendNoticeMail(job!.data as Tasks['notification.mail'], db, async (mail) => { got.push(mail); });
+  expect(got[0]!.subject).toBe('Se pidió cerrar la cuenta · Constructora ficticia');
+  expect(got[0]!.text).toContain('Ajustes');
+  expect(got[0]!.text).not.toContain('Para dejar de recibir');
+});
+
+test('nothing is erased, not even a file, without its last notice a day before or without knowing who asked', async () => {
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
+  await files.storage.write(`files/${company.id}/a`, new Uint8Array([1]), 'image/jpeg');
+  const isWhole = async () => { await eraseClosedAccounts(); return [await exists(company.id), await files.countVersions(company.id)]; };
+  await goBack(31);
+  await askedBy('user');
+  expect(await isWhole()).toEqual([true, 1]); // nobody was told
+  await watchAll(db, [company.id]);
+  expect(await isWhole()).toEqual([true, 1]); // told a moment ago
+  expect((await keep()).status).toBe(200); // so there still is time
+  await ripen();
+  await askedBy(null);
+  expect(await isWhole()).toEqual([true, 1]);
+  expect(await reason(run(sql`select erase_organization(${company.id})`))).toBe('CLOSURE_WITHOUT_REQUESTER');
+  await askedBy('user');
+  expect(await isWhole()).toEqual([false, 0]);
+});
+
+test('a record of the erasing stays, only with the company, the dates and who asked, out of reach of the app', async () => {
+  const person = await signIn(company, 'admin');
+  await db.execute(sql`insert into user_settings (user_id, name) values (${person.userId}, 'Persona ficticia')`);
+  vi.mocked(currentIdentity).mockResolvedValue(person);
+  await close('Constructora ficticia');
+  await goBack(31);
+  await warn();
+  const record = async () => (await owner.execute(sql`select * from closed_accounts where id = ${company.id}`)).rows;
+  expect(await record()).toEqual([]);
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
+  await eraseClosedAccounts();
+  expect(await exists(company.id)).toBe(false);
+  expect(await record()).toEqual([{ id: company.id, name: 'Constructora ficticia', requested_at: expect.any(String), requested_by: person.userId, requested_by_name: 'Persona ficticia', requested_by_email: `${person.userId}@ejemplo.test`, erased_at: expect.any(String) }]);
+  expect((await db.execute(sql`select 1 from closed_accounts`)).rows).toEqual([]);
+  expect(await reason(db.execute(sql`insert into closed_accounts (id, name, requested_at, requested_by) values (${randomUUID()}, 'Inventada', now(), 'user')`))).toContain('row-level security');
+  expect([(await db.execute(sql`delete from closed_accounts`)).rowCount, (await record()).length]).toEqual([0, 1]);
+});
+
+test('who changes their mind while the time ends does not cancel an erasing that may have started', async () => {
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', 'on');
+  await ripen();
+  await owner.execute(sql`update organizations set closure_requested_at = now() - interval '30 days' + interval '1 second' where id = ${company.id}`);
+  await warn();
+  let late: ReturnType<typeof keep>;
+  await owner.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from organizations where id = ${company.id} for update`);
+    late = keep(); // it starts on time and waits
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+  });
+  expect((await late!).status).toBe(409);
 });

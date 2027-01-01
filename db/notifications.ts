@@ -6,9 +6,11 @@ import { addTask } from './tasks';
 import type { Transaction } from './tenant';
 
 export const noticeTypes = ['receivables', 'approvals', 'projects', 'stock', 'attendance', 'equipment'] as const;
-export type NoticeType = (typeof noticeTypes)[number];
+/** Of the account itself: they reach whoever must know, in the app and by email, whatever they chose. */
+const ofAccount = 'account';
+export type NoticeType = (typeof noticeTypes)[number] | typeof ofAccount;
 /** What each person wants to hear, and where. They are of the person, not of a company. Who never chose hears everything. */
-export type Preferences = { types: NoticeType[]; push: boolean; email: boolean };
+export type Preferences = { types: (typeof noticeTypes)[number][]; push: boolean; email: boolean };
 export async function preferencesOf(tx: Transaction, userId: string): Promise<Preferences> {
   const { rows } = await tx.execute<Preferences>(sql`select notification_types as types, push_notifications as push, email_notifications as email from user_settings where user_id = ${userId}`);
   return rows[0] ?? { types: [...noticeTypes], push: true, email: true };
@@ -31,41 +33,41 @@ export type Notice = {
   severity: 'critical' | 'warning' | 'info';
   title: string;
   body: string;
-  entityType: EntityType;
+  entityType: EntityType | 'account';
   entityId: string;
   /** What makes this notice unique for the record: the same one is never sent twice. */
   period: string;
 };
 
 /** Asks for the sound in their phones, if they have any, and for the email. */
-async function ring(tx: Transaction, organizationId: string, userId: string, noticeIds: string[]): Promise<void> {
+async function ring(tx: Transaction, organizationId: string, userId: string, noticeIds: string[], isOfAccount = false): Promise<void> {
   if (noticeIds.length === 0) return;
   const { rows } = await tx.execute<{ id: string }>(sql`select id from push_subscriptions where user_id = ${userId}`);
   for (const { id } of rows) await addTask(tx, 'notification.push', { organizationId, userId, deviceId: id, noticeIds });
-  if ((await preferencesOf(tx, userId)).email) await addTask(tx, 'notification.mail', { organizationId, userId, noticeIds });
+  if (isOfAccount || (await preferencesOf(tx, userId)).email) await addTask(tx, 'notification.mail', { organizationId, userId, noticeIds });
 }
 
-/** Where to write to somebody who still works here and wants the emails. */
-export async function mailboxOf(tx: Transaction, userId: string): Promise<{ email: string; company: string } | undefined> {
-  if (!(await preferencesOf(tx, userId)).email) return undefined;
+/** Where to write to somebody who still works here and wants the emails, or must receive them. */
+export async function mailboxOf(tx: Transaction, userId: string, isOfAccount: boolean): Promise<{ email: string; company: string } | undefined> {
+  if (!isOfAccount && !(await preferencesOf(tx, userId)).email) return undefined;
   return (await tx.execute<{ email: string; company: string }>(sql`select m.email, o.name as company from team_members m join organizations o on o.id = m.organization_id where m.user_id = ${userId} and m.status = 'active'`)).rows[0];
 }
 
 /** Of these, the ones that the person has not read and that did not end. */
-export async function unreadAmong(tx: Transaction, userId: string, ids: string[]): Promise<{ id: string; title: string; body: string | null }[]> {
-  const { rows } = await tx.execute<{ id: string; title: string; body: string | null }>(sql`
-    select id, title, body from notifications where user_id = ${userId} and id = any(${sql.param(ids)}::uuid[]) and read_at is null and resolved_at is null order by severity, created_at desc, id`);
+export async function unreadAmong(tx: Transaction, userId: string, ids: string[]): Promise<{ id: string; title: string; body: string | null; is_of_account: boolean }[]> {
+  const { rows } = await tx.execute<{ id: string; title: string; body: string | null; is_of_account: boolean }>(sql`
+    select id, title, body, type = ${ofAccount} as is_of_account from notifications where user_id = ${userId} and id = any(${sql.param(ids)}::uuid[]) and read_at is null and resolved_at is null order by severity, created_at desc, id`);
   return rows;
 }
 
 /** Leaves a notice for one person, unless they silenced its type, in the transaction of what caused it. */
 export async function notify(tx: Transaction, { organizationId, userId, type, severity, title, body, entityType, entityId, period }: Notice): Promise<void> {
-  if (!(await preferencesOf(tx, userId)).types.includes(type)) return;
+  if (type !== ofAccount && !(await preferencesOf(tx, userId)).types.includes(type)) return;
   const { rows } = await tx.execute<{ id: string }>(sql`
     insert into notifications (id, organization_id, created_by, user_id, type, severity, title, body, entity_type, entity_id, dedupe_key)
     values (${crypto.randomUUID()}, ${organizationId}, 'system', ${userId}, ${type}, ${severity}, ${title}, ${body}, ${entityType}, ${entityId}, ${`${type}:${entityType}:${entityId}:${period}`})
     on conflict (organization_id, user_id, dedupe_key) do nothing returning id`);
-  await ring(tx, organizationId, userId, rows.map(({ id }) => id));
+  await ring(tx, organizationId, userId, rows.map(({ id }) => id), type === ofAccount);
 }
 
 export type Watch = Omit<Notice, 'organizationId' | 'userId'>;
@@ -76,19 +78,20 @@ export async function saveWatched(tx: Transaction, { organizationId, userId }: {
     update notifications set resolved_at = now()
     where user_id = ${userId} and dedupe_key like 'watch:%' and resolved_at is null and dedupe_key <> all(${sql.param(rows.map(({ key }) => key))}::text[])`);
   if (rows.length === 0) return;
-  const { rows: saved } = await tx.execute<{ id: string; is_new: boolean }>(sql`
+  const { rows: saved } = await tx.execute<{ id: string; type: NoticeType; is_new: boolean }>(sql`
     insert into notifications (id, organization_id, created_by, user_id, type, severity, title, body, entity_type, entity_id, dedupe_key)
     select gen_random_uuid(), ${organizationId}, 'system', ${userId}, n.type, n.severity, n.title, n.body, n."entityType", n."entityId", n.key
     from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as n(type text, severity text, title text, body text, "entityType" text, "entityId" uuid, key text)
     on conflict (organization_id, user_id, dedupe_key) do update set resolved_at = null, title = excluded.title, body = excluded.body,
       read_at = case when notifications.resolved_at is null then notifications.read_at end, created_at = case when notifications.resolved_at is null then notifications.created_at else now() end
     where notifications.resolved_at is not null or (notifications.title, notifications.body) is distinct from (excluded.title, excluded.body)
-    returning id, created_at = now() as is_new`);
-  await ring(tx, organizationId, userId, saved.filter((one) => one.is_new).map(({ id }) => id));
+    returning id, type, created_at = now() as is_new`);
+  // Apart, so an email that nobody can refuse does not carry what they silenced.
+  for (const isOfAccount of [false, true]) await ring(tx, organizationId, userId, saved.filter((one) => one.is_new && (one.type === ofAccount) === isOfAccount).map(({ id }) => id), isOfAccount);
 }
 
 export const inboxViews = ['all', 'critical', 'to_approve'] as const;
-export type InboxNotice = { id: string; type: NoticeType; severity: Notice['severity']; title: string; body: string | null; entity_type: EntityType | null; entity_id: string | null; /** Of a budget category, whose screen is inside its project. */ project_id: string | null; is_read: boolean; created_at: string };
+export type InboxNotice = { id: string; type: NoticeType; severity: Notice['severity']; title: string; body: string | null; entity_type: Notice['entityType'] | null; entity_id: string | null; /** Of a budget category, whose screen is inside its project. */ project_id: string | null; is_read: boolean; created_at: string };
 const isOpen = (userId: string) => sql`user_id = ${userId} and resolved_at is null`;
 const at = sql`to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 const isTime = (text: string) => /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(text) && !Number.isNaN(Date.parse(text));

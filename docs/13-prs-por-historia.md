@@ -3108,6 +3108,13 @@ Depende de: CC-1403. **Riesgo alto.**
 - **Rutas**
   - `GET /api/account/export`: Cómo va la última copia y cuántas quedan hoy.
 
+**PR 4. Avisos y constancia del cierre**
+
+- **Tareas y avisos**
+  - 08 · Cierre de la cuenta: al pedirlo, 7 días antes y 1 día antes del borrado.
+- **Tablas**
+  - `closed_accounts`: La constancia de cada borrado.
+
 ### CC-1406 · Validar el producto con uso diario
 
 Depende de: CC-1404, CC-1405.

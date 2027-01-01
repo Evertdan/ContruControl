@@ -252,5 +252,6 @@ En `read_only` y `cancelled` se consulta y exporta, pero no se captura. Lo captu
 | Gasto autorizado | `approvals` | Informativa | Quien lo capturó | Se aprueba un gasto pendiente |
 | Entrega por revisar | `approvals` | Advertencia | Quien la capturó y quien autoriza pedidos de esa obra | Llega más de lo que faltaba, o después de cerrar el pedido |
 | Avance desfasado | `projects` | Advertencia | Admin y gerente | Diferencia entre físico y financiero mayor al límite |
+| Cierre de la cuenta | `account` | Advertencia al pedirlo; después, crítica | Admin | Se pide el cierre, faltan 7 días o menos para el borrado y falta 1 día o menos |
 
-Cada persona activa o silencia por tipo, y elige recibirlos en el teléfono o por correo. `dedupe_key` combina tipo, registro y periodo; por eso un aviso atendido no se repite. La hora del pase de lista y los días laborables (lunes a sábado) son valores propuestos.
+Cada persona activa o silencia por tipo, y elige recibirlos en el teléfono o por correo. Los del cierre de la cuenta no se silencian y siempre llegan por correo. `dedupe_key` combina tipo, registro y periodo; por eso un aviso atendido no se repite. La hora del pase de lista y los días laborables (lunes a sábado) son valores propuestos.

@@ -121,6 +121,11 @@ test('the newest migration runs on the previous version and keeps its data', { t
     await client.query("insert into equipment_events (id, organization_id, created_by, equipment_id, project_id, type, occurred_on, meter_value, hours, cost_cents) values ($2, $1, 'user', $3, $4, 'usage', '2026-01-26', 2508, 8, 200000)", [org, randomUUID(), machine, casa]);
     const uses = async () => (await client.query("select to_jsonb(e) - 'voided_at' - 'voided_by' - 'void_reason' as kept, to_jsonb(e) ->> 'voided_at' as voided from equipment_events e")).rows;
     const usesBefore = await uses();
+    // Before 0053, nobody knew who asked to close a company.
+    await upTo(53);
+    expect(await applied()).toBe(53);
+    await client.query('update organizations set closure_requested_at = $2 where id = $1', [org, '2026-01-10T12:00:00Z']);
+    before.splice(0, before.length, ...(await companies()));
     await applyMigrations(url);
     // Every use of before still counts.
     expect(await uses()).toEqual(usesBefore);
@@ -138,6 +143,9 @@ test('the newest migration runs on the previous version and keeps its data', { t
     const [{ material: kept, movement }] = storedBefore;
     expect(await stored()).toEqual([{ material: { ...kept, last_subtotal_cents: null, last_total_cents: null }, movement: { ...movement, subtotal_cents: null, total_cents: null, is_tax_included: null } }]);
     expect((await client.query('select terms_version, terms_ip, terms_hash, accepts_promotions from auth_users')).rows).toEqual([{ terms_version: '2026-12', terms_ip: null, terms_hash: null, accepts_promotions: false }]);
+    // Its closing stays with its date and without a name, so it is not erased until somebody cancels it and asks again.
+    expect((await client.query('select closure_requested_at as at, closure_requested_by as who from organizations where id = $1', [org])).rows).toEqual([{ at: new Date('2026-01-10T12:00:00Z'), who: null }]);
+    expect((await client.query('select 1 from closed_accounts')).rows).toEqual([]);
     // Nobody guesses the lines of the receipts of before.
     expect([await receipts(), (await client.query('select 1 from payroll_item_lines')).rows]).toEqual([receiptsBefore, []]);
     expect(await applied()).toBe(journal.entries.length);

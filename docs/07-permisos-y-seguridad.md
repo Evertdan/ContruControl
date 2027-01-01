@@ -112,7 +112,12 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
 - Las promociones van en otra casilla, sin marcar, y se pueden retirar.
 - Si cambian los textos, cambia `TERMS_VERSION`. Pedir una nueva aceptación a quien ya tiene cuenta falta por construir.
 - Los registros técnicos nunca incluyen nombres, teléfonos, montos, firmas ni tokens.
-- El cierre de cuenta tiene 30 días para arrepentirse; después se eliminan los datos. Debe validarse si alguna obligación exige conservarlos más tiempo.
+- El cierre de cuenta tiene 30 días para arrepentirse; después se eliminan los datos.
+  - Al cerrar se muestra qué debe conservar cada quien y por cuánto tiempo, y se confirma que ya se descargó.
+  - Se avisa a los Admin al cerrar, 7 días antes y 1 día antes. Sin que pase un día desde el último aviso, o sin saber quién lo pidió, no se borra nada.
+  - Queda una constancia en `closed_accounts` con la empresa, las fechas y quién lo pidió. La app no la puede leer ni cambiar.
+  - Nosotros conservamos las facturas y la contabilidad de la suscripción (5 años) y el contrato, la versión aceptada y los comprobantes de cobro (10 años). Todavía no existen en la app: el PR que los agregue debe guardarlos aparte, porque las tablas con `organization_id` se borran con la empresa.
+  - El borrado sigue apagado (`ERASE_CLOSED_ACCOUNTS`) hasta que se cumplan las condiciones de la empresa que cierra.
 
 ## Lista previa a cada release
 
