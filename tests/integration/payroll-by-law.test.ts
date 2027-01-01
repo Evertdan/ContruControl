@@ -166,6 +166,13 @@ test('a late list that is not paid yet corrects nothing in the payroll of anothe
   expect((await pay('2027-01-04', '2027-01-04', other)).net_cents).toBe(480_00 + 2 * 120_00 + 2 * 60_00);
 });
 
+test('of two projects in one day, the list that was saved first takes its hours first', async () => {
+  await work('2027-01-05', { id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', project: other, fraction: '0.5', overtime: '9' });
+  await work('2027-01-05', { id: '00000000-0000-4000-8000-000000000001', fraction: '0.5', overtime: '1' });
+  await pay('2027-01-05', '2027-01-05');
+  expect(await costs()).toEqual({ other: 240_00 + 9 * 120_00, project: 240_00 + 180_00 });
+});
+
 test('each day that is corrected has its line, and in a payroll of every project none is of another one', async () => {
   await work('2027-01-05', { overtime: '5' });
   await work('2027-01-06', { project: other, overtime: '4' });
