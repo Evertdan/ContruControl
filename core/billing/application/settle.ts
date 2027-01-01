@@ -2,7 +2,7 @@ import { AppError } from '@/core/shared/errors';
 import { splitTaxIncluded } from '@/core/shared/money';
 import { findStanding } from '@/db/access';
 import { recordChange } from '@/db/activity';
-import { addPayment, isNoticeKnown, lockAccount, markRead, nextTurn, saveStanding, takeNotice } from '@/db/billing';
+import { addPayment, findAccount, isNoticeKnown, lockAccount, markRead, nextTurn, saveStanding, takeNotice, type BillingAccount } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { withOrganization } from '@/db/tenant';
 import { billingProvider } from '@/lib/server/billing';
@@ -69,6 +69,23 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
   if (!isLate) return true;
   if (tries === 1) throw new Error('The subscription keeps changing');
   return settle(provider, subscriptionId, { ...(noticeId && { noticeId }), userId }, db, tries - 1);
+}
+
+export const isOwed = ({ status }: BillingAccount) => status === 'past_due' || status === 'read_only';
+/** What the company has, after asking the provider for its plan or, if its page may have been paid without a notice yet, for that one. */
+export async function refresh(provider: BillingProvider, organizationId: string, userId: string, db: Database): Promise<BillingAccount | undefined> {
+  const read = () => withOrganization(db, organizationId, (tx) => findAccount(tx, organizationId));
+  const account = await read();
+  const id = account?.subscription_id ?? (account?.checkout_id ? (await provider.findCheckout(account.checkout_id)).subscriptionId : null);
+  if (!id) return account;
+  await settle(provider, id, { userId }, db);
+  return read();
+}
+
+/** What a page that was paid started. True if it already ended, so nothing of it is charged. It fails if the provider does not say. */
+export async function hasEnded(provider: BillingProvider, subscriptionId: string, userId: string, db: Database): Promise<boolean> {
+  if (!(await settle(provider, subscriptionId, { userId }, db))) throw new Error('The billing service does not have a plan that was paid');
+  return Boolean((await provider.read(subscriptionId))?.endedAt);
 }
 
 /** A notice of the provider. Refused ones leave no trace; if something fails, the provider sends it again. */

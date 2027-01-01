@@ -49,3 +49,43 @@ export async function addPayment(tx: Transaction, organizationId: string, one: P
     values (${crypto.randomUUID()}, ${organizationId}, 'system', ${one.invoice}, ${one.subtotal_cents}, ${one.tax_cents}, ${one.total_cents}, ${one.paid_at}, ${one.period_starts_at}, ${one.period_ends_at})
     on conflict (provider_invoice_id) do nothing`);
 }
+
+/** The subscription of the company, which it did not need during its trial. */
+export async function openAccount(tx: Transaction, organizationId: string, userId: string): Promise<BillingAccount> {
+  await tx.execute(sql`
+    insert into subscriptions (id, organization_id, created_by, plan, status, trial_ends_at)
+    select ${crypto.randomUUID()}, id, ${userId}, 'trial', 'trialing', created_at + interval '30 days' from organizations where id = ${organizationId} on conflict (organization_id) do nothing`);
+  return (await findAccount(tx, organizationId))!;
+}
+/** The one that was saved first, if two arrive together. */
+export async function saveCustomer(tx: Transaction, organizationId: string, customerId: string): Promise<string> {
+  const { rows } = await tx.execute<{ id: string }>(sql`update subscriptions set provider_customer_id = coalesce(provider_customer_id, ${customerId}) where organization_id = ${organizationId} returning provider_customer_id as id`);
+  return rows[0]!.id;
+}
+/** From now on, only the page of this consent can be saved. The one that there was stays until it cannot be paid. */
+export const claimCheckout = async (tx: Transaction, organizationId: string, consentId: string): Promise<void> => void (await tx.execute(sql`
+  update subscriptions set checkout_consent_id = ${consentId}, provider_checkout_url = null where organization_id = ${organizationId}`));
+/** False if another consent took its place, or there is already a plan. */
+export async function saveCheckout(tx: Transaction, organizationId: string, consentId: string, one: { id: string; url: string }): Promise<boolean> {
+  const { rows } = await tx.execute(sql`
+    update subscriptions set provider_checkout_id = ${one.id}, provider_checkout_url = ${one.url} where organization_id = ${organizationId} and provider_subscription_id is null and checkout_consent_id = ${consentId} returning id`);
+  return rows.length > 0;
+}
+/** True if nobody saved this page, and from now on nobody can: its consent does not open another one. */
+export async function abandonCheckout(tx: Transaction, organizationId: string, consentId: string, checkoutId: string): Promise<boolean> {
+  const account = await lockAccount(tx, organizationId);
+  if (account?.checkout_id === checkoutId) return false;
+  if (account?.checkout_consent_id === consentId) await tx.execute(sql`update subscriptions set checkout_consent_id = null where organization_id = ${organizationId}`);
+  return true;
+}
+/** `is_recent` is of this hour. */
+type Consent = { plan: string; total_cents: number; first_charge_at: string | null; is_recent: boolean };
+type NewConsent = Omit<Consent, 'is_recent'> & { id: string; organizationId: string; userId: string; subtotal_cents: number; tax_cents: number; accepted_text: string; ip_address: string };
+/** Asking again with the same id gives the first one. Nothing if the id is of another company. */
+export async function saveConsent(tx: Transaction, one: NewConsent): Promise<{ consent: Consent | undefined; isNew: boolean }> {
+  const { rows: added } = await tx.execute(sql`
+    insert into subscription_consents (id, organization_id, created_by, plan, subtotal_cents, tax_cents, total_cents, frequency, first_charge_at, accepted_text, ip_address)
+    values (${one.id}, ${one.organizationId}, ${one.userId}, ${one.plan}, ${one.subtotal_cents}, ${one.tax_cents}, ${one.total_cents}, 'month', ${one.first_charge_at}, ${one.accepted_text}, ${one.ip_address}) on conflict (id) do nothing returning id`);
+  const { rows } = await tx.execute<Consent>(sql`select plan, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at, created_at > now() - interval '1 hour' as is_recent from subscription_consents where id = ${one.id} and organization_id = ${one.organizationId}`);
+  return { consent: rows[0], isNew: added.length > 0 };
+}

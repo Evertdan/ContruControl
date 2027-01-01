@@ -94,6 +94,18 @@ test('a notice of another company or of nobody changes nothing, and is not asked
   expect(await row(third)).toBeUndefined();
 });
 
+test('a price that is not ours does not change the plan', async () => {
+  const id = await hire(db, billing, company);
+  billing.change(id, { plan: null });
+  await notify(id);
+  expect(await row()).toMatchObject({ plan: 'trial', status: 'trialing', id: null });
+  billing.change(id, { plan: 'builder' });
+  await notify(id);
+  billing.change(id, { plan: 'gratis' });
+  await notify(id);
+  expect(await row()).toMatchObject({ plan: 'builder', status: 'active' });
+});
+
 test('a failed payment gives seven days, that more failures do not extend, and paying opens it again', async () => {
   const id = await hire(db, billing, company);
   await notify(id);
