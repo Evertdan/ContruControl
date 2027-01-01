@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
+import { postponedCharge } from '@/core/billing/application/announce-renewals';
 import { summarize } from '@/core/finance/application/finance-summary';
 import { readProjectSummaries } from '@/core/finance/application/project-summary';
 import { authorize, authorizeProject, permissions, type Action } from '@/core/shared/permissions';
@@ -38,6 +39,8 @@ export async function getDashboard(person: AuthContext, query: URLSearchParams, 
       fleet: permissions['equipment.read'][role] === 'organization' ? await countFleet(tx, { project_id: projectId }) : null,
       // The start of a resident is the day of the work, with no money but what they spent.
       day: role === 'resident' ? { projects: await siteDays(tx, today, reachOf('attendance.read')!), expenses: await ownExpenses(tx, userId, reachOf('expense.read')!) } : null,
+      // For the Admins. It comes here so the start asks nothing else, and the phone keeps it.
+      postponed_charge: await postponedCharge(tx, person),
       attention: await needsAttention(tx, watchedBy(person, projectId)),
     };
   });

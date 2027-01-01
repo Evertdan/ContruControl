@@ -2334,6 +2334,8 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
 
 **PR 5. Correo antes de cada renovación**
 
+- **Pantallas**
+  - Inicio y la de PR 4, para cada Admin: aviso con la nueva fecha y el total mientras el cobro espera porque no salió el correo, hasta 15 días.
 - **Tareas y avisos**
   - 08 · Correo antes de cada cobro del plan: A cada Admin, al menos 5 días naturales antes; no se puede apagar.
 

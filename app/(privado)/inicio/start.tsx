@@ -13,6 +13,7 @@ import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
 import { permissions } from '@/core/shared/permissions';
 import { useIsDesktop } from '../proyectos/[id]/use-project-header';
+import { PostponedCharge } from '../ajustes/plan/postponed-charge';
 import { ActiveProjects } from './active-projects';
 import { Attention } from './attention';
 import { Amounts, FlowNote, summaryTitle, Team } from './figures';
@@ -83,6 +84,7 @@ function OfficeStart() {
     <Screen {...heading} action={<>{report}{quote}</>}>
       <PullToRefresh turn={turn} answered={answered} onPull={reload} />
       {shown?.isSaved && <Alert tone="warning" action={<Button variant="secondary" onClick={reload}>Actualizar</Button>}>Estos datos son de {updated}. Pueden haber cambiado.</Alert>}
+      <PostponedCharge charge={data?.postponed_charge} />
       {!isDesktop && filters}
       {!data && !failed && <LoadingList label="Cargando tu resumen" />}
       {failed && <LoadProblem status={navigator.onLine ? 500 : 0} title="No pudimos cargar tu resumen" onRetry={reload} />}

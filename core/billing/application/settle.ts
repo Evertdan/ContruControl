@@ -47,20 +47,22 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
   const payments = await provider.payments(found);
   // Somebody paid for a bigger plan, and whoever had to give it did not finish.
   const upgrade = payments.find(({ upgradeId }) => upgradeId);
+  let isBusy = false;
   if (upgrade && upgrade.upgradeId !== found.upgradeId && !found.endedAt && tries > 1) {
     if (isAlone) {
       await provider.finishUpgrade(found.id, upgrade.id);
       return again();
     }
-    // Read again with the lock: they may have finished, and then asked for a smaller one. Whoever has the lock gives it.
+    // Read again with the lock: they may have finished, and then asked for a smaller one. Whoever has the lock may be doing something else.
     const answer = await db.transaction(async (lock) => ((await tryCharges(lock, organizationId)) ? again({ isAlone: true }) : undefined));
     if (answer !== undefined) return answer;
+    isBusy = noticeId !== undefined;
   }
   const isLate = await withOrganization(db, organizationId, async (tx) => {
     const account = await lockAccount(tx, organizationId);
     // Without an account, it may have been erased while this one waited: then it starts again and finds no company.
     if (account ? asked < account.turn : !(await findStanding(tx, organizationId))) return true;
-    if (noticeId && !(await takeNotice(tx, noticeId))) return false;
+    if (noticeId && !isBusy && !(await takeNotice(tx, noticeId))) return false;
     if (!account?.customer_id || account.customer_id !== found.customerId) return void reportError(new Error('A billing notice is of another customer'));
     await markRead(tx, organizationId);
     for (const one of payments) await addPayment(tx, organizationId, rowOf(one));
@@ -82,6 +84,8 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
     }
     return false;
   });
+  // What was paid is saved, but the notice is not done: without an answer of success it comes again.
+  if (!isLate && isBusy) throw new AppError('INVALID_TRANSITION', 'El plan está cambiando en este momento.');
   if (!isLate) return true;
   if (tries === 1) throw new Error('The subscription keeps changing');
   return again();

@@ -266,7 +266,9 @@ Antes de cada cobro del plan, también el primero después de la prueba, cada Ad
 - Los términos prometen 5 días naturales, en la zona horaria de la empresa. Se envía desde 7 días antes, así que un día sin tareas o sin correo no lo retrasa.
 - Antes de enviarlo se consulta al proveedor. No sale si el plan está cancelado o terminó, ni si la empresa pidió cerrar.
 - Cada Admin lo recibe una vez por cobro; otra vez solo si la fecha o el total no son los últimos que se le avisaron. La prueba de cada envío queda en la actividad.
-- Si a 4 días nadie lo ha recibido a tiempo, el cobro se pospone en el proveedor, a la misma hora del quinto día contado desde hoy, y el correo dice la nueva fecha. Mientras el correo no salga, se pospone un día más cada día. El plan sigue activo, los días agregados no se cobran y los siguientes cobros siguen la nueva fecha. Queda en la actividad y se reporta al monitor.
+- Si a 4 días nadie lo ha recibido a tiempo, el cobro se pospone en el proveedor, a la misma hora del quinto día contado desde hoy, y el correo dice la nueva fecha. Mientras el correo no salga, se pospone un día más cada día, hasta 15 días naturales después de la fecha original, aunque cambie el monto o el plan. El plan sigue activo, los días agregados no se cobran y los siguientes cobros siguen la nueva fecha. Queda en la actividad y se reporta al monitor.
+- Al llegar a los 15 días, el cobro se hace en su fecha: queda en la actividad, sin montos, y se reporta al monitor. El cobro de otro mes empieza de cero.
+- Mientras espera sin que haya salido un correo, cada Admin ve en el inicio y en «Plan y pago» la nueva fecha, el total con IVA si se conoce y un enlace para revisar su correo. El inicio lo muestra también sin conexión, con lo último que guardó el teléfono.
 - Basta un Admin avisado a tiempo para que el cobro no se mueva. A los demás se les avisa aunque sea tarde.
 - Si el proveedor no lo mueve, se reporta, se avisa con la fecha que tiene y se intenta cada hora. En los dos últimos minutos ya no se mueve, porque podría cobrarse dos veces.
 - Si se quita la cancelación a menos de 5 días del cobro, se avisa tarde y no se pospone.

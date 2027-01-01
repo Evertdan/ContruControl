@@ -6,6 +6,7 @@ import { GET as PREVIEW, POST as CHANGE } from '@/app/api/settings/subscription/
 import { GET as PLAN } from '@/app/api/settings/subscription/route';
 import { announceRenewals, sendRenewalMail } from '@/core/billing/application/announce-renewals';
 import { applyMigrations } from '@/db/apply-migrations';
+import { lockRenewal } from '@/db/billing';
 import { createDatabase } from '@/db/client';
 import { billingProvider } from '@/lib/server/billing';
 import type { FakeBilling } from '@/lib/server/billing/fake';
@@ -315,6 +316,21 @@ test('a notice that is late to give a bigger plan does not take back a smaller o
   meanwhile('payments', 'before', async () => { await change(); await change({}, 'independent'); });
   expect(await notify(id)).toBe(200);
   expect(await plan()).toMatchObject({ plan: 'company', next_plan: 'independent', hired_price: { total_cents: 46284 } });
+});
+
+test('a notice of a paid difference that finds the plan busy comes again, and gives the bigger plan once', async () => {
+  const asked = await asking();
+  billing.fails.afterPaying = true;
+  expect((await send(asked)).status).toBe(500);
+  billing.fails.afterPaying = false;
+  const [same, finish] = [{ id: `evt_${randomUUID().replaceAll('-', '')}` }, vi.spyOn(billing, 'finishUpgrade')];
+  await db.transaction(async (lock) => {
+    await lockRenewal(lock, company.id, 'charge');
+    expect(await notify(id, same)).toBe(409);
+    expect([await charged(), (await plan()).plan]).toEqual([[139084, 104400], 'builder']); // what was paid is already known
+  });
+  for (let time = 0; time < 2; time += 1) expect(await notify(id, same)).toBe(200);
+  expect([await charged(), (await plan()).plan, finish.mock.calls.length]).toEqual([[139084, 104400], 'company', 1]);
 });
 
 test('nothing is charged to who is cancelling or closing, and if it was already charged it still ends and is reported', async () => {

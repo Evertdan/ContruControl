@@ -84,3 +84,20 @@ test('what does not load can be tried again, the payments apart from the plan', 
   await page.getByRole('button', { name: 'Reintentar' }).first().click();
   await expect(page.getByRole('region', { name: 'Plan Constructora' })).toBeVisible();
 });
+
+test('an Admin sees here too that the charge waits for an email that leaves, and nobody else does', async ({ page }) => {
+  const waiting = { ...active, postponed_charge: { day: '2030-02-03', total_cents: null } };
+  const server = await enter(page, waiting);
+  const notice = page.getByText('No pudimos entregar el correo que avisa del cobro de tu plan, así que lo pospusimos. La nueva fecha es el 3 feb 2030. Todavía no podemos confirmar el total.');
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Revisar mi correo' })).toHaveAttribute('href', '/ajustes/perfil');
+  expect(await legible(page)).toEqual([]);
+  server.now = active;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Lo que usas' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await page.unrouteAll();
+  await enter(page, waiting, { role: 'manager' });
+  await expect(page.getByRole('heading', { name: 'Lo que usas' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
