@@ -62,7 +62,7 @@ const summaryOf = (asked: Asked, { quantity: count }: NewMovement, { name, unit 
 /**
  * Moves, uses or counts material. It is saved even if the stock ends below zero: the material already moved, and
  * the manager is told. A project pays for what comes to it from outside, once: using it there costs nothing more.
- * An exempt project also pays its VAT, and gets back what it was charged when the material leaves.
+ * An exempt project also pays its VAT, and gets back what it was charged when the material leaves. None gets back what it was never charged.
  */
 export async function moveMaterial(person: AuthContext, input: unknown, db: Database = database()) {
   authorize(person, 'inventory.move');
@@ -103,10 +103,10 @@ export async function moveMaterial(person: AuthContext, input: unknown, db: Data
     const last = { subtotal, total: total ?? subtotal };
     const giver = from.project_id ? projects.get(from.project_id) : undefined;
     const isBack = to && giver?.tax_kind === 'exempt';
-    const value = isBack ? givenBack(await chargesOf(tx, material.id, from.id, giver.id), saved.quantity, last, await costsOf(tx, material.id, from.id, giver.id)) : valueOf(last, saved.quantity);
+    const { back, ...value } = to && giver ? givenBack(await chargesOf(tx, material.id, from.id, giver.id), saved.quantity, last, giver.tax_kind, await costsOf(tx, material.id, from.id, giver.id)) : { ...valueOf(last, saved.quantity), back: 0n };
     if (!(await insertMovement(tx, person, saved, material.last_cost_cents, to && (isBack || total !== null) ? value : undefined))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese movimiento ya se guardó con otros datos.');
     if (to) {
-      if (giver) await chargeMovement(tx, person, asked.id, { project_id: giver.id, budget_category_id: origin ?? (to.project_id ? null : category), cents: -chargedTo(giver.tax_kind, value), day });
+      if (giver) await chargeMovement(tx, person, asked.id, { project_id: giver.id, budget_category_id: origin ?? (to.project_id ? null : category), cents: -back, day });
       if (target) await chargeMovement(tx, person, asked.id, { project_id: target.id, budget_category_id: category, cents: chargedTo(target.tax_kind, value), day });
       if (target) await giveBackGone(tx, person, [asked.id]);
     }
