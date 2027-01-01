@@ -10,6 +10,7 @@ import { findProject } from '@/db/projects';
 import { withOrganization } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
 import { getEmployee } from './employees';
+import { warned, warningsOf } from './labor-warnings';
 
 const invalid = 'Elige las fechas.';
 const date = z.iso.date(invalid).refine((day) => day >= '2000-01-01', invalid);
@@ -21,7 +22,7 @@ function readSpan<Shape extends z.ZodRawShape>(shape: Shape, query: URLSearchPar
   return { ...asked, days: Array.from({ length: days }, (_, i) => addDays(asked.from, i)) };
 }
 
-/** Everybody in the lists of a project between two dates, and the days when they are in no list. */
+/** Everybody in the lists of a project between two dates, the days when they are in no list and what goes over the limits of the law. */
 export async function getWeek(person: AuthContext, query: URLSearchParams, db: Database = database()) {
   const { project_id: projectId, from, to, days } = readSpan({ project_id: z.uuid('Elige una obra.').toLowerCase() }, query);
   authorizeProject(person, 'attendance.read', projectId);
@@ -35,7 +36,8 @@ export async function getWeek(person: AuthContext, query: URLSearchParams, db: D
       const mine = <T extends { employee_id: string }>(all: T[]) => all.filter(({ employee_id }) => employee_id === worker.employee_id);
       return { ...worker, days: mine(saved).map(({ work_date, id, version, day_fraction, overtime_hours, is_paid, is_holiday }) => ({ date: work_date, id, version, day_fraction, overtime_hours, is_paid, is_holiday })), missing: mine(missing).map(({ day }) => day) };
     });
-    return { project_id: projectId, days, employees };
+    const warnings = await warningsOf(tx, person.organizationId, saved.map(({ work_date, ...one }) => ({ ...one, date: work_date })));
+    return { project_id: projectId, days, employees: warned(employees, warnings) };
   });
 }
 

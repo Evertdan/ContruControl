@@ -100,10 +100,10 @@ test('it warns only over each limit', () => {
   expect(codes([on(1, extra('2')), on(1, extra('2.5', { day_fraction: '0' }))])).toEqual([{ code: 'overtime_day', date: '2027-01-04' }, { code: 'work_day', date: '2027-01-04' }]);
   expect(codes([on(2, extra('3'))], '9.5')).toEqual([{ code: 'work_day', date: '2027-01-05' }]);
   expect(codes(week(5, { 1: extra('1'), 2: extra('1'), 3: extra('1'), 4: extra('1'), 5: extra('1') }))).toEqual([{ code: 'overtime_days', date: '2027-01-04' }]);
-  expect(codes(week(4, { 1: extra('4'), 2: extra('4'), 3: extra('4'), 4: extra('1.5') }))).toEqual([{ code: 'overtime_week', date: '2027-01-04' }]);
+  expect(codes(week(4, { 1: extra('4'), 2: extra('4'), 3: extra('4'), 4: extra('1.5') }))).toEqual([{ code: 'overtime_week', date: '2027-01-04', most: 13 }]);
   expect(codes([on(1, extra('6', { date: '2026-12-31' }))])).toEqual([]);
   // The limit of a week that crosses the year is the one of the day that goes over it: 13 hours in 2027, 14 in 2028.
   const acrossYears = (first: string, second: string) => codes([on(1, extra(first, { date: '2027-12-31' })), on(1, extra(second, { date: '2028-01-01' }))]).filter(({ code }) => code === 'overtime_week');
-  expect(acrossYears('13.5', '0')).toEqual([{ code: 'overtime_week', date: '2027-12-27' }]);
+  expect(acrossYears('13.5', '0')).toEqual([{ code: 'overtime_week', date: '2027-12-27', most: 13 }]);
   expect(acrossYears('10', '3.5')).toEqual([]);
 });
