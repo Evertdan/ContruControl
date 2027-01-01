@@ -240,3 +240,18 @@ test('the list warns without a signal of what goes over the limits, saves it any
   expect(await violations(page)).toEqual([]);
   expect(phone.sent.at(-1)!.entries.find(({ employee_id }) => employee_id === jose.employee_id)).toMatchObject({ overtime_hours: '4.5' });
 });
+
+test('work on a Sunday from 2027 asks for the accountant', async ({ page }) => {
+  await open(page, [], [jose, miguel, raul], '2027-01-11', [company]);
+  const notice = page.getByText('Hay trabajo en domingo. Debe revisarlo el contador: lleva 25 % más y, si era el día de descanso, también un pago doble. La app no lo calcula.');
+  await page.getByLabel('Fecha').fill('2027-01-10');
+  await day(page, 'José Martínez', 'Falta').click();
+  await expect(notice).toHaveCount(0);
+  await day(page, 'José Martínez', 'Medio').click();
+  await expect(notice).toBeVisible();
+  for (const date of ['2027-01-09', '2026-12-27']) {
+    await page.getByLabel('Fecha').fill(date);
+    await day(page, 'José Martínez', 'Completo').click();
+    await expect(notice).toHaveCount(0);
+  }
+});

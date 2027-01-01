@@ -38,6 +38,7 @@ test('the flow says where the money came from and went, and never calls it profi
   await expect(page.getByRole('progressbar', { name: 'Materiales' })).toHaveAttribute('aria-valuetext', '53%');
   await expect(page.getByText('20.0%').filter({ visible: true })).toBeVisible();
   await expect(page.getByText('$106,250.00').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('La utilidad no incluye cargas sociales')).toBeVisible();
   // Cost, profit and margin of the project without a budget.
   await expect(page.getByText('Sin presupuesto', { exact: true }).filter({ visible: true })).toHaveCount(3);
   await expect(page.getByRole('columnheader', { name: 'Contrato sin IVA' })).toHaveCount(1);

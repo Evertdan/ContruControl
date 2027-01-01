@@ -14,6 +14,7 @@ import { useList } from '@/components/use-list';
 import { useLoad } from '@/components/use-load';
 import { expenseCategories, incomeCategories } from '@/core/finance/domain/expense';
 import { monthPeriod, type Period } from '@/core/finance/domain/period';
+import { profitLeavesOut } from '@/core/shared/legends';
 import { ChoosePeriod, periodTitle } from '../../finanzas/period';
 import { money } from '../../finanzas/movement-status';
 
@@ -92,6 +93,7 @@ function Amounts({ report }: { report: Report }) {
             { key: 'margin', header: 'Margen', numeric: true, cell: (one) => (one.margin === null ? 'Sin presupuesto' : `${(Number(one.margin) * 100).toFixed(1)}%`) },
           ]}
         />
+        {projects.some((one) => one.estimated_profit_cents !== null) && <p className="cc-note">{profitLeavesOut}</p>}
       </section>
     </>
   );

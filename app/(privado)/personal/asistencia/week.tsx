@@ -12,7 +12,7 @@ import { type Column, DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import type { DayFraction } from '@/core/people/domain/attendance';
 import type { LaborWarning } from '@/core/people/domain/labor';
-import { warningText } from '@/core/people/domain/labor-warnings';
+import { isSundayWorked, sundayNotice, warningText } from '@/core/people/domain/labor-warnings';
 import { addDays } from '@/core/shared/dates';
 import { permissions } from '@/core/shared/permissions';
 import { CorrectDay } from './correct-day';
@@ -88,6 +88,7 @@ function Days({ projectId, from, today, canWrite, week, shown, status, reload }:
       {late.length === 0 && addDays(from, 5) < today && <Alert tone="success">Semana completa.</Alert>}
       {warned.map(({ employee_id, name, warnings }) => <Alert key={employee_id} tone="warning">{warningText(warnings!, name, dayName)}</Alert>)}
       {warned.length > 0 && <p className="cc-note">Cuentan las horas de todas sus obras. Son avisos: lo que se trabajó se paga.</p>}
+      {week.employees.some(({ days }) => days.some(isSundayWorked)) && <Alert tone="warning">{sundayNotice}</Alert>}
       {canWrite && <p className="cc-note">Toca un día para corregirlo. Un día ya pagado no cambia.</p>}
       {correcting && <CorrectDay projectId={projectId} {...correcting} isPast={correcting.date < today} onClose={() => setCorrecting(undefined)} onDone={() => { setCorrecting(undefined); reload(); }} />}
     </>

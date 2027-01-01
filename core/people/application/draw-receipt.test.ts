@@ -20,7 +20,7 @@ test('has the calculation, the advances, the signature and the days, and says th
   const { bytes, totalPages, text } = await read({}, signature);
   expect(totalPages).toBe(1);
   for (const part of ['Constructora López', 'José Martínez Oficial albañil Casa García', 'Recibo de pago Del 13 ene 2026 al 27 ene 2026', '12 días × $400.00 $4,800.00', '1 medio día de $400.00 $200.00', '6 horas extra × $50.00 $300.00', 'Ganado $5,300.00', 'Adelantos descontados -$500.00', 'Recibe $4,800.00',
-    'Firmó el 27 ene 2026', 'Pagado el 28 ene 2026', 'Comprobante interno. No sustituye el recibo fiscal CFDI de nómina.', '13 ene 2026 Casa García Día completo · 2 h extra', '14 ene 2026 Casa García Medio día', '15 ene 2026 Casa García Falta']) expect(text).toContain(part);
+    'Firmó el 27 ene 2026', 'Pagado el 28 ene 2026', 'Antes de impuestos y cuotas. No sustituye la nómina timbrada (CFDI)', '13 ene 2026 Casa García Día completo · 2 h extra', '14 ene 2026 Casa García Medio día', '15 ene 2026 Casa García Falta']) expect(text).toContain(part);
   expect(await extractImages(bytes.slice(), 1)).toHaveLength(1);
 });
 

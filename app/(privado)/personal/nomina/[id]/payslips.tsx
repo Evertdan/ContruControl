@@ -30,10 +30,11 @@ function workedOf(slip: Payslip, { full_days, half_days, overtime_hours }: NonNu
   return parts.join(', ');
 }
 
-/** Only in a draft: what it adds to days that were already paid, and what stays of the advances for the next pay. */
-const notesOf = ({ differences = [], pay }: Payslip) => (
+/** The Sundays worked and, only in a draft, what it adds to days that were already paid and what stays of the advances for the next pay. */
+const notesOf = ({ differences = [], sundays, pay }: Payslip) => (
   <>
     {differences.map((one) => <span key={differenceName(one)} className="cc-note cc-block">{differenceName(one)}: {money(one.amount_cents)}</span>)}
+    {sundays && <span className="cc-note cc-block">Trabajó en domingo: {sundays.map(formatDay).join(', ')}</span>}
     {pay && pay.pending_advances_cents > 0 && <span className="cc-note cc-block">Le quedan {money(pay.pending_advances_cents)} de adelantos por descontar</span>}
   </>
 );

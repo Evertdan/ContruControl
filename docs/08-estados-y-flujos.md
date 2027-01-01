@@ -155,7 +155,7 @@ stateDiagram-v2
 
 Desde el 1 de enero de 2027 cada persona tiene además «Festivo». Marcarlo sin elegir otra cosa dice que no trabajó: se le paga el día y no es una falta. Con «Completo» o «Medio» es un festivo trabajado. Quitarlo deja lo que estaba elegido, y sin trabajar vuelve a ser falta. También desde esa fecha se pueden capturar horas extra a cualquiera.
 
-Desde esa fecha la lista y la semana avisan si alguien pasa de un límite de horas. Son avisos: la lista se guarda igual.
+Desde esa fecha la lista y la semana avisan si alguien pasa de un límite de horas o trabajó en domingo. Son avisos: la lista se guarda igual.
 
 ## Prenómina
 

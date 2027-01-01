@@ -10,6 +10,7 @@ import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList } from '@/components/use-list';
+import { beforeTaxes } from '@/core/shared/legends';
 import { permissions } from '@/core/shared/permissions';
 import { ChoosePeriod } from './choose-period';
 import { money, type Period, spanOf, statuses, whereOf } from './payroll';
@@ -47,7 +48,7 @@ export function Periods() {
         </section>
       )}
       <LoadMore {...next} />
-      <p className="cc-note">Es un control interno. No sustituye el recibo fiscal CFDI de nómina.</p>
+      <p className="cc-note">{beforeTaxes}</p>
       {isOpening && <ChoosePeriod onClose={() => setIsOpening(false)} onDone={({ id }) => router.push(`/personal/nomina/${id}`)} />}
     </Screen>
   );

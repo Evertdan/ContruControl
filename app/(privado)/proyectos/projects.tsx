@@ -10,6 +10,7 @@ import { Progress } from '@/components/ui/progress';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useList, useSettled } from '@/components/use-list';
+import { profitLeavesOut } from '@/core/shared/legends';
 import { formatMxn } from '@/core/shared/money';
 import { permissions } from '@/core/shared/permissions';
 import { Filters, noFilter, states } from './filters';
@@ -72,6 +73,7 @@ export function Projects() {
                 { key: 'status', header: 'Estado', cell: (one) => <StatusBadge status={one.status} isOutOfStep={one.is_out_of_step} /> },
               ]}
             />
+            {seesMoney && rows.some((one) => one.status !== 'cancelled' && typeof one.estimated_profit_cents === 'number') && <p className="cc-note">{profitLeavesOut}</p>}
           </section>
           <LoadMore {...next} />
         </>

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import { DataTable } from '@/components/ui/table';
+import { profitLeavesOut } from '@/core/shared/legends';
 import { formatMxn } from '@/core/shared/money';
 import type { ActiveProject as Project, Home } from './use-dashboard';
 
@@ -13,6 +14,7 @@ export function ActiveProjects({ projects: { count, latest }, isDesktop }: { pro
   const heading = <div className="cc-split"><h2 id="projects">Obras activas</h2>{count > 0 && <Link href="/proyectos">{count > latest.length ? `Ver las ${count}` : 'Ver obras'}</Link>}</div>;
   // Without the amounts, the columns that would be empty are left out.
   const hasMoney = latest.some(({ money }) => money);
+  const note = latest.some(({ money }) => money && money.estimated_profit_cents !== null) && <p className="cc-note">{profitLeavesOut}</p>;
   if (isDesktop) {
     return (
       <section className="cc-card cc-work cc-work-table cc-home__table" aria-labelledby="projects">
@@ -29,6 +31,7 @@ export function ActiveProjects({ projects: { count, latest }, isDesktop }: { pro
             ] : []),
           ]}
         />
+        {note}
       </section>
     );
   }
@@ -53,6 +56,7 @@ export function ActiveProjects({ projects: { count, latest }, isDesktop }: { pro
           </li>
         ))}
       </ul>
+      {note}
     </section>
   );
 }

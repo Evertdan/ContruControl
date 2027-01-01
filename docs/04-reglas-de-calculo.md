@@ -223,7 +223,7 @@ La pantalla del simulador puede mostrar el precio sugerido sin centavos ($5,653)
 | Flujo | Entradas aprobadas − salidas aprobadas, con IVA |
 | Utilidad estimada | Contrato sin IVA − máx(costo presupuestado, ejercido + comprometido) |
 
-La utilidad estimada es una proyección prudente: solo baja cuando el gasto ya rebasa el presupuesto. Se etiqueta "estimada" en toda pantalla y reporte.
+La utilidad estimada es una proyección prudente: solo baja cuando el gasto ya rebasa el presupuesto. Se etiqueta "estimada" en toda pantalla y reporte. A la obra solo se carga el sueldo: donde se muestra la utilidad, un aviso dice que no incluye cargas sociales.
 
 Una obra cancelada no tiene utilidad estimada: muestra lo cobrado, lo gastado, lo que falta por cobrar y lo que falta por pagar, con IVA. Los trabajos que se cobran aparte del contrato, con una cuenta de tipo «Otro», no suman a la utilidad estimada, y la obra lo avisa.
 
@@ -317,7 +317,7 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Se usa el sueldo guardado en cada asistencia, no el actual.
 - Cada día pagado se carga a la obra y partida indicadas en la asistencia. La partida es opcional; sin ella, el costo aparece como "Sin partida" en el reporte y cuenta en el total de la obra.
 - El descuento de adelantos nunca deja un neto negativo; el saldo pasa al siguiente periodo, del adelanto más antiguo al más reciente.
-- La app no calcula ISR, IMSS ni prestaciones.
+- La app no calcula ISR, IMSS ni prestaciones. Por eso el recibo, la prenómina y su exportación dicen «Antes de impuestos y cuotas. No sustituye la nómina timbrada (CFDI)».
 - **Días antes de 2027:** la hora extra se paga a la tarifa capturada por la empresa y no se suma descanso.
 
 ### Prenómina conforme a la ley, desde 2027
@@ -331,6 +331,7 @@ La prenómina paga la hora extra, la semana, el descanso y el festivo con estas 
 - **Festivo:** sin trabajar, el día. Trabajado, el día más 2 × sueldo × la parte trabajada. Si se trabajó medio día, la otra mitad se paga como festivo sin trabajar. El festivo que marca una obra cuenta en todas las obras de esa persona ese día. Lo no trabajado se paga una vez, lo paga la obra que lo marcó y cuenta para el descanso; el doble no cuenta.
 - **Festivo marcado tarde:** si un día ya se pagó como normal y otra obra lo marca festivo, el doble que faltaba se paga una vez, como diferencia. Si se cancela el recibo que pagó un festivo y otra obra también lo había marcado, lo paga esa otra en el siguiente recibo, con su descanso. Mientras otra lista sin pagar diga que ese día se trabajó, no se paga aquí: lo paga esa lista.
 - **Avisos de horas:** más de 4 horas extra en un día, más de 4 días con horas extra en la semana, más horas extra que el máximo de la semana (dobles más triples de ese año: 13 en 2027) o más de 12 horas de trabajo en un día. Suman todas las obras, no impiden guardar y no cambian el pago. Un día completo vale las horas de la jornada de la empresa; si ese día no tiene, como casi todos los domingos, vale 8. Un festivo sin trabajar vale 0. En la semana que cruza el año solo cuentan los días desde 2027.
+- **Domingo trabajado:** la lista, la semana y la prenómina avisan que lo revise el contador. La app no suma el 25 % ni el pago doble del descanso.
 - **Mínimo con descanso incluido:** mínimo × 7 ÷ 6, hacia arriba: $401.60 da $468.54.
 - **Adelanto:** al registrarlo se compara con los días trabajados hasta esa fecha que nadie ha pagado y que no respaldan otro adelanto. Hasta ahí es pago a cuenta; el resto es préstamo. Esa división se guarda y no cambia después.
 - **A cuenta:** cada prenómina lo descuenta completo hasta lo que ella paga por días trabajados hasta la fecha del adelanto. Un día respalda un solo adelanto, del más antiguo al más reciente. Lo que ya no tiene días sin pagar que lo respalden se descuenta como préstamo, dentro del mismo límite.

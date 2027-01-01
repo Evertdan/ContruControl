@@ -11,6 +11,7 @@ import { getPeriod } from '@/core/people/application/payroll';
 import { compareSimulations } from '@/core/simulator/application/simulations';
 import { formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
+import { beforeTaxes, profitLeavesOut } from '@/core/shared/legends';
 import { reportCompany } from '@/db/reports';
 import { addTaskOnce, type Tasks } from '@/db/tasks';
 import { withOrganization } from '@/db/tenant';
@@ -75,7 +76,7 @@ const lists = {
     const part = (name: string, names: Record<string, string>, some: typeof flow.spent): Table => ({ name, columns: [text('Categoría'), cents('Importe con IVA')], rows: some.map(({ category, total_cents }) => [named(names, category), total_cents]) });
     return {
       title: flowTitle(flow), about: 'Resultado por obra', total: { label: 'Flujo', cents: flow.flow_cents },
-      notes: [flow.advances_cents > 0 ? `El flujo no es utilidad: incluye ${money(flow.advances_cents)} de anticipos de trabajo por hacer.` : 'El flujo no es utilidad.'],
+      notes: [flow.advances_cents > 0 ? `El flujo no es utilidad: incluye ${money(flow.advances_cents)} de anticipos de trabajo por hacer.` : 'El flujo no es utilidad.', ...(flow.projects.some((one) => one.estimated_profit_cents !== null) ? [profitLeavesOut] : [])],
       tables: [part('Qué se cobró', categoryNames.income, flow.collected), part('En qué se gastó', categoryNames.expense, flow.spent), {
         name: 'Resultado por obra', columns: [text('Obra'), cents('Contrato sin IVA'), cents('Costo'), cents('Utilidad'), number('Margen %')],
         rows: flow.projects.map((one) => [one.name, one.contract_cents, one.cost_cents, one.estimated_profit_cents, one.margin === null ? null : Number((Number(one.margin) * 100).toFixed(1))]),
@@ -96,7 +97,7 @@ const lists = {
     const stateOf = (one: (typeof employees)[number]) => (one.missing_days.length ? 'Incompleta' : one.paid_at ? 'Pagada' : one.signed_at ? 'Firmada' : status === 'cancelled' ? 'Cancelada' : 'Por firmar');
     return {
       title: 'Prenómina', about: `Del ${formatDay(starts_on)} al ${formatDay(ends_on)}`, total: { label: 'A pagar', cents: employees.reduce((sum, { pay, missing_days }) => sum + (missing_days.length ? 0 : (pay?.net_cents ?? 0)), 0) },
-      notes: [...(incomplete.length ? [`Faltan días sin lista: ${incomplete.map(({ name }) => name).join(', ')}.`] : []), 'Es un control interno. No sustituye el recibo fiscal CFDI de nómina.'],
+      notes: [...(incomplete.length ? [`Faltan días sin lista: ${incomplete.map(({ name }) => name).join(', ')}.`] : []), beforeTaxes],
       // An incomplete one has no amount to pay yet: a figure there would be taken as good.
       tables: [{ name: 'Prenómina', columns: [text('Nombre'), number('Días'), number('Medios'), number('H. extra'), cents('Adelantos'), cents('A pagar'), text('Estado'), ...(hasHolidays ? [number('Festivos'), number('Festivos trabajados')] : [])], rows: employees.map((one) => [...(one.pay && !one.missing_days.length ? [one.name, one.pay.full_days, one.pay.half_days, Number(one.pay.overtime_hours), one.pay.deductions_cents, one.pay.net_cents, stateOf(one)] : [one.name, null, null, null, null, null, stateOf(one)]), ...(hasHolidays ? [one.missing_days.length ? null : Number(one.holidays?.unworked ?? 0), one.missing_days.length ? null : Number(one.holidays?.worked ?? 0)] : [])]) }],
     };

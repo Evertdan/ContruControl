@@ -4,6 +4,7 @@ import { Alert } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
+import { profitLeavesOut } from '@/core/shared/legends';
 import { formatMxn } from '@/core/shared/money';
 import type { TaxKind } from '@/core/shared/tax-kind';
 import { StatusBadge } from '../project-status';
@@ -59,6 +60,7 @@ export function Summary({ id, children }: { id: string; /** What a phone has bet
               <div className="cc-facts__total"><dt>Utilidad estimada</dt><dd>{data.estimated_profit_cents === null ? 'Sin presupuesto' : money(data.estimated_profit_cents)}</dd></div>
             </dl>
             <p className="cc-note">El contrato va sin IVA. El presupuesto y el costo solo suman el IVA que no se recupera.</p>
+            {data.estimated_profit_cents !== null && <p className="cc-note">{profitLeavesOut}</p>}
             {extras > 0 && data.estimated_profit_cents !== null && <p className="cc-note">No suma {money(extras)} de trabajos que se cobran aparte del contrato.</p>}
           </section>
         )}

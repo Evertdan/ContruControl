@@ -82,6 +82,7 @@ test('wrong data, a project out of reach and a resident get no report', async ()
 test('a project without a budget prints no estimated profit', async () => {
   const text = await read({ kind: 'project', project_id: company.project, with_costs: true });
   expect(text).toContain('Utilidad estimada Sin presupuesto');
+  expect(text).not.toContain('cargas sociales');
 });
 
 describe('of a project and of a client', () => {
@@ -109,8 +110,8 @@ describe('of a project and of a client', () => {
     const collected = await read(project({ with_collected: true }));
     for (const part of ['Contrato $1,160,000.00', 'Cobrado $500,000.00', 'Cobrado del contrato: 43 %']) expect(collected).toContain(part);
     expect(collected).not.toMatch(/Utilidad|Presupuesto|uso interno/);
-    const active = await read(project({ with_costs: true }));
-    for (const part of ['Solo para uso interno', 'Presupuesto $709.30', 'Utilidad estimada $999,290.70']) expect(active).toContain(part);
+    const active = (await read(project({ with_costs: true }))).replaceAll('\n', ' ');
+    for (const part of ['Solo para uso interno', 'Presupuesto $709.30', 'Utilidad estimada $999,290.70', 'La utilidad no incluye cargas sociales: IMSS, Infonavit, impuesto sobre nómina, aguinaldo y vacaciones. La real es menor.']) expect(active).toContain(part);
     await run(sql`update projects set status = 'cancelled' where id = ${company.project}`);
     expect(await read(project({ with_collected: true, note: 'Cancelada' }))).toContain('Cobrado $500,000.00');
     const inside = await read(project({ with_costs: true, note: 'Cancelada' }));
