@@ -70,7 +70,7 @@ Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
 | `BETTER_AUTH_SECRET` | Firmar las sesiones y cifrar la verificación en dos pasos; 32 caracteres o más, distinto en cada ambiente. Si cambia, quien tiene dos pasos no puede entrar | Sí |
 | `STORAGE_ENDPOINT`, `STORAGE_BUCKET` | Archivos | No |
 | `STORAGE_ACCESS_KEY`, `STORAGE_SECRET_KEY` | Archivos | Sí |
-| `BILLING_SECRET_KEY`, `BILLING_WEBHOOK_SECRET` | Suscripciones | Sí |
+| `BILLING_SECRET_KEY`, `BILLING_WEBHOOK_SECRET` | Cobrar los planes con Stripe. Van juntas; sin ellas la app funciona igual y dice que todavía no se puede pagar | Sí |
 | `SMTP_URL` | Servidor que envía los correos. Sin él no llegan los códigos de acceso | Sí |
 | `MAIL_FROM` | Remitente de los correos | No |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Avisos en el teléfono | No |
@@ -89,6 +89,16 @@ Con todas las variables `LEGAL_`, `/terminos` y `/privacidad` están vigentes de
 Las dos claves VAPID se crean una vez con `npx web-push generate-vapid-keys` y no se cambian: con otras, cada teléfono debe volver a activar los avisos.
 
 `npm run test:integration` inicia un PostgreSQL 16 desechable con Docker, salvo que existan `INTEGRATION_DATABASE_URL`, `INTEGRATION_DATABASE_ADMIN_URL` e `INTEGRATION_DATABASE_PREVIOUS_URL`, una base vacía donde se prueba la actualización. `npm run test:e2e` usa la imagen oficial de Playwright, también con Docker.
+
+### Cobro de los planes
+
+1. En Stripe, crea una clave restringida con permiso de escritura en clientes, precios, productos, páginas de pago, suscripciones y facturas. Es `BILLING_SECRET_KEY`.
+2. Crea un destino de avisos de tipo instantánea, versión `2026-12-16.endive`, hacia `/api/webhooks/billing`. Su secreto es `BILLING_WEBHOOK_SECRET`.
+3. Elige estos avisos: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` e `invoice.payment_failed`.
+
+4. En **Billing > Revenue recovery > Retries**, elige reintentar durante **1 semana** y, si todo falla, **cancelar la suscripción**. Coincide con los 7 días de gracia: después, la empresa contrata otra vez y paga en ese momento. Con «marcar como impaga», Stripe deja las facturas nuevas en borrador; la app cierra la última para dar su página de pago. No elijas pausar: la app no reconoce ese estado.
+
+Los precios se crean solos la primera vez, con el IVA incluido. En un entorno de prueba, `BILLING_SECRET_KEY=fake` con `DEMO_DATA=yes` contrata sin cobrar: usa cualquier texto como secreto. Ese cobro vive en memoria, así que se olvida al reiniciar.
 
 ## Comandos que debe ofrecer el repositorio
 
