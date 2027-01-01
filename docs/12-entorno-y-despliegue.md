@@ -78,8 +78,13 @@ Es un emulador: no reemplaza la prueba en un teléfono real ni cubre iPhone.
 | `ERROR_MONITOR_DSN` | Errores | No |
 | `ERASE_CLOSED_ACCOUNTS` | `on` borra las empresas 30 días después de pedir su cierre. Apagado hasta la revisión legal | No |
 | `APP_URL` | Enlaces en correos y PDF | No |
+| `LEGAL_NAME`, `LEGAL_RFC`, `LEGAL_ADDRESS`, `LEGAL_EMAIL`, `LEGAL_PHONE`, `LEGAL_CITY` | Quién presta el servicio: nombre o razón social, RFC, domicilio, correo, teléfono y ciudad de los tribunales | No |
+| `LEGAL_CONTACT`, `LEGAL_INVOICING` | Puesto o área que atiende las solicitudes de datos, y proveedor de facturación | No |
+| `LEGAL_DATE` | Día en que los textos entran en vigor, como `2027-01-15` | No |
 
 La app valida las variables al arrancar y se detiene si falta una que ya usa. Hoy son `DATABASE_URL`, `APP_URL` y `BETTER_AUTH_SECRET`; cada historia agrega las suyas en `lib/server/env.ts` cuando empieza a usarlas. `.env.example` lleva todos los nombres sin valores.
+
+Con todas las variables `LEGAL_`, `/terminos` y `/privacidad` están vigentes desde `LEGAL_DATE`. Si falta una, dicen que son un borrador y omiten las frases que la necesitan. Un valor con espacios va entre comillas simples, como `LEGAL_NAME='Empresa Ficticia, S.A. de C.V.'`: `infra/lab/deploy.sh` lee el archivo como un guion. Si `LEGAL_RFC`, `LEGAL_EMAIL` o `LEGAL_DATE` están mal escritos, la app no arranca. Mientras no estén vigentes, producción no crea cuentas nuevas; quien ya tiene una entra. Donde existe `DEMO_DATA=yes`, como en el laboratorio, el registro sigue abierto: guarda la versión `1-borrador`, o `1` si los textos ya están vigentes ahí. Cada cuenta guarda una huella del texto que aceptó, con estos valores y `APP_URL`: conserva una copia de los anteriores antes de cambiarlos, o la huella no se podrá comprobar. Se llenan después de la revisión de un abogado. Nunca se escriben en el repositorio.
 
 Las dos claves VAPID se crean una vez con `npx web-push generate-vapid-keys` y no se cambian: con otras, cada teléfono debe volver a activar los avisos.
 

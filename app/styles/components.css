@@ -322,6 +322,15 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-logo input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .cc-logo input:focus-visible + label { outline: 3px solid var(--cc-focus); outline-offset: 1px; }
 
+/* The terms and the privacy notice: a long text to read or to print. */
+.cc-legal { display: grid; gap: var(--cc-space-4); width: min(100%, 45rem); margin: 0 auto; padding: var(--cc-space-4); overflow-wrap: anywhere; }
+.cc-legal__bar { display: flex; justify-content: space-between; }
+.cc-legal h2 { margin-bottom: var(--cc-space-2); font-size: 1.125rem; }
+.cc-legal ul { margin: var(--cc-space-2) 0; padding-left: 1.25rem; }
+.cc-legal li + li { margin-top: var(--cc-space-1); }
+.cc-legal__other a { display: inline-block; padding: var(--cc-space-3) 0; font-weight: 600; }
+@media print { .cc-legal { width: auto; padding: 0; } .cc-legal__bar, .cc-legal__other { display: none; } .cc-legal h2 { break-after: avoid; } }
+
 .cc-access { min-height: 100dvh; display: grid; }
 .cc-access aside { display: none; }
 .cc-access__main { display: flex; flex-direction: column; min-width: 0; }

@@ -269,7 +269,7 @@ Depende de: CC-002, CC-003. **Riesgo alto.**
   - 01 · Política de contraseña (8, mayúscula, número)
   - 01 · Mensajes de error de acceso: Pantallas en español y estados compartidos
 - **Reglas y pruebas**
-  - 07 · Aviso de privacidad antes del piloto
+  - 07 · Aviso de privacidad antes del piloto: páginas públicas `/terminos` y `/privacidad`, sin maquetado
 
 **PR 2. Recuperación con código y sesión persistente**
 
