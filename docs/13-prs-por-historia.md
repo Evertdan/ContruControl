@@ -2912,6 +2912,8 @@ Depende de: CC-601, CC-1302. **Riesgo alto.**
 - **Rutas**
   - `POST /api/equipment/:id/events/:event_id/void`: Anular el último uso con motivo.
 
+**PR 5. «Anular uso» en el historial del equipo**
+
 ### CC-1305 · Asignar equipos, darles mantenimiento y ver su historial
 
 Depende de: CC-1303, CC-1304. **Riesgo alto.**

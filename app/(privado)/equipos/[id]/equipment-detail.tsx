@@ -55,7 +55,7 @@ export function EquipmentDetail({ id }: { id: string }) {
           {one.archived_at && <Alert tone="info">Este equipo está archivado. Su historial se conserva.</Alert>}
           {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} href={`/equipos/${id}/falla/${failure.id}`} />)}
           {repair && canReport && <div className="cc-only-phone"><Link className="cc-btn cc-btn--tertiary" href={report}>Reportar otra falla</Link></div>}
-          <Figures key={one.version} equipment={one} />
+          <Figures key={`figures-${one.version}`} equipment={one} />
           <div className="cc-company">
             <div className="cc-stack">
               {one.hourly_cost && <Cost cost={one.hourly_cost} />}
@@ -63,7 +63,7 @@ export function EquipmentDetail({ id }: { id: string }) {
               {!one.archived_at && (canUse || canManage) && <Shortcuts equipment={one} canUse={canUse} canManage={canManage} onChange={reload} />}
             </div>
             <div className="cc-company__main">
-              <History equipment={one} />
+              <History equipment={one} onChange={reload} />
               <section className="cc-card cc-section" aria-label="Datos">
                 <div><Badge {...states[one.status]}>{states[one.status].label}</Badge></div>
                 <dl className="cc-facts">
@@ -73,7 +73,7 @@ export function EquipmentDetail({ id }: { id: string }) {
               </section>
             </div>
           </div>
-          {canManage && <Manage key={one.version} equipment={one} onChange={reload} />}
+          {canManage && <Manage key={`manage-${one.version}`} equipment={one} onChange={reload} />}
         </>
       )}
       {one && repairing && <RepairSheet one={one} failure={repairing} onClose={() => { setRepairing(undefined); reload(); }} />}
