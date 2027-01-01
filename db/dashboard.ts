@@ -109,7 +109,7 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
   return { count: rows[0]?.count ?? 0, items: rows.map(({ count: _, ...one }) => one) };
 }
 
-export type SiteDay = { id: string; name: string; expected: number; present: number; /** Null until the list is taken. */ absent: string[] | null; log: { id: string; status: 'draft' | 'closed' } | null };
+export type SiteDay = { id: string; name: string; expected: number; present: number; /** Null until the list is taken. */ absent: string[] | null; /** Who did not work because of a holiday, if there is anybody. */ on_holiday?: number; log: { id: string; status: 'draft' | 'closed' } | null };
 /** How the day goes in each active project of who takes the lists. */
 export async function siteDays(tx: Transaction, today: string, reach: Reach): Promise<SiteDay[]> {
   const { rows } = await tx.execute<Pick<SiteDay, 'id' | 'name' | 'log'>>(sql`
@@ -119,8 +119,10 @@ export async function siteDays(tx: Transaction, today: string, reach: Reach): Pr
   for (const { id, name, log } of rows) {
     const list = await listDay(tx, { projectId: id, date: today });
     const saved = list.filter((one) => one.saved);
-    const absent = saved.filter((one) => one.saved!.day_fraction === '0').map((one) => one.name);
-    days.push({ id, name, expected: list.length, present: saved.length - absent.length, absent: saved.length > 0 ? absent : null, log });
+    const [off, present] = [saved.filter((one) => one.saved!.day_fraction === '0'), saved.filter((one) => one.saved!.day_fraction !== '0').length];
+    const absent = off.filter((one) => !one.saved!.is_holiday).map((one) => one.name);
+    const on_holiday = off.length - absent.length;
+    days.push({ id, name, expected: list.length, present, absent: saved.length > 0 ? absent : null, ...(on_holiday > 0 && { on_holiday }), log });
   }
   return days;
 }

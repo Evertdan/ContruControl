@@ -1,13 +1,14 @@
 import { formatDay } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
 import { drawCompany, drawFooters, ink, margin, readable, soft, startPdf, width, type Letterhead } from '@/lib/server/pdf';
+import { holidays } from '../domain/attendance';
 import { differenceName, type ReceiptDay, type ReceiptLine } from '../domain/receipt';
 
 /** Raise it when the design changes: the saved PDFs are drawn again. */
 export const layout = 1;
 
 export type PrintedReceipt = {
-  name: string; category: string; starts_on: string; ends_on: string; project_name: string | null; lines: ReceiptLine[]; days: Pick<ReceiptDay, 'date' | 'project_name' | 'day_fraction' | 'overtime_hours'>[];
+  name: string; category: string; starts_on: string; ends_on: string; project_name: string | null; lines: ReceiptLine[]; days: Pick<ReceiptDay, 'date' | 'project_name' | 'day_fraction' | 'overtime_hours' | 'is_holiday'>[];
   gross_cents: number; deductions_cents: number; net_cents: number; /** The day at the company. */ signed_on: string | null; paid_on: string | null; is_cancelled: boolean; signature_key: string | null; company: Letterhead;
 };
 
@@ -15,6 +16,7 @@ const money = (cents: number) => formatMxn(BigInt(cents));
 const plural = (quantity: string, one: string, many: string) => `${quantity} ${quantity === '1' ? one : many}`;
 const lineTexts: Record<Exclude<ReceiptLine['kind'], 'overtime_difference'>, (quantity: string, rate: string) => string> = {
   full: (n, rate) => `${plural(n, 'día', 'días')} × ${rate}`, half: (n, rate) => `${plural(n, 'medio día', 'medios días')} de ${rate}`, overtime: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} × ${rate}`,
+  holiday: (n, rate) => `${plural(n, 'festivo', 'festivos')} × ${rate}`, holiday_worked: (n, rate) => `${plural(n, 'festivo trabajado', 'festivos trabajados')}, el doble × ${rate}`,
   rest: () => 'Descanso semanal', overtime_double: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} al doble × ${rate}`, overtime_triple: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} al triple × ${rate}`,
 };
 const fractions = { '1': 'Día completo', '0.5': 'Medio día', '0': 'Falta' } as const;
@@ -57,13 +59,13 @@ export function drawReceipt(saved: PrintedReceipt, signature?: Buffer, logo?: Bu
   doc.y = y + 124;
 
   if (receipt.days.length > 0) { room(60); style(11, ink, 'bold').text('Asistencias', margin, doc.y + 14, { width }).moveDown(0.3); }
-  for (const { date, project_name, day_fraction, overtime_hours } of receipt.days) {
+  for (const { date, project_name, day_fraction, overtime_hours, is_holiday } of receipt.days) {
     style(9);
     const height = doc.heightOfString(project_name, { width: 220 }) + 3;
     room(height);
     const at = doc.y + 1.5;
     style(9).text(formatDay(date), margin, at, { width: 90 }).text(project_name, margin + 95, at, { width: 220 });
-    doc.text([fractions[day_fraction], Number(overtime_hours) > 0 && `${overtime_hours} h extra`].filter(Boolean).join(' · '), margin + width - 190, at, { width: 190, align: 'right' });
+    doc.text([(is_holiday ? holidays : fractions)[day_fraction], Number(overtime_hours) > 0 && `${overtime_hours} h extra`].filter(Boolean).join(' · '), margin + width - 190, at, { width: 190, align: 'right' });
     doc.y = at + height - 1.5;
   }
   drawFooters(doc, receipt.company);

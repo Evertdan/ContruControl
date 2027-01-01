@@ -320,13 +320,14 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 
 ### Prenómina conforme a la ley, desde 2027
 
-La prenómina paga la hora extra, la semana y el descanso con estas reglas en cada día trabajado desde el 1 de enero de 2027 (CC-807). Un periodo puede tener días de antes y de después. Las cantidades de cada año salen de `labor_rules`, con su fecha de inicio. El festivo ya está calculado en `core/people/domain/`, pero todavía no se usa.
+La prenómina paga la hora extra, la semana, el descanso y el festivo con estas reglas en cada día trabajado desde el 1 de enero de 2027 (CC-807). Un periodo puede tener días de antes y de después. Las cantidades de cada año salen de `labor_rules`, con su fecha de inicio.
 
-- **Hora extra:** sueldo por día ÷ 8 × 2 en las primeras horas de la semana (9 en 2027) y × 3 en las demás. La tarifa capturada solo cuenta si es mayor. Se redondea el importe, no la hora.
+- **Hora extra:** sueldo por día ÷ 8 × 2 en las primeras horas de la semana (9 en 2027) y × 3 en las demás. La tarifa capturada es opcional y solo cuenta si es mayor. A todos se les pagan. Se redondea el importe, no la hora.
 - **Semana:** de lunes a domingo, por fecha, con las horas de todas las obras y las ya pagadas. El día que cruza el límite se divide.
 - **Descanso aparte:** lo ganado en días ÷ 6, sin horas extra ni el doble del festivo. Las partes de cada obra suman el total exacto.
 - **Lista tardía:** si sube al triple horas ya pagadas al doble, la diferencia se paga una vez, en la prenómina que paga esa lista, con un renglón por día, y se carga a la obra de ese día.
-- **Festivo:** sin trabajar, el día. Trabajado, el día más 2 × sueldo × la parte trabajada. Lo no trabajado se paga una vez.
+- **Festivo:** sin trabajar, el día. Trabajado, el día más 2 × sueldo × la parte trabajada. Si se trabajó medio día, la otra mitad se paga como festivo sin trabajar. El festivo que marca una obra cuenta en todas las obras de esa persona ese día. Lo no trabajado se paga una vez, lo paga la obra que lo marcó y cuenta para el descanso; el doble no cuenta.
+- **Festivo marcado tarde:** si un día ya se pagó como normal y otra obra lo marca festivo, el doble que faltaba se paga una vez, como diferencia. Si se cancela el recibo que pagó un festivo y otra obra también lo había marcado, lo paga esa otra en el siguiente recibo, con su descanso. Mientras otra lista sin pagar diga que ese día se trabajó, no se paga aquí: lo paga esa lista.
 - **Mínimo con descanso incluido:** mínimo × 7 ÷ 6, hacia arriba: $401.60 da $468.54.
 - **Adelanto:** al registrarlo se compara con los días trabajados hasta esa fecha que nadie ha pagado y que no respaldan otro adelanto. Hasta ahí es pago a cuenta; el resto es préstamo. Esa división se guarda y no cambia después.
 - **A cuenta:** cada prenómina lo descuenta completo hasta lo que ella paga por días trabajados hasta la fecha del adelanto. Un día respalda un solo adelanto, del más antiguo al más reciente. Lo que ya no tiene días sin pagar que lo respalden se descuenta como préstamo, dentro del mismo límite.
@@ -345,6 +346,9 @@ Límite conocido: dos prenóminas de la misma semana pueden descontar juntas un 
 Límites de las diferencias:
 
 - Un periodo no se puede cancelar si un recibo posterior ya firmado pagó una diferencia de sus días. Si no está firmado, se cancela primero ese otro periodo.
+- Un festivo sin trabajar que ya se pagó no se recupera si después otra obra dice que esa persona sí trabajó.
+- El doble de un festivo marcado por error no se recupera si ya se pagó y el recibo está firmado. Antes de la firma se cancela el recibo.
+- Un festivo sin trabajar que se paga después aparece en el recibo como festivo, sin decir de qué día ni si es de otra obra.
 - Las horas de un periodo cuentan las listas sin pagar de otras obras en esa semana. Si después una de ellas baja sus horas, lo pagado de más no se recupera.
 - Una diferencia puede ser de un centavo, por el redondeo al dividir las horas de un día.
 - El costo de una diferencia lleva la fecha en que termina el periodo que la pagó, también en la obra que corrige.

@@ -226,7 +226,10 @@ test('the phone keeps who is in each list and the last lists, without wages', as
   const { changes, cursor } = await sync(undefined, '2');
   const of = (type: string) => changes.filter((one) => one.type === type);
   expect(of('crew')).toEqual([{ type: 'crew', id: company.project, operation: 'upsert', record: { id: company.project, employees: [{ employee_id: ana, name: 'Ana', category: 'Fierrero', pays_overtime: true, status: 'active' }] } }]);
-  expect(of('attendance')).toEqual([expect.objectContaining({ id: mine, record: expect.objectContaining({ project_id: company.project, employee_id: ana, name: 'Ana', day_fraction: '0.5', version: 1, is_paid: false }) })]);
+  expect(of('attendance')).toEqual([expect.objectContaining({ id: mine, record: expect.objectContaining({ project_id: company.project, employee_id: ana, name: 'Ana', day_fraction: '0.5', version: 1, is_paid: false, is_holiday: false }) })]);
+  // A phone from before there were holidays downloads everything again.
+  const old = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(cursor, 'base64url').toString()), version: 2 })).toString('base64url');
+  expect((await pull({ cursor: old })).body.error.code).toBe('CURSOR_EXPIRED');
   // As a whole value: a random id may have the same digits inside.
   expect(JSON.stringify([of('crew'), of('attendance')])).not.toMatch(/wage|rate|[:"](43210|5432)[",}\]]/);
 

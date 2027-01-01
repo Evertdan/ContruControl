@@ -33,6 +33,8 @@ test('says when it is not signed, not paid, of every project or cancelled', asyn
 test('names each thing that is paid by law', async () => {
   const line = (kind: PrintedReceipt['lines'][number]['kind'], quantity: string, rate_cents: number, amount_cents: number) => ({ kind, quantity, rate_cents, amount_cents });
   const { text } = await read({ lines: [line('rest', '1', 480_00, 480_00), line('overtime_double', '9', 120_00, 1_080_00), line('overtime_triple', '1', 180_00, 180_00), { ...line('overtime_difference', '1', 60_00, 60_00), date: '2027-01-05' }, { ...line('overtime_difference', '1', 70_00, 70_00), date: '2027-01-06', is_other_project: true }] });
+  const holiday = await read({ lines: [line('holiday', '1', 480_00, 480_00), line('holiday_worked', '1', 960_00, 960_00)], days: [{ date: '2027-01-01', project_name: 'Casa García', day_fraction: '0', overtime_hours: '0', is_holiday: true }] });
+  for (const part of ['1 festivo × $480.00 $480.00', '1 festivo trabajado, el doble × $960.00 $960.00', '1 ene 2027 Casa García Festivo']) expect(holiday.text).toContain(part);
   for (const part of ['Descanso semanal $480.00', '9 horas extra al doble × $120.00 $1,080.00', '1 hora extra al triple × $180.00 $180.00', 'Diferencia del 5 ene 2027 $60.00', 'Diferencia del 6 ene 2027, otra obra $70.00']) expect(text).toContain(part);
 });
 
