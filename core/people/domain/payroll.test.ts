@@ -132,3 +132,61 @@ test('each day backs one advance, from the oldest, and what no day backs is take
   // One from before is taken whole and uses up what was earned.
   expect(taken(week(), { id: 'old', pending_cents: 1_000_00, loan_cents: null }, given('b', 5, 1_120_00))).toEqual([1_000_00, 120_00 + 164_64]);
 });
+
+const holiday = { is_holiday: true };
+const paysOf = ({ by_law }: ReturnType<typeof payOf>) => by_law.map((one) => [one.id, one.day_cents, one.rest_cents, one.holiday.worked.amount_cents, one.difference_cents, one.paid_days]);
+
+test('a holiday pays the day, and what was worked twice more, without counting it for the rest', () => {
+  // The last row of table C6: six days, one of them a worked holiday.
+  const worked = [4, 5, 6, 7, 8, 9].map((day) => on(day, day === 6 ? holiday : {}));
+  expect(lawful(worked, [], false).pay.gross_cents).toBe(4_320_00);
+  expect(lawful([on(4, { ...holiday, day_fraction: '0' })], [], false).pay).toMatchObject({ full_days: 0, gross_cents: 560_00 });
+  expect(lawful([on(4, { ...holiday, day_fraction: '0.5' })]).pay.gross_cents).toBe(240_00 + 480_00 + 240_00);
+  // The list is for everybody, and 2026 has no holidays.
+  expect(lawful([{ ...on(4, holiday), date: '2026-12-25' }]).pay.gross_cents).toBe(480_00);
+});
+
+test('a holiday of one project counts in all the projects of that day, and what was not worked is paid once by the one that marks it', () => {
+  const [casa, nave] = [on(4, { day_fraction: '0.5' }), on(4, { id: 'nave', project_id: 'nave', day_fraction: '0', ...holiday })];
+  expect(amounts(lawful([casa, nave]))).toEqual({ casa: 240_00 + 480_00, nave: 240_00 });
+  expect(amounts(lawful([casa], [nave]))).toEqual({ casa: 240_00 + 480_00 });
+  const both = [on(4, { ...holiday, day_fraction: '0' }), nave];
+  expect(paysOf(lawful(both))).toEqual([['4', 480_00, 0, 0, 0, '1'], ['nave', 0, 0, 0, 0, '0']]);
+  // The other one already paid it.
+  expect(lawful([both[0]!], [{ ...nave, is_paid: true, paid_overtime_cents: 0, paid_day_cents: 480_00 }]).pay.gross_cents).toBe(0);
+});
+
+test('a late holiday corrects once the days that were paid as normal ones', () => {
+  const late = on(4, { id: 'nave', project_id: 'nave', day_fraction: '0', ...holiday });
+  const paid = on(4, { is_paid: true, paid_day_cents: 480_00, paid_overtime_cents: 0 });
+  expect(paysOf(lawful([late], [paid]))).toEqual([['4', 0, 0, 0, 960_00, '0'], ['nave', 0, 0, 0, 0, '0']]);
+  expect(amounts(lawful([late], [{ ...paid, paid_overtime_cents: 960_00 }]))).toEqual({});
+});
+
+test('if nobody pays a holiday any more, the project that marked it does, with its rest', () => {
+  // It was paid as nothing because another receipt, later cancelled, had it.
+  const paid = on(4, { ...holiday, day_fraction: '0', is_paid: true, paid_day_cents: 0, paid_overtime_cents: 0 });
+  const again = on(4, { id: 'nave', project_id: 'nave', day_fraction: '0', ...holiday });
+  expect(paysOf(lawful([again], [paid], false))).toEqual([['4', 480_00, 80_00, 0, 0, '1'], ['nave', 0, 0, 0, 0, '0']]);
+  expect(amounts(lawful([again], [{ ...paid, paid_day_cents: 480_00 }], false))).toEqual({});
+});
+
+test('a holiday that was not worked is not paid while a list that waits says that it was', () => {
+  const paid = on(1, { ...holiday, day_fraction: '0', is_paid: true, paid_day_cents: 0, paid_overtime_cents: 0 });
+  const [next, waiting] = [on(2), on(1, { id: 'nave', project_id: 'nave' })];
+  expect(paysOf(lawful([next], [paid, waiting], false))).toEqual([['2', 480_00, 80_00, 0, 0, '1']]);
+  // Worked half a day, only the other half is missing.
+  expect(paysOf(lawful([next], [paid, { ...waiting, day_fraction: '0.5' }], false))[0]).toEqual(['1', 240_00, 40_00, 0, 0, '0.5']);
+  // The list that waits can still change, so what it adds is not paid here.
+  expect(paysOf(lawful([next], [{ ...paid, is_holiday: false }, { ...waiting, ...holiday, day_fraction: '0' }], false))).toEqual([['2', 480_00, 80_00, 0, 0, '1']]);
+  expect(amounts(lawful([waiting], [paid, { ...next, is_paid: true, paid_day_cents: 480_00, paid_overtime_cents: 0 }], false))).toEqual({ nave: 1_520_00 });
+});
+
+test('a holiday counts as a paid day for the limit of a loan, and what was worked in it is already earned', () => {
+  const rested = week().map((one) => (one.date === '2027-01-06' ? { ...one, ...holiday, day_fraction: '0' as const } : one));
+  expect(repay(rested)).toBe(repay(week()));
+  const worked = week().map((one) => (one.date === '2027-01-04' ? { ...one, ...holiday } : one));
+  // The day, its rest and twice more.
+  const { deductions } = payOf(worked, [{ id: 'a', given_on: '2027-01-04', pending_cents: 1_520_00, loan_cents: 0 }], undefined, { rules, includes_rest: false, days: worked, zone: 'general', trade: 'mason' });
+  expect(deductions).toEqual([{ id: 'a', amount_cents: 1_520_00 }]);
+});

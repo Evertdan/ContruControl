@@ -54,7 +54,7 @@ export function overtimeParts(days: LaborDay[], rules: LaborRules[]): ({ double:
 export const overtimePays = (days: LaborDay[], rules: LaborRules[]) =>
   overtimeParts(days, rules).map((one) => one && { double_cents: one.double.amount_cents, triple_cents: one.triple.amount_cents });
 
-/** Proposal 5 of issue #455, not confirmed yet: with half a holiday worked, the other half is paid as not worked. */
+/** Proposal 5 of issue #455: with half a holiday worked, the other half is paid as not worked. */
 const unworkedOfHalfHoliday = 0.5;
 const unworkedHoliday = (worked: number) => (worked === 0.5 ? unworkedOfHalfHoliday : Math.max(0, 1 - worked));
 
@@ -62,14 +62,14 @@ const unworkedHoliday = (worked: number) => (worked === 0.5 ? unworkedOfHalfHoli
  * What each line is paid without extra hours: the day, which counts for the rest, and what a worked holiday adds, which
  * does not. The part of a holiday that was not worked is paid once, by the first project that marked it.
  */
-export function dayPays(days: LaborDay[]): { day_cents: number; holiday_cents: number }[] {
+export function dayPays(days: LaborDay[]): { /** The days that `day_cents` is worth. */ paid_days: number; day_cents: number; holiday_cents: number }[] {
   return days.map((day) => {
     const wage = BigInt(day.daily_wage_cents);
     const same = days.filter((one) => one.date === day.date);
     const payer = same.find((one) => one.holiday);
     const worked = same.reduce((all, one) => all + Number(one.day_fraction), 0);
     const paid = Number(day.day_fraction) + (day === payer ? unworkedHoliday(worked) : 0);
-    return { day_cents: Number(mul(wage, String(paid))), holiday_cents: payer ? Number(mul(2n * wage, day.day_fraction)) : 0 };
+    return { paid_days: paid, day_cents: Number(mul(wage, String(paid))), holiday_cents: payer ? Number(mul(2n * wage, day.day_fraction)) : 0 };
   });
 }
 
