@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { legible } from './legible';
 
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
@@ -30,7 +30,7 @@ test('a person edits their data and their photo', async ({ page, isMobile }) => 
     expect(sessions.y).toBeGreaterThan(data.y + data.height);
     expect(Math.abs(sessions.width - data.width)).toBeLessThan(2);
   }
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 
   await page.getByLabel('Nombre').fill('Luis Pérez');
   await page.getByLabel('Teléfono').fill('123');
@@ -83,7 +83,7 @@ test('a person draws the signature, cleans it, saves it and deletes it', async (
   await expect(save).toBeDisabled();
   await draw();
   await expect(save).toBeEnabled();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await save.click();
   await expect(sheet).toBeHidden();
   await expect(page.getByRole('img', { name: 'Tu firma guardada' })).toBeVisible();

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { legible } from './legible';
 
 const notice = (id: string, more = {}) => ({ id, type: 'projects', severity: 'critical', title: 'Cimentación excede su presupuesto', body: 'Casa García · $3,500.00 arriba', entity_type: 'budget_category', entity_id: 'c1', project_id: 'p1', is_read: false, created_at: '2026-01-27T16:00:00.123456Z', ...more });
 const all = [
@@ -45,7 +45,7 @@ test('the notices are read one by one or all at once, and the bell counts them',
   }
   await expect(page.getByRole('region', { name: 'Ayer' }).getByRole('link', { name: /Cotización aceptada/ })).toHaveAttribute('href', '/cotizaciones/q1');
   await expect(page.getByRole('link', { name: /Falta pasar lista/ })).toHaveAttribute('href', '/personal/lista?obra=p2');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Por autorizar' }).click();
   await expect(page.getByText('No hay avisos de este tipo')).toBeVisible();
   await page.getByRole('button', { name: 'Todos' }).click();

@@ -1,9 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const base = { id: 'e1', version: 3, folio: 'EST-2026-0003', status: 'sent', status_reason: null, created_by: 'ana', project_id: 'p1', issue_date: '2026-01-22', due_date: '2026-01-29', notes: null, total_cents: 30_044_00, signed_pdf_file_id: null, photos: [], items: [], signatures: [] as object[] };
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, { more = {}, role = 'manager' } = {}) {
   const server = { failsOn: '', signatures: [] as Record<string, unknown>[], uploads: 0 };

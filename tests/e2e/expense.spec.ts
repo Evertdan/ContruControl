@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const nave = { id: '30000000-0000-4000-8000-000000000002', name: 'Nave Sur', status: 'suspended' };
@@ -23,7 +23,6 @@ async function open(page: Page, role = 'resident', expenses: { id: string }[] = 
   return phone;
 }
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar gasto' }).filter({ visible: true }).click();
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('an expense is saved without a signal, says who approves it and leaves when it comes back', async ({ page, isMobile }) => {
   const phone = await open(page);

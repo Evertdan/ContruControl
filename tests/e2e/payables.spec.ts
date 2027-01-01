@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const hidalgo = { id: 'a1', version: 1, supplier_id: 's1', supplier: 'Concretos Hidalgo', project_id: 'p1', project_name: 'Casa García', order_id: 'o1', order_folio: 'PED-2026-0043', due_date: '2026-01-31', subtotal_cents: 25_000_00, tax_cents: 4_000_00, total_cents: 29_000_00, paid_cents: 0, pending_cents: 29_000_00, status: 'open', due: 'soon' };
 const totals = { pending: { count: 1, cents: 29_000_00 }, overdue: { count: 0, cents: 0 }, soon: { count: 1, cents: 29_000_00 } };
@@ -17,7 +17,7 @@ test('what is owed goes by date, with its order and the way to pay it', async ({
   await expect(page.getByText('$29,000.00').filter({ visible: true }).first()).toBeVisible();
   if (isMobile) await expect(page.getByText('Nada vencido')).toBeVisible();
   else await expect(page.getByRole('link', { name: 'Registrar pago a Concretos Hidalgo' })).toHaveAttribute('href', '/finanzas/pagar/a1/registrar');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Vencidas' }).click();
   await expect.poll(() => asked.at(-1)).toBe('?view=overdue');
 });

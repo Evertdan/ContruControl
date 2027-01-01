@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible as violations } from './legible';
 
 const id = '60000000-0000-4000-8000-000000000001';
 const movement = {
@@ -24,7 +24,6 @@ async function sideBySide(first: Locator, second: Locator) {
   expect(right!.y).toBe(left!.y);
   expect(right!.x - left!.x - left!.width).toBeGreaterThanOrEqual(8);
 }
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 
 test('a movement shows its data and receipts, and is cancelled with a reason', async ({ page, isMobile }) => {
   const saved: { movement: Shown } = { movement: {} };
@@ -211,6 +210,7 @@ test('the movements go by day, and are searched and filtered', async ({ page, is
 
   await page.getByRole('button', { name: 'Gastos', exact: true }).click();
   await expect.poll(() => asked.at(-1)!.toString()).toBe('type=expense');
+  await givesFocusBack(page, page.getByRole('button', { name: 'Filtrar (1)' }));
   await page.getByRole('button', { name: 'Filtrar (1)' }).click();
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
   await page.getByLabel('Importe desde').fill('500');

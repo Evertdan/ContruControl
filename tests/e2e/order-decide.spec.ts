@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const base = {
   id: 'o1', version: 3, folio: 'PED-2026-0045' as string | null, status: 'pending_approval', status_reason: null as string | null, created_by: 'ana', submitted_by: 'ana' as string | null, required_approver: 'manager' as string | null, supplier_id: 's1', project_id: 'p1' as string | null, place_name: 'Casa García', required_date: null, notes: null,
@@ -38,7 +38,7 @@ test('a manager authorizes, and rejecting asks for the reason', async ({ page })
   await button(page, 'Rechazar').click();
   await button(page, 'Rechazar pedido').click();
   await expect(page.getByText('Escribe el motivo, de al menos 3 letras.')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByLabel('Motivo').fill('Pide solo 30');
   await button(page, 'Rechazar pedido').click();
   await expect(page.getByText('Motivo: Pide solo 30')).toBeVisible();

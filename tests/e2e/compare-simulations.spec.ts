@@ -1,9 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const one = (id: string, name: string, price_cents: number, cost_cents: number, margin_bp: number) => ({ id, name, price_cents, cost_cents, margin_bp, target_margin: '0.25', version: 2, quote_id: null, description: null });
 const [slab, wall, grill] = [one('s1', 'Losa de concreto', 12_500_00, 9_375_00, 2500), one('s2', 'Muro de tabique', 8_200_00, 6_396_00, 2200), one('s3', 'Parrilla de block', 5_000_00, 4_240_00, 1520)];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, data = [slab, wall, grill]) {
   const server = { sent: [] as { path: string; body: Record<string, unknown> }[], problem: undefined as object | undefined };

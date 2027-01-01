@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible as violations } from './legible';
 
 const [garcia, central] = ['c0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002'];
 const places = [{ id: central, name: 'Bodega central', kind: 'warehouse', project_id: null }, { id: garcia, name: 'Casa García', kind: 'project', project_id: 'p1' }];
@@ -16,7 +16,6 @@ const movements = [
 ];
 const tool = (id: string, name: string, value_cents: number, more: object) => ({ id, version: 1, code: `HER-${id}`, name, serial_number: null, value_cents, status: 'available', location_id: central, location: 'Bodega central', location_kind: 'warehouse', responsible_employee_id: null, responsible: null, since: '2026-01-26T12:00:00Z', rental: null, photo_id: null, ...more });
 const tools = [tool('t1', 'Vibrador de concreto', 10_000_00, {}), tool('t2', 'Revolvedora 1 saco', 15_000_00, { status: 'in_use', location_id: garcia, location: 'Casa García', location_kind: 'project', responsible: 'Luis Hernández' })];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, { isCostHidden = false, isEmpty = false, items = stock, cursor = null as string | null, spots = places, pieces = tools, toolCursor = null as string | null } = {}) {
   const asked: string[] = [];
@@ -166,6 +165,7 @@ test('the movements say what, where and who, and are filtered', async ({ page, i
   await expect(list.getByText('De Bodega central a otra obra')).toBeVisible();
   await expect(list.getByText('lo llevó Beto · Luis Hernández')).toBeVisible();
   await expect(list.getByRole('link', { name: 'PED-2026-0041' })).toHaveAttribute('href', '/pedidos/o1');
+  await givesFocusBack(page, page.getByRole('button', { name: 'Filtrar' }));
   await page.getByRole('button', { name: 'Filtrar' }).click();
   const sheet = page.getByRole('dialog', { name: 'Filtrar movimientos' });
   await expect(sheet.getByRole('option', { name: 'Grava 3/4' })).toBeAttached();

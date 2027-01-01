@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible } from './legible';
 
 const person = (changes: object) => ({ id: crypto.randomUUID(), name: null, role: 'resident', status: 'active', last_access_at: null, invited_at: new Date().toISOString(), expires_at: null, is_me: false, ...changes });
 const ana = person({ id: 'ana', email: 'ana@despacho.test', role: 'accountant', status: 'pending', invited_at: new Date(Date.now() - 2 * 86_400_000).toISOString(), expires_at: new Date(Date.now() + 86_400_000).toISOString() });
@@ -33,7 +33,7 @@ test('the team shows who works and who has not accepted', async ({ page }, { pro
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   }
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 test('an invitation is sent again or cancelled, and a failure stays in its place', async ({ page }) => {
@@ -88,7 +88,7 @@ test('inviting asks for the email, the role and the projects', async ({ page }, 
   await page.getByLabel('Casa García').check();
   await submit.click();
   await expect(page.getByLabel('Correo')).toHaveAccessibleDescription(/ya está en tu equipo/);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   answer = { status: 201, json: { email_sent: true } };
   await page.getByLabel('Correo').fill('nuevo@constructora.test');
   await submit.click();
@@ -126,7 +126,7 @@ test('an Admin changes the role and the projects without losing the ones that ar
   await save.click();
   const current = page.getByRole('button', { name: 'Ver los datos actuales' });
   await expect(current).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   // It brings what the other person left, and what is saved next starts from there.
   await page.route('**/api/settings/team', (route) => route.fulfill({ json: { items: [...people, { ...luis, role: 'manager', project_ids: ['old'], version: 4 }] } }));
   await current.click();
@@ -166,7 +166,7 @@ test('taking an access away asks who receives the projects', async ({ page }, { 
   await remove.click();
   const heir = sheet.getByLabel('Pasar sus obras a');
   await expect(heir).toHaveAccessibleDescription(/Elige quién recibe sus obras/);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await heir.selectOption('María Pérez');
   answer = { status: 204 };
   await remove.click();

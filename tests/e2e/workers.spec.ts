@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García' };
 const jose = { id: '20000000-0000-4000-8000-000000000001', name: 'José Martínez', kind: 'site', category: 'Oficial albañil', daily_wage_cents: 400_00, work_hours: '8', lunch_hours: '1', pays_overtime: true, overtime_rate_cents: 50_00, phone: '7715550121', status: 'active', terminated_on: null, version: 1, projects: [garcia] };
@@ -12,7 +12,6 @@ async function enter(page: Page, role = 'manager') {
 }
 const worked = { name: 'José Martínez', work_hours: '8', totals: { full_days: 12, half_days: 1, absences: 0, overtime_hours: '6' }, days: [] };
 const seen = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('the list shows who works here, by state and kind, and finds one', async ({ page, isMobile }) => {
   await enter(page);

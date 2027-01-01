@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const line = { id: '90000000-0000-4000-8000-000000000001', product_id: 'p1', unit_price_cents: 185_00, total_cents: 9_250_00, product_name: 'Cemento gris', unit: 'bultos', quantity: '50', received_quantity: '0' };
 const order = { id: '80000000-0000-4000-8000-000000000001', folio: 'PED-2026-0045', status: 'approved', items: [line, { ...line, id: '90000000-0000-4000-8000-000000000002', product_id: 'p2', product_name: 'Grava 3/4', unit: 'm³', quantity: '5' }] };
@@ -39,7 +39,7 @@ test('a delivery is captured without a signal, with what came damaged', async ({
   await expect(page.getByText('Falta 1 m³.')).toBeVisible();
   await of(page, 'Grava 3/4').getByLabel('Motivo (opcional)').fill('Venía con tierra');
   await page.getByLabel('Nota (opcional)').fill('Traen el resto el viernes');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await confirm(page);
   await expect(page.getByText('Guardada en este dispositivo. El inventario se actualiza al subirla.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver inventario' })).toHaveAttribute('href', '/inventario');
@@ -102,7 +102,7 @@ test('a desktop registers the delivery in a panel over the order', async ({ page
   await panel.getByLabel('Grava 3/4, dañado').fill('1');
   await expect(panel.getByText('Falta 1 m³.')).toBeVisible();
   await panel.getByLabel('Recibió').selectOption('María Pérez');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await panel.getByRole('button', { name: 'Registrar', exact: true }).click();
   await expect(panel).toHaveCount(0);
   await expect(page.getByText('Entrega registrada. El inventario ya se actualizó.')).toBeVisible();

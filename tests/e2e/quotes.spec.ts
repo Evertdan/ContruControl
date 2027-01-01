@@ -1,6 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { answer, housing } from './tax-kind';
+import { givesFocusBack, legible as violations } from './legible';
 
 const sent = { id: '40000000-0000-4000-8000-000000000001', folio: 'COT-2026-0025', client_name: 'Familia García', project_name: 'Casa residencial', status: 'sent', issued_on: '2026-01-27', total_cents: 616_250_00 };
 const draft = { ...sent, id: '40000000-0000-4000-8000-000000000002', folio: null, client_name: null, project_name: 'Barda', status: 'draft', issued_on: null, total_cents: 48_720_00 };
@@ -12,7 +12,6 @@ async function open(page: Page, role: string, answer: (query: URLSearchParams) =
   await page.goto('/cotizaciones');
 }
 const seen = (page: Page, text: string) => page.getByText(text).filter({ visible: true }).first();
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('the quotes are found by state and by text, with what waits for an answer', async ({ page }) => {
   await open(page, 'manager', (query) => [sent, draft].filter((one) => (!query.get('status') || one.status === query.get('status')) && one.project_name.includes(query.get('q') ?? '')));
@@ -318,6 +317,7 @@ test('a rejection asks why, and who only reads cannot answer for the client', as
   await openQuote(page, 'sent');
   const bodies: object[] = [];
   await page.route(`**/api/quotes/${quote.id}/decide`, (route) => { bodies.push(route.request().postDataJSON()); return route.fulfill({ json: quote }); });
+  await givesFocusBack(page, page.getByRole('button', { name: 'Más opciones' }));
   await page.getByRole('button', { name: 'Más opciones' }).click();
   await page.getByRole('button', { name: /Marcar como rechazada/ }).click();
   await page.getByRole('button', { name: 'Marcar rechazada' }).click();

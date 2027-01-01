@@ -1,11 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García' };
 const jose = { employee_id: '20000000-0000-4000-8000-000000000001', name: 'José Martínez', category: 'Oficial albañil' };
 const raul = { employee_id: '20000000-0000-4000-8000-000000000002', name: 'Raúl Gómez', category: 'Ayudante' };
 const week = ['2026-01-19', '2026-01-20', '2026-01-21', '2026-01-22', '2026-01-23', '2026-01-24', '2026-01-25'];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function enter(page: Page, role = 'manager', now = '2026-01-27T18:00:00Z') {
   await page.clock.setFixedTime(new Date(now));

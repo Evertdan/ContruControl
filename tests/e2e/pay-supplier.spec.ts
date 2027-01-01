@@ -1,7 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 /** Whether there is an invoice is always asked. */
 const answer = (page: Page, label = 'Sí') => page.getByRole('group', { name: '¿Tienes la factura?' }).getByRole('radio', { name: label }).check();
 const pay = (page: Page) => page.getByRole('button', { name: 'Registrar pago' }).click();

@@ -68,7 +68,7 @@ export function SupplierDetail({ id }: { id: string }) {
               <dl className="cc-facts">{facts!.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
             </section>
           )}
-          {supplier.money && supplier.money.owed_cents > 0 && permissions['payable.read'][role] && <Link href={`/finanzas/pagar?proveedor=${id}`}>Ver lo que le debes</Link>}
+          {supplier.money && supplier.money.owed_cents > 0 && permissions['payable.read'][role] && <Link className="cc-link" href={`/finanzas/pagar?proveedor=${id}`}>Ver lo que le debes</Link>}
           {isActive && (
             <div className="cc-row">
               {edit && <div className="cc-only-phone">{edit}</div>}

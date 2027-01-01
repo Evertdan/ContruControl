@@ -1,11 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const walls = { id: '40000000-0000-4000-8000-000000000001', name: 'Albañilería' };
 const person = (last: number, name: string, category: string, pays_overtime = false, status = 'active') => ({ employee_id: `20000000-0000-4000-8000-00000000000${last}`, name, category, pays_overtime, status });
 const [jose, miguel, raul] = [person(1, 'José Martínez', 'Oficial albañil', true), person(2, 'Miguel Torres', 'Ayudante'), person(3, 'Raúl Gómez', 'Ayudante')];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar lista' }).filter({ visible: true }).click();
 const day = (page: Page, name: string, label: string) => page.getByRole('group', { name }).getByRole('button', { name: label });
 

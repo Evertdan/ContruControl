@@ -1,12 +1,11 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible as violations } from './legible';
 
 const centro = { id: 's1', version: 1, name: 'Materiales del Centro', contact_name: 'Juan Martínez', phone: '7715550133', email: null, address: null, city: 'Pachuca, Hidalgo', notes: null, archived_at: null as string | null, categories: ['Cemento', 'Varilla'], credit_days: 15 };
 const detail = {
   ...centro, price_request: { message: 'Hola, Juan. ¿Me pasas tus precios de cemento y varilla de esta semana?' }, money: { purchases_cents: 156_000_00, owed_cents: 10_730_00, next_due_date: '2026-02-02' },
   orders: { count: 23, latest: [{ id: 'o1', folio: 'PED-2026-0045', status: 'partial', created_on: '2026-01-18', total_cents: 21_460_00 }] },
 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, role = 'admin') {
   const seesMoney = role !== 'resident';
@@ -34,6 +33,7 @@ test('the directory says what each one sells and what is owed, and is filtered',
   const server = await open(page, '/proveedores');
   await expect(page.getByText('$10,730.00').filter({ visible: true }).first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
+  await givesFocusBack(page, page.getByRole('button', { name: 'Filtrar' }));
   await page.getByRole('button', { name: 'Filtrar' }).click();
   await page.getByLabel('Les debo').check();
   await page.getByLabel('Qué venden').selectOption('Cemento');

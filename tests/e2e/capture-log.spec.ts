@@ -1,12 +1,11 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import sharp from 'sharp';
+import { legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const today = '2026-01-27';
 const attendance = (last: number, day_fraction: string) => ({ id: `50000000-0000-4000-8000-00000000000${last}`, project_id: garcia.id, work_date: today, employee_id: `20000000-0000-4000-8000-00000000000${last}`, name: `Persona ${last}`, category: 'Ayudante', pays_overtime: false, version: 1, is_paid: false, day_fraction, overtime_hours: '0', entry_time: null, exit_time: null, budget_category_id: null });
 const saved = { id: '60000000-0000-4000-8000-000000000001', version: 3, project_id: garcia.id, type: 'daily', log_date: today, weather: 'cloudy', workers_present: 4, status: 'draft', entries: [{ id: '70000000-0000-4000-8000-000000000001', kind: 'activity', description: 'Colado de zapatas', payload: { progress: '0.5', location: 'Eje A', result: 'advanced' }, version: 2, author: 'María Ruiz' }] };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar', exact: true }).filter({ visible: true }).click();
 type Sent = { version: number | null; weather: string | null; workers_present: number | null; type: string; entries: { description: string; version: number | null; payload: object }[]; removed: object[] };
 

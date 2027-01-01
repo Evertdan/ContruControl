@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const wall = { id: '20000000-0000-4000-8000-000000000001', name: 'Muro de block', category: 'Albañilería', unit: 'm²', cost_cents: 420_00, version: 1, archived_at: null, updated_at: '2026-01-20T16:00:00Z' };
 const slab = { ...wall, id: '20000000-0000-4000-8000-000000000002', name: 'Losa de concreto', category: 'Estructura', cost_cents: 1_150_00 };
@@ -10,7 +10,6 @@ async function enter(page: Page, role = 'manager') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route(/\/api\/concepts\?/, (route) => route.fulfill({ json: { data: [slab, wall], next_cursor: null } }));
 }
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const seen = (page: Page, role: 'button' | 'link', label: string) => page.getByRole(role, { name: label }).filter({ visible: true });
 
 test('a template is created with concepts of the catalog and its rules', async ({ page }) => {

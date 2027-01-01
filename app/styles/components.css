@@ -40,7 +40,7 @@ svg { flex: none; }
 .cc-btn--tertiary { background: transparent; color: var(--cc-link); }
 .cc-btn--tertiary:hover { text-decoration: underline; }
 .cc-btn--danger { background: var(--cc-error-text); color: var(--cc-surface); }
-.cc-btn--icon { width: 48px; padding: 0; background: transparent; }
+.cc-btn--icon { width: 48px; flex-shrink: 0; padding: 0; background: transparent; }
 .cc-btn:disabled { background: var(--cc-neutral-bg); color: var(--cc-neutral-text); border-color: transparent; cursor: not-allowed; }
 .cc-btn[aria-busy='true'] { background: var(--cc-neutral-bg); color: var(--cc-text); border-color: transparent; cursor: progress; }
 .cc-btn[aria-busy='true'] svg { animation: cc-spin 1.1s linear infinite; }
@@ -593,6 +593,9 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 .cc-day summary { min-height: 48px; padding: 0.75rem 0; color: var(--cc-link); font-weight: 600; cursor: pointer; }
 .cc-day__mark { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0.25rem 0.5rem; border: 0; border-radius: 6px; font: inherit; font-size: 0.875rem; font-weight: 600; }
 button.cc-day__mark { min-height: 48px; cursor: pointer; }
+/* On a phone the days of a person go one under the other, each one apart from the next. */
+.cc-table tr:has(button.cc-day__mark) { gap: var(--cc-space-2); }
+.cc-table tr:has(button.cc-day__mark) td:first-child { align-items: center; min-height: 48px; }
 .cc-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--cc-space-2); width: 100%; margin: 0; padding: 0; list-style: none; }
 .cc-photos img { display: block; width: 100%; aspect-ratio: 5 / 4; object-fit: cover; border-radius: var(--cc-radius-control); }
 /* Wider than the text around it: seven days of 48 px fit in a phone of 360. */

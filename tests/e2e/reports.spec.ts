@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible } from './legible';
 
 const report = {
   from: '2026-01-01', to: '2026-01-31', cash_in_cents: 485_000_00, cash_out_cents: 312_000_00, flow_cents: 173_000_00, advances_cents: 200_000_00,
@@ -42,7 +42,7 @@ test('the flow says where the money came from and went, and never calls it profi
   // Cost, profit and margin of the project without a budget.
   await expect(page.getByText('Sin presupuesto', { exact: true }).filter({ visible: true })).toHaveCount(3);
   await expect(page.getByRole('columnheader', { name: 'Contrato sin IVA' })).toHaveCount(1);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
   await expect.poll(() => asked.at(-1)).toEqual({ from: '2026-01-01', to: '2026-01-31', project_id: 'p1' });
   await page.getByRole('button', { name: 'Compartir PDF' }).filter({ visible: true }).click();
@@ -52,6 +52,7 @@ test('the flow says where the money came from and went, and never calls it profi
 
 test('a period without movements says it, and keeps the result of each project', async ({ page }) => {
   await open(page, '/reportes/flujo');
+  await givesFocusBack(page, page.getByRole('button', { name: 'Elegir periodo' }));
   await page.getByRole('button', { name: 'Elegir periodo' }).click();
   await page.getByLabel('Mes anterior').check();
   await page.getByRole('button', { name: 'Aplicar' }).click();
@@ -67,7 +68,7 @@ test('who does not see costs has no reports', async ({ page }) => {
 test('the account of a client is prepared with a note, without costs', async ({ page }) => {
   const { printed } = await open(page, '/reportes/clientes');
   await expect(page.getByText('$25,000.00').filter({ visible: true })).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Enviar estado de cuenta de Familia García' }).click();
   await page.getByLabel('Nota (opcional)').fill('Gracias por su confianza');
   await page.getByRole('button', { name: 'Preparar PDF' }).click();
@@ -87,7 +88,7 @@ test('the report of a project leaves without amounts unless they are added', asy
   await page.getByLabel('Incluir importes cobrados').check();
   await page.getByLabel('Incluir costos y utilidad').check();
   await expect(page.getByText('Solo para uso interno: no lo mandes al cliente.')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Compartir', exact: true }).click();
   await expect.poll(() => printed.at(-1)).toMatchObject({ with_collected: true, with_costs: true });
 });
@@ -114,7 +115,7 @@ test('a phone previews the report of the chosen project as the client will get i
   await expect(preview.getByRole('progressbar', { name: 'Cobrado' })).toHaveAttribute('aria-valuetext', '50%');
   await page.getByLabel('Nota de avance (opcional)').fill('Avanza el armado de la losa.');
   await expect(preview.getByText('Avanza el armado de la losa.')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 for (const [name, status, shown] of [['with its progress', 200, '38%'], ['when its progress does not load', 500, 'No pudimos cargar el avance']] as const) test(`the preview ${name} fits a narrow phone with letters twice as large`, async ({ page, isMobile }) => {

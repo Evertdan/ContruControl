@@ -108,7 +108,7 @@ function Spent({ parts, total }: { parts: Part[]; total: number }) {
         const [name, share] = [(expenseCategories as Record<string, string>)[category] ?? 'Otros', Math.round((total_cents / total) * 100)];
         return (
           <div key={category} className="cc-progress cc-progress--stacked">
-            <span className="cc-split"><span>{name}</span><strong>{money(total_cents)} · {share}%</strong></span>
+            <span className="cc-split cc-split--wrap"><span>{name}</span><strong>{money(total_cents)} · {share}%</strong></span>
             <progress aria-label={name} aria-valuetext={`${share}%`} max={100} value={Math.max(0, share)} />
           </div>
         );

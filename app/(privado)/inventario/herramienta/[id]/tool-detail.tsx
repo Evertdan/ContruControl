@@ -48,12 +48,12 @@ export function ToolDetail({ id }: { id: string }) {
                 <div><Badge {...stateOf(tool)}>{stateOf(tool).label}</Badge></div>
                 {/* The account is of the company, not of a project: who only reaches theirs cannot open it. */}
                 {tool.rental?.receivable_id && (permissions['income.read'][role] === 'organization'
-                  ? <Link href={`/finanzas/cobro/${tool.rental.receivable_id}`}>{tool.rental.pending_cents ? `Ver su cuenta: faltan ${money(tool.rental.pending_cents)}` : 'Ver su cuenta por cobrar'}</Link>
+                  ? <Link className="cc-link" href={`/finanzas/cobro/${tool.rental.receivable_id}`}>{tool.rental.pending_cents ? `Ver su cuenta: faltan ${money(tool.rental.pending_cents)}` : 'Ver su cuenta por cobrar'}</Link>
                   : <p className="cc-note">{tool.rental.pending_cents ? `Faltan ${money(tool.rental.pending_cents)} por cobrar.` : 'No falta nada por cobrar.'}</p>)}
               </section>
               {actions.body}
               {tool.rental && <Alert tone={tool.rental.is_late ? 'error' : 'info'}>{tool.rental.is_late ? 'Debió regresar' : 'Regresa'} el {formatDay(tool.rental.expected_return_on)}.</Alert>}
-              {isKept && canEdit && <Link href={`/inventario/herramienta/${id}/editar`}>Editar datos</Link>}
+              {isKept && canEdit && <Link className="cc-link" href={`/inventario/herramienta/${id}/editar`}>Editar datos</Link>}
             </div>
           </div>
           {actions.sheet}

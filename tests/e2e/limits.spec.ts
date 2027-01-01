@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const company = { name: 'Constructora de Prueba', tax_rate: '0.16', auto_approve_limit_cents: 2_000_00, manager_approve_limit_cents: 20_000_00, logo_file_id: 'logo', version: 4 };
 async function open(page: Page, role: string) {
@@ -14,7 +14,7 @@ const save = (page: Page) => page.getByRole('button', { name: 'Guardar límites'
 test('an Admin changes the limits, sees the result and learns what is wrong', async ({ page }) => {
   const saved = await open(page, 'admin');
   await expect(page.getByText('Más de $20,000.00')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByLabel('Sin autorización, hasta').fill('mucho');
   await save(page);
   await expect(page.getByText('Escribe un monto, por ejemplo 2,000.00.')).toBeVisible();

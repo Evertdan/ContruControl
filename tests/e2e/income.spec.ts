@@ -1,7 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar ingreso' }).click();
 const invalid = (fields: Record<string, string>) => ({ status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos del ingreso.', fields } } });
 const entry = (page: Page) => page.getByRole('link', { name: 'Registrar ingreso' }).filter({ visible: true });

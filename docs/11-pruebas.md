@@ -65,6 +65,8 @@ La lista completa está en [06](06-sincronizacion-offline.md#pruebas-obligatoria
 
 `npm run test:journeys` recorre los cinco en el navegador, con el servidor y PostgreSQL reales. En el 2, el modo avión es el del navegador; en un teléfono se comprueba en la prueba de campo.
 
+`tests/e2e/legible.ts` mide en cada pantalla y hoja abierta el contraste, el foco con teclado, el área táctil y el texto al 200 %. Toda pantalla nueva la usa en su prueba.
+
 ## Prueba de campo por release
 
 | Release | Prueba | Aprueba si |

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const truck = {
   id: 'q2', version: 1, archived_at: null, name: 'Camioneta Ford F-150', kind: 'vehicle', ownership: 'owned', status: 'failure', meter_unit: 'km', meter_value: '85000', next_maintenance_meter: '90000', monthly_hours: '0', maintenance_interval: '5000', fuel_liters_per_hour: '0',
@@ -38,7 +38,7 @@ test('a repair with a cost leaves one expense, and says that it waits to be appr
   await expect(page.getByLabel('Forma de pago')).toHaveCount(0);
   await page.getByLabel('Costo con IVA').fill('1,200');
   await page.getByLabel('Forma de pago').selectOption('Transferencia');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.getByText('Su costo quedó como el gasto GAS-2026-0009, que espera aprobación.')).toBeVisible();
   expect(server.sent[1]).toEqual({ resolution: 'Cambio de manguera', total_cents: 1_200_00, meter_value: '85010.5', payment_method: 'transfer', has_invoice: false, occurred_on: '2026-01-27' });
@@ -77,7 +77,7 @@ test('a failure has its own page, and it is repaired from the bottom of a phone'
   await expect(page.getByLabel('Qué se reparó')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Acción principal' }).getByRole('button', { name: 'Marcar reparada' })).toHaveCount(isMobile ? 1 : 0);
   await expect(page.getByRole('button', { name: 'Marcar reparada' })).toHaveCount(1);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 test('a resident sees the failure, but does not repair it', async ({ page }) => {

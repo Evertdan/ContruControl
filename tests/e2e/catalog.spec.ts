@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const slab = { id: '20000000-0000-4000-8000-000000000001', name: 'Firme de concreto 10 cm', category: 'Cimentación', unit: 'm²', cost_cents: 285_00, version: 3, archived_at: null, updated_at: '2026-01-20T16:00:00Z' };
 const wall = { ...slab, id: '20000000-0000-4000-8000-000000000002', name: 'Muro de block 15 cm', category: 'Albañilería', cost_cents: 1_420_50 };
@@ -10,7 +10,6 @@ async function open(page: Page, answer: (query: URLSearchParams) => object[], ro
   await page.goto('/cotizaciones/catalogo');
 }
 const seen = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('the catalog shows each cost, and finds a concept', async ({ page, isMobile }) => {
   await open(page, (query) => [slab, wall].filter(({ name }) => name.includes(query.get('q') ?? '')).filter(() => !query.get('archived')));

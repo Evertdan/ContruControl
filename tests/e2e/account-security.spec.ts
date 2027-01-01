@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { legible } from './legible';
 
 const [here, there] = [{ id: 'aqui', device: 'Chrome en Android', entered_at: new Date().toISOString(), is_this: true }, { id: 'otra', device: 'Chrome en Windows', entered_at: '2026-01-05T18:20:00Z', is_this: false }];
 
@@ -15,7 +15,7 @@ test('a person sees their sessions, closes another one and changes the password'
   const row = page.getByRole('listitem').filter({ hasText: 'Este dispositivo' });
   const [name, detail] = [(await row.locator('strong').boundingBox())!, (await row.locator('small').boundingBox())!];
   expect(detail.y).toBeGreaterThanOrEqual(name.y + name.height); // each one in its own line
-  const violations = async () => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+  const violations = () => legible(page);
   expect(await violations()).toEqual([]);
 
   await page.route('**/api/settings/security/sessions/otra', (route) => { items = [here]; return route.fulfill({ status: 204 }); });
@@ -56,7 +56,7 @@ test('an Admin is told to turn on the two steps, keeps the codes and turns them 
     state = method === 'PUT' ? { is_on: true, recovery_codes: 2 } : { is_on: false, recovery_codes: 0 };
     return route.fulfill({ status: 204 });
   });
-  const violations = async () => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+  const violations = () => legible(page);
   await page.goto('/ajustes/seguridad');
   const [advice, control] = [page.getByText(/Como Admin, tu cuenta abre/), page.getByRole('checkbox', { name: /Verificación en dos pasos/ })];
   await expect(advice).toBeVisible();

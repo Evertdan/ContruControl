@@ -31,7 +31,7 @@ export function ImportConcepts({ url, title, columns, template, onClose, onDone 
       {!report && (
         <>
           <FilePicker label="Elegir Excel o CSV" accept=".xlsx,.csv" hint={`Hasta 5 MB. Columnas: ${columns}.`} file={file} error={problem?.fields.file} disabled={busy} onPick={(one) => { forget(); setFile(one); }} />
-          <a href={template} download>Descargar plantilla de ejemplo</a>
+          <a className="cc-link" href={template} download>Descargar plantilla de ejemplo</a>
           <div className="cc-row">
             <Button variant="secondary" disabled={busy} onClick={onClose}>Cancelar</Button>
             <Button busy={busy} disabled={!file} onClick={review}>Revisar</Button>

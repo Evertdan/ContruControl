@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const item = { id: 'i1', product_id: 'p1', product_name: 'Cemento gris', unit: 'bulto', quantity: '50', received_quantity: '20', unit_price_cents: 185_00, total_cents: 9_250_00, budget_category: 'Obra negra' as string | null };
 const base = {
@@ -9,7 +9,6 @@ const base = {
   receptions: [{ id: 'r1', received_at: '2026-01-26T17:00:00Z', receiver: 'Luis Hernández', needs_review: true, notes: 'Traen el resto el viernes', files: [{ id: 'f1', name: 'remision.jpg', type: 'image/jpeg', status: 'ready' }], items: [{ id: 'x1', product_name: 'Cemento gris', unit: 'bulto', ok_quantity: '20', missing_quantity: '28', damaged_quantity: '2', reason: 'Bolsas rotas', excess_quantity: '0', excess_decision: null, excess_decider: null, excess_decided_at: null }] }],
   items: [item, { ...item, id: 'i2', product_id: 'p2', product_name: 'Grava 3/4', unit: 'm³', quantity: '5', received_quantity: '0', unit_price_cents: 450_00, total_cents: 2_250_00 }],
 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 /** The order without this delivery, the only one that it had, as the server gives it. */
 const voided = (order: typeof base, id: string, void_reason: string): typeof base => ({
   ...order, version: order.version + 1, status: 'approved', items: order.items.map((one) => ({ ...one, received_quantity: '0' })),

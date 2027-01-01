@@ -12,6 +12,7 @@ import { LoadMore } from '@/components/ui/load-more';
 import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList, useSettled } from '@/components/use-list';
+import { reveal } from '@/components/ui/reveal';
 import { permissions } from '@/core/shared/permissions';
 import { Thumb } from '../inventario/photos';
 import { type Equipment, meterOf, perHour, placeOf, states, type Status } from './equipment';
@@ -34,7 +35,7 @@ export function Fleet() {
   return (
     <Screen title="Equipos" subtitle={totals && (counted(totals) || undefined)} needs="equipment.read" action={add}>
       <TextField label="Buscar por nombre" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
-      <div className="cc-pills cc-pills--scroll" role="group" aria-label="Estado">
+      <div className="cc-pills cc-pills--scroll" onFocus={reveal} role="group" aria-label="Estado">
         {shown.map((one) => <button key={one.status} type="button" className="cc-pill" aria-pressed={status === one.status} onClick={() => setStatus(one.status)}>{one.label}</button>)}
       </div>
       {answer === undefined && <LoadingList label="Cargando los equipos" />}

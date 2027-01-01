@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const id = '30000000-0000-4000-8000-000000000001';
 const base = '40000000-0000-4000-8000-000000000001';
@@ -12,7 +12,6 @@ async function enter(page: Page, role = 'manager') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [id], limits: {} } } }));
 }
 const seen = (page: Page, text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 
 test('the budget shows what was spent and ordered by line, and opens the latest costs of one', async ({ page, isMobile }) => {
   await enter(page);

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const digger = {
   id: 'q1', version: 4, archived_at: null, name: 'Retroexcavadora', kind: 'machinery', ownership: 'owned', status: 'active', meter_unit: 'hours', meter_value: '2990', next_maintenance_meter: '3000', monthly_hours: '160', maintenance_interval: '500', fuel_liters_per_hour: '7',
@@ -35,7 +35,7 @@ test('the history brings together its work, fuel, failures and places, with what
   await expect(page.getByText('$9,100.00').filter({ visible: true })).toBeVisible();
   for (const text of ['200 L · Casa García', '8 h · Casa García', 'Fuga de aceite · Reparada: Cambio de manguera', 'Sin obra', 'Otra obra']) await expect(history.getByText(text).filter({ visible: true })).toBeVisible();
   await expect(history.getByRole('link', { name: 'GAS-2026-0008, por aprobar' })).toHaveAttribute('href', '/finanzas/t1');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await history.getByLabel('Mostrar').selectOption('Servicio');
   await expect.poll(() => asked.at(-1)).toBe('?type=maintenance');
   await expect(history.getByText('Aquí aparece lo que registres de este equipo.')).toBeVisible();
@@ -89,7 +89,7 @@ test('an admin voids the last use with a reason, and it stays marked in the hist
   const sheet = page.getByRole('dialog', { name: 'Anular uso' });
   await expect(sheet).toContainText('Se quitan $2,000.00 de los gastos de Casa García, y el contador vuelve a la lectura anterior. El registro queda en el historial con tu nombre y el motivo.');
   await expect(sheet).toContainText('El combustible no se anula: es un gasto aparte y se cancela en Finanzas.');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await sheet.getByRole('button', { name: 'Anular uso' }).click();
   await expect(sheet.getByText('Escribe el motivo, de al menos 3 letras.')).toBeVisible();
   await sheet.getByLabel('Motivo').fill('Se escribió mal el contador');
@@ -103,7 +103,7 @@ test('an admin voids the last use with a reason, and it stays marked in the hist
   // The new data take the place of the old ones.
   await expect(page.getByRole('region', { name: 'Resumen', includeHidden: true })).toHaveCount(1);
   await expect(page.getByText('2,500 h', { exact: true }).filter({ visible: true }).first()).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 test('when it can no longer be voided it says why, and only an admin is offered it', async ({ page }) => {

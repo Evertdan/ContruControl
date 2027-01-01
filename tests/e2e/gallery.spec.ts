@@ -1,13 +1,12 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import sharp from 'sharp';
+import { legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active', client_name: 'Familia García', location: 'Pachuca' };
 const categories = [{ id: '40000000-0000-4000-8000-000000000001', name: 'Estructura' }, { id: '40000000-0000-4000-8000-000000000002', name: 'Muros' }];
 const photo = (last: number, day: string, more = {}) => ({ id: `80000000-0000-4000-8000-00000000000${last}`, description: null, place: null, latitude: null, longitude: null, budget_category_id: null, category: null, day, taken_at: null, author: 'Luis Hernández', width: 5, height: 4, daily_log_id: null, ...more });
 const losa = photo(1, '2026-01-25', { description: 'Cimbra de losa', place: 'Segundo nivel', budget_category_id: categories[0]!.id, category: 'Estructura', taken_at: '2026-01-25T22:10:00Z', daily_log_id: '60000000-0000-4000-8000-000000000001', latitude: 20.1, longitude: -98.7 });
 const photos = [photo(2, '2026-01-26'), losa];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, role = 'resident') {
   const server = { status: 200, asked: [] as URLSearchParams[] };

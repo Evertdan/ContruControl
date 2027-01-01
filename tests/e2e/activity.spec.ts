@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible } from './legible';
 
 const now = Date.now();
 const event = (id: string, summary: string, changes: object = {}) => ({ id, at: new Date(now).toISOString(), author_id: 'maria', author: 'María Pérez', action: 'quote.create', entity_type: 'quote', entity_id: `record-${id}`, project_id: null, summary, ...changes });
@@ -30,7 +30,7 @@ test('the activity says who did what, by day, and is filtered by person and proj
   const row = page.getByRole('link', { name: /Envió la cotización/ });
   const [box, chevron] = await Promise.all([row.boundingBox(), row.locator('svg').boundingBox()]);
   expect(box!.x + box!.width - chevron!.x - chevron!.width, 'the arrow closes the row').toBeLessThan(24);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await expect(page.getByLabel('Persona').getByRole('option')).toHaveText(['Todas', 'Solo yo', 'María Pérez']);
   await page.getByLabel('Persona').selectOption('Solo yo');
   await expect(page.getByText('Creó un cliente')).toHaveCount(0);

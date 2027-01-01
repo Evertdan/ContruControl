@@ -1,10 +1,9 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const order = { id: 'o1', folio: 'PED-2026-0047' as string | null, status: 'pending_approval', supplier: 'Concretos Hidalgo', place_name: 'Casa García', required_date: '2026-02-02' as string | null, total_cents: 44_080_00 };
 const draft = { ...order, id: 'o2', folio: null, status: 'draft', supplier: 'Ferretería López', place_name: 'Bodega Norte', required_date: null, total_cents: 8_700_00 };
 const seen = (page: Page, text: string) => page.getByText(text).filter({ visible: true }).first();
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, { role = 'manager', orders = [order, draft], project = 'active' } = {}) {
   const asked: string[] = [];

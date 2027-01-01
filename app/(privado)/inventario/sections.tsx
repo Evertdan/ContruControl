@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useMember } from '@/components/navigation/member';
+import { reveal } from '@/components/ui/reveal';
 import { type Action, permissions } from '@/core/shared/permissions';
 
 const sections: { href: string; label: string; needs: Action }[] = [
@@ -14,7 +15,7 @@ export function Sections() {
   const path = usePathname();
   const { organization: { role } } = useMember();
   return (
-    <nav className="cc-tabs cc-sections" aria-label="Inventario">
+    <nav className="cc-tabs cc-sections" onFocus={reveal} aria-label="Inventario">
       {sections.filter(({ needs }) => permissions[needs][role]).map(({ href, label }) => <Link key={href} href={href} aria-current={path === href ? 'page' : undefined}>{label}</Link>)}
     </nav>
   );
