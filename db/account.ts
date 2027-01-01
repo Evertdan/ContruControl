@@ -113,6 +113,11 @@ export async function startErasing(tx: Transaction, id: string): Promise<void> {
   await tx.execute(sql`update organizations set erasure_started_at = coalesce(erasure_started_at, now()) where id = ${id}`);
 }
 
+/** The companies that asked to close. */
+export async function closingCompanies(db: Database): Promise<string[]> {
+  const { rows } = await db.execute<{ id: string }>(sql`select id from organizations where closure_requested_at is not null order by closure_requested_at`);
+  return rows.map(({ id }) => id);
+}
 /** The companies whose 30 days ended. Whether each one can be erased is asked apart. */
 export async function dueToErase(db: Database): Promise<string[]> {
   const { rows } = await db.execute<{ id: string }>(sql`select id from organizations where closure_requested_at <= now() - interval '30 days' order by closure_requested_at`);
