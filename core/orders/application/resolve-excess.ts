@@ -12,6 +12,7 @@ import { findOrganization } from '@/db/organizations';
 import { findPayable } from '@/db/payables';
 import { findProject } from '@/db/projects';
 import { accountOfReception, chargedOf, chargeExcess, findExcess, hasOtherDelivery, isExcessIdTaken, linesOfReception, lockAccounts, owedOf, oweReception, receptionsOf, removeExcess, reverseReception, saveExcessDecision, saveOrderStatus, waitingExcesses, type Excess } from '@/db/receptions';
+import { refreshCosts } from '@/db/stock';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
@@ -58,6 +59,8 @@ export async function resolveExcess(person: AuthContext, id: string, input: unkn
     }
     await saveExcessDecision(tx, excess, { id: asked.id, answer: asked.answer, userId });
     if (asked.answer === 'duplicate') what += await takeWhatFits(tx, person, order);
+    // What its account owes, or whether it counts, also says what the material costs.
+    if (asked.answer !== 'returned') await refreshCosts(tx, excess.reception_id);
     const isShort = (await orderItems(tx, id)).some((line) => dec(line.received_quantity) < dec(line.quantity));
     // Always, so whoever has the order open finds out.
     await saveOrderStatus(tx, id, order.status === 'received' && isShort ? 'partial' : order.status, order.status_reason);

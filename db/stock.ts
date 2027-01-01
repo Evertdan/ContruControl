@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import type { Value } from '@/core/shared/material-value';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
 import { isVoided } from './orders';
@@ -18,7 +19,7 @@ const levels = (reach: StockReach, of = sql`is not null`, low = false) => sql`
     join inventory_locations l on l.id = coalesce(s.location_id, n.location_id) left join projects p on p.id = l.project_id
   where (coalesce(s.quantity, 0) <> 0 or n.minimum_quantity is not null) ${low ? sql`and (s.quantity < 0 or coalesce(s.quantity, 0) <= n.minimum_quantity)` : sql``} and ${within(sql`l.project_id`, sql`l.id`, reach)}`;
 /** A debt of material is worth nothing: it only says that a movement is missing. */
-const worth = sql`round(greatest(v.quantity, 0) * m.last_cost_cents)`;
+const worth = sql`round(greatest(v.quantity, 0) * coalesce(m.last_subtotal_cents, m.last_cost_cents))`;
 
 type PlaceLevel = { location_id: string; name: string; kind: PlaceFields['kind']; quantity: string; minimum_quantity: string | null; status: 'negative' | 'low' | 'enough' };
 export type MaterialStock = { id: string; name: string; unit: string; category: string | null; quantity: string; value_cents: number; places: PlaceLevel[] };
@@ -97,11 +98,11 @@ export async function findMovement(tx: Transaction, id: string): Promise<(NewMov
     select id, type, material_id, from_location_id, to_location_id, trim_scale(quantity)::text as quantity, occurred_on::text as occurred_on, reason, budget_category_id, from_budget_category_id, trim_scale(counted_quantity)::text as counted_quantity, created_by from stock_movements where id = ${id}`);
   return rows[0];
 }
-/** Answers whether it could: the same id may be of another company, which nobody can see. */
-export async function insertMovement(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: NewMovement, unitCost: number): Promise<boolean> {
+/** Answers whether it could: the same id may be of another company, which nobody can see. The value is only of what somebody is charged for, when its VAT is known. */
+export async function insertMovement(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: NewMovement, unitCost: number, value?: Value): Promise<boolean> {
   const { rowCount } = await tx.execute(sql`
-    insert into stock_movements (id, organization_id, created_by, material_id, type, from_location_id, to_location_id, quantity, unit_cost_cents, occurred_on, reason, budget_category_id, from_budget_category_id, counted_quantity)
-    values (${one.id}, ${organizationId}, ${userId}, ${one.material_id}, ${one.type}, ${one.from_location_id}, ${one.to_location_id}, ${one.quantity}::numeric, ${unitCost}, ${one.occurred_on}, ${one.reason}, ${one.budget_category_id}, ${one.from_budget_category_id}, ${one.counted_quantity}::numeric) on conflict (id) do nothing`);
+    insert into stock_movements (id, organization_id, created_by, material_id, type, from_location_id, to_location_id, quantity, unit_cost_cents, occurred_on, reason, budget_category_id, from_budget_category_id, counted_quantity, subtotal_cents, total_cents)
+    values (${one.id}, ${organizationId}, ${userId}, ${one.material_id}, ${one.type}, ${one.from_location_id}, ${one.to_location_id}, ${one.quantity}::numeric, ${unitCost}, ${one.occurred_on}, ${one.reason}, ${one.budget_category_id}, ${one.from_budget_category_id}, ${one.counted_quantity}::numeric, ${value?.subtotal ?? null}, ${value?.total ?? null}) on conflict (id) do nothing`);
   return rowCount === 1;
 }
 /** How far what was counted is from what the movements say. */
@@ -139,3 +140,20 @@ export async function materialsOfProjects(tx: Transaction, projectIds: string[])
 /** The phones keep the stock with the material, and what moved it is logged apart. */
 export const changeMaterial = async (tx: Transaction, organizationId: string, id: string): Promise<void> =>
   void (await tx.execute(sql`insert into change_log (organization_id, entity_type, entity_id, operation) values (${organizationId}, 'material', ${id}, 'upsert')`));
+/**
+ * Leaves the materials of a delivery at what the last one that counts says: its price, with the VAT that the valid payments of a warehouse lost, as a part of the VAT of its account.
+ * It is calculated from what is saved, so it does not matter in which order things happen, nor how many times. What already left keeps what it was charged.
+ * Only a delivery that is new tells the VAT of a material of before. The accounts are always locked before the materials.
+ */
+export async function refreshCosts(tx: Transaction, delivery: string | Column, isNew = false): Promise<void> {
+  const reception = typeof delivery === 'string' ? sql`${delivery}::uuid` : delivery;
+  const some = sql`select s.material_id from stock_movements s join reception_items i on i.id = s.reception_item_id where i.reception_id = ${reception}`;
+  await tx.execute(sql`select 1 from materials where id in (${some}) order by id for update`);
+  await tx.execute(sql`
+    update materials m set last_cost_cents = n.price, last_subtotal_cents = n.price + n.tax * n.lost, last_total_cents = n.price + n.tax
+    from (select distinct on (s.material_id) s.material_id, r.id as reception_id, s.unit_cost_cents as price, s.unit_cost_cents * d.tax_rate as tax,
+        least(coalesce((select sum(p.lost_tax_cents) from payable_payments p where p.payable_id = a.id and p.cancelled_at is null) / nullif(a.tax_cents, 0), 0), 1) as lost
+      from stock_movements s join reception_items i on i.id = s.reception_item_id join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id left join payables a on a.reception_id = r.id
+      where s.material_id in (${some}) and not ${isVoided(sql`r.id`)} order by s.material_id, r.received_at desc, r.created_at desc, o.position desc, o.id) n
+    where m.id = n.material_id and ${isNew ? sql`(m.last_total_cents is not null or n.reception_id = ${reception})` : sql`m.last_total_cents is not null`}`);
+}

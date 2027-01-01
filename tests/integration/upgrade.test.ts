@@ -85,8 +85,20 @@ test('the newest migration runs on the previous version and keeps its data', { t
     expect(await applied()).toBe(44);
     const workers = async () => (await client.query('select * from employees order by id')).rows;
     const workersBefore = await workers();
+    // Before 0045, nobody kept the VAT of a material.
+    await upTo(45);
+    expect(await applied()).toBe(45);
+    const material = randomUUID();
+    await client.query("insert into materials (id, organization_id, created_by, name, unit, last_cost_cents) values ($2, $1, 'user', 'Cemento', 'bulto', 18500)", [org, material]);
+    await client.query("insert into stock_movements (id, organization_id, created_by, material_id, type, to_location_id, quantity, unit_cost_cents, occurred_on, reason) values ($2, $1, 'user', $2, 'adjustment', $3, 10, 18500, '2026-01-10', 'Existencia inicial')", [org, material, place]);
+    const stored = async () => (await client.query('select to_jsonb(m) as material, to_jsonb(s) as movement from materials m join stock_movements s on s.material_id = m.id')).rows;
+    const storedBefore = await stored();
     await applyMigrations(url);
     expect((await client.query('select (select count(*)::int from payroll_item_days) as days, payroll_item_id from attendance')).rows).toEqual([{ days: 0, payroll_item_id: item }]);
+    expect((await client.query("select column_default, is_nullable from information_schema.columns where table_name = 'payable_payments' and column_name = 'lost_tax_cents'")).rows).toEqual([{ column_default: '0', is_nullable: 'NO' }]);
+    // Its cost is the same, and its VAT is not guessed.
+    const [{ material: kept, movement }] = storedBefore;
+    expect(await stored()).toEqual([{ material: { ...kept, last_subtotal_cents: null, last_total_cents: null }, movement: { ...movement, subtotal_cents: null, total_cents: null, is_tax_included: null } }]);
     // Nobody guesses the lines of the receipts of before.
     expect([await receipts(), (await client.query('select 1 from payroll_item_lines')).rows]).toEqual([receiptsBefore, []]);
     expect(await applied()).toBe(journal.entries.length);

@@ -19,6 +19,8 @@ export function divRound(a: bigint, b: bigint): bigint {
 }
 
 export const mul = (cents: bigint, factor: string): bigint => divRound(cents * dec(factor), SCALE);
+/** The same with a unit price that has fractions of a cent: only the result is rounded. */
+export const mulUnit = (unitCents: string, quantity: string): bigint => divRound(dec(unitCents) * dec(quantity), SCALE * SCALE);
 
 const sum = (values: bigint[]): bigint => values.reduce((a, b) => a + b, 0n);
 const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);

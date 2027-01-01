@@ -31,9 +31,17 @@ test('a material is added with what there is, its cost, its minimum and a photo'
   await expect(question).toHaveCount(0);
   await page.getByLabel('Está en').selectOption('Casa García');
   await question.getByLabel('No').check();
+  const tax = page.getByRole('group', { name: '¿El costo unitario incluye IVA?' });
   await page.getByLabel('Cantidad').fill('12,5');
   await page.getByLabel('Costo unitario').fill('185');
   await page.getByLabel('Mínimo').fill('2,5');
+  // Nothing is chosen for the person, and without an answer nothing is sent.
+  await expect(tax.getByRole('radio', { checked: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Guardar material' }).click();
+  await expect(tax.getByRole('alert')).toHaveText('Di si el costo incluye IVA.');
+  expect(server.sent).toEqual([]);
+  await tax.getByLabel('Sí, ya lo incluye').check();
+  await expect(tax.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Guardar material' }).click();
   await expect(page.getByText('Escribe la unidad.')).toBeVisible();
   await expect(question.getByRole('alert')).toHaveText('Di si ya está.');
@@ -44,7 +52,7 @@ test('a material is added with what there is, its cost, its minimum and a photo'
   await page.getByRole('button', { name: 'Guardar material' }).click();
   await expect(page.getByText('Material guardado')).toBeVisible();
   const { body } = server.sent.at(-1)!;
-  expect(body).toEqual({ id: expect.any(String), name: 'Cemento gris 50 kg', unit: 'bultos', category: '', start: { location_id: garcia, quantity: '12.5', unit_cost_cents: 185_00, minimum_quantity: '2.5', is_in_costs: false } });
+  expect(body).toEqual({ id: expect.any(String), name: 'Cemento gris 50 kg', unit: 'bultos', category: '', start: { location_id: garcia, quantity: '12.5', unit_cost_cents: 185_00, minimum_quantity: '2.5', is_in_costs: false, is_tax_included: true } });
   // It keeps its own height, after the block of the photos.
   const [button, photos] = [await page.getByRole('link', { name: 'Ver material' }).boundingBox(), await page.getByRole('region', { name: 'Fotos' }).boundingBox()];
   expect(button!.height).toBeLessThan(60);

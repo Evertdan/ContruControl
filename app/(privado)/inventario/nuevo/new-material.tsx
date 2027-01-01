@@ -36,14 +36,17 @@ function Form({ sending: { busy, problem, send }, onSaved }: { sending: ReturnTy
   const places = useOwnPlaces();
   const [place, setPlace] = useState('');
   const [wrong, setWrong] = useState<string>();
+  const [unanswered, setUnanswered] = useState(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const { name, unit, category, quantity, cost, minimum, paid } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
+    const { name, unit, category, quantity, cost, minimum, paid, tax } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
     const cents = cost ? centsOf(cost) : 0;
+    const isUnanswered = Boolean(place && cents && !tax);
     setWrong(cents === undefined ? 'Escribe el costo con números.' : undefined);
-    if (cents === undefined) return;
-    const start = place ? { location_id: place, quantity: numberText(quantity ?? '') || '0', unit_cost_cents: cents, minimum_quantity: numberText(minimum ?? '') || null, is_in_costs: paid ? paid === 'yes' : null } : null;
+    setUnanswered(isUnanswered);
+    if (cents === undefined || isUnanswered) return;
+    const start = place ? { location_id: place, quantity: numberText(quantity ?? '') || '0', unit_cost_cents: cents, minimum_quantity: numberText(minimum ?? '') || null, is_in_costs: paid ? paid === 'yes' : null, is_tax_included: cents ? tax === 'yes' : null } : null;
     if (await send('POST', '/api/materials', { id, name, unit, category, start })) onSaved({ id, name: name! });
   }
   const { fields = {} } = problem ?? {};
@@ -66,6 +69,16 @@ function Form({ sending: { busy, problem, send }, onSaved }: { sending: ReturnTy
           <TextField label="Cantidad" name="quantity" inputMode="decimal" autoComplete="off" error={of('quantity')} />
           <TextField label="Costo unitario" name="cost" inputMode="decimal" autoComplete="off" error={wrong ?? of('unit_cost_cents')} />
         </div>
+      )}
+      {place && (
+        <fieldset className="cc-choices">
+          <legend>¿El costo unitario incluye IVA?</legend>
+          <div className="cc-options cc-options--two">
+            <label className="cc-choice"><input type="radio" name="tax" value="yes" onChange={() => setUnanswered(false)} />Sí, ya lo incluye</label>
+            <label className="cc-choice"><input type="radio" name="tax" value="no" onChange={() => setUnanswered(false)} />No, es sin IVA</label>
+          </div>
+          {unanswered && <p className="cc-field__error" role="alert">Di si el costo incluye IVA.</p>}
+        </fieldset>
       )}
       {kind === 'project' && (
         <fieldset className="cc-choices">

@@ -179,6 +179,7 @@ export function requiredApprover(amount: bigint, otherToday: bigint, autoLimit: 
 | Costo de un gasto | $1,160 con factura y transferencia, obra con 16 % | Carga $1,000 a la obra |
 | Costo en obra exenta | $1,160 con factura y transferencia | Carga $1,160 |
 | Costo sin factura | $1,160 | Carga $1,160 |
+| Bodega a obra exenta | 10 bultos de $185 más IVA | Carga $2,146; a una General, $1,850 |
 | Costo pagado en efectivo | $3,480 con factura | Carga $3,480; con $2,000 exactos cargaría $1,724.14 |
 | Combustible en efectivo | $580 con factura | Carga $580 |
 | Pago a proveedor en efectivo | Cuenta de $2,320 con factura; $1,000 en efectivo y $1,320 por transferencia | Al recibir carga $2,000; el pago en efectivo suma $137.93 |
@@ -274,8 +275,11 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - Lo que llega de más de un pedido no se debe ni se carga hasta que alguien confirma que sí llegó. Entonces se suma cantidad × precio del pedido a la cuenta por pagar de esa entrega, con su IVA, y a la partida del renglón, con la fecha de la entrega.
 - Una entrega anulada por estar registrada dos veces no cuenta: ni en lo recibido, ni en lo que se debe, ni en lo comprometido. Su costo se compensa con un `reversal` por renglón. Lo que llega después se cobra como si nunca se hubiera registrado.
 - Lo que estaba de más en otra entrega y, al anular, cabe **entero** en su renglón se debe y se carga como material pedido, sin límite del gerente: el pedido ya estaba autorizado. Una entrega se toma solo si cabe todo lo que tiene por decidir, y primero la que llegó antes. Si algo no cabe, toda espera respuesta; si llegó, se carga completo y solo lo que pasa del pedido cuenta para el límite.
-- Lo que sale de una obra se le devuelve al último costo, en negativo. La partida de donde sale es opcional: se sugiere la última donde se cargó ese material en esa obra. Sin ella queda en «Sin partida».
-- Al capturar la existencia inicial en una obra se pregunta «¿Este material ya está en los gastos de la obra?». Si ya está, no se cobra otra vez; si no, se carga cantidad × costo unitario en «Sin partida», y el costo no puede ser cero. En una bodega no se pregunta.
+- El material guarda el IVA de su última compra. Al trasladarlo, una obra **Exenta** carga el total y una General, el subtotal. Si su costo se registró antes de esta regla, no se sabe su IVA: se carga sin él, y nada de lo anterior cambia.
+- Al escribir a mano el costo de la existencia inicial se pregunta «¿El costo unitario incluye IVA?». Con «sí», una obra Exenta carga lo escrito y una General le quita el IVA; con «no», la Exenta le suma el IVA con la tasa de la empresa.
+- Lo que sale de una obra se le devuelve al último costo, en negativo; a una Exenta, con su IVA.
+- La partida de donde sale es opcional: se sugiere la última donde se cargó ese material en esa obra. Sin ella queda en «Sin partida».
+- Al capturar la existencia inicial en una obra se pregunta «¿Este material ya está en los gastos de la obra?». Si ya está, no se cobra otra vez; si no, se carga cantidad × costo unitario en «Sin partida», con IVA o sin él según la obra, y el costo no puede ser cero. En una bodega no se pregunta.
 
 ### Equipo
 

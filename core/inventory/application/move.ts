@@ -1,13 +1,13 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
+import { chargedTo, valueOf } from '@/core/shared/material-value';
 import { measure } from '@/core/shared/measure';
-import { mul } from '@/core/shared/money';
 import { authorize } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { categories } from '@/db/budget';
 import { database, type Database } from '@/db/client';
-import { materials, type Material } from '@/db/materials';
+import { lastCostOf, materials, type Material } from '@/db/materials';
 import type { Place } from '@/db/places';
 import { findProject, type SavedProject } from '@/db/projects';
 import { findRecord, findRecords } from '@/db/records';
@@ -62,6 +62,7 @@ const summaryOf = (asked: Asked, { quantity: count }: NewMovement, { name, unit 
 /**
  * Moves, uses or counts material. It is saved even if the stock ends below zero: the material already moved, and
  * the manager is told. A project pays for what comes to it from outside, once: using it there costs nothing more.
+ * An exempt project also pays its VAT.
  */
 export async function moveMaterial(person: AuthContext, input: unknown, db: Database = database()) {
   authorize(person, 'inventory.move');
@@ -98,11 +99,14 @@ export async function moveMaterial(person: AuthContext, input: unknown, db: Data
     const origin = asked.type === 'transfer' ? asked.from_budget_category_id : null;
     if (origin && (!from.project_id || (await findRecords(tx, categories, [origin]))[0]?.project_id !== from.project_id)) throw wrong('from_budget_category_id', 'Elige una partida de la obra de donde sale.');
     const saved = await detail(tx, asked, day);
-    if (!(await insertMovement(tx, person, saved, material.last_cost_cents))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese movimiento ya se guardó con otros datos.');
+    const { subtotal, total } = await lastCostOf(tx, material.id);
+    const last = { subtotal, total: total ?? subtotal };
+    const giver = from.project_id ? projects.get(from.project_id) : undefined;
+    const value = valueOf(last, saved.quantity);
+    if (!(await insertMovement(tx, person, saved, material.last_cost_cents, to && total !== null ? value : undefined))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese movimiento ya se guardó con otros datos.');
     if (to) {
-      const cents = mul(BigInt(material.last_cost_cents), saved.quantity);
-      if (from.project_id) await chargeMovement(tx, person, asked.id, { project_id: from.project_id, budget_category_id: origin ?? (to.project_id ? null : category), cents: -cents, day });
-      if (to.project_id) await chargeMovement(tx, person, asked.id, { project_id: to.project_id, budget_category_id: category, cents, day });
+      if (giver) await chargeMovement(tx, person, asked.id, { project_id: giver.id, budget_category_id: origin ?? (to.project_id ? null : category), cents: -chargedTo(giver.tax_kind, value), day });
+      if (target) await chargeMovement(tx, person, asked.id, { project_id: target.id, budget_category_id: category, cents: chargedTo(target.tax_kind, value), day });
     }
     const log = (projectId: string | null, summary: string) => recordChange(tx, { organizationId, userId, projectId: projectId ?? undefined, action, entityType: 'stock_movement', entityId: asked.id, summary });
     // Each project has its own line, because who reads one may not see the other.
