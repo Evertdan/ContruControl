@@ -90,7 +90,7 @@ const start = (page: Page) => page.evaluate(async (who) => {
   const states: string[] = [];
   Object.assign(globalThis, { states, syncing: offline.startSync(store, (state) => states.push(state)) });
 }, ana);
-const state = (page: Page) => expect.poll(() => page.evaluate(() => (globalThis as unknown as { states: string[] }).states.at(-1)), { timeout: 10_000 });
+const state = (page: Page) => expect.poll(() => page.evaluate(() => (globalThis as unknown as { states: string[] }).states.at(-1)));
 const again = (page: Page) => page.evaluate(() => (globalThis as unknown as { syncing: { now: () => void } }).syncing.now());
 const photos = (page: Page) => page.evaluate(async (who) => {
   const store = await offline.LocalStore.open(who);
@@ -173,7 +173,7 @@ test('a new capture goes before the next photo', async ({ page }) => {
     await route.fulfill({ status: 200 });
   };
   await start(page);
-  await expect.poll(() => server.log.filter((one) => one === 'complete').length, { timeout: 10_000 }).toBe(2);
+  await expect.poll(() => server.log.filter((one) => one === 'complete').length).toBe(2);
   expect(server.log.map((one) => one.split(' ')[0] + (one.startsWith('record') ? one.slice(6) : ''))).toEqual(['record one', 'ask', 'put', 'complete', 'record two', 'ask', 'put', 'complete']);
 });
 

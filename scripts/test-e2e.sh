@@ -12,7 +12,7 @@ E2E_PORT=$(free_port)
 export E2E_PORT
 # Other tests of this computer create and remove Docker networks, and each change would cut the requests
 # of a browser that sees them. This one has its own, and reaches the server through the tests.
-id=$(docker run -d --init -p "127.0.0.1:$port:3000" --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+id=$(docker run -d --init -p "127.0.0.1:$port:3000" --ipc host --tmpfs /tmp:exec,mode=1777 --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/node_modules:/work/node_modules:ro" -w /work "mcr.microsoft.com/playwright:v$version-noble" \
   node node_modules/playwright/cli.js run-server --host 0.0.0.0 --port 3000)
 trap 'docker rm -f "$id" >/dev/null' EXIT

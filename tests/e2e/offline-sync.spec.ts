@@ -49,7 +49,7 @@ const start = (page: Page) => page.evaluate(async (who) => {
   const states: string[] = [];
   Object.assign(globalThis, { states, syncing: offline.startSync(store, (state) => states.push(state)) });
 }, ana);
-const state = (page: Page) => expect.poll(() => page.evaluate(() => (globalThis as unknown as { states: string[] }).states.at(-1)), { timeout: 10_000 });
+const state = (page: Page) => expect.poll(() => page.evaluate(() => (globalThis as unknown as { states: string[] }).states.at(-1)));
 const again = (page: Page) => page.evaluate(() => (globalThis as unknown as { syncing: { now: () => void } }).syncing.now());
 const phone = (page: Page) => page.evaluate(async (who) => {
   const store = await offline.LocalStore.open(who);

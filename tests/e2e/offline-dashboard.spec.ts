@@ -90,3 +90,16 @@ test('what was asked ahead is kept without asking again, unless it failed, is of
   for (const other of [null, { ...start, user_id: 'luis' }, { ...start, organization_id: 'two' }]) expect(await loadAhead(other)).toEqual(['asked', true]);
   expect(asked).toBe(3);
 });
+
+test('the start is shown although the phone has no room to keep it', async ({ page }) => {
+  await openPhone(page);
+  await serve(page, 200, start);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...one) {
+      if (one[1] === 'dashboard') throw new DOMException('No room', 'QuotaExceededError');
+      return put.apply(this, one);
+    };
+  });
+  expect(await load(page)).toEqual({ data: start, isSaved: false });
+});

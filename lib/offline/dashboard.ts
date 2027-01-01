@@ -16,11 +16,12 @@ export async function loadDashboard<T extends Dashboard>(store: LocalStore, quer
   const asked = String(new URLSearchParams(query));
   const isStart = asked === '';
   const signal = AbortSignal.timeout(15_000);
-  let before = await readRestarts(store);
+  let before: number | undefined;
   let data: T;
   const first = await Promise.race([ahead, new Promise<undefined>((resolve) => { signal.addEventListener('abort', () => resolve(undefined)); })]);
   if (first && isOwn(store.account, first.data)) ({ restarts: before, data } = first);
   else {
+    before = await readRestarts(store);
     let answer: Response;
     try {
       answer = await fetch(`/api/dashboard${isStart ? '' : `?${asked}`}`, { cache: 'no-store', signal });
@@ -34,7 +35,8 @@ export async function loadDashboard<T extends Dashboard>(store: LocalStore, quer
     if (!answer.ok || !isOwn(store.account, data)) return undefined;
   }
   // If the access changed while the answer was on its way, it may have what this person no longer sees.
-  if (isStart) await store.write(['meta'], async (stores) => { if ((await request(stores('meta').get('restarts'))) === before) await request(stores('meta').put(data, key)); });
+  // Nobody waits for the phone to write it, which takes long in a busy one: what reads it later waits for this by itself. Without room, it is only not kept.
+  if (isStart) store.write(['meta'], async (stores) => { if ((await request(stores('meta').get('restarts'))) === before) await request(stores('meta').put(data, key)); }).catch(() => {});
   return { data, isSaved: false };
 }
 
