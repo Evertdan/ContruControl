@@ -2281,6 +2281,7 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
   - [Contratar Constructora](maquetado/png/web/WebPlanPago.png) `web/WebPlanPago`: Contratación; solo con tarjeta
 - **Rutas**
   - `POST /api/settings/subscription/checkout`: Contratar o cambiar plan.
+  - `POST /api/settings/subscription/refresh`: Consultar al proveedor si se perdió un aviso.
   - `POST /api/webhooks/billing`: Webhook con firma e idempotencia.
 - **Tablas**
   - `subscription_consents`: Permiso para el cobro de cada mes.

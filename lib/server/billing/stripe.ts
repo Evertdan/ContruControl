@@ -88,7 +88,7 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
         mode: 'subscription', customer: customerId, client_reference_id: id, locale: 'es-419', 'allowed_payment_method_types[0]': 'card',
         'line_items[0][price]': await priceId(offer), 'line_items[0][quantity]': 1, 'subscription_data[metadata][organization_id]': organizationId,
         ...(firstChargeAt && { 'subscription_data[trial_end]': Math.floor(Date.parse(firstChargeAt) / 1000) }),
-        success_url: `${appUrl}/ajustes/plan?pago=listo`, cancel_url: `${appUrl}/ajustes/plan`,
+        success_url: `${appUrl}/ajustes/plan?pago=listo`, cancel_url: `${appUrl}/ajustes/plan?pago=sin-terminar`,
       }, `checkout:${id}`);
       return { ...z.object({ id: z.string(), url: z.url({ protocol: /^https$/ }) }).parse(made), subscriptionId: null };
     },
