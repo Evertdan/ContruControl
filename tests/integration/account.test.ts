@@ -139,7 +139,7 @@ test('a copy that is no longer kept says so, and does not count for today', asyn
   expect(await (await LAST(new Request('https://app.test/'))).json()).toMatchObject({ copy: { status: 'expired', parts: [] }, left_today: 3 });
 });
 
-const close = async (name: string) => { const answer = await CLOSE(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ name }) })); return { status: answer.status, body: await answer.json() }; };
+const close = async (name: string, more: object = { has_downloaded: true }) => { const answer = await CLOSE(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ name, ...more }) })); return { status: answer.status, body: await answer.json() }; };
 const keep = async () => { const answer = await KEEP(new Request('https://app.test/', { method: 'POST' })); return { status: answer.status, body: await answer.json() }; };
 // Only the owner of the tables can move the date.
 const owner = createDatabase(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
@@ -171,7 +171,7 @@ test('closing is confirmed with the name, says its date, and can be undone for 3
   await eraseClosedAccounts();
   expect(await exists(company.id)).toBe(true);
   expect([await keep(), await keep()]).toEqual([{ status: 200, body: { closes_at: null } }, { status: 200, body: { closes_at: null } }]);
-  expect((await run(sql`select summary from audit_log where action = 'organization.close' order by created_at`)).map((one) => one.summary)).toEqual(['Pidió cerrar la cuenta. En 30 días se borran todos los datos.', 'Canceló el cierre de la cuenta.']);
+  expect((await run(sql`select summary from audit_log where action = 'organization.close' order by created_at`)).map((one) => one.summary)).toEqual(['Pidió cerrar la cuenta y confirmó que ya descargó lo que debe conservar. En 30 días se borran todos los datos.', 'Canceló el cierre de la cuenta.']);
   await goBack(31);
   // While nothing is erased, there is still something to keep.
   await eraseClosedAccounts();
@@ -250,6 +250,15 @@ test('erasing a company does not stop the others from saving, and nobody can pre
   company = other;
   await backdate(31, db);
   expect(await reason(run(sql`select erase_organization(${other.id})`))).toBe('CLOSURE_NOT_DUE');
+});
+
+test('closing needs the word of the person that they downloaded what they must keep', async () => {
+  for (const more of [{}, { has_downloaded: false }]) {
+    const { status, body } = await close('Constructora ficticia', more);
+    expect([status, Object.keys(body.error.fields)]).toEqual([422, ['has_downloaded']]);
+  }
+  expect((await (await PLAN(new Request('https://app.test/'))).json()).closes_at).toBeNull();
+  expect((await close('Constructora ficticia')).status).toBe(200);
 });
 
 test('the admins are told when closing, 7 days before and 1 day before, once each, until it is cancelled', async () => {

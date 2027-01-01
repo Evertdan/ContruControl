@@ -13,7 +13,8 @@ import { withContext } from '@/lib/server/log';
 import { reportError } from '@/lib/server/monitor';
 
 const help = 'Escribe el nombre de la empresa como aparece en tu cuenta.';
-const input = z.strictObject({ name: z.string(help).trim() });
+const unsure = 'Confirma que ya descargaste lo que debes conservar.';
+const input = z.strictObject({ name: z.string(help).trim(), has_downloaded: z.literal(true, unsure) });
 const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
 export type ClosingDate = { closes_at: string | null };
 
@@ -27,7 +28,7 @@ export async function closeAccount(person: AuthContext, asked: unknown, db: Data
     if (plain(name) !== plain(company.name)) throw new AppError('VALIDATION_FAILED', 'Confirma el cierre de la cuenta.', { name: help });
     if (company.closes_at) return { closes_at: company.closes_at };
     await setClosing(tx, organizationId, userId);
-    await recordChange(tx, { organizationId, userId, action: 'organization.close', entityType: 'organization', entityId: organizationId, summary: `Pidió cerrar la cuenta. En ${closingDays} días se borran todos los datos.` });
+    await recordChange(tx, { organizationId, userId, action: 'organization.close', entityType: 'organization', entityId: organizationId, summary: `Pidió cerrar la cuenta y confirmó que ya descargó lo que debe conservar. En ${closingDays} días se borran todos los datos.` });
     return { closes_at: (await findClosing(tx, organizationId)).closes_at };
   });
   await watchAll(db, [organizationId]); // tells the admins now; if it fails, the next round does

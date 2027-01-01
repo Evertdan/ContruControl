@@ -3115,6 +3115,13 @@ Depende de: CC-1403. **Riesgo alto.**
 - **Tablas**
   - `closed_accounts`: La constancia de cada borrado.
 
+**PR 5. Pantalla para cerrar la cuenta**
+
+- **Pantallas y ventanas**
+  - `/ajustes/cuenta/cerrar`: Qué se borra, qué se debe conservar, la copia y la confirmación. Sin maquetado.
+- **Reglas y pruebas**
+  - Aviso sobre todas las pantallas mientras el cierre está pendiente, y cancelarlo.
+
 ### CC-1406 · Validar el producto con uso diario
 
 Depende de: CC-1404, CC-1405.
