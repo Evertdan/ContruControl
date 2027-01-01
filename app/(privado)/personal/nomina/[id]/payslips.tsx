@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { DataTable } from '@/components/ui/table';
+import { workedHolidays } from '@/core/people/domain/attendance';
 import { differenceName } from '@/core/people/domain/receipt';
 import { formatDay } from '@/core/shared/dates';
 import { initials } from '../../worker';
@@ -18,8 +19,10 @@ function StateOf({ slip: { missing_days, signed_at, paid_at }, status }: { slip:
 }
 
 /** `1 festivo, 1 festivo trabajado`. */
-const holidaysOf = ({ holidays }: Payslip) =>
-  holidays ? [[holidays.unworked, ''], [holidays.worked, ' trabajado']].filter(([count]) => Number(count) > 0).map(([count, more]) => (Number(count) === 1 ? `1 festivo${more}` : `${count} festivos${more && `${more}s`}`)) : [];
+const holidaysOf = ({ holidays }: Payslip) => {
+  const [unworked, worked] = [Number(holidays?.unworked ?? 0), Number(holidays?.worked ?? 0)];
+  return [unworked > 0 && (unworked === 1 ? '1 festivo' : `${unworked} festivos`), worked > 0 && workedHolidays(String(worked)).toLowerCase()].filter((part) => part !== false);
+};
 
 /** `12 días, 1 medio, 1 festivo, 6 h extra`. */
 function workedOf(slip: Payslip, { full_days, half_days, overtime_hours }: NonNullable<Payslip['pay']>) {
@@ -91,7 +94,7 @@ export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
             { key: 'name', header: 'Nombre', cell: (one) => <>{one.id ? <Link href={`/personal/nomina/recibo/${one.id}`}>{one.name}</Link> : one.name}<span className="cc-note cc-block">{one.category}</span>{notesOf(one)}</> },
             { key: 'days', header: 'Días', numeric: true, cell: (one) => count(one, 'full_days') },
             { key: 'half', header: 'Medios', numeric: true, cell: (one) => count(one, 'half_days') },
-            ...(hasHolidays ? [{ key: 'holidays', header: 'Festivos', cell: (one: Payslip) => holidaysOf(one).join(', ') || '–' }] : []),
+            ...(hasHolidays ? [{ key: 'holidays', header: 'Festivos', cell: (one: Payslip) => holidaysOf(one).join(', ').replace(/^m/, 'M') || '–' }] : []),
             { key: 'extra', header: 'H. extra', numeric: true, cell: (one) => count(one, 'overtime_hours') },
             { key: 'advances', header: 'Adelantos', numeric: true, cell: advanceOf },
             { key: 'net', header: 'A pagar', numeric: true, total: money(payroll.net_cents), cell: ({ pay }) => (pay ? <strong>{money(pay.net_cents)}</strong> : 'Sin calcular') },

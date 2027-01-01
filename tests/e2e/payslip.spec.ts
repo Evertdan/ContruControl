@@ -94,7 +94,7 @@ test('a receipt of a cancelled period, and one for the manager, are only read', 
 
 test('a holiday has its name in the lines and in the days', async ({ page }) => {
   await open(page, { lines: [{ kind: 'holiday', quantity: '1', rate_cents: 480_00, amount_cents: 480_00 }, { kind: 'holiday_worked', quantity: '0.5', rate_cents: 960_00, amount_cents: 480_00 }], days: [{ ...receipt.days[0], date: '2027-01-01', day_fraction: '0.5', is_holiday: true }] });
-  for (const text of ['1 festivo × $480.00', '0.5 festivos trabajados, el doble × $960.00', 'Festivo, medio día trabajado']) await expect(page.getByText(text, { exact: true })).toBeVisible();
+  for (const text of ['1 festivo × $480.00', 'Medio día festivo trabajado, el doble × $960.00', 'Festivo, medio día trabajado']) await expect(page.getByText(text, { exact: true })).toBeVisible();
 });
 
 test('each amount stays beside its concept on a phone', async ({ page, isMobile }) => {

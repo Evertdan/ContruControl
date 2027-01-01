@@ -2,7 +2,7 @@ import { formatDay } from '@/core/shared/dates';
 import { beforeTaxes } from '@/core/shared/legends';
 import { formatMxn } from '@/core/shared/money';
 import { drawCompany, drawFooters, ink, margin, readable, soft, startPdf, width, type Letterhead } from '@/lib/server/pdf';
-import { holidays } from '../domain/attendance';
+import { holidays, workedHolidays } from '../domain/attendance';
 import { differenceName, type ReceiptDay, type ReceiptLine } from '../domain/receipt';
 
 /** Raise it when the design changes: the saved PDFs are drawn again. */
@@ -17,7 +17,7 @@ const money = (cents: number) => formatMxn(BigInt(cents));
 const plural = (quantity: string, one: string, many: string) => `${quantity} ${quantity === '1' ? one : many}`;
 const lineTexts: Record<Exclude<ReceiptLine['kind'], 'overtime_difference'>, (quantity: string, rate: string) => string> = {
   full: (n, rate) => `${plural(n, 'día', 'días')} × ${rate}`, half: (n, rate) => `${plural(n, 'medio día', 'medios días')} de ${rate}`, overtime: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} × ${rate}`,
-  holiday: (n, rate) => `${plural(n, 'festivo', 'festivos')} × ${rate}`, holiday_worked: (n, rate) => `${plural(n, 'festivo trabajado', 'festivos trabajados')}, el doble × ${rate}`,
+  holiday: (n, rate) => `${plural(n, 'festivo', 'festivos')} × ${rate}`, holiday_worked: (n, rate) => `${workedHolidays(n)}, el doble × ${rate}`,
   rest: () => 'Descanso semanal', overtime_double: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} al doble × ${rate}`, overtime_triple: (n, rate) => `${plural(n, 'hora extra', 'horas extra')} al triple × ${rate}`,
 };
 const fractions = { '1': 'Día completo', '0.5': 'Medio día', '0': 'Falta' } as const;

@@ -3,6 +3,9 @@ export const attendances = { '1': 'completo', '0.5': 'medio día', '0': 'falta' 
 export type DayFraction = keyof typeof attendances;
 /** The same choices in a holiday: whoever did not work it is paid the day. */
 export const holidays: Record<DayFraction, string> = { '1': 'Festivo trabajado', '0.5': 'Festivo, medio día trabajado', '0': 'Festivo' };
+/** `1 festivo trabajado`. Half a day has its own name: nobody says «0.5 festivos». */
+export const workedHolidays = (quantity: string): string =>
+  Number(quantity) === 0.5 ? 'Medio día festivo trabajado' : `${quantity} ${Number(quantity) === 1 ? 'festivo trabajado' : 'festivos trabajados'}`;
 /** How the activity says it. */
 export const dayText = ({ day_fraction, is_holiday }: { day_fraction: DayFraction; is_holiday?: boolean }): string => (is_holiday ? holidays[day_fraction].toLowerCase() : attendances[day_fraction]);
 /** The first day that is paid by law: from here a list has holidays and anybody can have extra hours. */

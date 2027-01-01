@@ -251,7 +251,8 @@ test('who cannot pay is not sent to sign, and each line of a phone opens its rec
 
 test('the pay of who had a holiday says it', async ({ page, isMobile }) => {
   const off = slip(1, 'José Martínez', { pay: pay({ full_days: 5, half_days: 0, overtime_hours: '0' }), holidays: { unworked: '1', worked: '0' } });
+  const half = slip(3, 'Ana Ruiz', { pay: pay({ full_days: 5, half_days: 0, overtime_hours: '0' }), holidays: { unworked: '0', worked: '0.5' } });
   const both = slip(2, 'Miguel Torres', { pay: pay({ full_days: 6, half_days: 0, overtime_hours: '0' }), holidays: { unworked: '0.5', worked: '2' } });
-  await open(page, [off, both]);
-  for (const text of isMobile ? ['5 días, 1 festivo', '6 días, 0.5 festivos, 2 festivos trabajados'] : ['Festivos', '1 festivo', '0.5 festivos, 2 festivos trabajados']) await expect(seen(page, text)).toBeVisible();
+  await open(page, [off, both, half]);
+  for (const text of isMobile ? ['5 días, 1 festivo', '5 días, medio día festivo trabajado', '6 días, 0.5 festivos, 2 festivos trabajados'] : ['Festivos', '1 festivo', 'Medio día festivo trabajado', '0.5 festivos, 2 festivos trabajados']) await expect(seen(page, text)).toBeVisible();
 });
