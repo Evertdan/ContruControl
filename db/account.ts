@@ -62,6 +62,18 @@ export async function lockExports(tx: Transaction, organizationId: string, id: s
   return rows[0]!;
 }
 
+export type LastExport = { id: string; requested_at: string; is_old: boolean };
+/** The latest copy that the company asked for, whoever did, and how many there were in a day. */
+export async function findLastExport(tx: Transaction): Promise<{ last: LastExport | undefined; recent: number }> {
+  const { rows } = await tx.execute<LastExport & { recent: number }>(sql`
+    select entity_id as id, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as requested_at, created_at < now() - interval '7 days' as is_old,
+      (count(*) filter (where created_at > now() - interval '1 day') over ())::int as recent
+    from audit_log where action = 'organization.export' order by created_at desc, id desc limit 1`);
+  if (!rows[0]) return { last: undefined, recent: 0 };
+  const { recent, ...last } = rows[0];
+  return { last, recent };
+}
+
 /** Days to change one's mind. The database checks them again before it erases. */
 export const closingDays = 30;
 const closesAt = sql`to_char((closure_requested_at + interval '30 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;

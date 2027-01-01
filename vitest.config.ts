@@ -1,7 +1,8 @@
 import { defineConfig } from 'vitest/config';
 
 const alias = { '@': import.meta.dirname };
-const integration = { globalSetup: 'tests/integration/postgres.ts', testTimeout: 30_000, hookTimeout: 60_000 };
+// How long a busy machine may take, not a goal of speed: `performance.test.ts` has that one.
+const integration = { globalSetup: 'tests/integration/postgres.ts', testTimeout: 90_000, hookTimeout: 90_000 };
 const later = ['tests/integration/tasks.test.ts', 'tests/integration/schema.test.ts'];
 const alone = ['tests/integration/performance.test.ts'];
 

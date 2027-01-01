@@ -91,6 +91,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | `POST /api/files/:id/complete` | Confirmar subida; el servidor verifica |
 | `GET /api/files/:id` | Redirige a URL temporal, si puede ver el registro ligado. Con `?size=thumbnail`, a la miniatura; con `?download=true`, la imagen se guarda en lugar de abrirse |
 | `POST /api/account/export` | Copia de todos los datos y archivos: `{ "id" }`. Responde `202` mientras se prepara; con el mismo `id`, al terminar trae `parts`, con el nombre y la dirección temporal de cada ZIP. Solo Admin, también sin plan vigente |
+| `GET /api/account/export` | La última copia, de quien sea que la pidió: `copy`, con `status` (`pending`, `ready`, `failed` o `expired`) y sus `parts`, o `null`; y `left_today`, cuántas se pueden pedir todavía. No empieza ninguna. Solo Admin |
 | `POST /api/account/close` | Solicitar cierre: `{ "name" }`, el nombre de la empresa para confirmar. Responde `closes_at`, la fecha en que se borra todo; también viene en `GET /api/settings/subscription`. Hasta entonces la empresa sigue funcionando. Solo Admin |
 | `POST /api/account/close/cancel` | Arrepentirse dentro de los 30 días. Después responde `409` |
 | `POST /api/invitations/:token/accept` | Aceptar la invitación con la sesión del correo invitado |
