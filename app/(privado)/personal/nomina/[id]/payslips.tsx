@@ -25,8 +25,13 @@ function workedOf({ full_days, half_days, overtime_hours }: NonNullable<Payslip[
   return parts.join(', ');
 }
 
-/** What the draft adds to days that were already paid. */
-const differencesOf = ({ differences = [] }: Payslip) => differences.map((one) => <span key={differenceName(one)} className="cc-note cc-block">{differenceName(one)}: {money(one.amount_cents)}</span>);
+/** Only in a draft: what it adds to days that were already paid, and what stays of the advances for the next pay. */
+const notesOf = ({ differences = [], pay }: Payslip) => (
+  <>
+    {differences.map((one) => <span key={differenceName(one)} className="cc-note cc-block">{differenceName(one)}: {money(one.amount_cents)}</span>)}
+    {pay && pay.pending_advances_cents > 0 && <span className="cc-note cc-block">Le quedan {money(pay.pending_advances_cents)} de adelantos por descontar</span>}
+  </>
+);
 
 /** What each person is paid, in the order of their names. */
 type Props = { payroll: Payroll; canDeduct: (slip: Payslip) => boolean; onDeduct: (slip: Payslip) => void };
@@ -42,7 +47,7 @@ export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
       <span className="cc-grow">
         <strong className="cc-block">{one.name}</strong>
         <span className="cc-note cc-block">{one.pay ? workedOf(one.pay) : one.category}</span>
-        {differencesOf(one)}
+        {notesOf(one)}
         <StateOf slip={one} status={payroll.status} />
         {more}
       </span>
@@ -75,7 +80,7 @@ export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
         <DataTable
           caption="Cálculo" rows={payroll.employees} rowKey={(one) => one.employee_id} empty={null}
           columns={[
-            { key: 'name', header: 'Nombre', cell: (one) => <>{one.id ? <Link href={`/personal/nomina/recibo/${one.id}`}>{one.name}</Link> : one.name}<span className="cc-note cc-block">{one.category}</span>{differencesOf(one)}</> },
+            { key: 'name', header: 'Nombre', cell: (one) => <>{one.id ? <Link href={`/personal/nomina/recibo/${one.id}`}>{one.name}</Link> : one.name}<span className="cc-note cc-block">{one.category}</span>{notesOf(one)}</> },
             { key: 'days', header: 'Días', numeric: true, cell: ({ pay }) => count(pay?.full_days) },
             { key: 'half', header: 'Medios', numeric: true, cell: ({ pay }) => count(pay?.half_days) },
             { key: 'extra', header: 'H. extra', numeric: true, cell: ({ pay }) => count(pay?.overtime_hours) },

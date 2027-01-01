@@ -94,6 +94,17 @@ test('a draft says which paid days it corrects', async ({ page }) => {
   expect(await violations(page)).toEqual([]);
 });
 
+test('a draft says what stays of a loan for the next pay, also when less is taken', async ({ page }) => {
+  await open(page, [slip(1, 'José Martínez', { pay: pay({ gross_cents: 3_360_00, deductions_cents: 164_64, net_cents: 3_195_36, pending_advances_cents: 835_36 }) }), miguel]);
+  await expect(seen(page, 'Le quedan $835.36 de adelantos por descontar')).toBeVisible();
+  await page.getByRole('button', { name: 'Descontar $164.64 a José Martínez. Cambiar' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Descontar a José Martínez' });
+  await expect(sheet.getByText('Hasta $164.64.')).toBeVisible();
+  await sheet.getByLabel('Descontar de sus adelantos').fill('100');
+  await sheet.getByRole('button', { name: 'Aplicar' }).click();
+  await expect(seen(page, 'Le quedan $900.00 de adelantos por descontar')).toBeVisible();
+});
+
 test('the manager reads it without changing it', async ({ page }) => {
   await open(page, [jose], undefined, 'manager');
   await expect(page.getByText('José Martínez').filter({ visible: true })).toBeVisible();
