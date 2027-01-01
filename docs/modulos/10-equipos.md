@@ -8,6 +8,8 @@ Donde el original difiera, manda esto:
 
 - Una falla leve o media no detiene el equipo; una crítica sí.
 - El uso de un equipo propio carga a la obra solo su costo base; operador y combustible llegan por prenómina y gastos. Uno rentado no carga uso.
+- Uno que se mide en kilómetros también carga por hora: el uso pide las horas que trabajó.
+- Solo el Admin registra «Sin obra» el uso de un equipo asignado.
 - Con cero horas de uso, el costo por hora muestra "Sin datos".
 - El gerente crea y edita equipos, y en sus obras registra uso y reporta fallas; el contador ve costos.
 

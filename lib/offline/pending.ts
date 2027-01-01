@@ -35,3 +35,10 @@ export async function retry(store: LocalStore, { id, operation }: Pending): Prom
 }
 
 export const forget = (store: LocalStore, { id, operation }: Pending): Promise<unknown> => (operation ? discard(store, id) : forgetPhoto(store, id));
+
+/** Hours that only an admin registers without a project: the server charges them where the machine was that day. */
+export async function sendToItsProject(store: LocalStore, { id, operation }: Pending): Promise<void> {
+  if (!operation) return;
+  const { project_id: _, ...payload } = operation.payload;
+  await correct(store, id, payload);
+}

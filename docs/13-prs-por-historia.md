@@ -2870,6 +2870,7 @@ Depende de: CC-601, CC-1302. **Riesgo alto.**
 - El combustible genera un gasto de la obra una sola vez.
 - El uso de un equipo propio carga solo su costo base: 8 h × $250 da $2,000.
 - El uso se captura sin red, con foto del contador y partida opcional; un equipo rentado carga $0.
+- En un equipo asignado, solo un Admin elige «Sin obra».
 
 **PR 1. Uso con costo base**
 
@@ -2898,6 +2899,12 @@ Depende de: CC-601, CC-1302. **Riesgo alto.**
   - 10 · Cargar combustible como gasto
 - **Reglas y pruebas**
   - 11 · Equipo, operador y diésel sin duplicar: Prueba.
+
+**PR 3. «Sin obra» solo para el Admin y cargo por horas en kilómetros**
+
+- **Reglas y pruebas**
+  - En un equipo asignado, solo un Admin registra un uso sin obra; lo capturado sin red se envía a la obra del equipo.
+  - Un equipo en kilómetros carga sus horas: 2.5 h × $250 da $625.
 
 ### CC-1305 · Asignar equipos, darles mantenimiento y ver su historial
 

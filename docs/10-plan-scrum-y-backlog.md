@@ -343,7 +343,7 @@ La regla de la hora extra cambió: se paga al menos al doble y después al tripl
 | CC-1301 | Como gerente quiero trasladar, rentar y dar de baja herramienta | 5 | 11 | Un activo no puede estar en dos lugares. La renta crea su cuenta por cobrar. La baja exige motivo y conserva historial |
 | CC-1302 | Como dueño quiero conocer el costo por hora de cada equipo | 5 | 10 | Suma costo fijo, combustible y operador. $250 + $62.50 + $175 da $487.50. Cero horas de uso no produce error |
 | CC-1303 | Como residente quiero reportar una falla | 5 | 10 | Funciona sin red y admite foto. Una falla leve no detiene el equipo; una crítica sí. El mantenimiento avisa según horas o kilómetros |
-| CC-1304 | Como residente quiero registrar uso y combustible | 3 | 10 | El contador no retrocede. El combustible genera un gasto de la obra una sola vez. El uso de un equipo propio carga solo su costo base: 8 h × $250 da $2,000 |
+| CC-1304 | Como residente quiero registrar uso y combustible | 3 | 10 | El contador no retrocede. El combustible genera un gasto de la obra una sola vez. El uso de un equipo propio carga solo su costo base: 8 h × $250 da $2,000. Solo un Admin registra sin obra el uso de un equipo asignado |
 | CC-1305 | Como gerente quiero asignar equipos, darles mantenimiento y ver su historial | 5 | 10 | Un equipo no puede estar en dos obras a la vez. Solo se permiten las transiciones de la guía 08, con motivo. Registrar un servicio guarda costo y contador y reinicia el intervalo. La ficha reúne uso, combustible, fallas, servicios y asignaciones |
 
 ### Sprint 14: simulador y lanzamiento

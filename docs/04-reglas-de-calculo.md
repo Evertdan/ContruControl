@@ -290,7 +290,8 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 - El costo por hora completo (equipo, operador y combustible) es informativo: sirve para cotizar.
 - A la obra se carga solo el costo base de un equipo **propio**. El operador se carga por prenómina y el combustible por su gasto; sumarlos aquí los duplicaría.
 - Un equipo rentado no carga su uso: el costo es el gasto de la renta.
-- Un equipo en kilómetros o sin horas mensuales no genera cargo.
+- Uno que se mide en kilómetros también carga por hora: al registrar el uso se escriben las horas que trabajó. Una camioneta de $40,000 al mes y 160 horas, usada 2.5 horas, carga $625.
+- Sin horas al mes no hay costo por hora, y el uso no genera cargo.
 
 ### Renta de herramienta
 

@@ -11,7 +11,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Icon } from '@/components/ui/icon';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { listDrafts } from '@/lib/offline/drafts';
-import { forget, lostWith, type Pending, retry } from '@/lib/offline/pending';
+import { forget, lostWith, type Pending, retry, sendToItsProject } from '@/lib/offline/pending';
+import { type as machine } from '@/lib/offline/equipment';
 import { type as expense } from '@/lib/offline/expenses';
 import { type as order } from '@/lib/offline/orders';
 import type { SyncState } from '@/lib/offline/sync';
@@ -28,6 +29,8 @@ const blocked: Partial<Record<SyncState, string>> = {
 };
 /** The day was closed before this capture arrived. */
 const isLate = ({ operation }: Pending) => operation?.type === 'daily_log.upsert' && operation.error?.code === 'DAILY_LOG_CLOSED';
+/** Hours without a project, of a machine that has one. */
+const isNowhere = ({ operation }: Pending) => operation?.type === machine && operation.state === 'rejected' && operation.payload.project_id === null && Boolean(operation.error?.fields?.project_id);
 const records = (total: number) => (total === 1 ? '1 registro' : `${total} registros`);
 
 export function PendingList() {
@@ -89,8 +92,9 @@ export function PendingList() {
                         {one.operation?.type === 'attendance.upsert' && one.operation.state === 'conflict' && <Link className="cc-btn cc-btn--secondary" href={`/personal/lista/comparar?id=${one.id}`} aria-label={`Comparar: ${title}`}>Comparar listas</Link>}
                         {one.operation?.type === 'daily_log.upsert' && one.operation.state === 'conflict' && <Link className="cc-btn cc-btn--secondary" href={`/bitacoras/comparar?id=${one.id}`} aria-label={`Comparar: ${title}`}>Comparar</Link>}
                         {one.operation?.type === order && <Link className="cc-btn cc-btn--secondary" href={`/pedidos/nuevo?id=${one.operation.payload.id}`} aria-label={`Revisar: ${title}`}>Revisar pedido</Link>}
+                        {isNowhere(one) && <Button variant="secondary" aria-label={`Registrar en su obra: ${title}`} onClick={() => void change(async () => { await sendToItsProject(store!, one); syncNow(); }, true)}>Registrar en su obra</Button>}
                         {isLate(one) && <Button variant="secondary" aria-label={`Enviar como nota: ${title}`} onClick={() => setClarifying(one)}>Enviar como nota</Button>}
-                        {one.operation?.state !== 'conflict' && !isLate(one) && <Button variant="secondary" aria-label={`Intentar de nuevo: ${title}`} onClick={() => void change(async () => { await retry(store!, one); syncNow(); }, true)}>Intentar de nuevo</Button>}
+                        {one.operation?.state !== 'conflict' && !isLate(one) && !isNowhere(one) && <Button variant="secondary" aria-label={`Intentar de nuevo: ${title}`} onClick={() => void change(async () => { await retry(store!, one); syncNow(); }, true)}>Intentar de nuevo</Button>}
                         <Button variant="tertiary" aria-label={`Descartar: ${title}`} onClick={() => setDiscarding(one)}>Descartar</Button>
                       </div>
                     </div>

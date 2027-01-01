@@ -4,11 +4,11 @@ import { addExpense, authorizeExpense, checkBudgetCategory, expenseFields, lockE
 import { AppError } from '@/core/shared/errors';
 import { meterOf } from '@/core/shared/measure';
 import { dec, decimalText, hourlyCost, usageCharge } from '@/core/shared/money';
-import { authorize, authorizeProject } from '@/core/shared/permissions';
+import { authorize, authorizeProject, permissions } from '@/core/shared/permissions';
 import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import type { Equipment } from '@/db/equipment';
-import { addFuel, addUse, findEvent, isSamePayment, setMeter } from '@/db/equipment-events';
+import { addFuel, addUse, findEvent, isSamePayment, placesOn, setMeter } from '@/db/equipment-events';
 import { findProject } from '@/db/projects';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
@@ -61,6 +61,12 @@ async function lockPlace(tx: Transaction, person: AuthContext, equipmentId: stri
   return findProject(tx, projectId, true);
 }
 
+/** Whether it was in some project all that day. */
+async function hadProject(tx: Transaction, { id, project_id }: Equipment, day: string): Promise<boolean> {
+  const places = await placesOn(tx, id, day);
+  return places.length > 0 ? !places.includes(null) : project_id !== null;
+}
+
 /** Nothing happens tomorrow, nor in a project after the day it stopped. */
 async function checkDay(tx: Transaction, organizationId: string, day: string, project: Awaited<ReturnType<typeof lockPlace>>) {
   const { today, stopped } = await companyDays(tx, organizationId, project?.status_changed_at ?? null);
@@ -97,6 +103,7 @@ async function registerUse(person: AuthContext, equipmentId: string, input: unkn
       if (!isSame) throw taken();
       return { record: await answerOf(tx, person, one), created: false };
     }
+    if (asked.project_id === null && !permissions['equipment.use_without_project'][person.role] && (await hadProject(tx, one, asked.occurred_on))) throw new AppError('VALIDATION_FAILED', 'Este equipo está asignado a una obra. Solo un Admin registra su uso sin obra.', { project_id: 'Elige la obra donde trabajó.' });
     await checkDay(tx, organizationId, asked.occurred_on, project);
     const hours = hoursOf(one, { meter_start, meter_value: asked.meter_value, hours: said });
     await checkBudgetCategory(tx, { project_id: project?.id ?? null, budget_category_id: asked.budget_category_id });

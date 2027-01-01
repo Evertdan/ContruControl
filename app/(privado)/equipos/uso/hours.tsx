@@ -65,7 +65,7 @@ export function Hours({ machine, onSaved, footer, back }: Props) {
   return (
     <form id="usage" className="cc-form" onSubmit={submit} noValidate>
       {hasFailed && <Alert tone="error">No pudimos guardarlo en este dispositivo. Libera espacio e intenta de nuevo.</Alert>}
-      <ProjectLine projectId={projectId} lineId={lineId} onChange={(project, line) => setPlace([project, line])} />
+      <ProjectLine machine={machine} projectId={projectId} lineId={lineId} onChange={(project, line) => setPlace([project, line])} />
       <div className="cc-pair cc-pair--short cc-pair--top">
         <TextField label="Contador inicial" inputMode="decimal" autoComplete="off" {...field('start')} />
         <TextField label="Contador final" inputMode="decimal" autoComplete="off" {...field('end')} />

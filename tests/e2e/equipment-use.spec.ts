@@ -22,11 +22,11 @@ const offCenter = (option: Locator) => option.evaluate((label) => {
   return Math.abs(text.left + text.right - box.left - box.right) / 2;
 });
 
-async function open(page: Page, id: string) {
+async function open(page: Page, id: string, role = 'admin', where: string | null = project) {
   const phone = { isOffline: false, sent: [] as Record<string, unknown>[], events: [] as Record<string, unknown>[] };
   await page.clock.setFixedTime(new Date('2026-01-27T18:00:00Z'));
-  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'admin', project_ids: [project], limits: {} } } }));
-  await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes, next_cursor: 'c1', has_more: false, project_ids: [project], is_first: true } })));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [project], limits: {} } } }));
+  await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: changes.map((one) => (one.type === 'equipment' ? { ...one, record: { ...one.record, project_id: where } } : one)), next_cursor: 'c1', has_more: false, project_ids: [project], is_first: true } })));
   await page.route('**/api/sync/push', (route) => {
     if (phone.isOffline) return route.abort();
     const { operations } = route.request().postDataJSON() as { operations: { id: string; payload: Record<string, unknown> }[] };
@@ -133,4 +133,41 @@ test('without a project the use is charged to none', async ({ page, isMobile }) 
   await save(page, isMobile).click();
   await expect(page.getByText('La ficha del equipo ya se actualizó.')).toBeVisible();
   expect(phone.sent).toMatchObject([{ meter_value: '2502.5', project_id: null }]);
+});
+
+test('only an admin is offered «Sin obra» for a machine that has one', async ({ page }) => {
+  await open(page, digger, 'resident');
+  const where = page.getByLabel('Obra', { exact: true });
+  for (const kind of ['Horas de uso', 'Combustible']) {
+    await page.getByLabel(kind, { exact: true }).check();
+    await expect(where.getByRole('option')).toHaveText(['Casa García']);
+    await expect(page.getByText('Solo un Admin puede registrarlo sin obra.')).toBeVisible();
+  }
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a machine without a project keeps «Sin obra» for everybody', async ({ page }) => {
+  await open(page, digger, 'manager', null);
+  await expect(page.getByLabel('Obra', { exact: true }).getByRole('option')).toHaveText(['Sin obra', 'Casa García']);
+  await expect(page.getByText('Solo un Admin puede registrarlo sin obra.')).toHaveCount(0);
+});
+
+test('hours refused without a project are sent to the one of the machine', async ({ page, isMobile }) => {
+  const phone = await open(page, digger, 'manager', null);
+  await page.getByLabel('Contador final').fill('2508');
+  const reason = 'Este equipo está asignado a una obra. Solo un Admin registra su uso sin obra.';
+  let isRefusing = true;
+  await page.route('**/api/sync/push', (route) => {
+    if (!isRefusing) return route.fallback();
+    const { operations } = route.request().postDataJSON() as { operations: { id: string }[] };
+    return route.fulfill({ json: { results: operations.map(({ id }) => ({ id, status: 'rejected', error: { code: 'VALIDATION_FAILED', message: reason, fields: { project_id: 'Elige la obra donde trabajó.' } } })) } });
+  });
+  await save(page, isMobile).click();
+  await page.getByRole('link', { name: 'Ver qué hacer' }).click();
+  await expect(page.getByText(reason)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  isRefusing = false;
+  await page.getByRole('button', { name: 'Registrar en su obra: Uso de equipo' }).click();
+  await expect(page.getByText('Todo está al día')).toBeVisible();
+  expect(phone.sent).toEqual([{ id: expect.any(String), type: 'usage', equipment_id: digger, meter_start: '2500', meter_value: '2508', occurred_on: '2026-01-27', budget_category_id: null }]);
 });
