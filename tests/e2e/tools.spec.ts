@@ -1,11 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const garcia = 'c0000000-0000-4000-8000-000000000001';
 const mixer = { id: 't1', version: 3, code: 'HER-0012', name: 'Revolvedora 1 saco', serial_number: 'RV-88', value_cents: 15_000_00, status: 'in_use', location_id: garcia, location: 'Casa García', location_kind: 'project', responsible_employee_id: 'e1', responsible: 'Luis Hernández', since: '2026-01-10', rental: null };
 const drill = { ...mixer, id: 't2', code: 'HER-0013', name: 'Rotomartillo', status: 'rented', location_id: null, location: null, responsible: null, rental: { id: 'r1', renter_name: 'Obras del Norte', starts_on: '2026-01-05', expected_return_on: '2026-01-12', is_late: true, receivable_id: 'a1', total_cents: 4_000_00, pending_cents: 1_500_00 } };
 const history = [{ id: 'h2', type: 'transferred', notes: 'Se llevó con sus cables', retire_reason: null, at: '2026-01-10T16:00:00.000Z', author: 'Ana', from: 'Bodega central', to: 'Casa García', responsible: 'Luis Hernández' }, { id: 'h1', type: 'created', notes: null, retire_reason: null, at: '2026-01-02T16:00:00.000Z', author: 'Ana', from: null, to: 'Bodega central', responsible: null }];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, role = 'manager') {
   const server = { asked: [] as string[], sent: [] as { method: string; path: string; body: Record<string, unknown> }[] };

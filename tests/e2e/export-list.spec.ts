@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { legible } from './legible';
 
 test('a list goes out as it is on the screen, or complete, and says what went wrong', async ({ page }) => {
   const asked: unknown[] = [];
@@ -16,7 +16,7 @@ test('a list goes out as it is on the screen, or complete, and says what went wr
   await page.getByRole('button', { name: 'Exportar' }).click();
   const sheet = page.getByRole('dialog', { name: 'Exportar clientes' });
   await expect(sheet.getByLabel('Todo')).toHaveCount(0);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   refuse = true;
   await sheet.getByRole('button', { name: 'Exportar' }).click();
   await expect(sheet.getByText(/pasa de 5,000 registros/)).toBeVisible();

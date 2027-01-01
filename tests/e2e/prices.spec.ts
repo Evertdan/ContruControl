@@ -1,10 +1,9 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const cement = { id: 'p1', supplier_id: 's1', supplier: 'Materiales del Centro', material_id: 'm1', name: 'Cemento gris', unit: 'bulto', category: null, current_price_cents: 185_00, version: 1, archived_at: null, priced_on: '2026-01-20', change_cents: 10_00 as number | null };
 const gravel = { ...cement, id: 'p2', material_id: null, name: 'Grava 3/4', unit: 'm³', current_price_cents: 450_00, change_cents: 0 };
 const supplier = { id: 's1', version: 1, name: 'Materiales del Centro', contact_name: 'Juan Martínez', phone: '7715550133', email: null, address: null, city: null, notes: null, archived_at: null as string | null, categories: [], credit_days: 15, price_request: 'Hola' };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, more: object = {}, role = 'admin') {
   const server = { products: [cement, gravel], sent: [] as { path: string; body: Record<string, unknown> }[], refuse: '', isLower: false };

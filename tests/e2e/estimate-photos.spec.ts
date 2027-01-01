@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { legible } from './legible';
 
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
@@ -25,7 +25,7 @@ test('photos are added to a draft, and only the missing ones go up again', async
   await sheet.getByRole('button', { name: 'Subir', exact: true }).click();
   await expect(sheet.getByText('Algo falló de nuestro lado.')).toBeVisible();
   await expect(sheet.getByRole('img')).toHaveCount(1);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await sheet.getByRole('button', { name: 'Subir', exact: true }).click();
   await expect(sheet).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Foto de avance 2' })).toBeVisible();

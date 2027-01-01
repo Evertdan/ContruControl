@@ -1,6 +1,6 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import { answer, builder, housing } from './tax-kind';
+import { givesFocusBack, legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', client_name: 'Familia García', location: 'Pachuca', status: 'active', is_out_of_step: true, physical_progress: '0.38', financial_progress: '0.5', contract_cents: 531_250_00, estimated_profit_cents: 106_250_00 };
 const nave = { ...garcia, id: '30000000-0000-4000-8000-000000000002', name: 'Nave Sur', client_name: 'Remodelaciones del Norte', location: 'Tula', status: 'suspended', is_out_of_step: false, physical_progress: null, financial_progress: '1.2', contract_cents: 640_000_00, estimated_profit_cents: null };
@@ -10,7 +10,6 @@ async function enter(page: Page, role = 'manager') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
 }
 const seen = (page: Page, text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('the list shows how each project goes, and is searched, filtered and sorted', async ({ page, isMobile }) => {
   await enter(page);
@@ -37,6 +36,7 @@ test('the list shows how each project goes, and is searched, filtered and sorted
 
   await page.getByRole('button', { name: 'Suspendidas' }).click();
   await expect(page.getByRole('link', { name: 'Casa García' })).toHaveCount(0);
+  await givesFocusBack(page, page.getByRole('button', { name: 'Filtrar (1)' }));
   await page.getByRole('button', { name: 'Filtrar (1)' }).click();
   // The button says how many there are, while what is known covers what was chosen.
   await expect(page.getByRole('button', { name: 'Ver 1 obra', exact: true })).toBeVisible();

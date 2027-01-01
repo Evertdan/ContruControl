@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const [material, rod] = ['50000000-0000-4000-8000-000000000001', '50000000-0000-4000-8000-000000000002'];
 const [garcia, central, project, structure] = ['c0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001'];
@@ -37,7 +37,7 @@ test('material is used without a signal, and warns when it goes under its minimu
   await page.getByLabel('Cantidad').fill('4');
   await page.getByLabel('Partida').selectOption('Estructura');
   await expect(page.getByText('Quedarán 8 bultos, menos que el mínimo de 30.')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   phone.isOffline = true;
   await page.getByRole('button', { name: 'Registrar', exact: true }).click();
   await expect(page.getByText('Guardado en este dispositivo. El inventario se actualiza al subirlo.')).toBeVisible();
@@ -60,7 +60,7 @@ test('a transfer says who carries it and how each place ends', async ({ page, is
   await page.getByLabel('Quién lo lleva').fill('Beto');
   if (isMobile) await expect(page.locator('dl > div')).toHaveText(['Bodega central queda con20 bultos', 'Casa García queda con32 bultos']);
   else await expect(page.getByText('Casa García quedará con 32 bultos, arriba del mínimo de 30.')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await send.click();
   await expect(page.getByText('El inventario ya se actualizó.')).toBeVisible();
   expect(phone.sent).toEqual([{ id: expect.any(String), type: 'transfer', material_id: material, quantity: '20', from_location_id: central, to_location_id: garcia, carried_by: 'Beto', occurred_on: '2026-01-27', budget_category_id: null }]);
@@ -82,7 +82,7 @@ test('what leaves a project suggests the line where it was charged, and another 
   await page.getByLabel(isMobile ? 'A' : 'Llega a', { exact: true }).selectOption(central);
   await page.getByLabel('Cantidad').fill('2');
   await page.getByLabel('Quién lo lleva').fill('Beto');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: isMobile ? 'Registrar traslado' : 'Trasladar', exact: true }).click();
   await expect(page.getByText('El inventario ya se actualizó.')).toBeVisible();
   expect(phone.sent).toMatchObject([{ type: 'transfer', from_location_id: garcia, from_budget_category_id: structure, budget_category_id: null }]);
@@ -183,7 +183,7 @@ test('the movements are drawn as designed', async ({ page, isMobile }) => {
     await expect.poll(() => asked.at(-1)).toBe('?view=out');
     await expect(views.getByRole('button', { name: 'Salidas' })).toHaveAttribute('aria-pressed', 'true');
   }
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 test('the types of the filter go two by two', async ({ page }) => {

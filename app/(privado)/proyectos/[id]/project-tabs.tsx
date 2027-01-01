@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { useMember } from '@/components/navigation/member';
+import { reveal } from '@/components/ui/reveal';
 import { type Action, permissions } from '@/core/shared/permissions';
 
 /** A phone has no tab for the `extra` ones: its summary lists them. */
@@ -27,7 +28,7 @@ export function ProjectTabs({ id }: { id: string }) {
   const own = tabs.filter(({ needs }) => permissions[needs][organization.role]);
   if (own.length < 2) return null;
   return (
-    <nav ref={nav} className="cc-tabs cc-tabs--line" aria-label="Secciones de la obra">
+    <nav ref={nav} className="cc-tabs cc-tabs--line" onFocus={reveal} aria-label="Secciones de la obra">
       {own.map(({ label, path: end, extra }) => <Link key={end} data-extra={extra} href={`/proyectos/${id}${end}`} aria-current={path === `/proyectos/${id}${end}` ? 'page' : undefined}>{label}</Link>)}
     </nav>
   );

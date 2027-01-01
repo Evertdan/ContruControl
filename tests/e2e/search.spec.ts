@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const none = { data: [], has_more: false };
 const garcia = {
@@ -26,7 +26,7 @@ test('one search finds projects, clients and documents, and each one opens', asy
   await expect(page.getByRole('link', { name: /EST-2026-0003/ })).toHaveAttribute('href', '/estimaciones/e1');
   await expect(page.getByRole('link', { name: /COT-2026-0025/ })).toContainText('$616,250.00');
   await expect(page.getByText('Hay más. Escribe algo más preciso para encontrarlo.')).toHaveCount(1);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Obras', exact: true }).click();
   await expect(page.getByRole('link', { name: /Casa García/ })).toHaveAttribute('href', '/proyectos/p1');
   await expect(page.getByRole('link', { name: /EST-2026-0003/ })).toHaveCount(0);
@@ -40,7 +40,7 @@ test('without results it says what to try, and one letter is not searched', asyn
   await expect(page.getByText('Revisa cómo está escrito o busca por folio.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sin resultados' })).toBeVisible();
   await expect(page.locator('.cc-panel__icon svg')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await field.fill('z');
   await expect(page.getByText('Sin resultados')).toHaveCount(0);
   expect(asked).toEqual(['zzz']);

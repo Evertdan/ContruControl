@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible } from './legible';
 
 const answer = (page: Page, status: number, json: object) => page.route('**/api/invitations/abc.def/accept', (route) => route.fulfill({ status, json }));
 const accept = (page: Page) => page.getByRole('button', { name: 'Aceptar invitación' }).click();
@@ -11,7 +11,7 @@ test('who has no session enters first and comes back to the invitation', async (
   expect(opened!.headers()).toMatchObject({ 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex, nofollow' });
   await accept(page);
   await expect(page.getByText(/Entra o crea tu cuenta con el correo que recibió la invitación/)).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('link', { name: 'Entrar' }).click();
   await page.route('**/api/auth/sign-in', (route) => route.fulfill({ json: { next: '/inicio' } }));
   await page.getByLabel('Correo').fill('ana@despacho.test');

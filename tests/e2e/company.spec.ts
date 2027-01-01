@@ -1,7 +1,7 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type * as Store from '../../lib/offline/store.ts';
 import { loadOffline } from './offline';
+import { legible } from './legible';
 
 declare const offline: typeof Store;
 
@@ -14,7 +14,7 @@ async function open(page: Page) {
 
 test('a person creates the company with its logo and arrives at the start', async ({ page }) => {
   await open(page);
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.locator('input[type=file]').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>') });
   await expect(page.getByRole('img', { name: 'Logo elegido: logo.svg' })).toBeVisible();
   const [created, uploaded]: [Record<string, string>[], string[]] = [[], []];
@@ -36,7 +36,7 @@ test('the RFC says which tax regimes can be chosen', async ({ page }) => {
   await expect.poll(keys).toEqual(['', '601', '626', '620']);
   await expect(regime).toHaveValue('');
   await regime.selectOption('601');
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   const sent = page.waitForRequest('**/api/organizations');
   await page.getByRole('button', { name: 'Crear empresa' }).click();
   expect((await sent).postDataJSON()).toMatchObject({ rfc: 'COT1503157H9', tax_regime: '601' });
@@ -97,7 +97,7 @@ test('a person of two companies chooses one, and the other tabs leave the previo
   await expect(page.getByText('Entraste como Persona de Prueba.')).toBeVisible();
   const second = page.getByRole('button', { name: 'Obras del Norte Residente · 1 obra activa' });
   await expect(second).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 
   const other = await context.newPage();
   let loads = 0;

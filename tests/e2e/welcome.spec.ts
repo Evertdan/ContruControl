@@ -1,7 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
+import { legible as violations } from './legible';
 
 test.describe('on a new device', () => {
   test.use({ storageState: { cookies: [], origins: [] } });

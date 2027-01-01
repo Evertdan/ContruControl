@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 /** A browser whose push service answers at once: the real one needs a network that the tests do not have. */
 async function fakePush(page: Page, permission: 'granted' | 'denied') {
@@ -35,7 +35,7 @@ test('each kind of notice is chosen with a touch, and one that is not saved goes
   await expect(page.getByLabel('Cobros por vencer')).toBeChecked();
   await expect(page.getByLabel(/^Fallas de equipo/)).not.toBeChecked();
   await expect(page.getByText('Lo que apagues ya no te avisa. Los avisos de algo pendiente salen de tu bandeja en unos minutos; los de algo que ya pasó se quedan.')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   // What this role never receives is not offered, and its stored choice travels as it was.
   await page.getByLabel(/^Fallas de equipo/).click();
   await expect.poll(() => server.sent).toEqual([{ path: '/api/settings/notifications', body: { types: ['receivables', 'stock', 'equipment'] } }]);

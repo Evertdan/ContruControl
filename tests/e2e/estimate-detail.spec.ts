@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const sign = (party: string, signer_name: string) => ({ party, signer_name, signed_at: '2026-01-22T17:00:00Z', signature_file_id: party });
 const base = {
@@ -7,7 +7,6 @@ const base = {
   subtotal_cents: 37_000_00, amortization_rate: '0.3', amortization_cents: 11_100_00, tax_rate: '0.16', tax_cents: 4_144_00, total_cents: 30_044_00, signed_pdf_file_id: null, sent_at: '2026-01-22T16:00:00Z', approved_at: null as string | null, photos: [], signatures: [sign('client', 'Juan García'), sign('contractor', 'Roberto López')],
   items: [{ budget_item_id: 'c1', name: 'Cimentación', unit: 'lote', category: 'Obra negra', quantity: '1', budget_quantity: '1', total_cents: 25_000_00 }, { budget_item_id: 'c2', name: 'Muros planta baja', unit: 'm²', category: 'Obra negra', quantity: '80', budget_quantity: '100', total_cents: 12_000_00 }],
 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, more: object = {}, role = 'manager') {
   const server = { estimate: { ...base, ...more }, refuse: '', sent: [] as { path: string; body: object }[] };

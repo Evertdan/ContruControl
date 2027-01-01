@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible as violations } from './legible';
 
 const garcia = { id: '10000000-0000-4000-8000-000000000001', name: 'Familia García', contact_name: 'Juan García', phone: '7715550101', email: null, address: null, city: 'Pachuca', rfc: null, notes: null, archived_at: null, version: 1, active_projects: 1, suspended_projects: 0, contract_cents: 531_250_00, balance_cents: 30_044_00 };
 const north = { ...garcia, id: '10000000-0000-4000-8000-000000000002', name: 'Logística del Norte', contact_name: 'Ana Ruiz', phone: '7715550102', suspended_projects: 1, contract_cents: 1_490_000_00, balance_cents: 85_000_00 };
@@ -16,7 +16,6 @@ const summary = {
 };
 const totals = { count: 2, contract_cents: 2_021_250_00, balance_cents: 115_044_00 };
 const seen = (page: Page, text: string | RegExp) => page.getByText(text).filter({ visible: true });
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('the list shows the clients with what they owe, by pages, and finds one', async ({ page, isMobile }) => {
   await enter(page);
@@ -143,6 +142,7 @@ test('the list is filtered and ordered, and goes back to the start', async ({ pa
   const asked: string[] = [];
   await page.route('**/api/clients?*', (route) => { asked.push(new URL(route.request().url()).search); return route.fulfill({ json: { data: [garcia], next_cursor: null, totals } }); });
   await page.goto('/clientes');
+  await givesFocusBack(page, page.getByRole('button', { name: 'Filtrar' }));
   await page.getByRole('button', { name: 'Filtrar' }).click();
   const sheet = page.getByRole('dialog', { name: 'Filtrar clientes' });
   await sheet.getByText('Con saldo').click();

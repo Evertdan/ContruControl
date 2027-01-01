@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { legible } from './legible';
 
 const states = {
   vacio: ['Aún no tienes obras', 'Nueva obra', 'Ver cotizaciones'],
@@ -11,7 +11,7 @@ for (const [state, [title, ...actions]] of Object.entries(states)) {
     await page.goto(`/componentes/estados/${state}`);
     await expect(page.getByRole('heading', { name: title, level: 2 })).toBeVisible();
     for (const name of actions) expect((await page.getByRole('link', { name }).boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+    expect(await legible(page)).toEqual([]);
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   });

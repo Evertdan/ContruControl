@@ -1,11 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const id = '20000000-0000-4000-8000-000000000001';
 const jose = { id, name: 'José Martínez', kind: 'site', category: 'Fierrero', daily_wage_cents: 400_00, work_hours: '8', lunch_hours: '1', pays_overtime: true, overtime_rate_cents: 50_00, phone: null, wage_includes_rest: false, trade: 'mason', status: 'active', terminated_on: null, version: 1, projects: [] };
 const list = { data: [], next_cursor: null, counts: { active: 1, inactive: 0 }, categories: { site: ['Fierrero'], office: [] }, trades: ['mason'] };
 const warnings = ['El sueldo es menor que el mínimo de su oficio: $401.60 por día.'];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 const save = (page: Page, name: string) => page.getByRole('button', { name }).filter({ visible: true }).click();
 
 /** Answers each change with the next one of `answers`. */

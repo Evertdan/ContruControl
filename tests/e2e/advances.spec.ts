@@ -1,9 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const jose = { id: '20000000-0000-4000-8000-000000000001', name: 'José Martínez', kind: 'site', category: 'Oficial albañil', daily_wage_cents: 400_00, work_hours: '8', lunch_hours: '1', pays_overtime: true, overtime_rate_cents: 50_00, phone: null, status: 'active', terminated_on: null, version: 1, projects: [] };
 const advance = (last: number, more = {}) => ({ id: `90000000-0000-4000-8000-00000000000${last}`, version: 1, amount_cents: 500_00, recovered_cents: 0, given_on: '2026-01-20', payment_method: 'cash', notes: null, cancelled_at: null, cancel_reason: null, ...more });
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, role: string) {
   const server = { advances: [advance(1), advance(2, { recovered_cents: 200_00 }), advance(3, { recovered_cents: 500_00 })] as ReturnType<typeof advance>[], sent: [] as Record<string, unknown>[], isLost: false };
@@ -94,6 +93,7 @@ test('only one that no pay returned is cancelled, with its reason', async ({ pag
   const sheet = page.getByRole('dialog', { name: 'Cancelar adelanto' });
   await sheet.getByRole('button', { name: 'Cancelar adelanto' }).click();
   await expect(sheet.getByText('Escribe el motivo, de al menos 3 letras.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
   await sheet.getByLabel('Motivo').fill('Se capturó dos veces');
   await sheet.getByRole('button', { name: 'Cancelar adelanto' }).click();
   await expect(page.getByText('Cancelado', { exact: true })).toBeVisible();

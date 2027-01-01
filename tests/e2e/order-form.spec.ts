@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const uuid = (kind: number, last: number) => `${kind}0000000-0000-4000-8000-00000000000${last}`;
 const [garcia, stopped] = [{ id: uuid(3, 1), name: 'Casa García', status: 'active' }, { id: uuid(3, 2), name: 'Local Centro', status: 'suspended' }];
@@ -8,7 +8,6 @@ const product = (last: number, name: string, unit: string, current_price_cents: 
 const budget = { id: garcia.id, categories: [{ id: uuid(7, 1), name: 'Obra negra' }, { id: uuid(7, 2), name: 'Acabados' }], items: [] };
 const saved = { id: uuid(8, 1), version: 2, status: 'draft', supplier_id: uuid(5, 1), location_id: uuid(4, 2), required_date: '2026-01-30', notes: 'Antes de las 10', items: [{ id: uuid(9, 1), product_id: uuid(6, 1), budget_category_id: null, quantity: '20', unit_price_cents: 180_00 }] };
 type Sent = { id: string; version?: number; items: { quantity: string; unit_price_cents: number; budget_category_id: string | null }[] };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path = '/pedidos/nuevo', { orders = [] as object[], role = 'admin', extra = [] as [string, { id: string }][] } = {}) {
   await page.clock.setFixedTime(new Date('2026-01-25T18:00:00Z'));

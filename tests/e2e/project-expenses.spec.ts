@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const row = { folio: 'GAS-2026-0001', version: 1, type: 'expense', category: 'material', subtotal_cents: 0, tax_cents: 0, payment_method: 'cash', has_invoice: false, source_type: 'manual', created_by: 'u', project_id: 'p1', project_name: 'Casa García', required_approver: null, decision_reason: null };
 const rows = [
@@ -51,7 +51,7 @@ test('it shows what was spent by category and by line, apart from what waits for
   await expect(page.getByText(/Cimentación/).filter({ visible: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Registrar gasto' })).toHaveAttribute('href', '/finanzas/gasto?obra=p1');
   expect(asked).toContain('/api/transactions?project_id=p1&type=expense');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 test('a resident finds their expenses, and nothing asks for the costs', async ({ page }) => {

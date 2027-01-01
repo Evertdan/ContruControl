@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 async function open(page: Page, role = 'manager') {
   const server = { rows: [{ id: 'c1', version: 2, name: 'Bodega central', kind: 'warehouse', project_id: null, isArchived: false }, { id: 'c2', version: 1, name: 'Casa García', kind: 'project', project_id: 'p1', isArchived: false }], problem: undefined as object | undefined, sent: [] as object[] };
@@ -25,7 +25,7 @@ test('a warehouse is added and renamed; the place of a project is not here', asy
   const server = await open(page);
   await expect(list(page)).toHaveCount(1);
   await expect(list(page).first()).toHaveCSS('border-top-width', '0px'); // the card is already its edge
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Agregar bodega' }).click();
   await page.getByLabel('Nombre').fill('Bodega Norte');
   await page.getByRole('button', { name: 'Guardar' }).click();

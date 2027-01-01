@@ -1,11 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const id = '30000000-0000-4000-8000-000000000001';
 const jose = { id: '20000000-0000-4000-8000-000000000001', name: 'José Martínez', category: 'Oficial albañil', status: 'active', days: 12.5, daily_wage_cents: 400_00, paid_cents: 4_800_00 };
 const tomas = { ...jose, id: '20000000-0000-4000-8000-000000000002', name: 'Tomás Vega', days: 3, paid_cents: 0 };
 const ivan = { ...jose, id: '20000000-0000-4000-8000-000000000003', name: 'Iván Cruz', status: 'resting', days: 0 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 
 async function open(page: Page, role: string, crew: object) {
   await page.route('**/api/me', (route) => route.fulfill({ json: { profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [id], limits: {} } } }));

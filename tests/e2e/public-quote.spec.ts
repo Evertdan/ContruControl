@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible } from './legible';
 
 const quote = {
   folio: 'COT-2026-0025', company: { name: 'Constructora López', phone: '7715550100', logo_url: null }, client_name: 'Familia García', project_name: 'Casa residencial García',
@@ -26,7 +26,7 @@ test('the client reads the quote without an account', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const endOf = async (text: string) => { const box = await page.getByText(text, { exact: true }).boundingBox(); return Math.round(box!.x + box!.width); };
   expect(await endOf('$87,750.00')).toBe(await endOf('$616,250.00'));
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 test('an exempt quote says so, also before accepting it', async ({ page }) => {
@@ -72,6 +72,7 @@ test('the client confirms the answer, and a failure lets them try again', async 
   });
   await page.getByRole('button', { name: 'No me interesa' }).click();
   await expect(page.getByRole('dialog', { name: '¿Rechazar la cotización?' })).toBeVisible();
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Regresar' }).click();
   expect(sent).toEqual([]);
   for (const failure of [true, false]) {

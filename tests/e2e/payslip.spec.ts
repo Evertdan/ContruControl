@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const id = 'b0000000-0000-4000-8000-000000000001';
 const receipt = {
@@ -8,7 +8,6 @@ const receipt = {
   lines: [{ kind: 'full', quantity: '12', rate_cents: 400_00, amount_cents: 4_800_00 }, { kind: 'half', quantity: '1', rate_cents: 400_00, amount_cents: 200_00 }, { kind: 'overtime', quantity: '6', rate_cents: 50_00, amount_cents: 300_00 }],
   days: [{ date: '2026-01-13', project_name: 'Casa García', day_fraction: '1', overtime_hours: '2', daily_wage_cents: 400_00, overtime_rate_cents: 50_00 }],
 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 
 async function open(page: Page, more = {}, role = 'accountant') {
   const server = { receipt: { ...receipt, ...more }, sent: [] as { path: string; body: Record<string, unknown> }[], cannotPay: false };

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const id = '60000000-0000-4000-8000-000000000001';
@@ -9,7 +9,6 @@ const closed = {
   entries: [entry(1, 'activity', 'Instalación eléctrica', { progress: '0.3', location: 'Planta baja', result: 'advanced' }), entry(2, 'activity', 'Colado de losa', { progress: null, location: null, result: 'suspended' }), entry(3, 'incident', 'Falla en bomba de agua', { type: 'technical', resolved: true, resolution: 'Equipo rentado' })],
   photos: [{ id: '80000000-0000-4000-8000-000000000001', status: 'ready' }, { id: '80000000-0000-4000-8000-000000000002', status: 'pending' }], notes: [] as object[],
 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id: rule }) => rule);
 
 async function open(page: Page, log: object) {
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));

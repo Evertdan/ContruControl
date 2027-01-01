@@ -1,12 +1,11 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const offer = (product_id: string, supplier: string, price_cents: number, over_cheapest_cents: number) => ({ product_id, supplier_id: `de-${supplier}`, supplier, price_cents, over_cheapest_cents, priced_on: '2026-01-12', change_cents: null });
 const cement = { id: 'm1', name: 'Cemento gris', unit: 'bulto', offers: [offer('p1', 'Ferretería López', 179_00, 0), offer('p2', 'Materiales del Centro', 185_00, 6_00)] };
 const gravel = { id: 'm2', name: 'Grava 3/4', unit: 'm³', offers: [offer('p3', 'Materiales del Centro', 450_00, 0)] };
 const prices = [{ id: 'h2', price_cents: 185_00, change_cents: 10_00, recorded_at: '2026-01-20T17:00:00Z', author: 'Ana López' }, { id: 'h1', price_cents: 175_00, change_cents: null, recorded_at: '2026-01-05T17:00:00Z', author: null }];
 const product = { id: 'p2', supplier_id: 's1', supplier: 'Materiales del Centro', material_id: 'm1', name: 'Cemento gris 50 kg', unit: 'bulto', category: null, current_price_cents: 185_00, version: 2, archived_at: null as string | null, prices };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, { role = 'admin', materials = [cement, gravel] } = {}) {
   const server = { product, sent: [] as { method: string; path: string; body: object | null }[] };

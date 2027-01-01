@@ -1,9 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const [garcia, lopez] = [{ id: 'p1', name: 'Casa García' }, { id: 'c1', name: 'Familia López' }];
 const exempt = { id: 'p2', name: 'Casa exenta', tax_kind: 'exempt' };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string) {
   const server = { refuse: false, sent: [] as Record<string, unknown>[], account: { id: 'r1', version: 2, client_id: 'c1', debtor_name: 'Familia López', project_id: null, source_type: 'other', description: 'Madera', due_date: '2026-02-15', subtotal_cents: 1000, tax_cents: 0, total_cents: 1000, paid_cents: 0, withheld_cents: 0, pending_cents: 1000, status: 'open', payments: [], reminder: null } };

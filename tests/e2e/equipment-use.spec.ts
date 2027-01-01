@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const [digger, truck, project, structure] = ['e0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001'];
 const change = (type: string, record: { id: string } & Record<string, unknown>) => ({ type, id: record.id, operation: 'upsert', record });
@@ -8,7 +8,6 @@ const changes = [
   change('equipment', machine), change('equipment', { ...machine, id: truck, name: 'Camioneta', meter_unit: 'km', meter_value: '85000', hourly_cost: { base_cents: null } }),
   change('project', { id: project, name: 'Casa García', status: 'active' }), change('budget', { id: project, categories: [{ id: structure, name: 'Estructura' }] }),
 ];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 const footer = (page: Page) => page.getByRole('region', { name: 'Acción principal' });
 /** Both say what they save on a phone; a desktop only says «Registrar», beside «Cancelar». */

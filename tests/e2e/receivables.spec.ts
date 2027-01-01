@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const account = (last: number, description: string, more = {}) => ({ id: `r${last}`, version: 1, client_id: 'c1', debtor_name: 'Familia García', project_id: 'p1', project_name: 'Casa García', source_type: 'estimate', description, due_date: '2026-01-29', subtotal_cents: 25_900_00, tax_cents: 4_144_00, total_cents: 30_044_00, paid_cents: 0, pending_cents: 30_044_00, status: 'open', due: 'soon', ...more });
 const all = [account(2, 'Estimación EST-2026-0002', { due: 'overdue', due_date: '2026-01-20', total_cents: 85_000_00, pending_cents: 85_000_00 }), account(3, 'Estimación EST-2026-0003'), account(4, 'Segundo anticipo', { due: 'later', due_date: '2026-02-15', project_name: null, project_id: null, debtor_name: 'Familia López' })];
@@ -7,7 +7,6 @@ const payments = [
   { id: 'c2', version: 1, paid_on: '2026-01-25', amount_cents: 10_000_00, payment_method: 'transfer', transaction_id: 't2', cancelled_at: null, cancel_reason: null },
   { id: 'c1', version: 1, paid_on: '2026-01-24', amount_cents: 5_000_00, payment_method: 'cash', transaction_id: 't1', cancelled_at: '2026-01-24T18:00:00Z', cancel_reason: 'Era de otra obra' },
 ];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const seen = (page: Page, text: string | RegExp) => page.getByText(text, typeof text === 'string' ? { exact: true } : {}).filter({ visible: true });
 
 async function open(page: Page, path: string, rows: object[] = all) {

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const plans = [
   { id: 'independent', name: 'Independiente', about: 'Para quien empieza a ordenar su obra.', price_cents: 399_00, users: 2, projects: 4 }, { id: 'builder', name: 'Constructora', about: 'Para varias obras y equipo en campo.', price_cents: 1_199_00, users: 10, projects: 15 },
@@ -21,7 +21,7 @@ test('a trial says what is left, what is used and the three plans', async ({ pag
   await expect(page.getByRole('listitem').filter({ hasText: 'Constructora' }).filter({ hasText: '$1,199 al mes + IVA' })).toContainText('Tu prueba');
   await expect(page.getByText('$2,999 al mes + IVA')).toBeVisible();
   await expect(page.getByText('Aún no hay pagos. Aquí verás tus facturas.')).toBeVisible({ visible: !isMobile });
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 test('without a plan it says that everything can still be read', async ({ page }) => {

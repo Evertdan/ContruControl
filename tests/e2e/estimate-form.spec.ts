@@ -1,10 +1,9 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible as violations } from './legible';
 
 const [garcia, norte] = [{ id: 'p1', name: 'Casa García' }, { id: 'p2', name: 'Bodega Norte' }];
 const concept = (id: string, name: string, cents: number, more = {}) => ({ id, name, unit: 'lote', category: 'Obra negra', quantity: '1', estimated_quantity: '0', pending_quantity: '1', unit_price_cents: cents, total_price_cents: cents, estimated_cents: 0, ...more });
 const estimable = { items: [concept('c1', 'Cimentación', 25_000_00), concept('c2', 'Muros planta baja', 15_000_00), concept('c3', 'Losa', 10_000_00, { estimated_quantity: '0.5', pending_quantity: '0.5', estimated_cents: 5_000_00 })], contract: { total_cents: 100_000_00, collected_cents: 45_000_00, pending_cents: 55_000_00, estimated_cents: 45_000_00 }, tax_rate: '0.16', rounding_cents: 0, advance: { rate: '0.3', collected_cents: 30_000_00, amortized_cents: 13_500_00, pending_cents: 16_500_00 } };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path = '/estimaciones/nueva?obra=p1', { role = 'manager', open = estimable as object, saved = {} as object } = {}) {
   const sent: { method: string; body: Record<string, unknown> }[] = [];
@@ -22,6 +21,7 @@ async function open(page: Page, path = '/estimaciones/nueva?obra=p1', { role = '
 }
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Agregar concepto' });
 async function add(page: Page, name: string) {
+  await givesFocusBack(page, page.getByRole('button', { name: 'Agregar concepto' }));
   await page.getByRole('button', { name: 'Agregar concepto' }).click();
   await sheet(page).getByLabel('Concepto').selectOption({ label: name });
   await sheet(page).getByRole('button', { name: 'Agregar', exact: true }).click();

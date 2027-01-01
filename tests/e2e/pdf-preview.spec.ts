@@ -1,7 +1,7 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import PDFDocument from 'pdfkit';
 import { extractText } from 'unpdf';
+import { legible } from './legible';
 
 function twoPages(): Promise<Buffer> {
   const document = new PDFDocument({ size: 'LETTER' });
@@ -47,7 +47,7 @@ test('the document itself is shown, and then shared, downloaded or printed', asy
   await view.getByRole('img', { name: 'Página 2 de 2' }).scrollIntoViewIfNeeded();
   await expect.poll(() => view.getByRole('img', { name: 'Página 2 de 2' }).evaluate(ink)).toBeGreaterThan(20);
   await expect(view.getByRole('link', { name: 'Descargar' })).toHaveAttribute('href', '/listo.pdf');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await view.getByRole('img', { name: 'Página 1 de 2' }).scrollIntoViewIfNeeded();
   // Icon and label of every action stay in one line.
   for (const action of [view.getByRole('link', { name: 'Descargar' }), view.getByRole('button', { name: isMobile ? 'Compartir' : 'Imprimir' })]) expect((await action.boundingBox())!.height).toBeLessThan(60);

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible } from './legible';
 
 /** Chrome only sends this event when it wants, so the test sends it. */
 const offer = (page: Page) => page.evaluate(() => {
@@ -24,7 +24,7 @@ test('installing starts from the sheet', async ({ page }) => {
   await page.goto('/');
   await expect.poll(() => offer(page)).toBe(true);
   await expect(sheet(page)).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await sheet(page).getByRole('button', { name: 'Instalar' }).click();
   await expect(page).toHaveTitle('installing');
   await expect(sheet(page)).toBeHidden();

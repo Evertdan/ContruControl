@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const usual = { monday_hours: '8', tuesday_hours: '8', wednesday_hours: '8', thursday_hours: '8', friday_hours: '8', saturday_hours: '6', sunday_hours: '0', wage_includes_rest: null as boolean | null, wage_zone: 'general', version: 4 };
 const limits = { limit: { hours: 46, year: 2027 }, next_limit: null as object | null };
@@ -10,7 +10,6 @@ async function open(page: Page, role = 'admin', more = {}, path = '/ajustes/jorn
   await page.goto(path);
 }
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar jornada' }).filter({ visible: true }).click();
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('an Admin arrives from the index, sees the total while typing and saves', async ({ page }) => {
   await open(page, 'admin', {}, '/ajustes');

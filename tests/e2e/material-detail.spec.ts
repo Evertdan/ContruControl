@@ -1,9 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible as violations } from './legible';
 
 const material = '50000000-0000-4000-8000-000000000001';
 const [garcia, central] = ['c0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002'];
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, role = 'manager') {
   const server = { sent: [] as { method: string; path: string; body: Record<string, unknown> }[], count: '12', problem: undefined as object | undefined };
@@ -37,6 +36,7 @@ test('a material says where it is and what moved', async ({ page }) => {
 
 test('a count keeps its reason, and shows what the server refuses', async ({ page }) => {
   const server = await open(page);
+  await givesFocusBack(page, page.getByRole('button', { name: 'Ajustar existencia' }));
   await page.getByRole('button', { name: 'Ajustar existencia' }).click();
   const sheet = page.getByRole('dialog', { name: 'Ajustar existencia' });
   await expect(sheet.getByRole('option', { name: 'Obra ajena' })).toHaveCount(0);

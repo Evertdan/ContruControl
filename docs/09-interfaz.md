@@ -81,6 +81,8 @@ La lista abre en la obra y el día actuales. "Todos completos" y después se cor
 ## Accesibilidad
 
 - [ ] Contraste AA y foco visible.
+- [ ] 8 px entre botones, campos y enlaces sueltos. Los renglones de una lista, las pestañas de una barra y los días de un mes pueden tocarse, pero no encimarse.
+- [ ] 48 px en todo lo que se toca, salvo un enlace dentro de una frase.
 - [ ] Etiqueta visible en cada campo; el ejemplo no la sustituye.
 - [ ] Errores ligados al campo y anunciados al lector de pantalla.
 - [ ] Uso completo con teclado en escritorio.

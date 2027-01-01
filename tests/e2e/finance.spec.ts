@@ -1,8 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import type * as Queue from '@/lib/offline/queue';
 import type * as Store from '@/lib/offline/store';
 import { openPhone } from './offline';
+import { legible as violations } from './legible';
 
 declare const offline: typeof Queue & typeof Store;
 
@@ -26,7 +26,6 @@ async function open(page: Page, role: string) {
   await page.goto('/finanzas');
   return asked;
 }
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('the panel shows the flow of the month, what is owed and the latest movements', async ({ page, isMobile }) => {
   const asked = await open(page, 'admin');

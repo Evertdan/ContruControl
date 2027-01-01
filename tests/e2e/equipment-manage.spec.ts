@@ -1,11 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible as violations } from './legible';
 
 const digger = {
   id: 'q1', version: 4, archived_at: null, name: 'Retroexcavadora', kind: 'machinery', ownership: 'owned', status: 'active', meter_unit: 'hours', meter_value: '2990', next_maintenance_meter: '3000', monthly_hours: '160', maintenance_interval: '500', fuel_liters_per_hour: '7',
   operator_employee_id: null, operator: null, project_id: 'p1', project: 'Casa García', failures: [],
 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 const top = async (one: Locator) => (await one.boundingBox())!.y;
 
@@ -48,6 +47,7 @@ test('it goes to one project at a time, and says if somebody moved it first', as
 
 test('it only passes to the states that follow, with a reason', async ({ page }) => {
   const server = await open(page, '/equipos/q1', 'maintenance');
+  await givesFocusBack(page, page.getByRole('button', { name: 'Cambiar estado' }));
   await page.getByRole('button', { name: 'Cambiar estado' }).click();
   const sheet = page.getByRole('dialog', { name: 'Cambiar estado' });
   await expect(sheet.getByLabel(/Pasa a/).getByRole('option')).toHaveText(['Operando', 'Inactivo']);

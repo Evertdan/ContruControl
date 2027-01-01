@@ -1,9 +1,9 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
 import type * as Records from '@/lib/offline/records';
 import type * as Store from '@/lib/offline/store';
 import { loadOffline } from './offline';
 import { answer, builder, housing } from './tax-kind';
+import { legible as violations } from './legible';
 
 declare const offline: typeof Records & typeof Store;
 
@@ -26,7 +26,6 @@ async function open(page: Page, path = '/cotizaciones/nueva') {
   await page.goto(path);
 }
 const press = (page: Page, name: string) => page.getByRole('button', { name }).filter({ visible: true }).click();
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('a new client is added without leaving the quote, and the draft is saved once', async ({ page, isMobile }) => {
   await open(page);

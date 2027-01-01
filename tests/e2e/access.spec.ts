@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible } from './legible';
 
 /** The server answers `status` and `body` to one step, and gives what it received. */
 async function answer(page: Page, action: string, status: number, body: object) {
@@ -38,7 +38,7 @@ for (const path of ['/entrar', '/crear-cuenta', '/verificar', '/recuperar', '/re
     else await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
     if (path === '/verificar') await expect(page.getByText('Lo enviamos a persona@ejemplo.test.')).toBeVisible();
-    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+    expect(await legible(page)).toEqual([]);
     await page.setViewportSize({ width: 320, height: 700 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   });
@@ -192,7 +192,7 @@ test('who has the two steps on enters with a code, or with a recovery code', asy
   await page.getByRole('button', { name: 'Entrar' }).click();
   await expect(code).toHaveAccessibleDescription('El código no es correcto.');
   await expect(page).toHaveURL('/entrar');
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'No tengo mi teléfono' }).click();
   await page.getByLabel('Código de recuperación').fill('abcde-23456');
   await page.unroute('**/api/auth/second-step');

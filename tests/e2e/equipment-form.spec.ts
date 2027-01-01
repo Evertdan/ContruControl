@@ -1,11 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const digger = {
   id: 'q1', version: 4, archived_at: null as string | null, name: 'Retroexcavadora CAT 320', kind: 'machinery', ownership: 'owned', status: 'active', meter_unit: 'hours', meter_value: '2500', next_maintenance_meter: '3000', monthly_hours: '160', maintenance_interval: '500', fuel_liters_per_hour: '7',
   operator_employee_id: 'e1', operator: 'Luis Hernández', project_id: 'p1', project: 'Casa García', failures: [], monthly_cost_cents: 40_000_00, fuel_price_cents: 25_00, hourly_cost: { base_cents: 250_00, operator_cents: 62_50, fuel_cents: 175_00, total_cents: 487_50 },
 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, role = 'manager') {
   const server = { sent: [] as { method: string; path: string; body: Record<string, unknown> }[], one: { ...digger } };

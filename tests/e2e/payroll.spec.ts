@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García' };
 const period = { id: 'a0000000-0000-4000-8000-000000000001', version: 1, project_id: garcia.id, project_name: garcia.name, starts_on: '2026-01-13', ends_on: '2026-01-27', status: 'draft' };
@@ -15,7 +15,6 @@ const slack = (badge: Locator) => badge.evaluate((one) => {
   words.selectNodeContents(one);
   return one.getBoundingClientRect().width - words.getBoundingClientRect().width;
 });
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const seen = (page: Page, text: string) => page.getByText(text, { exact: true }).filter({ visible: true });
 
 async function open(page: Page, employees: ReturnType<typeof slip>[], path = `/${period.id}`, role = 'accountant') {
@@ -108,6 +107,7 @@ test('a draft says what stays of a loan for the next pay, also when less is take
   await page.getByRole('button', { name: 'Descontar $164.64 a José Martínez. Cambiar' }).click();
   const sheet = page.getByRole('dialog', { name: 'Descontar a José Martínez' });
   await expect(sheet.getByText('Hasta $164.64.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
   await sheet.getByLabel('Descontar de sus adelantos').fill('100');
   await sheet.getByRole('button', { name: 'Aplicar' }).click();
   await expect(seen(page, 'Le quedan $900.00 de adelantos por descontar')).toBeVisible();

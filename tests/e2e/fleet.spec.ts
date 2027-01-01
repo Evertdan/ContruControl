@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const digger = {
   id: 'q1', version: 1, archived_at: null, name: 'Retroexcavadora CAT 320', kind: 'machinery', ownership: 'owned', status: 'active', meter_unit: 'hours', meter_value: '2500', next_maintenance_meter: '3000', monthly_hours: '160', maintenance_interval: '500', fuel_liters_per_hour: '7',
@@ -7,7 +7,6 @@ const digger = {
 };
 const truck = { ...digger, id: 'q2', name: 'Camioneta Ford F-150', kind: 'vehicle', status: 'failure', meter_unit: 'km', meter_value: '91000', next_maintenance_meter: '90000', monthly_hours: '0', operator: null, project: null, hourly_cost: { base_cents: null, operator_cents: 0, fuel_cents: 0, total_cents: null },
   failures: [{ id: 'f1', failure_type: 'mechanical', severity: 'critical', description: 'Fuga de agua', reported_at: '2026-01-26T23:20:00Z', reported_by: 'Luis Hernández', photos: [] }] };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path: string, role = 'manager') {
   const asked: string[] = [];

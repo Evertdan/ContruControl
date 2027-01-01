@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const company = {
   name: 'Constructora de Prueba', tax_regime: 'Régimen Simplificado de Confianza', rfc: null, address: 'Av. Principal 123, Centro, Pachuca', phone: '7715550100', document_header_text: null,
@@ -11,7 +11,6 @@ async function open(page: Page, role = 'admin', path = '/ajustes/empresa', found
   await page.route('**/api/settings/organization', (route) => route.fulfill({ json: found }));
   await page.goto(path);
 }
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 test('the index leads to each section, and only to whoever may see it', async ({ page }) => {
   await open(page, 'admin', '/ajustes');

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { legible } from './legible';
 
 for (const [path, title, last] of [['/terminos', 'Términos y condiciones de ContruControl', 'Ley y controversias'], ['/privacidad', 'Aviso de privacidad de ContruControl', 'Cambios']] as const) {
   test(`${path} is read without an account, says that it is a draft, and is printed without buttons`, async ({ page }) => {
@@ -10,7 +10,7 @@ for (const [path, title, last] of [['/terminos', 'Términos y condiciones de Con
     await expect(page.getByText('Versión 1, en borrador')).toBeVisible();
     await expect(page.getByRole('heading', { level: 2 }).last()).toContainText(last);
     await expect(page.locator('main')).not.toContainText(/\[|\]|undefined/);
-    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+    expect(await legible(page)).toEqual([]);
     await page.setViewportSize({ width: 320, height: 700 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.emulateMedia({ media: 'print' });

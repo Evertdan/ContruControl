@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const line = { ok_quantity: '60', missing_quantity: '0', damaged_quantity: '0', reason: null as string | null, order_item_id: 'i1', product_name: 'Cemento gris', unit: 'bulto', excess_quantity: '10', excess_decision: null as string | null, excess_decided_by: null as string | null, excess_decider: null as string | null, excess_decided_at: null as string | null };
 const cement = { ...line, id: 'x1' };
@@ -39,7 +39,6 @@ async function open(page: Page, more: object = {}, role = 'manager') {
   await expect(page.getByRole('region', { name: 'Entregas' })).toBeVisible();
   return server;
 }
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 const decide = (page: Page, what = '10 bultos de más de Cemento gris') => page.getByRole('button', { name: `Decidir sobre ${what}` });
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Material de más' });
 const save = (page: Page) => sheet(page).getByRole('button', { name: 'Guardar decisión' });

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const one = (last: number, status: string, more = {}) => ({ id: `e${last}`, version: 1, folio: `EST-2026-000${last}`, status, project_id: 'p1', project_name: 'Casa García', client_name: 'Familia García', issue_date: '2026-01-22', due_date: '2026-01-29', total_cents: 30_044_00, is_overdue: false, ...more });
 const all = [one(4, 'sent', { project_name: 'Bodega Norte' }), one(3, 'approved'), one(2, 'approved', { is_overdue: true, due_date: '2026-01-20' }), one(1, 'draft', { folio: null })];
@@ -33,7 +33,7 @@ test('the estimates say what is left to sign and to collect', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Por cobrar (2)' })).toBeVisible();
   // The accountant collects them, but does not make them.
   await expect(page.getByRole('link', { name: 'Nueva estimación' })).toHaveCount(0);
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   await page.getByRole('button', { name: 'Pagadas' }).click();
   await expect(page.getByText('Ninguna estimación coincide')).toBeVisible();
   await page.getByLabel('Buscar por folio, obra o cliente').fill('norte');
