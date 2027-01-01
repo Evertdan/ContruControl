@@ -79,7 +79,7 @@ test('a new worker keeps their category, wage and overtime, and an error says wh
   await save();
   await page.waitForURL('**/personal');
   expect(sent[0]).toMatchObject({ daily_wage_cents: null, pays_overtime: false, project_ids: [] });
-  expect(sent[1]).toEqual({ id: sent[0]!.id, name: 'Hugo Ramírez', kind: 'site', category: 'Yesero', work_hours: '8.5', lunch_hours: '0.5', phone: '', daily_wage_cents: 350_50, pays_overtime: true, overtime_rate_cents: 45_00, project_ids: [garcia.id] });
+  expect(sent[1]).toEqual({ id: sent[0]!.id, name: 'Hugo Ramírez', kind: 'site', category: 'Yesero', work_hours: '8.5', lunch_hours: '0.5', phone: '', wage_includes_rest: null, trade: '', daily_wage_cents: 350_50, pays_overtime: true, overtime_rate_cents: 45_00, project_ids: [garcia.id] });
 });
 
 /** The record of one worker that changes with what is sent. */
@@ -203,7 +203,7 @@ test('editing sends every field with the version, and shows who changed it first
   await page.getByLabel('Paga horas extra').uncheck();
   await page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true }).click();
   await expect(page.getByRole('button', { name: 'Ver los datos actuales' })).toBeVisible();
-  expect(sent).toEqual({ name: 'José Martínez', kind: 'site', category: 'Oficial albañil', work_hours: '8', lunch_hours: '1', phone: '771 555 0121', daily_wage_cents: 420_00, pays_overtime: false, overtime_rate_cents: null, version: 1 });
+  expect(sent).toEqual({ name: 'José Martínez', kind: 'site', category: 'Oficial albañil', work_hours: '8', lunch_hours: '1', phone: '771 555 0121', wage_includes_rest: null, trade: '', daily_wage_cents: 420_00, pays_overtime: false, overtime_rate_cents: null, wage_from: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), version: 1 });
 });
 
 test('a manager without receipts in their projects is not told that the worker has none', async ({ page }) => {
