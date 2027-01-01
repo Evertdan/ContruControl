@@ -1,6 +1,7 @@
+import { closingOf } from '@/core/account/application/closing';
+import { isErasing } from '@/core/account/application/erasing';
 import { watchedBy } from '@/core/dashboard/application/watched';
 import { permissions } from '@/core/shared/permissions';
-import { findClosing } from '@/db/account';
 import { activeMembers } from '@/db/access';
 import type { Database } from '@/db/client';
 import { needsAttention } from '@/db/dashboard';
@@ -17,9 +18,11 @@ const watchFor = (db: Database, person: Parameters<typeof watchedBy>[0]) =>
     const today = await todayOf(tx, person.organizationId);
     const { items } = await needsAttention(tx, watchedBy(person), null);
     const { types } = await preferencesOf(tx, person.userId);
-    const closing = permissions['organization.close'][person.role] && (await findClosing(tx, person.organizationId));
+    const closing = permissions['organization.close'][person.role] && (await closingOf(tx, person.organizationId));
     const notices = items.flatMap((item) => noticeOf(item, today) ?? []).filter(({ type }) => types.some((one) => one === type));
-    await saveWatched(tx, person, closing && closing.closes_at ? [...notices, closingNotice(person.organizationId, closing, new Date())] : notices);
+    // With the erasing off no date is told, and the last two notices wait: they start again when it is on.
+    const told = closing && (isErasing() ? closing : { ...closing, step: 'asked' as const, erases_on: null });
+    await saveWatched(tx, person, told && told.closes_at ? [...notices, closingNotice(person.organizationId, told)] : notices);
   });
 
 /**

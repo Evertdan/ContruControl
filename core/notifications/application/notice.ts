@@ -1,5 +1,5 @@
+import type { Closing } from '@/core/account/application/closing';
 import { formatDay } from '@/core/shared/dates';
-import type { Closing } from '@/db/account';
 import type { Attention } from '@/db/dashboard';
 import type { Watch } from '@/db/notifications';
 import { describeMatter } from '../domain/attention';
@@ -23,13 +23,15 @@ export function noticeOf(matter: Attention, today: string): Watch | undefined {
   }
 }
 
-const day = 86_400_000;
-/** Of a company that somebody asked to close. The last one is what lets it be erased a day later: `db/account.ts`. */
-export function closingNotice(organizationId: string, { closes_at, closes_on }: Pick<Closing, 'closes_at' | 'closes_on'>, now: Date): Watch {
-  const left = Date.parse(closes_at!) - now.getTime();
-  const [step, title] = left <= day ? ['last', 'Último aviso: tus datos se van a borrar'] : left <= 7 * day ? ['week', 'En una semana o menos se borran tus datos'] : ['asked', 'Se pidió cerrar la cuenta'];
+const where = 'Ajustes, «Datos y cierre»';
+const titles = { asked: 'Se pidió cerrar la cuenta', week: 'En una semana o menos se borran tus datos', last: 'Último aviso: tus datos se van a borrar' };
+/** Of a company that somebody asked to close. When the last two go out decides when it can be erased: `core/account/domain/schedule.ts`. Without `erases_on` nothing will be erased for now. */
+export function closingNotice(organizationId: string, { closes_at, erases_on, step }: Pick<Closing, 'closes_at' | 'erases_on' | 'step'>): Watch {
+  const common = { type: 'account', entityType: 'account', entityId: organizationId } as const;
   return {
-    type: 'account', severity: step === 'asked' ? 'warning' : 'critical', title, entityType: 'account', entityId: organizationId, period: `${closes_at}:${step}`,
-    body: `Desde el ${formatDay(closes_on!)} se borra todo lo que capturó la empresa. Descarga tu copia o cancela el cierre en Ajustes, «Datos y cierre».`,
+    ...common, severity: step === 'asked' ? 'warning' : 'critical', title: titles[step], period: `${closes_at}:${step}`,
+    body: erases_on
+      ? `Desde el ${formatDay(erases_on)} se borra todo lo que capturó la empresa. Descarga tu copia o cancela el cierre en ${where}.`
+      : `La cuenta queda en proceso de cierre. Por ahora no se borra nada: conservamos los datos y solo se borrarán después de un nuevo aviso. Puedes cancelar el cierre cuando quieras en ${where}.`,
   };
 }
