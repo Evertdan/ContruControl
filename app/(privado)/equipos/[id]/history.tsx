@@ -1,6 +1,10 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
+import { useMember } from '@/components/navigation/member';
+import { momentName } from '@/components/offline/describe';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { SelectField } from '@/components/ui/field';
 import type { IconName } from '@/components/ui/icon';
 import { LoadMore } from '@/components/ui/load-more';
@@ -8,15 +12,18 @@ import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { DataTable } from '@/components/ui/table';
 import { useList } from '@/components/use-list';
 import { formatDay } from '@/core/shared/dates';
+import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { Thumb } from '../../inventario/photos';
 import { type Equipment, meterOf } from '../equipment';
+import { VoidUse } from './void-use';
 
 type EventType = 'usage' | 'fuel' | 'failure' | 'maintenance' | 'assignment';
 /** What it cost only comes for who sees costs. */
 type Line = {
   id: string; type: EventType; occurred_on: string; until_on: string | null; author: string | null; project: string | null; is_elsewhere: boolean; hours: string | null; liters: string | null; meter_value: string | null; description: string | null;
   resolution: string | null; photo_count: number; cost_cents?: number; expense?: { id: string; folio: string; status: string } | null;
+  voided_at: string | null; voider: string | null; void_reason: string | null; is_last_use: boolean;
 };
 const types: Record<EventType, string> = { usage: 'Uso', fuel: 'Combustible', failure: 'Falla', maintenance: 'Servicio', assignment: 'Asignación' };
 const icons: Record<EventType, IconName> = { usage: 'clock', fuel: 'machine', failure: 'warning', maintenance: 'machine', assignment: 'building' };
@@ -29,11 +36,14 @@ const said = ({ type, hours, liters, description, resolution, project, is_elsewh
 };
 
 /** Its work, fuel, failures, services and places, the latest first. */
-export function History({ equipment }: { equipment: Equipment }) {
+export function History({ equipment, onChange }: { equipment: Equipment; onChange: () => void }) {
+  const canVoid = Boolean(permissions['equipment.void_use'][useMember().organization.role]) && !equipment.archived_at;
+  const [voiding, setVoiding] = useState<Line>();
   const [type, setType] = useState('');
   const { status, rows, first, reload, next } = useList<Line, undefined, { spent_this_month_cents?: number }>(`/api/equipment/${equipment.id}/events`, { type });
   const spent = first?.spent_this_month_cents;
   const noteOf = (one: Line) => [one.meter_value && meterOf(one.meter_value, equipment), one.author, one.photo_count > 0 && (one.photo_count === 1 ? '1 foto' : `${one.photo_count} fotos`)].filter(Boolean).join(' · ');
+  const more = (one: Line) => <><Voided line={one} />{canVoid && one.is_last_use && <span className="cc-block"><Button variant="tertiary" aria-label={`Anular el uso del ${formatDay(one.occurred_on)}`} onClick={() => setVoiding(one)}>Anular uso</Button></span>}</>;
   return (
     <section className="cc-card cc-section" aria-labelledby="history">
       <h2 id="history">Historial</h2>
@@ -51,7 +61,7 @@ export function History({ equipment }: { equipment: Equipment }) {
             {rows.map((one) => (
               <li key={one.id}>
                 <Thumb icon={icons[one.type]} />
-                <span><strong>{said(one)}</strong><span className="cc-note">{[formatDay(one.occurred_on), types[one.type], noteOf(one)].filter(Boolean).join(' · ')}</span><Expense line={one} /></span>
+                <span><strong>{said(one)}</strong><span className="cc-note">{[formatDay(one.occurred_on), types[one.type], noteOf(one)].filter(Boolean).join(' · ')}</span><Expense line={one} />{more(one)}</span>
                 {spent !== undefined && <strong>{money(one.cost_cents ?? 0)}</strong>}
               </li>
             ))}
@@ -62,7 +72,7 @@ export function History({ equipment }: { equipment: Equipment }) {
               columns={[
                 { key: 'day', header: 'Fecha', cell: ({ occurred_on }) => formatDay(occurred_on) },
                 { key: 'type', header: 'Tipo', cell: (one) => types[one.type] },
-                { key: 'what', header: 'Detalle', cell: (one) => <>{said(one)}<span className="cc-note cc-block">{noteOf(one)}</span></> },
+                { key: 'what', header: 'Detalle', cell: (one) => <>{said(one)}<span className="cc-note cc-block">{noteOf(one)}</span>{more(one)}</> },
                 ...(spent === undefined ? [] : [{ key: 'cost', header: 'Costo', numeric: true, cell: (one: Line) => <Cost line={one} /> }]),
               ]}
             />
@@ -70,8 +80,16 @@ export function History({ equipment }: { equipment: Equipment }) {
         </>
       )}
       <LoadMore {...next} />
+      {voiding && <VoidUse equipmentId={equipment.id} use={voiding} onClose={() => setVoiding(undefined)} onDone={() => { setVoiding(undefined); reload(); onChange(); }} />}
     </section>
   );
+}
+
+/** Who voided it, when and why. */
+function Voided({ line: { voided_at, voider, void_reason } }: { line: Line }) {
+  const [now] = useState(() => new Date());
+  if (!voided_at) return null;
+  return <span className="cc-block"><Badge tone="neutral" icon="close">Anulado</Badge><span className="cc-note cc-block">{voider ?? 'Alguien que ya no está'} · {momentName(voided_at, now)} · {void_reason}</span></span>;
 }
 
 function Cost({ line }: { line: Line }) {
