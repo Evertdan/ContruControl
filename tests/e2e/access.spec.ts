@@ -18,7 +18,7 @@ async function register(page: Page) {
   await page.getByLabel('Correo').fill('persona@ejemplo.test');
   await page.getByLabel('Teléfono').fill('771 555 0100');
   await page.getByLabel('Contraseña').fill('Obra segura 1');
-  await page.getByRole('checkbox').check();
+  await page.getByLabel('Acepto los términos').check();
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
 }
 
@@ -48,7 +48,7 @@ test('registering leads to the code, and neither the email nor the password trav
   const sent = await answer(page, 'sign-up', 200, { next: 'verify' });
   await register(page);
   await expect(page.getByRole('heading', { name: 'Escribe el código de 6 dígitos' })).toBeVisible();
-  expect(sent).toEqual([{ name: 'Persona de Prueba', email: 'persona@ejemplo.test', phone: '771 555 0100', password: 'Obra segura 1', accept_terms: true }]);
+  expect(sent).toEqual([{ name: 'Persona de Prueba', email: 'persona@ejemplo.test', phone: '771 555 0100', password: 'Obra segura 1', accept_terms: true, accept_promotions: false }]);
   expect(new URL(page.url()).search).toBe('');
 
   const codes = await answer(page, 'verify', 422, wrong({ code: 'El código no es correcto o ya venció. Pide otro.' }));
@@ -69,8 +69,41 @@ test('each wrong field says what to do, and what was written stays', async ({ pa
   await answer(page, 'sign-up', 422, wrong({ phone: 'Escribe los 10 dígitos del teléfono.', accept_terms: 'Acepta los términos y el aviso de privacidad para crear tu cuenta.' }));
   await register(page);
   await expect(page.getByLabel('Teléfono')).toHaveAccessibleDescription('Escribe los 10 dígitos del teléfono.');
-  await expect(page.getByRole('checkbox')).toHaveAccessibleDescription(/Acepta los términos/);
+  await expect(page.getByLabel('Acepto los términos')).toHaveAccessibleDescription(/Acepta los términos/);
   await expect(page.getByLabel('Nombre completo')).toHaveValue('Persona de Prueba');
+});
+
+test('before asking for data it says what they are for, and both texts open without losing what was written', async ({ page, context }) => {
+  const sent = await answer(page, 'sign-up', 200, { next: 'verify' });
+  await page.goto('/crear-cuenta');
+  await expect(page.getByText(/usará tu nombre, correo, teléfono/)).toBeVisible();
+  // This server is as production without the data of the company.
+  await expect(page.locator('.cc-alert')).toContainText('Todavía no abrimos el registro');
+  // In the order of the annex: the uses, the optional box, how to limit them, and then the data.
+  const order = await page.locator('.cc-access__form').innerText();
+  const at = [/usará tu nombre/, /Acepto recibir novedades/, /Aviso completo: http/, /Nombre completo/].map((part) => order.search(part));
+  expect(at).toEqual(at.toSorted((a, b) => a - b));
+  expect(at[0]).toBeGreaterThan(-1);
+  const [accept, promotions] = [page.getByLabel('Acepto los términos'), page.getByLabel(/Acepto recibir novedades y promociones/)];
+  await expect(accept).not.toBeChecked();
+  await expect(promotions).not.toBeChecked();
+  await page.getByLabel('Nombre completo').fill('Persona de Prueba');
+  for (const [name, title] of [['términos', 'Términos y condiciones de ContruControl'], ['aviso de privacidad', 'Aviso de privacidad de ContruControl'], [/\/privacidad$/, 'Aviso de privacidad de ContruControl']] as const) {
+    const opened = context.waitForEvent('page');
+    await page.getByRole('link', { name, exact: true }).click();
+    const text = await opened;
+    await expect(text.getByRole('heading', { level: 1 })).toHaveText(title);
+    // Nothing to go back to in a new tab.
+    await text.getByRole('button', { name: 'Regresar' }).click();
+    await expect(text).toHaveURL('/');
+    await text.close();
+  }
+  await expect(accept).not.toBeChecked();
+  await expect(page.getByLabel('Nombre completo')).toHaveValue('Persona de Prueba');
+  await promotions.check();
+  await accept.check();
+  await page.getByRole('button', { name: 'Crear cuenta' }).click();
+  await expect.poll(() => sent).toMatchObject([{ accept_terms: true, accept_promotions: true }]);
 });
 
 test('entering says what failed: the password, the server or the signal', async ({ page, context }) => {

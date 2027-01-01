@@ -37,10 +37,23 @@ export async function activeMembers(tx: Transaction): Promise<{ userId: string; 
   return rows;
 }
 
-/** Nobody proved that this email is theirs, so another registration starts again. In one step, because its owner may be verifying it now. */
-export async function forgetUnverified(db: Database, email: string): Promise<void> {
-  await db.execute(sql`delete from auth_users where email = ${email} and not email_verified`);
-}
+/** One at a time replaces or verifies the registration of an email. The library writes in the row from its own connection, so the lock is not on the row. */
+const lockRegistration = (tx: { execute: Database['execute'] }, email: string) => tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`registration:${email}`}, 0))`);
+
+/** Nobody proved that this email is theirs, so another registration starts again. Its owner may be verifying it now: then it waits, and finds a verified account. */
+export const forgetUnverified = (db: Database, email: string): Promise<void> =>
+  db.transaction(async (tx) => {
+    await lockRegistration(tx, email);
+    await tx.execute(sql`delete from auth_users where email = ${email} and not email_verified`);
+  });
+
+/** Does something while nobody can replace this registration, or nothing if it is already gone. */
+export const keepingRegistration = <T>(db: Database, { id, email }: { id: string; email: string }, act: () => Promise<T>): Promise<T | undefined> =>
+  db.transaction(async (tx) => {
+    await lockRegistration(tx, email);
+    const { rows } = await tx.execute(sql`select 1 from auth_users where id = ${id} and not email_verified`);
+    return rows.length ? act() : undefined;
+  });
 
 /** The preferences of a new person, with the name and phone of their registration. */
 export async function saveProfile(db: Database, userId: string): Promise<void> {

@@ -40,6 +40,9 @@ const create = () =>
         phone: { type: 'string', required: true },
         termsVersion: { type: 'string', required: true, fieldName: 'terms_version' },
         termsAcceptedAt: { type: 'date', required: true, fieldName: 'terms_accepted_at' },
+        termsIp: { type: 'string', required: true, fieldName: 'terms_ip' },
+        termsHash: { type: 'string', required: true, fieldName: 'terms_hash' },
+        acceptsPromotions: { type: 'boolean', required: true, fieldName: 'accepts_promotions' },
       },
     },
     session: {

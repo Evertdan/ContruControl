@@ -101,7 +101,10 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
 ## Datos personales
 
 - Se guardan datos de trabajadores, clientes y firmas. No se capturan CURP, NSS, datos bancarios ni biométricos en v1.
-- Se publica el aviso de privacidad antes del piloto, con revisión de un abogado.
+- Se publica el aviso de privacidad antes del piloto, con revisión de un abogado. Los textos están en `core/access/domain/legal-texts.ts` y se leen sin cuenta en `/terminos` y `/privacidad`.
+- Al crear la cuenta se guardan la versión aceptada, una huella del texto mostrado, la fecha, la persona y la dirección IP. La base impide cambiar esos datos en cualquier cuenta, y borrar o dejar sin verificar una ya verificada. No impide corregir el nombre, el correo o el teléfono, ni reemplazar un registro sin verificar.
+- Las promociones van en otra casilla, sin marcar, y se pueden retirar.
+- Si cambian los textos, cambia `TERMS_VERSION`. Pedir una nueva aceptación a quien ya tiene cuenta falta por construir.
 - Los registros técnicos nunca incluyen nombres, teléfonos, montos, firmas ni tokens.
 - El cierre de cuenta tiene 30 días para arrepentirse; después se eliminan los datos. Debe validarse si alguna obligación exige conservarlos más tiempo.
 

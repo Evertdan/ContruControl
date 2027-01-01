@@ -38,8 +38,8 @@ beforeEach(() => {
 });
 
 /** A browser that keeps its cookies in `cookies`. */
-async function call(action: string, body: object, { cookies = jar, origin = 'https://app.test' } = {}) {
-  const headers = { origin, cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '), 'x-forwarded-for': randomUUID() };
+async function call(action: string, body: object, { cookies = jar, origin = 'https://app.test', address = randomUUID() as string } = {}) {
+  const headers = { origin, cookie: [...cookies].map(([name, value]) => `${name}=${value}`).join('; '), 'x-forwarded-for': address };
   const response = await POST(new Request(`https://app.test/api/auth/${action}`, { method: 'POST', headers, body: JSON.stringify(body) }), { params: Promise.resolve({ action }) });
   for (const cookie of response.headers.getSetCookie()) {
     const [, name, value] = cookie.match(/^([^=]+)=([^;]*)/)!;
@@ -73,7 +73,7 @@ test('a person registers, verifies the email with a code and is inside for 7 day
   const identity = await who();
   expect(identity).toEqual({ userId: expect.any(String), organizationId: null, sessionId: expect.any(String) });
   const { rows } = await db.execute(sql`select s.name, s.phone, u.terms_version, u.terms_accepted_at is not null as accepted from user_settings s join auth_users u on u.id = s.user_id where u.id = ${identity!.userId}`);
-  expect(rows).toEqual([{ name: 'Persona de Prueba', phone: '7715550100', terms_version: '2026-12', accepted: true }]);
+  expect(rows).toEqual([{ name: 'Persona de Prueba', phone: '7715550100', terms_version: '1-borrador', accepted: true }]);
   vi.useFakeTimers({ now: Date.now() + 7 * 86_400_000 + 1000, toFake: ['Date'] });
   expect(await who()).toBeNull();
 });
@@ -83,6 +83,72 @@ test('no account without accepting the texts, or with a weak password', async ()
     expect(await call('sign-up', form(changes))).toMatchObject({ status: 422, body: { error: { code: 'VALIDATION_FAILED', fields: { [field]: expect.any(String) } } } });
   }
   expect((await db.execute(sql`select 1 from auth_users where email = ${email}`)).rows).toEqual([]);
+});
+
+test('the acceptance keeps the version, the moment, the address and the promotions, and nobody changes it', async () => {
+  const before = Date.now();
+  expect(await call('sign-up', form({ accept_promotions: true }), { address: '203.0.113.7' })).toMatchObject({ status: 200 });
+  const kept = async () => (await db.execute<{ version: string; at: string; ip: string; hash: string; promotions: boolean }>(sql`select terms_version as version, terms_accepted_at as at, terms_ip as ip, terms_hash as hash, accepts_promotions as promotions from auth_users where email = ${email}`)).rows[0]!;
+  const first = await kept();
+  expect(first).toMatchObject({ version: '1-borrador', ip: '203.0.113.7', hash: expect.stringMatching(/^[\da-f]{64}$/), promotions: true });
+  expect(Math.abs(new Date(first.at).getTime() - before)).toBeLessThan(60_000);
+  for (const change of [sql`terms_version = '2'`, sql`terms_accepted_at = now() + interval '1 day'`, sql`terms_ip = null`, sql`terms_hash = null`, sql`id = 'another'`]) await expect(db.execute(sql`update auth_users set ${change} where email = ${email}`)).rejects.toMatchObject({ cause: { message: 'IMMUTABLE_RECORD' } });
+  // Verifying the email writes in the same row, and who changes their mind about the promotions can.
+  expect((await call('verify', { email, code: lastCode() })).status).toBe(200);
+  await db.execute(sql`update auth_users set accepts_promotions = false where email = ${email}`);
+  expect(await kept()).toEqual({ ...first, promotions: false });
+});
+
+test('a verified account is not deleted nor made unverified, so nobody replaces its acceptance', async () => {
+  await call('sign-up', form());
+  await db.execute(sql`delete from auth_users where email = ${email}`); // nobody proved yet that the email is theirs
+  later();
+  await register();
+  for (const attack of [sql`delete from auth_users where email = ${email}`, sql`update auth_users set email_verified = false where email = ${email}`]) await expect(db.execute(attack)).rejects.toMatchObject({ cause: { message: 'IMMUTABLE_RECORD' } });
+  expect((await call('sign-in', { email, password })).status).toBe(200);
+});
+
+test('who registers the same email while its owner verifies it does not take its place', async () => {
+  await call('sign-up', form());
+  const code = lastCode();
+  later();
+  const { api } = auth();
+  const verify = api.verifyEmailOTP;
+  let other: ReturnType<typeof call> | undefined;
+  const spy = vi.spyOn(api, 'verifyEmailOTP').mockImplementationOnce((async (input: Parameters<typeof verify>[0]) => {
+    other = call('sign-up', form({ password: 'Clave ajena 9' }), { cookies: new Map() });
+    await new Promise((done) => setTimeout(done, 1000)); // it would have replaced the registration by now
+    return verify(input);
+  }) as typeof verify);
+  expect((await call('verify', { email, code })).status).toBe(200);
+  spy.mockRestore();
+  expect(await other).toMatchObject({ status: 200, body: { next: 'verify' } }); // the same answer as always
+  expect((await call('sign-in', { email, password: 'Clave ajena 9' }, { cookies: new Map() })).status).toBe(401);
+  expect((await call('sign-in', { email, password }, { cookies: new Map() })).status).toBe(200);
+});
+
+test('the promotions are off for who does not ask for them', async () => {
+  await register();
+  expect((await db.execute(sql`select accepts_promotions as promotions from auth_users where email = ${email}`)).rows).toEqual([{ promotions: false }]);
+});
+
+test('in production there are no new accounts until the texts are published, and who has one enters', async () => {
+  await register();
+  const known = email;
+  email = `${randomUUID()}@ejemplo.test`;
+  vi.stubEnv('NODE_ENV', 'production');
+  const data = { LEGAL_NAME: 'Empresa Ficticia', LEGAL_RFC: 'EFI200101AB1', LEGAL_ADDRESS: 'Calle Falsa 1', LEGAL_EMAIL: 'legal@ejemplo.test', LEGAL_PHONE: '5500000000', LEGAL_CITY: 'Pachuca', LEGAL_CONTACT: 'Atención', LEGAL_INVOICING: 'Timbrado', LEGAL_DATE: '2026-01-01' };
+  try {
+    expect(await call('sign-up', form())).toMatchObject({ status: 403, body: { error: { code: 'FORBIDDEN', message: expect.stringContaining('Todavía no abrimos el registro') } } });
+    expect((await db.execute(sql`select 1 from auth_users where email = ${email}`)).rows).toEqual([]);
+    expect((await call('sign-in', { email: known, password })).status).toBe(200);
+    for (const [name, value] of Object.entries(data)) vi.stubEnv(name, value);
+    expect((await call('sign-up', form())).status).toBe(200);
+    expect((await db.execute(sql`select terms_version as version from auth_users where email = ${email}`)).rows).toEqual([{ version: '1' }]);
+  } finally {
+    vi.stubEnv('NODE_ENV', 'test');
+    for (const name of Object.keys(data)) vi.stubEnv(name, undefined);
+  }
 });
 
 test('without the code nobody enters, and five wrong ones end it', async () => {

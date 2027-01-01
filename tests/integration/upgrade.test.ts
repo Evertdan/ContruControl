@@ -105,6 +105,10 @@ test('the newest migration runs on the previous version and keeps its data', { t
     expect(await applied()).toBe(48);
     const lists = async () => (await client.query('select id, version, updated_at, day_fraction, payroll_item_id from attendance')).rows;
     const listsBefore = await lists();
+    // Before 0050, nobody kept the address of who accepted the terms.
+    await upTo(50);
+    expect(await applied()).toBe(50);
+    await client.query("insert into auth_users (id, name, email, phone, terms_version, terms_accepted_at) values ('person', 'Ana', 'ana@ejemplo.test', '7715550100', '2026-12', now())");
     await applyMigrations(url);
     expect((await client.query('select is_fuel from products')).rows).toEqual([{ is_fuel: false }]);
     expect([await lists(), (await client.query('select is_holiday from attendance')).rows]).toEqual([listsBefore, [{ is_holiday: false }]]);
@@ -115,6 +119,7 @@ test('the newest migration runs on the previous version and keeps its data', { t
     // Its cost is the same, and its VAT is not guessed.
     const [{ material: kept, movement }] = storedBefore;
     expect(await stored()).toEqual([{ material: { ...kept, last_subtotal_cents: null, last_total_cents: null }, movement: { ...movement, subtotal_cents: null, total_cents: null, is_tax_included: null } }]);
+    expect((await client.query('select terms_version, terms_ip, terms_hash, accepts_promotions from auth_users')).rows).toEqual([{ terms_version: '2026-12', terms_ip: null, terms_hash: null, accepts_promotions: false }]);
     // Nobody guesses the lines of the receipts of before.
     expect([await receipts(), (await client.query('select 1 from payroll_item_lines')).rows]).toEqual([receiptsBefore, []]);
     expect(await applied()).toBe(journal.entries.length);

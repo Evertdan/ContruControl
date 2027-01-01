@@ -1,17 +1,16 @@
+import { createHash } from 'node:crypto';
 import { AppError } from '@/core/shared/errors';
-import { forgetUnverified, saveProfile } from '@/db/access';
+import { forgetUnverified, keepingRegistration, saveProfile } from '@/db/access';
 import { recordSignIn } from '@/db/activity';
 import { database } from '@/db/client';
 import { auth } from '@/lib/server/auth';
 import { readFields } from '@/lib/server/fields';
 import { reportError } from '@/lib/server/monitor';
 import { createLimit } from '@/lib/server/rate-limit';
+import { acceptedText, closedSignUp, isSignUpOpen, publicationOf } from '../domain/legal.ts';
 import { emailFields, resetFields, signInFields, signUpFields, verifyFields } from './account-input.ts';
 import { codeOf } from './security.ts';
 import { passSecondStep } from './two-steps.ts';
-
-/** The published texts that a new person accepts. It changes when they change. */
-export const TERMS_VERSION = '2026-12';
 
 const check = 'Revisa los datos marcados.';
 const MINUTE = 60_000;
@@ -45,12 +44,16 @@ const personWith = async (email: string) => (await (await adapter()).findUserByE
  * the email with it. The answer is the same when the email has an account, and its owner receives a notice.
  */
 export async function signUp(input: unknown, address: string): Promise<{ pending: string }> {
-  const { name, email, phone, password } = readFields(signUpFields, input, check);
+  const now = new Date();
+  if (!isSignUpOpen(process.env, now)) throw new AppError('FORBIDDEN', closedSignUp);
+  const { name, email, phone, password, accept_promotions } = readFields(signUpFields, input, check);
   attempt(email, address);
   mayWrite(email, 'register');
   await forgetUnverified(database(), email);
   const known = await personWith(email);
-  const { user } = await auth().api.signUpEmail({ body: { name, email, password, phone, termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() } });
+  const publication = publicationOf(process.env, now);
+  const acceptance = { termsVersion: publication.version, termsAcceptedAt: now, termsIp: address, termsHash: createHash('sha256').update(acceptedText(publication)).digest('hex'), acceptsPromotions: accept_promotions };
+  const { user } = await auth().api.signUpEmail({ body: { name, email, password, phone, ...acceptance } });
   if (!known) await sendCode(email);
   return { pending: user.id };
 }
@@ -62,16 +65,13 @@ export async function verifyEmail(input: unknown, pending: string | undefined, h
   attempt(email, address);
   const person = await personWith(email);
   if (!person || person.emailVerified || person.id !== pending) throw wrongCode();
-  const { headers: cookies, response } = await auth().api.verifyEmailOTP({ body: { email, otp: code }, headers, returnHeaders: true }).catch(refuseCode);
-  if (response.user.id !== pending) {
-    // Somebody registered the same email just now: that account has a password that its owner did not choose.
-    await (await adapter()).deleteUser(response.user.id);
-    throw expired();
-  }
+  // The library looks for the email, not for the person: nobody may register it again in between with a password that its owner did not choose.
+  const verified = await keepingRegistration(database(), { id: pending, email }, () => auth().api.verifyEmailOTP({ body: { email, otp: code }, headers, returnHeaders: true }).catch(refuseCode));
+  if (!verified) throw expired();
   // The code is already used, so this cannot stop the entry. Signing in completes the profile.
   await saveProfile(database(), person.id).catch(reportError);
   await recordSignIn(database(), person.id).catch(reportError);
-  return cookies;
+  return verified.headers;
 }
 
 export async function resendCode(input: unknown, pending: string | undefined, address: string): Promise<void> {
