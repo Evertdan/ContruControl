@@ -65,7 +65,7 @@ test('updating the app keeps the queue and removes the old files', async ({ page
   await page.close(); // the old one works until its last page closes
   const later = await context.newPage();
   await later.goto('/estado');
-  await expect.poll(() => shells(later), { timeout: 10_000 }).toEqual(['shell-next']);
+  await expect.poll(() => shells(later)).toEqual(['shell-next']);
   await loadOffline(later);
   expect([before, await queue(later)]).toEqual([expect.not.stringContaining('next'), ['one']]);
 });

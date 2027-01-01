@@ -121,11 +121,11 @@ test('the closing goes up after the photos of its log, also when it joined anoth
     Object.assign(globalThis, { states, syncing: offline.startSync(store, (state) => states.push(state)) });
   }, who);
   const state = () => page.evaluate(() => (globalThis as unknown as { states: string[] }).states.at(-1));
-  await expect.poll(state, { timeout: 10_000 }).toBe('offline');
+  await expect.poll(state).toBe('offline');
   expect(sent).toEqual(['daily_log.upsert', 'photo log']);
   fails = false;
   await page.evaluate(() => (globalThis as unknown as { syncing: { now: () => void } }).syncing.now());
-  await expect.poll(state, { timeout: 10_000 }).toBe('synced');
+  await expect.poll(state).toBe('synced');
   expect(sent.slice(2)).toEqual(['photo log', 'daily_log.close log']);
   expect((await phone(page)).queue).toEqual([]);
 });

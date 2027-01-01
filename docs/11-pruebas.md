@@ -69,7 +69,7 @@ La lista completa está en [06](06-sincronizacion-offline.md#pruebas-obligatoria
 
 `tests/e2e/slow-phone.spec.ts` mide, con sesión y tras la primera visita, cuánto tarda el inicio en mostrar sus importes. Lo abre cinco veces, cada una en una página nueva, y la mediana debe ser menor de 2 s. Corre sola, después de las demás, e imprime los cinco tiempos.
 
-- **Simula:** un procesador cuatro veces más lento y 400 ms de espera en `/api/me` y `/api/dashboard`.
+- **Simula:** un procesador lento y 400 ms de espera en `/api/me` y `/api/dashboard`. El teléfono es una computadora a velocidad normal, frenada cuatro veces. Antes de cada visita mide cuánto tarda en dibujar: si ya va lenta, la frena menos. La prueba imprime cuánto frenó. Si cinco visitas tardan de más, las repite hasta dos veces: otros programas solo pueden sumar tiempo.
 - **No simula:** la red de la propia página ni de sus archivos, que entrega el service worker sin esa espera, ni el tiempo del servidor y la base. Con red lenta real, abrir la página suma al menos una espera más. No demuestra los 2 s en un teléfono real: eso se comprueba en la prueba de campo.
 
 ## Prueba de campo por release
