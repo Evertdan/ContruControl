@@ -132,6 +132,16 @@ test('what others move, and what arrives of an order, comes down with the materi
   const { record } = changes.find((one: { type: string }) => one.type === 'material');
   expect(record.places.find((one: { location_id: string }) => one.location_id === site)).toEqual({ location_id: site, quantity: '7', minimum_quantity: null, budget_category_id: roof });
   expect(JSON.stringify(record)).not.toMatch(/cost|cents/);
+  // The same delivery charged it to two lines: nobody knows which one, so the person chooses.
+  const both = await add('purchase_orders', { supplier_id: supplier, project_id: company.project, location_id: site, tax_rate: 0.16, status: 'approved', folio: 'PED-2', subtotal_cents: 370_00, tax_cents: 0, total_cents: 370_00 });
+  const item = (position: number, budget_category_id: string) => add('purchase_order_items', { order_id: both, product_id: product, budget_category_id, product_name: 'Cemento', unit: 'bulto', quantity: 2, unit_price_cents: 185_00, total_cents: 370_00, position });
+  const [first, second] = [await item(0, part), await item(1, roof)];
+  const arrives = async (day: string, ...lines: string[]) => receiveOrder(await getAuthContext(await signIn(company, 'admin')), both, { id: randomUUID(), received_at: `${day}T16:00:00Z`, items: lines.map((order_item_id) => ({ order_item_id, ok_quantity: '1' })) }, db);
+  await arrives('2026-01-24', first, second);
+  await expect.poll(async () => { await synchronize(); return suggested(); }, { timeout: 15_000 }).toEqual([[false, null], [true, null]]);
+  // A later delivery of one line says it again.
+  await arrives('2026-01-25', first);
+  await expect.poll(async () => { await synchronize(); return suggested(); }, { timeout: 15_000 }).toEqual([[false, null], [true, part]]);
 });
 
 test('a count that comes from a queue is refused, because what it compares with may be old', async () => {

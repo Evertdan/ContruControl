@@ -197,14 +197,20 @@ export async function giveBackGone(tx: Transaction, { organizationId, userId }: 
 }
 
 export type KnownMaterial = { id: string; name: string; unit: string; category: string | null; archived_at: string | null; places: { location_id: string; quantity: string; minimum_quantity: string | null; budget_category_id: string | null }[] };
-/** What a phone keeps of each material: no costs, only the last line where it was charged in each project. */
+/**
+ * What a phone keeps of each material: no costs, only the last line where it was charged in each project.
+ * When one delivery charged it to two lines there is no last one: nothing is suggested and the person chooses.
+ */
 export async function readKnownMaterials(tx: Transaction, ids: string[], projectIds?: string[]): Promise<KnownMaterial[]> {
   const { rows } = await tx.execute<KnownMaterial>(sql`
     with v as (${levels({ projectIds })})
     select m.id, m.name, m.unit, m.category, m.archived_at, coalesce(json_agg(json_build_object('location_id', v.location_id, 'quantity', trim_scale(v.quantity)::text, 'minimum_quantity', trim_scale(v.minimum_quantity)::text, 'budget_category_id', c.line) order by v.location_id) filter (where v.location_id is not null), '[]') as places
     from materials m left join v on v.material_id = m.id left join lateral (
-      select e.budget_category_id as line from stock_movements s join cost_entries e on e.source_type = case when s.reception_item_id is null then 'stock_movement' else 'reception_item' end and e.source_id = coalesce(s.reception_item_id, s.id)
-      where s.material_id = m.id and s.to_location_id = v.location_id and not exists (select 1 from reception_items x where x.id = s.reception_item_id and ${isVoided(sql`x.reception_id`)}) and e.amount_cents > 0 and e.budget_category_id is not null order by e.occurred_on desc, e.created_at desc limit 1) c on v.kind = 'project'
+      select case when not exists (
+        select 1 from reception_items x join reception_items y on y.reception_id = x.reception_id join stock_movements o on o.reception_item_id = y.id and o.material_id = m.id
+          join cost_entries f on f.source_type = 'reception_item' and f.source_id = y.id and f.amount_cents > 0
+        where x.id = l.item and f.budget_category_id <> l.line) then l.line end as line from (select e.budget_category_id as line, s.reception_item_id as item from stock_movements s join cost_entries e on e.source_type = case when s.reception_item_id is null then 'stock_movement' else 'reception_item' end and e.source_id = coalesce(s.reception_item_id, s.id)
+      where s.material_id = m.id and s.to_location_id = v.location_id and not exists (select 1 from reception_items x where x.id = s.reception_item_id and ${isVoided(sql`x.reception_id`)}) and e.amount_cents > 0 and e.budget_category_id is not null order by e.occurred_on desc, e.created_at desc limit 1) l) c on v.kind = 'project'
     where m.id = any(${sql.param(ids)}::uuid[]) group by m.id`);
   return rows;
 }
