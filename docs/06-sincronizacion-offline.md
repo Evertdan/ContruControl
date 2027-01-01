@@ -154,6 +154,6 @@ Con archivos de máximo 1 MB, reanudar significa reintentar el archivo completo,
 - [ ] Dos teléfonos pasan lista a la misma persona y día.
 - [ ] Revocar el acceso con 10 operaciones en cola: ninguna entra.
 - [ ] Una operación rechazada no detiene a las independientes.
-- [ ] Reloj del teléfono adelantado un día: los instantes oficiales son del servidor.
+- [ ] Reloj del teléfono adelantado un día: los instantes oficiales son del servidor. Una entrega con hora futura guarda la del servidor.
 - [ ] Actualizar la app con pendientes en la cola.
 - [ ] Confirmar una transacción lenta después de una rápida: ambas se descargan.

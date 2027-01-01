@@ -106,6 +106,20 @@ test('the same delivery sent twice is saved once', async () => {
   expect(await stock()).toEqual([['Cemento', '10']]);
 });
 
+test('with the clock of the phone ahead, the moment is the one of the server, and sending it again changes nothing', async () => {
+  const ahead = delivery([some(cementLine, '2')], { received_at: new Date(Date.now() + 86_400_000).toISOString() });
+  const from = Date.now();
+  const first = await receive(ahead.items, ahead);
+  expect(first.status).toBe(201);
+  const saved = first.body.reception.received_at;
+  expect([Date.parse(saved) >= from, Date.parse(saved) <= Date.now()]).toEqual([true, true]);
+  const again = await receive(ahead.items, ahead);
+  expect([again.status, again.body.reception.received_at]).toEqual([200, saved]);
+  expect((await receive([some(cementLine, '1')], { id: ahead.id, received_at: ahead.received_at })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect((await receive(ahead.items, { id: ahead.id, received_at: '2026-01-30T16:00:00Z' })).body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+  expect(await stock()).toEqual([['Cemento', '2']]);
+});
+
 test('an order is received only when it was approved, by who may', async () => {
   for (const status of ['draft', 'pending_approval', 'rejected', 'cancelled']) {
     const { order: id, cementLine: line } = await approved(status);
@@ -113,7 +127,7 @@ test('an order is received only when it was approved, by who may', async () => {
   }
   const other = await approved();
   expect((await receive([some(other.cementLine, '1')])).body.error.fields).toEqual({ 'items.0.order_item_id': 'Este material no es del pedido.' });
-  for (const [items, more] of [[[], {}], [[some(cementLine, '0')], {}], [[some(cementLine, '1'), some(cementLine, '1')], {}], [[some(cementLine, '1')], { received_by: 'nobody' }], [[some(cementLine, '1')], { received_at: '2999-01-01T00:00:00Z' }]] as const) {
+  for (const [items, more] of [[[], {}], [[some(cementLine, '0')], {}], [[some(cementLine, '1'), some(cementLine, '1')], {}], [[some(cementLine, '1')], { received_by: 'nobody' }], [[some(cementLine, '1')], { received_at: 'mañana' }]] as const) {
     expect((await receive([...items], more)).status).toBe(422);
   }
   await as('accountant');

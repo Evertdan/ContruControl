@@ -34,10 +34,10 @@ export const newReception = z.strictObject({
     .refine((items) => items.some((one) => one.ok_quantity !== '0' || one.damaged_quantity !== '0'), 'Escribe cuánto llegó.'),
 });
 const closing = z.strictObject({ version: z.int().positive(), reason: optional(text(500)).default(null) });
-const minutesAhead = 5;
-
+/** A phone with its clock ahead sends again the same moment, and what was saved is when the server got it. */
+const isSameMoment = (saved: string, asked: string) => Date.parse(asked) >= Date.parse(saved);
 const isSame = (before: Reception, orderId: string, person: AuthContext, asked: z.infer<typeof newReception>) =>
-  before.order_id === orderId && before.created_by === person.userId && before.received_at === asked.received_at && before.received_by === (asked.received_by ?? person.userId) && before.notes === asked.notes && before.items.length === asked.items.length
+  before.order_id === orderId && before.created_by === person.userId && isSameMoment(before.received_at, asked.received_at) && before.received_by === (asked.received_by ?? person.userId) && before.notes === asked.notes && before.items.length === asked.items.length
   && asked.items.every((one) => before.items.some((saved) => (['order_item_id', 'ok_quantity', 'damaged_quantity', 'reason'] as const).every((name) => saved[name] === one[name])));
 
 const answerOf = async (tx: Transaction, person: AuthContext, orderId: string, reception: Reception) => ({ reception, unstocked: await unstocked(tx, reception.id), order: await complete(tx, await findOrder(tx, person, orderId)) });
@@ -63,7 +63,6 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
     }
     if (order.status === 'cancelled') throw new AppError('INVALID_TRANSITION', 'Este pedido se canceló. No se puede recibir.', undefined, await complete(tx, order));
     if (!['approved', 'partial', 'received', 'closed'].includes(order.status)) throw new AppError('INVALID_TRANSITION', 'Este pedido no está autorizado. No se puede recibir.', undefined, await complete(tx, order));
-    if (Date.parse(asked.received_at) > Date.now() + minutesAhead * 60_000) throw wrong('received_at', 'La fecha no puede ser futura.');
     const received_by = asked.received_by ?? userId;
     if (!(await isOfTeam(tx, received_by))) throw wrong('received_by', 'Elige a alguien del equipo.');
 
@@ -88,7 +87,8 @@ export async function receiveOrder(person: AuthContext, id: string, input: unkno
       if (isOver) throw new AppError('VALIDATION_FAILED', 'Es más de lo que falta. Revisa si alguien ya lo recibió.', over);
     }
     const needs_review = isOver || order.status === 'closed';
-    const { received_at, notes } = asked;
+    const { notes } = asked;
+    const received_at = new Date(Math.min(Date.parse(asked.received_at), Date.now())).toISOString();
     if (!(await insertReception(tx, person, { id: asked.id, order_id: id, received_at, received_by, notes, needs_review, items }))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esa entrega ya se guardó con otros datos.');
     await stockReception(tx, person, asked.id);
     const subtotal = items.reduce((sum, one) => sum + BigInt(one.total_cents), 0n);
