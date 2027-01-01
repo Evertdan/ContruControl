@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import type * as Records from '@/lib/offline/records';
+import type * as Store from '@/lib/offline/store';
 import { legible as violations } from './legible';
+import { loadOffline } from './offline';
+
+declare const offline: typeof Records & typeof Store;
 
 const [ana, one] = ['50000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000001'];
 const matter = (kind: string, severity: string, more = {}) => ({ kind, severity, id: `m-${kind}`, project_id: 'p1', project_name: 'Casa García', title: 'EST-2026-003', amount_cents: null, date: null, ...more });
@@ -240,4 +245,131 @@ test('pulling down from the top updates the start once, and says it while it doe
   arrive();
   await expect(page.getByText('Actualizando…')).toHaveCount(0);
   expect(asked).toHaveLength(before + 1);
+});
+
+const roberto = { user_id: ana, profile: { name: 'Roberto' }, organization: { id: one, name: 'Constructora López', role: 'admin', project_ids: [] as string[], limits: {} } };
+const early = { ...home, money: { ...home.money, current: flow({ flow_cents: 999_000_00 }) } };
+const now = { ...home, attention: { count: 1, items: [matter('budget', 'critical', { title: 'Muros', amount_cents: 77_00 })] } };
+/** Writes down, before it is painted, that the early answer was drawn. */
+const watch = (page: Page) => page.addInitScript(() => {
+  new MutationObserver(() => { if (document.body?.innerText.includes('$999,000.00')) sessionStorage.setItem('seen', 'yes'); }).observe(document, { childList: true, subtree: true, characterData: true });
+});
+const wasDrawn = (page: Page) => page.evaluate(() => sessionStorage.getItem('seen') === 'yes');
+
+/** Comes back to the start with `/api/me` on hold: what is asked ahead has $999,000.00, and what is asked after it is `later`. */
+async function comeBack(page: Page, later: object) {
+  await watch(page);
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
+  // Without the first download, which erases what was kept and asks again.
+  await page.route('**/api/sync/pull**', (route) => route.abort());
+  await open(page, () => home);
+  await expect(page.getByText('$173,000.00')).toBeVisible();
+  let asked = 0;
+  await page.route(/\/api\/dashboard/, (route) => { asked += 1; return route.fulfill({ json: asked === 1 ? early : later }); });
+  let answer: (one: object) => void = () => {};
+  const answered = new Promise<object>((resolve) => { answer = resolve; });
+  await page.route('**/api/me', async (route) => route.fulfill(await answered));
+  await page.reload();
+  await expect.poll(() => asked).toBe(1);
+  return { asked: () => asked, answer };
+}
+
+test('coming back asks for the start once, together with who enters, and each return asks again', async ({ page }) => {
+  const { asked, answer } = await comeBack(page, now);
+  expect(await wasDrawn(page)).toBe(false);
+  answer({ json: roberto });
+  await expect(page.getByText('$999,000.00')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(asked()).toBe(1);
+  await page.getByRole('link', { name: 'Finanzas', exact: true }).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL('/finanzas');
+  await page.getByRole('link', { name: 'Inicio', exact: true }).filter({ visible: true }).first().click();
+  await expect(page.getByText('$77.00')).toBeVisible();
+  expect(asked()).toBe(2);
+});
+
+for (const [why, answer] of Object.entries({ 'the session ended': { status: 401, json: {} }, 'the access ended': { status: 403, json: {} }, 'there is no company': { json: { ...roberto, organization: null } } })) {
+  test(`what was asked ahead is never drawn when ${why}`, async ({ page }) => {
+    (await comeBack(page, now)).answer(answer);
+    await expect(page).toHaveURL(/\/(entrar|empresas)$/);
+    expect(await wasDrawn(page)).toBe(false);
+  });
+}
+
+const luis = '50000000-0000-4000-8000-000000000002';
+const two = '60000000-0000-4000-8000-000000000002';
+const resident = { ...roberto, organization: { ...roberto.organization, role: 'resident', project_ids: ['p1'] } };
+const changes: Record<string, [me: object, later: object, before?: (page: Page) => Promise<unknown>]> = {
+  'another person entered in another tab': [{ ...roberto, user_id: luis }, { ...now, user_id: luis }],
+  'another tab changed the company': [{ ...roberto, organization: { ...roberto.organization, id: two } }, { ...now, organization_id: two }],
+  'the role went down': [resident, { ...now, money: null }],
+  'it is already old': [roberto, now, (page) => page.clock.setFixedTime(new Date('2026-01-28T18:00:11Z'))],
+  'who enters was asked again': [roberto, now, (page) => page.evaluate(() => { window.dispatchEvent(new Event('online')); })],
+};
+for (const [why, [me, later, before]] of Object.entries(changes)) {
+  test(`what was asked ahead is thrown away when ${why}`, async ({ page }) => {
+    const { asked, answer } = await comeBack(page, later);
+    await before?.(page);
+    answer({ json: me });
+    await expect(page.getByText('$77.00')).toBeVisible();
+    expect(asked()).toBeGreaterThan(1);
+    expect(await wasDrawn(page)).toBe(false);
+  });
+}
+
+test('after a failure to say who enters, trying again asks for the start with what they may see now', async ({ page }) => {
+  await watch(page);
+  let [me, start]: object[] = [{ status: 500, json: {} }, early];
+  await page.route('**/api/me', (route) => route.fulfill(me!));
+  await page.route(/\/api\/dashboard/, (route) => route.fulfill({ json: start }));
+  await page.goto('/inicio');
+  await expect(page.getByText('No pudimos cargar tu cuenta.')).toBeVisible();
+  [me, start] = [{ json: resident }, { ...now, money: null }];
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByText('$77.00')).toBeVisible();
+  expect(await wasDrawn(page)).toBe(false);
+});
+
+test('signing out in another tab, or going back after it, draws nothing of who left', async ({ page, context }) => {
+  const { answer } = await comeBack(page, now);
+  const other = await context.newPage();
+  await other.route('**/api/me', (route) => route.fulfill({ json: roberto }));
+  await other.route('**/api/auth/sign-out', (route) => route.fulfill({ json: {} }));
+  await other.goto('/inicio');
+  await other.goto('/ajustes');
+  await other.getByRole('button', { name: 'Cerrar sesión' }).filter({ visible: true }).first().click();
+  await expect(other).toHaveURL('/entrar');
+  answer({ status: 401, json: {} });
+  await expect(page).toHaveURL('/entrar');
+  expect(await wasDrawn(page)).toBe(false);
+  await watch(other);
+  await other.route('**/api/me', (route) => route.fulfill({ status: 401, json: {} }));
+  let asked = 0;
+  await other.route(/\/api\/dashboard/, (route) => { asked += 1; return route.fulfill({ json: early }); });
+  await other.goBack();
+  await expect(other).toHaveURL('/entrar');
+  expect([asked, await wasDrawn(other)]).toEqual([0, false]);
+});
+
+test('an early answer from before a change of access is not kept for when there is no signal', async ({ page }) => {
+  const { answer } = await comeBack(page, now);
+  await loadOffline(page);
+  await page.evaluate(async (account) => {
+    const store = await offline.LocalStore.open(account);
+    await offline.saveDownload(store, undefined, { changes: [], next_cursor: 'c1', has_more: false, project_ids: [], is_first: true });
+    store.close();
+  }, { userId: ana, organizationId: one });
+  answer({ json: roberto });
+  await expect(page.getByText('$999,000.00')).toBeVisible();
+  await page.route(/\/api\/dashboard/, (route) => route.abort());
+  await page.reload();
+  await expect(page.getByText('No pudimos cargar tu resumen')).toBeVisible();
+});
+
+test('a start that never answers leaves its place to the saved one in 15 seconds', async ({ page }) => {
+  await open(page, () => home);
+  await expect(page.getByText('$173,000.00')).toBeVisible();
+  await page.route(/\/api\/dashboard/, () => {});
+  await page.reload();
+  await expect(page.getByText(/^Estos datos son de/)).toBeVisible({ timeout: 18_000 });
 });

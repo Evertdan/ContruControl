@@ -6,6 +6,8 @@ const baseURL = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  // scripts/test-e2e.sh runs it by itself after the others.
+  testIgnore: process.env.E2E_WITHOUT_SLOW_PHONE ? '**/slow-phone.spec.ts' : [],
   forbidOnly: Boolean(process.env.CI),
   // Several verifications share a machine: a page can take more than the usual 5 seconds to open.
   timeout: 90_000,

@@ -1,5 +1,7 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { takeStart } from '@/components/navigation/ahead';
+import { useMember } from '@/components/navigation/member';
 import { useOffline } from '@/components/offline/sync';
 import type { Matter } from '@/core/notifications/domain/attention';
 import { type Dashboard, isStartKept, loadDashboard, type Shown } from '@/lib/offline/dashboard';
@@ -23,15 +25,21 @@ async function ask(query: Record<string, string>): Promise<Shown<Home> | undefin
 /** The start with the latest data, again when the person comes back to it or the signal returns. `failed` when there is not even an old one. */
 export function useDashboard(query: Record<string, string>) {
   const { store, state, isUnavailable } = useOffline();
+  const { userId, organization, isOffline } = useMember();
   const asked = String(new URLSearchParams(query));
   const [answer, setAnswer] = useState<{ asked: string; turn: number; shown: Shown<Home> | undefined }>();
   const [turn, setTurn] = useState(0);
   const reload = useCallback(() => setTurn((count) => count + 1), []);
+  /** What was asked ahead serves once, for the first time, and only if `/api/me` confirmed who entered. */
+  const load = useEffectEvent(() => {
+    const first = takeStart<Home>(userId, organization);
+    const one = Object.fromEntries(new URLSearchParams(asked));
+    return store ? loadDashboard<Home>(store, one, turn === 0 && asked === '' && !isOffline ? first : undefined) : ask(one);
+  });
   useEffect(() => {
     if (!store && !isUnavailable) return;
     let isCurrent = true;
-    const one = Object.fromEntries(new URLSearchParams(asked));
-    (store ? loadDashboard<Home>(store, one) : ask(one)).catch(() => undefined).then((shown) => { if (isCurrent) setAnswer({ asked, turn, shown }); });
+    load().catch(() => undefined).then((shown) => { if (isCurrent) setAnswer({ asked, turn, shown }); });
     return () => { isCurrent = false; };
   }, [store, isUnavailable, asked, turn]);
   useEffect(() => {

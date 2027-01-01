@@ -67,6 +67,11 @@ La lista completa está en [06](06-sincronizacion-offline.md#pruebas-obligatoria
 
 `tests/e2e/legible.ts` mide en cada pantalla y hoja abierta el contraste, el foco con teclado, el área táctil y el texto al 200 %. Toda pantalla nueva la usa en su prueba.
 
+`tests/e2e/slow-phone.spec.ts` mide, con sesión y tras la primera visita, cuánto tarda el inicio en mostrar sus importes. Lo abre cinco veces, cada una en una página nueva, y la mediana debe ser menor de 2 s. Corre sola, después de las demás, e imprime los cinco tiempos.
+
+- **Simula:** un procesador cuatro veces más lento y 400 ms de espera en `/api/me` y `/api/dashboard`.
+- **No simula:** la red de la propia página ni de sus archivos, que entrega el service worker sin esa espera, ni el tiempo del servidor y la base. Con red lenta real, abrir la página suma al menos una espera más. No demuestra los 2 s en un teléfono real: eso se comprueba en la prueba de campo.
+
 ## Prueba de campo por release
 
 | Release | Prueba | Aprueba si |
