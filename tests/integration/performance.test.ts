@@ -90,9 +90,9 @@ test('with a year of work, every screen has its data in less than half a second,
   const ids = Object.fromEntries(rows.map(({ kind, id }) => [kind.replace('_', '-'), id]));
   const project = ids.projects!;
   const queries: Record<string, string> = { attendance: `project_id=${project}&date=2026-12-24`, 'daily-logs': `project_id=${project}`, search: 'q=Obra', 'reports/flow': 'period=year', 'sync/pull': `user_id=${person.userId}&organization_id=${company.id}` };
-  // What each person has of their own needs a real session, and is a single record.
+  // What each person has of their own needs a real session, and is a single record. The price of a change of plan comes from the payment provider.
   const routes = globSync('app/api/**/route.ts').map((file) => file.slice('app/api/'.length, -'/route.ts'.length)).sort()
-    .filter((name) => !/^(public|health|system|settings\/(profile|security))|pdf$|\[(?!id\])/.test(name) && (!name.includes('[') || ids[name.split('/')[0]!]));
+    .filter((name) => !/^(public|health|system|settings\/(profile|security|subscription\/change))|pdf$|\[(?!id\])/.test(name) && (!name.includes('[') || ids[name.split('/')[0]!]));
   const slow: string[] = [];
   const failed: string[] = [];
   for (const name of routes) {

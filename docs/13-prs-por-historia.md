@@ -2337,6 +2337,11 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
 - **Tareas y avisos**
   - 08 · Correo antes de cada cobro del plan: A cada Admin, al menos 5 días naturales antes; no se puede apagar.
 
+**PR 6. Cambiar de plan**
+
+- **Rutas**
+  - `GET, POST /api/settings/subscription/change`: Ver cuánto cuesta cambiar y cambiar.
+
 ### CC-1005 · Exportar mis listas
 
 Depende de: CC-802, CC-1001. **Riesgo alto.**

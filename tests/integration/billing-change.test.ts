@@ -1,0 +1,170 @@
+import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as CANCEL } from '@/app/api/settings/subscription/cancel/route';
+import { GET as PREVIEW, POST as CHANGE } from '@/app/api/settings/subscription/change/route';
+import { GET as PLAN } from '@/app/api/settings/subscription/route';
+import { announceRenewals } from '@/core/billing/application/announce-renewals';
+import { applyMigrations } from '@/db/apply-migrations';
+import { createDatabase } from '@/db/client';
+import { billingProvider } from '@/lib/server/billing';
+import type { FakeBilling } from '@/lib/server/billing/fake';
+import { currentIdentity } from '@/lib/server/session';
+import { hire, inDays, notify, second, startBilling } from './billing';
+import { createCompany, signIn } from './fixtures';
+
+vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+vi.mock('@/db/organizations', async (original) => ({ ...(await original<object>()), organizationIds: async () => [company.id] }));
+vi.mock('@/lib/server/billing', () => ({ billingProvider: vi.fn() }));
+
+const url = process.env.INTEGRATION_DATABASE_URL!;
+const db = createDatabase(url);
+let company: Awaited<ReturnType<typeof createCompany>>;
+let billing: FakeBilling;
+let id: string;
+let admin: string;
+beforeAll(async () => { await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!); vi.stubEnv('DATABASE_URL', url); });
+beforeEach(async () => { billing = startBilling(); await newCompany(); });
+afterAll(() => db.$client.end());
+
+/** With Constructora, paid, and half of its month to go. */
+async function newCompany() {
+  company = await createCompany(db);
+  const identity = await signIn(company, 'admin');
+  admin = identity.userId;
+  vi.mocked(currentIdentity).mockResolvedValue(identity);
+  id = await hire(db, billing, company);
+  await now({ startsAt: inDays(-15), endsAt: inDays(15) });
+}
+/** What happens at the provider, and its notice. */
+async function now(more: Parameters<FakeBilling['change']>[1]) { billing.change(id, more); expect(await notify(id)).toBe(200); }
+const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => tx.execute(query))).rows;
+const read = async (answer: Response) => ({ status: answer.status, body: await answer.json() });
+const post = (body: object) => new Request('https://app.test/', { method: 'POST', headers: { 'x-forwarded-for': '203.0.113.7' }, body: JSON.stringify(body) });
+const plan = async () => (await PLAN(new Request('https://app.test/'))).json();
+const preview = async (to = 'company') => read(await PREVIEW(new Request(`https://app.test/?plan=${to}`)));
+/** Asks with what the screen shows. */
+async function asking(more: object = {}, to = 'company') {
+  const { body } = await preview(to);
+  return { id: randomUUID(), plan: to, due_cents: body.due?.total_cents ?? 0, total_cents: body.total_cents ?? 0, next_charge_at: body.next_charge_at ?? inDays(1), accepts_charges: true, ...more };
+}
+const send = async (body: object) => read(await CHANGE(post(body)));
+const change = async (more: object = {}, to?: string) => send(await asking(more, to));
+const charged = async () => (await run(sql`select total_cents::int as total from subscription_payments order by paid_at`)).map(({ total }) => total);
+const consents = () => run(sql`select * from subscription_consents order by created_at`);
+const refused = (message: string) => ({ status: 409, body: { error: { code: 'INVALID_TRANSITION', message: expect.stringContaining(message) } } });
+
+test('an upgrade charges the days that are left, as it was read, and the next month its whole price', async () => {
+  const { body } = await preview();
+  const next = second(billing.subscriptions.get(id)!.endsAt);
+  expect(body).toMatchObject({ plan: 'company', due: { subtotal_cents: 90000, tax_cents: 14400, total_cents: 104400 }, days_left: 15, total_cents: 347884, next_charge_at: next });
+  for (const part of ['hoy se cobren a mi tarjeta $1,044.00, IVA incluido', '15 días', '$3,478.84']) expect(body.consent_text).toContain(part);
+  expect([await charged(), await consents()]).toEqual([[139084], []]);
+  expect(await change()).toMatchObject({ status: 200, body: { plan: 'company', status: 'active', limits: { projects: null }, hired_price: { total_cents: 347884 }, next_charge_at: next } });
+  expect(await charged()).toEqual([139084, 104400]);
+  const [consent, ...more] = await consents();
+  expect(consent).toMatchObject({ created_by: admin, plan: 'company', total_cents: '347884', accepted_text: body.consent_text, ip_address: '203.0.113.7' });
+  expect(more).toEqual([]);
+  expect(await run(sql`select summary from audit_log where created_by = ${admin}`)).toMatchObject([{ summary: 'El plan Empresa quedó activo.' }]);
+});
+
+test('nothing is charged if the amount, the price or the date are not those that were read', async () => {
+  const asked = await asking();
+  for (const [more, field] of [[{ due_cents: 1 }, 'due_cents'], [{ total_cents: 1 }, 'total_cents'], [{ next_charge_at: inDays(16) }, 'next_charge_at'], [{ accepts_charges: false }, 'accepts_charges'], [{ plan: 'trial' }, 'plan']] as const) {
+    expect(await send({ ...asked, ...more })).toMatchObject({ status: 422, body: { error: { fields: { [field]: expect.any(String) } } } });
+  }
+  await now({ endsAt: inDays(13) }); // two days later it costs less
+  expect((await send(asked)).status).toBe(422);
+  expect([await charged(), await consents(), (await plan()).plan]).toEqual([[139084], [], 'builder']);
+});
+
+test('a card that does not pay leaves the plan as it was and nothing owed', async () => {
+  billing.fails.card = true;
+  expect(await change()).toMatchObject(refused('No se cobró nada'));
+  expect(await plan()).toMatchObject({ plan: 'builder', status: 'active', hired_price: { total_cents: 139084 } });
+  expect(await charged()).toEqual([139084]);
+  billing.fails.card = false;
+  expect((await change()).status).toBe(200);
+});
+
+test('before the first charge it costs nothing today, and after a charge was postponed it does', async () => {
+  await billing.cancel(id, 'now');
+  await notify(id);
+  const customerId = billing.subscriptions.get(id)!.customerId;
+  id = billing.pay((await billing.startCheckout({ id: randomUUID(), customerId, organizationId: company.id, plan: 'independent', name: 'Plan', totalCents: 46284, firstChargeAt: inDays(10) })).id);
+  await notify(id);
+  expect((await preview()).body).toMatchObject({ due: { total_cents: 0 }, total_cents: 347884, consent_text: expect.stringContaining('Hoy no se cobra nada') });
+  expect(await change()).toMatchObject({ status: 200, body: { plan: 'company' } });
+  expect(await charged()).toEqual([139084]);
+  await newCompany();
+  await billing.postpone(id, inDays(1), inDays(5));
+  await notify(id);
+  expect((await preview()).body.due).toEqual({ subtotal_cents: 30000, tax_cents: 4800, total_cents: 34800 }); // five of thirty days
+  expect((await change()).status).toBe(200);
+  expect(await charged()).toEqual([139084, 34800]);
+});
+
+test('without a plan that is paid and going on, it says why not', async () => {
+  const both = async (message: string, to?: string) => { expect(await preview(to)).toMatchObject(refused(message)); expect(await change({}, to)).toMatchObject(refused(message)); };
+  await both('Ya tienes ese plan', 'builder');
+  await both('bajar de plan', 'independent');
+  await now({ endsAt: inDays(0.001) });
+  await both('renovando');
+  await now({ endsAt: inDays(15), plan: null, totalCents: null });
+  await both('cuánto cobra');
+  await now({ plan: 'builder', totalCents: 139084, state: 'unpaid', failedAt: inDays(-1) });
+  await both('cobro pendiente');
+  await now({ failedAt: null, state: 'paid' });
+  await db.execute(sql`update organizations set closure_requested_at = now(), closure_requested_by = 'user' where id = ${company.id}`);
+  await both('cancela el cierre');
+  await db.execute(sql`update organizations set closure_requested_at = null, closure_requested_by = null where id = ${company.id}`);
+  await CANCEL(post({ ends: 'period_end' }));
+  await both('quita la cancelación');
+  await now({ state: 'over', endedAt: inDays(-1) });
+  await both('No tienes un plan');
+  vi.mocked(billingProvider).mockReturnValue(undefined);
+  await both('Todavía no se puede pagar');
+  expect([await charged(), await consents()]).toEqual([[139084], []]);
+});
+
+test('the same request charges once, also after a crash, and two Admins at once do not pay twice', async () => {
+  const asked = await asking();
+  billing.fails.afterPaying = true;
+  expect((await send(asked)).status).toBe(500);
+  billing.fails.afterPaying = false;
+  for (let time = 0; time < 2; time += 1) expect(await send(asked)).toMatchObject({ status: 200, body: { plan: 'company' } });
+  expect(await send({ ...asked, plan: 'builder' })).toMatchObject({ status: 409, body: { error: { code: 'IDEMPOTENCY_CONFLICT' } } });
+  expect([await charged(), (await consents()).length]).toEqual([[139084, 104400], 1]);
+  await newCompany();
+  expect((await send({ ...(await asking()), id: asked.id })).status).toBe(409); // of another company
+  const answers = await Promise.all([await asking(), await asking()].map(send));
+  expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+  expect([await charged(), (await consents()).length]).toEqual([[139084, 104400], 1]);
+});
+
+test('a request that stopped before charging does not charge later what is no longer so', async () => {
+  const asked = await asking();
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, upgrade: async () => { throw new Error('down'); } });
+  expect((await send(asked)).status).toBe(500);
+  vi.mocked(billingProvider).mockReturnValue(billing);
+  await now({ endsAt: inDays(13) });
+  expect(await send(asked)).toMatchObject({ status: 409, body: { error: { code: 'IDEMPOTENCY_CONFLICT' } } });
+  await now({ endsAt: inDays(15) });
+  expect((await change()).status).toBe(200);
+  expect(await send(asked)).toMatchObject({ status: 409 });
+  expect(await charged()).toEqual([139084, 104400]);
+});
+
+test('close to the charge, who upgrades already read it: it is not moved, and the other Admins are told', async () => {
+  await now({ plan: 'independent', totalCents: 46284, endsAt: inDays(3) });
+  const other = (await signIn(company, 'admin')).userId;
+  const postpone = vi.spyOn(billing, 'postpone');
+  expect((await change({}, 'builder')).status).toBe(200);
+  // One that was not charged does not hide what they had read.
+  billing.fails.card = true;
+  expect((await change()).status).toBe(409);
+  await run(sql`delete from pgboss.job where name = 'renewal.mail' and data ->> 'organizationId' = ${company.id}`);
+  await announceRenewals(db);
+  expect(postpone).not.toHaveBeenCalled();
+  expect(await run(sql`select data ->> 'userId' as id from pgboss.job where name = 'renewal.mail' and data ->> 'organizationId' = ${company.id} and state = 'created'`)).toEqual([{ id: other }]);
+});

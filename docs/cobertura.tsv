@@ -734,6 +734,7 @@ ruta	POST, DELETE /api/settings/team/invitations/:id	CC-104	1	planeado	Reenviar 
 ruta	GET /api/settings/subscription	CC-1004	1	planeado	Plan, uso y vencimiento.
 ruta	POST /api/settings/subscription/checkout	CC-1004	2	planeado	Contratar o cambiar plan.
 ruta	POST, DELETE /api/settings/subscription/cancel	CC-1004	4	planeado	Cancelar al fin del periodo.
+ruta	GET, POST /api/settings/subscription/change	CC-1004	6	planeado	Ver cuánto cuesta cambiar y cambiar.
 ruta	POST /api/settings/subscription/refresh	CC-1004	2	planeado	Consultar al proveedor si se perdió un aviso.
 ruta	GET /api/settings/subscription/payments	CC-1004	4	planeado	Pagos del plan.
 ruta	GET /api/audit	CC-305	1	planeado	Consulta de actividad; agregar filtros y visibilidad por rol.

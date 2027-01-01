@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { consentDay, consentText, firstChargeAt, isSooner, nextChargeAt, postponedTo, standingOf, withTax } from './billing.ts';
+import { consentDay, consentText, differenceOf, firstChargeAt, isSooner, nextChargeAt, postponedTo, standingOf, withTax } from './billing.ts';
 
 const now = new Date('2027-01-10T12:00:00Z');
 const paid = { state: 'paid', startsAt: '2027-01-05T00:00:00Z', endsAt: '2027-02-05T00:00:00Z', cancelsAt: null, failedAt: null, endedAt: null } as const;
@@ -18,6 +18,20 @@ test('the first charge is at the end of the trial, never sooner', () => {
 test('the consent says how much, how often, since when and how to cancel', () => {
   expect(consentText({ name: 'Constructora', total_cents: 1_390_84 }, '2027-01-28')).toBe(
     'Autorizo que se cobren cada mes a mi tarjeta $1,390.84, IVA incluido, por el plan Constructora, desde el 28 ene 2027. Puedo cancelar en la app en cualquier momento y sin penalización: ya no habrá más cobros y el servicio sigue hasta el final del mes pagado.');
+});
+
+test('a bigger plan costs the difference of the days that are left, on the month that was paid', () => {
+  const cost = (running: object, month: { startsAt: string; endsAt: string } | undefined = paid) => { const { days, total_cents } = differenceOf(1_390_84, 2_999_00, { ...paid, ...running }, month, now); return [days, total_cents]; };
+  // 31 days, and the 26th from the end already started: 1,800 pesos and VAT for a whole month.
+  expect(cost({})).toEqual([26, 1_751_23]);
+  expect(cost({ endsAt: '2027-01-10T12:00:01Z' })).toEqual([1, 67_35]);
+  expect(cost({ startsAt: '2027-01-10T12:00:00Z', endsAt: '2027-02-10T12:00:00Z' }, { startsAt: '2026-12-10T12:00:00Z', endsAt: '2027-01-10T12:00:00Z' })).toEqual([31, 2_088_00]);
+  // Postponed: the trial that moved the charge is not the month.
+  expect(cost({ startsAt: '2027-01-08T00:00:00Z', endsAt: '2027-01-15T00:00:00Z', isTrial: true }, { startsAt: '2026-12-12T00:00:00Z', endsAt: '2027-01-12T00:00:00Z' })).toEqual([5, 336_77]);
+  expect(differenceOf(1_390_84, 2_999_00, { ...paid, isTrial: true }, undefined, now)).toEqual({ days: 26, subtotal_cents: 0, tax_cents: 0, total_cents: 0 });
+  // Its first charge is still being made: it is not free.
+  expect(differenceOf(1_390_84, 2_999_00, paid, undefined, now).total_cents).toBe(1_751_23);
+  expect(differenceOf(9_999_00, 2_999_00, paid, paid, now).total_cents).toBe(0);
 });
 
 test('what the provider says becomes a state with its dates', () => {

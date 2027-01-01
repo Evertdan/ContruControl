@@ -23,7 +23,7 @@ type Pending = { renewal: Renewal; /** The Admins who were not told of it: each 
 async function pendingOf(tx: Transaction, organizationId: string, now: Date): Promise<Pending | undefined> {
   const account = await findAccount(tx, organizationId);
   const { closes_at, timezone } = await findClosing(tx, organizationId);
-  const renewal = account && !closes_at ? renewalOf(account, { timezone, accepted: await lastConsent(tx, organizationId), now }) : undefined;
+  const renewal = account && !closes_at ? renewalOf(account, { timezone, accepted: await lastConsent(tx, organizationId, account.hired_total_cents), now }) : undefined;
   if (!renewal) return undefined;
   const admins = (await activeMembers(tx)).filter(({ role }) => role === 'admin');
   const untold: string[] = [];

@@ -91,14 +91,14 @@ export const forgetCheckout = async (tx: Transaction, organizationId: string, on
   where organization_id = ${organizationId} and (provider_checkout_id = ${one.checkout_id} or checkout_consent_id = ${one.checkout_consent_id})`));
 
 /** `is_recent` is of this hour. */
-type Consent = { plan: string; total_cents: number; first_charge_at: string | null; is_recent: boolean };
-type NewConsent = Omit<Consent, 'is_recent'> & { id: string; organizationId: string; userId: string; subtotal_cents: number; tax_cents: number; accepted_text: string; ip_address: string };
+type Consent = { plan: string; total_cents: number; first_charge_at: string | null; accepted_at: string; is_recent: boolean };
+type NewConsent = Omit<Consent, 'is_recent' | 'accepted_at'> & { id: string; organizationId: string; userId: string; subtotal_cents: number; tax_cents: number; accepted_text: string; ip_address: string };
 /** Asking again with the same id gives the first one. Nothing if the id is of another company. */
 export async function saveConsent(tx: Transaction, one: NewConsent): Promise<{ consent: Consent | undefined; isNew: boolean }> {
   const { rows: added } = await tx.execute(sql`
     insert into subscription_consents (id, organization_id, created_by, plan, subtotal_cents, tax_cents, total_cents, frequency, first_charge_at, accepted_text, ip_address)
     values (${one.id}, ${one.organizationId}, ${one.userId}, ${one.plan}, ${one.subtotal_cents}, ${one.tax_cents}, ${one.total_cents}, 'month', ${one.first_charge_at}, ${one.accepted_text}, ${one.ip_address}) on conflict (id) do nothing returning id`);
-  const { rows } = await tx.execute<Consent>(sql`select plan, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at, created_at > now() - interval '1 hour' as is_recent from subscription_consents where id = ${one.id} and organization_id = ${one.organizationId}`);
+  const { rows } = await tx.execute<Consent>(sql`select plan, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at, ${instant(sql`created_at`)} as accepted_at, created_at > now() - interval '1 hour' as is_recent from subscription_consents where id = ${one.id} and organization_id = ${one.organizationId}`);
   return { consent: rows[0], isNew: added.length > 0 };
 }
 
@@ -111,11 +111,20 @@ export async function listPayments(tx: Transaction, organizationId: string): Pro
   return rows;
 }
 
+/** What was accepted with this id. `is_last` if nobody in the company accepted anything later. */
+export async function findConsent(tx: Transaction, organizationId: string, id: string) {
+  return (await tx.execute<Consent & { accepted_text: string; is_last: boolean }>(sql`
+    select plan, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at, accepted_text, ${instant(sql`created_at`)} as accepted_at, created_at > now() - interval '1 hour' as is_recent,
+      not exists (select 1 from subscription_consents later where later.organization_id = one.organization_id and later.created_at > one.created_at) as is_last
+    from subscription_consents one where id = ${id} and organization_id = ${organizationId}`)).rows[0];
+}
+
 export type Accepted = { user_id: string; at: string; total_cents: number; first_charge_at: string | null };
-export async function lastConsent(tx: Transaction, organizationId: string): Promise<Accepted | undefined> {
+/** Of this total, if it is known: one that was accepted later may have never been charged. */
+export async function lastConsent(tx: Transaction, organizationId: string, totalCents: number | null): Promise<Accepted | undefined> {
   return (await tx.execute<Accepted>(sql`
     select created_by as user_id, ${instant(sql`created_at`)} as at, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at
-    from subscription_consents where organization_id = ${organizationId} order by subscription_consents.created_at desc limit 1`)).rows[0];
+    from subscription_consents where organization_id = ${organizationId} and (${totalCents}::bigint is null or total_cents = ${totalCents}) order by subscription_consents.created_at desc limit 1`)).rows[0];
 }
 /** When the plan last stopped being cancelled. */
 export async function lastResumption(tx: Transaction, organizationId: string): Promise<string | undefined> {

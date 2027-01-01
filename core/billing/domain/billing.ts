@@ -1,6 +1,6 @@
 import { daysBetween, formatDay, todayIn } from '../../shared/dates.ts';
 import { formatMxn, mul, splitTaxIncluded } from '../../shared/money.ts';
-import { graceDays, type PlanId } from './plans.ts';
+import { daysLeft, graceDays, type PlanId } from './plans.ts';
 
 const HOUR = 60 * 60 * 1000;
 export const taxRate = '0.16';
@@ -25,6 +25,24 @@ export function firstChargeAt(trialEndsAt: string | null, now: Date): string | n
 /** What the person accepts, as they read it: how much, how often, since when and how to cancel. It is saved with the consent. */
 export const consentText = (plan: { name: string; total_cents: number }, day: string): string =>
   `Autorizo que se cobren cada mes a mi tarjeta ${formatMxn(BigInt(plan.total_cents))}, IVA incluido, por el plan ${plan.name}, desde el ${formatDay(day)}. Puedo cancelar en la app en cualquier momento y sin penalización: ya no habrá más cobros y el servicio sigue hasta el final del mes pagado.`;
+
+type Period = { startsAt: string; endsAt: string };
+type Running = Period & { isTrial?: boolean };
+/**
+ * What a bigger plan costs today: the difference between both prices for the days that are left until the next charge. A day that started
+ * counts. `paid` is the last month that was paid: a charge that was postponed does not make that month longer. In the trial nothing was paid yet.
+ */
+export function differenceOf(from_total: number, to_price: number, running: Running, paid: Period | undefined, now: Date) {
+  const days = daysLeft(running.endsAt, now);
+  if (running.isTrial && !paid) return { days, ...withTax(0), subtotal_cents: 0 };
+  const { startsAt, endsAt } = paid && Date.parse(running.startsAt) < Date.parse(paid.endsAt) ? paid : running;
+  const month = Math.max(1, Math.round((Date.parse(endsAt) - Date.parse(startsAt)) / (24 * HOUR)));
+  const subtotal_cents = Math.max(0, Math.round(((to_price - partsOf(from_total).subtotal_cents) * Math.min(days, month)) / month));
+  return { days, subtotal_cents, ...withTax(subtotal_cents) };
+}
+/** What the person accepts to change to a bigger plan: what is charged today, and then each month. */
+export const upgradeText = (plan: { name: string; total_cents: number }, today: { total_cents: number; days: number }, day: string): string =>
+  `${today.total_cents > 0 ? `Autorizo que hoy se cobren a mi tarjeta ${formatMxn(BigInt(today.total_cents))}, IVA incluido, por la diferencia con el plan ${plan.name} durante los ${today.days} días que faltan para el siguiente cobro. El plan cambia cuando se confirma ese pago` : `Hoy no se cobra nada por cambiar al plan ${plan.name}`}. ${consentText(plan, day)}`;
 
 type Remote = { state: 'paid' | 'unpaid' | 'over'; startsAt: string; endsAt: string; cancelsAt: string | null; failedAt: string | null; endedAt: string | null };
 type Dates = { current_period_ends_at: string | null; grace_ends_at: string | null };
