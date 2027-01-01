@@ -1,7 +1,7 @@
 import { attendancePay } from '@/core/shared/money';
 import type { OpenAdvance } from './advance';
 import { dayPays, type LaborRules, minimumOf, overtimeParts, type OvertimePart, restParts, rulesOn } from './labor';
-import { deductLaborAdvances, loanLimit } from './labor-advance';
+import { backedAdvances, deductLaborAdvances, type LaborAdvance, loanLimit } from './labor-advance';
 
 /** One day of a list that nobody has paid yet, with the wage that it had. */
 export type UnpaidDay = { id: string; employee_id: string; date: string; project_id: string; budget_category_id: string | null; day_fraction: '0' | '0.5' | '1'; overtime_hours: string; daily_wage_cents: number; overtime_rate_cents: number };
@@ -60,11 +60,22 @@ function loanLimitOf(days: UnpaidDay[], by_law: DayPay[], { rules, includes_rest
   });
 }
 
+const payBefore = (day: UnpaidDay) => Number(attendancePay({ fraction: day.day_fraction, wage: BigInt(day.daily_wage_cents), overtimeHours: day.overtime_hours, overtimeRate: BigInt(day.overtime_rate_cents) }));
+
+/** What these days are worth until a date, with the rest of only those days: to the cent, the same as if nothing was worked later. */
+export function earnedUntil(days: UnpaidDay[], by_law: DayPay[], { rules, includes_rest }: Weeks, until: string): number {
+  const lawful = by_law.filter(({ date }) => date <= until);
+  const worked = lawful.reduce((all, one) => all + one.day_cents, 0);
+  const extra = lawful.reduce((all, one) => all + one.double.amount_cents + one.triple.amount_cents + one.difference_cents, 0);
+  const before = days.filter(({ date }) => date <= until && !rulesOn(rules, date)).reduce((all, one) => all + payBefore(one), 0);
+  return before + worked + extra + (includes_rest === false ? restParts([worked])[0]! : 0);
+}
+
 /**
  * What a worker is paid for these days. Each day goes to the project and budget line where it was worked, so the charges add up to
- * the gross. A day before the first rules is paid at the captured rate, without rest; `by_law` has all the others.
+ * the gross. A day before the first rules is paid at the captured rate, without rest; `by_law` has all the others. `owed` is how these days back each advance.
  */
-export function payOf(days: UnpaidDay[], advances: OpenAdvance[], asked?: number, weeks: Weeks = { rules: [], includes_rest: true, days: [], zone: 'general', trade: null }): { pay: Pay; charges: Charge[]; deductions: { id: string; amount_cents: number }[]; by_law: DayPay[] } {
+export function payOf(days: UnpaidDay[], advances: OpenAdvance[], asked?: number, weeks: Weeks = { rules: [], includes_rest: true, days: [], zone: 'general', trade: null }): { pay: Pay; charges: Charge[]; deductions: { id: string; amount_cents: number }[]; by_law: DayPay[]; owed: LaborAdvance[] } {
   const charges = new Map<string, Charge>();
   let gross = 0;
   const charge = (day: Pick<UnpaidDay, 'project_id' | 'budget_category_id'>, amount: number) => {
@@ -73,18 +84,18 @@ export function payOf(days: UnpaidDay[], advances: OpenAdvance[], asked?: number
     charges.set(lineOf(day), { project_id, budget_category_id, amount_cents: (charges.get(lineOf(day))?.amount_cents ?? 0) + amount });
   };
   for (const day of days.filter(({ date }) => !rulesOn(weeks.rules, date))) {
-    charge(day, Number(attendancePay({ fraction: day.day_fraction, wage: BigInt(day.daily_wage_cents), overtimeHours: day.overtime_hours, overtimeRate: BigInt(day.overtime_rate_cents) })));
+    charge(day, payBefore(day));
   }
   const by_law = payByLaw(days, weeks);
   for (const one of by_law) charge(one, one.day_cents + one.rest_cents + one.double.amount_cents + one.triple.amount_cents + one.difference_cents);
-  const owed = advances.map(({ id, pending_cents, loan_cents = 0 }) => ({ id, on_account_cents: pending_cents - loan_cents, loan_cents }));
+  const owed = backedAdvances(advances, (date) => earnedUntil(days, by_law, weeks, date));
   const { deductions, deducted_cents, net_cents, pending_cents } = deductLaborAdvances(owed, gross, loanLimitOf(days, by_law, weeks), asked);
   const count = (fraction: string) => days.filter((one) => one.day_fraction === fraction).length;
   // Hours have at most two decimals, so they are added as hundredths.
   const overtime = days.reduce((all, one) => all + Math.round(Number(one.overtime_hours) * 100), 0) / 100;
   return {
     pay: { full_days: count('1'), half_days: count('0.5'), overtime_hours: String(overtime), gross_cents: gross, deductions_cents: deducted_cents, net_cents, pending_advances_cents: pending_cents },
-    charges: [...charges.values()].filter(({ amount_cents }) => amount_cents > 0), deductions: deductions.map((one) => ({ id: one.id, amount_cents: one.on_account_cents + one.loan_cents })), by_law,
+    charges: [...charges.values()].filter(({ amount_cents }) => amount_cents > 0), deductions: deductions.map((one) => ({ id: one.id, amount_cents: one.on_account_cents + one.loan_cents })), by_law, owed,
   };
 }
 

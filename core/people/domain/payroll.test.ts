@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import type { OpenAdvance } from './advance';
 import type { LaborRules } from './labor';
 import { needsRestAnswer, payOf, type UnpaidDay, type WeekDay, type Weeks, withDeduction } from './payroll';
 
@@ -101,7 +102,7 @@ test('the rest is asked for only when there are days by law and nobody answered'
 
 /** A week of six days at $480 with the rest apart, $3,360, and the loan of $1,000. */
 const repay = (days: WeekDay[], more: Partial<Weeks> = {}, loan_cents = 1_000_00, asked?: number) => {
-  const { pay } = payOf(days, [{ id: 'a', pending_cents: 1_000_00, loan_cents }], asked, { rules, includes_rest: false, days, zone: 'general', trade: 'mason', ...more });
+  const { pay } = payOf(days, [{ id: 'a', pending_cents: 1_000_00, loan_cents, given_on: '2027-01-09' }], asked, { rules, includes_rest: false, days, zone: 'general', trade: 'mason', ...more });
   return pay.deductions_cents;
 };
 const week = (more: Partial<WeekDay> = {}) => [4, 5, 6, 7, 8, 9].map((day) => on(day, more));
@@ -119,4 +120,15 @@ test('a loan is returned with 30 % of what goes over the minimum, without counti
 
 test('what is on account is taken whole and before the loan, like all of an advance from before', () => {
   expect([repay(week(), {}, 0), repay(week(), {}, 400_00), repay(week(), {}, 400_00, 500_00)]).toEqual([1_000_00, 764_64, 500_00]);
+});
+
+test('each day backs one advance, from the oldest, and what no day backs is taken as a loan', () => {
+  const taken = (days: WeekDay[], ...advances: OpenAdvance[]) => payOf(days, advances, undefined, { rules, includes_rest: false, days, zone: 'general', trade: 'mason' }).deductions.map((one) => one.amount_cents);
+  const given = (id: string, day: number, pending_cents: number): OpenAdvance => ({ id, given_on: `2027-01-0${day}`, pending_cents, loan_cents: 0 });
+  // A day is $560 with its rest.
+  expect(taken(week(), given('a', 4, 560_00), given('b', 5, 560_00))).toEqual([560_00, 560_00]);
+  expect(taken(week(), given('a', 4, 560_00), given('b', 4, 560_00))).toEqual([560_00, 164_64]);
+  expect(taken(week(), given('a', 3, 560_00), given('b', 5, 1_120_00))).toEqual([164_64, 1_120_00]);
+  // One from before is taken whole and uses up what was earned.
+  expect(taken(week(), { id: 'old', pending_cents: 1_000_00, loan_cents: null }, given('b', 5, 1_120_00))).toEqual([1_000_00, 120_00 + 164_64]);
 });

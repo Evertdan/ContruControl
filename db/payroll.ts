@@ -68,12 +68,12 @@ export async function weekDays(tx: Transaction, weeks: { employee_id: string; mo
   return rows;
 }
 
-export type OpenAdvance = { id: string; employee_id: string; given_on: string; pending_cents: number; loan_cents: number };
-/** What these workers still owe, from the oldest advance. A pay takes what is on account first, so the loan is the last part of each one. */
+export type OpenAdvance = { id: string; employee_id: string; given_on: string; pending_cents: number; /** Nothing in one registered before the first rules. */ loan_cents: number | null };
+/** What these workers still owe, from the oldest advance. What was saved as a loan is the last part of each one. */
 export async function openAdvances(tx: Transaction, ids: string[]): Promise<OpenAdvance[]> {
   if (ids.length === 0) return [];
   const { rows } = await tx.execute<OpenAdvance>(sql`
-    select id, employee_id, given_on::text as given_on, (amount_cents - recovered_cents)::float8 as pending_cents, least(coalesce(loan_cents, 0), amount_cents - recovered_cents)::float8 as loan_cents from salary_advances
+    select id, employee_id, given_on::text as given_on, (amount_cents - recovered_cents)::float8 as pending_cents, (case when loan_cents is not null then least(loan_cents, amount_cents - recovered_cents) end)::float8 as loan_cents from salary_advances
     where employee_id = any(${sql.param(ids)}::uuid[]) and cancelled_at is null and recovered_cents < amount_cents order by given_on, created_at, id`);
   return rows;
 }

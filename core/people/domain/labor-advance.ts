@@ -1,8 +1,8 @@
 import { dec } from '@/core/shared/money';
-import { deductAdvances } from './advance';
+import { deductAdvances, type OpenAdvance } from './advance';
 import { minimumWage } from './labor';
 
-/** What is still owed of one advance: for days already worked when it was handed over, and as a loan. */
+/** What is still owed of one advance: for days already worked when it was handed over and still unpaid, and as a loan. */
 export type LaborAdvance = { id: string; on_account_cents: number; loan_cents: number };
 
 /** The debt of a worker can be at most one month of wage. */
@@ -12,6 +12,22 @@ const monthDays = 30;
 export function splitAdvance(amount_cents: number, earned_cents: number, on_account_cents: number) {
   const on_account = Math.min(amount_cents, Math.max(0, earned_cents - on_account_cents));
   return { on_account_cents: on_account, loan_cents: amount_cents - on_account };
+}
+
+/**
+ * What some unpaid days still back of each advance; `earnedUntil` says what they are worth until a date. Each day backs one
+ * advance, from the oldest: `advances` come in that order. Whatever no day backs, because it was paid or corrected, is a loan.
+ * An advance from before the first rules is on account whole, and uses up what was earned.
+ */
+export function backedAdvances(advances: OpenAdvance[], earnedUntil: (date: string) => number): LaborAdvance[] {
+  const isOld = ({ loan_cents }: OpenAdvance) => loan_cents === undefined || loan_cents === null;
+  let used = advances.filter(isOld).reduce((all, one) => all + one.pending_cents, 0);
+  return advances.map((one) => {
+    if (isOld(one)) return { id: one.id, on_account_cents: one.pending_cents, loan_cents: 0 };
+    const { on_account_cents } = splitAdvance(one.pending_cents - one.loan_cents!, earnedUntil(one.given_on!), used);
+    used += on_account_cents;
+    return { id: one.id, on_account_cents, loan_cents: one.pending_cents - on_account_cents };
+  });
 }
 
 /** How much more can be lent to a worker who already owes `loans_cents`. */

@@ -7,7 +7,7 @@ import { expenses, type ExpenseFields } from './transactions';
 
 export type AdvanceFields = {
   employee_id: string; given_on: string; amount_cents: number; notes: string | null;
-  /** What went over what was earned when it was given. Nothing in one from before the first rules, which is taken whole. */
+  /** What went over what was earned when it was given. Nothing in one registered before the first rules, which is taken whole. */
   loan_cents: number | null;
 };
 export const advances: Kind<AdvanceFields> = {
