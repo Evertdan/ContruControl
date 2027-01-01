@@ -60,6 +60,13 @@ async function addFile(name: string, content: string, isLost = false) {
   if (!isLost) await files.storage.write(key, new TextEncoder().encode(content), 'image/jpeg');
   return id;
 }
+/** A machine with its photo. */
+async function addMachine(photo: string) {
+  const id = randomUUID();
+  await run(sql`insert into equipment (id, organization_id, created_by, name, kind, ownership, monthly_cost_cents, monthly_hours, meter_unit, meter_value, maintenance_interval) values (${id}, ${company.id}, 'user', 'Retro', 'machinery', 'owned', 1, 160, 'hours', 1, 250)`);
+  await run(sql`insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id) values (${randomUUID()}, ${company.id}, 'user', ${photo}, 'equipment', ${id})`);
+  return id;
+}
 
 test('every table of a company goes in the copy or is known to be internal', async () => {
   const tables = await run(sql`select c.table_name from information_schema.columns c join information_schema.tables t using (table_schema, table_name) where c.table_schema = 'public' and c.column_name = 'organization_id' and t.table_type = 'BASE TABLE'`);
@@ -71,6 +78,7 @@ test('the owner takes the data and the files, with nothing of others and no keys
   await other.run((tx) => tx.execute(sql`update projects set name = 'Obra de otra empresa'`));
   await run(sql`update projects set contract_cents = 53125050, name = '=1+1'`);
   const kept = [await addFile('losa/norte.jpg', '123456'), await addFile('muro.jpg', '7890123'), await addFile('perdida.jpg', '1', true)];
+  const machine = await addMachine(kept[0]!);
   const id = randomUUID();
   expect(await ask(id)).toEqual({ status: 202, body: { status: 'pending' } });
   expect((await ask(id)).status).toBe(202); // asking again does not start another
@@ -88,6 +96,7 @@ test('the owner takes the data and the files, with nothing of others and no keys
   expect(project![titles!.indexOf('name')]).toBe("'=1+1");
   expect(texts['LÉEME.txt']).toContain('Los importes están en pesos.');
   expect(Object.values(texts).join()).not.toMatch(/otra empresa|storage_key|token_hash/);
+  expect(texts['Archivos por registro.csv']).toMatch(new RegExp(`${kept[0]}.*equipment.*${machine}`));
   const all = Object.assign({}, ...parts) as Record<string, Uint8Array>;
   expect(strFromU8(all[`${kept[0]} losa_norte.jpg`]!)).toBe('123456');
   expect(strFromU8(all[`${kept[1]} muro.jpg`]!)).toBe('7890123');
@@ -198,6 +207,7 @@ test('after 30 days nothing of the company is left, not even its evidence, and t
   await files.storage.write(`files/${other.id}/a`, new Uint8Array([1]), 'image/jpeg');
   const logo = await addFile('logo.png', '123');
   await run(sql`update organizations set logo_file_id = ${logo} where id = ${company.id}`);
+  await addMachine(await addFile('retro.jpg', '456'));
   const [{ storage_key: key }] = (await run(sql`select storage_key from files`)) as [{ storage_key: string }];
   await files.storage.write(key, new Uint8Array([4, 5, 6]), 'image/png');
   await files.storage.remove(key);

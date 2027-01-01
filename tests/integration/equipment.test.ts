@@ -4,9 +4,12 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as ARCHIVE } from '@/app/api/equipment/[id]/archive/route';
 import { GET as ONE, PATCH } from '@/app/api/equipment/[id]/route';
 import { GET as LIST, POST as CREATE } from '@/app/api/equipment/route';
+import { getAuthContext } from '@/core/access/application/get-auth-context';
+import { openFile, requestUpload } from '@/core/files/application/files';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import type { Storage } from '@/lib/server/storage';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -105,4 +108,70 @@ test('the resident sees the equipment of their projects without costs, and chang
   company = await createCompany(db);
   await as('admin');
   expect((await get(mine.id)).status).toBe(404);
+});
+
+const storage = { uploadLink: async () => 'https://storage.test/upload', downloadLink: async (key: string) => `https://storage.test/${key}` } as unknown as Storage;
+const picture = () => ({ id: randomUUID(), name: 'retro.jpg', type: 'image/jpeg', size: 10, sha256: 'a'.repeat(64) });
+const sign = async (role: Role) => getAuthContext(await as(role));
+const upload = async (role: Role, more: object) => { const file = { ...picture(), ...more }; await requestUpload({ db, storage }, await sign(role), file); return file; };
+const arrived = (id: string) => run(sql`update files set status = 'ready' where id = ${id}`);
+const code = (work: Promise<unknown>) => work.then(() => 'none', (error) => error.code);
+const said = async (words: string) => (await run(sql`select summary, project_id from audit_log where entity_type = 'equipment' and summary like ${`${words}%`}`));
+
+test('whoever edits a machine adds its photo once, and only who sees the machine opens it', async () => {
+  const [mine, other] = [(await create({ project_id: company.project })).body, (await create({ name: 'Camión' })).body];
+  const photo = await upload('manager', { equipment_id: mine.id });
+  expect((await get(mine.id)).body.photos).toMatchObject([{ id: photo.id, status: 'pending' }]);
+  expect((await get(other.id)).body.photos).toEqual([]);
+  await arrived(photo.id);
+  const open = async (role: Role) => code(openFile({ db, storage }, await sign(role), photo.id));
+  expect([await open('admin'), await open('accountant'), await open('resident')]).toEqual(['none', 'none', 'none']);
+  await run(sql`update equipment set project_id = null where id = ${mine.id}`);
+  expect(await open('resident')).toBe('NOT_FOUND');
+  expect(await said('Agregó una foto')).toEqual([{ summary: 'Agregó una foto de Retroexcavadora CAT 320.', project_id: company.project }]);
+});
+
+test('sending the same photo again links it once, and it cannot be of two machines', async () => {
+  const [mine, other] = [(await create()).body, (await create({ name: 'Camión' })).body];
+  const [admin, photo] = [await sign('admin'), picture()];
+  const send = (id: string) => requestUpload({ db, storage }, admin, { ...photo, equipment_id: id });
+  expect([await send(mine.id), await send(mine.id)]).toMatchObject([{ status: 'pending' }, { status: 'pending' }]);
+  expect((await get(mine.id)).body.photos).toHaveLength(1);
+  expect(await said('Agregó una foto')).toHaveLength(1);
+  expect(await code(send(other.id))).toBe('IDEMPOTENCY_CONFLICT');
+  expect(await code(requestUpload({ db, storage }, admin, { ...picture(), equipment_id: mine.id, project_id: company.project }))).toBe('VALIDATION_FAILED');
+  expect(await code(requestUpload({ db, storage }, admin, { ...picture(), type: 'application/pdf', equipment_id: mine.id }))).toBe('VALIDATION_FAILED');
+});
+
+test('who does not edit machines, or is of another company, neither adds nor removes a photo', async () => {
+  const { id } = (await create({ project_id: company.project })).body;
+  const photo = await upload('manager', { equipment_id: id });
+  await arrived(photo.id);
+  for (const role of ['resident', 'accountant'] as const) {
+    expect(await code(upload(role, { equipment_id: id })), role).toBe('FORBIDDEN');
+    expect((await edit(id, { removed_photo_id: photo.id })).status, role).toBe(403);
+  }
+  const ours = company;
+  company = await createCompany(db);
+  expect(await code(upload('admin', { equipment_id: id }))).toBe('NOT_FOUND');
+  expect((await edit(id, { removed_photo_id: photo.id })).status).toBe(404);
+  const { id: own } = (await create({ operator_employee_id: null })).body;
+  expect((await edit(own, { removed_photo_id: photo.id })).body.photos).toEqual([]);
+  expect(await code(openFile({ db, storage }, await sign('admin'), photo.id))).toBe('NOT_FOUND');
+  company = ours;
+  await as('admin');
+  expect((await get(id)).body.photos).toMatchObject([{ id: photo.id }]);
+});
+
+test('a photo is removed once, and an archived machine keeps the ones it has', async () => {
+  const { id, version } = (await create({ project_id: company.project })).body;
+  const [first, second] = [await upload('manager', { equipment_id: id }), await upload('manager', { equipment_id: id })];
+  const answers = [await edit(id, { removed_photo_id: first.id }), await edit(id, { removed_photo_id: first.id })];
+  for (const { status, body } of answers) expect([status, body.version, body.photos.map((one: { id: string }) => one.id)]).toEqual([200, version, [second.id]]);
+  expect(await said('Quitó una foto')).toEqual([{ summary: 'Quitó una foto de Retroexcavadora CAT 320.', project_id: company.project }]);
+  expect((await edit(id, { removed_photo_id: 'x' })).status).toBe(422);
+  await read(await ARCHIVE(new Request('https://app.test/', { method: 'POST' }), context(id)));
+  expect((await edit(id, { removed_photo_id: second.id })).body.error.code).toBe('INVALID_TRANSITION');
+  expect(await code(upload('manager', { equipment_id: id }))).toBe('INVALID_TRANSITION');
+  expect((await get(id)).body.photos).toHaveLength(1);
 });

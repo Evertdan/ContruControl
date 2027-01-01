@@ -19,6 +19,7 @@ import { Assign } from './change';
 import { RepairSheet } from './falla/[event]/repair';
 import { History } from './history';
 import { Manage } from './manage';
+import { Cover, Photos } from './photos';
 
 /** What a machine costs, when its service is due and what is wrong with it. */
 export function EquipmentDetail({ id }: { id: string }) {
@@ -55,6 +56,7 @@ export function EquipmentDetail({ id }: { id: string }) {
           {one.archived_at && <Alert tone="info">Este equipo está archivado. Su historial se conserva.</Alert>}
           {one.failures.map((failure) => <OpenFailure key={failure.id} failure={failure} href={`/equipos/${id}/falla/${failure.id}`} />)}
           {repair && canReport && <div className="cc-only-phone"><Link className="cc-btn cc-btn--tertiary" href={report}>Reportar otra falla</Link></div>}
+          <Cover equipment={one} />
           <Figures key={`figures-${one.version}`} equipment={one} />
           <div className="cc-company">
             <div className="cc-stack">
@@ -73,6 +75,7 @@ export function EquipmentDetail({ id }: { id: string }) {
               </section>
             </div>
           </div>
+          <Photos equipment={one} canManage={canManage} onChange={reload} />
           {canManage && <Manage key={`manage-${one.version}`} equipment={one} onChange={reload} />}
         </>
       )}

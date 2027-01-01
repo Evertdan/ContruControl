@@ -120,7 +120,7 @@ const nested: [string, string, (ids: Ids, own: Ids) => object][] = [
   ['POST purchase-orders', 'place', (ids, own) => ({ ...newId(), supplier_id: own.suppliers, location_id: ids['inventory/locations'], items: [] })],
   ['POST purchase-orders', 'product', (ids, own) => ({ ...newId(), supplier_id: own.suppliers, location_id: own['inventory/locations'], items: [{ ...newId(), product_id: ids.products, quantity: '1' }] })],
   ['POST transactions', 'project', (ids) => ({ ...newId(), ...expense, project_id: ids.projects })],
-  ...([['transaction_id', 'transactions'], ['daily_log_id', 'daily-logs'], ['project_id', 'projects'], ['estimate_id', 'estimates'], ['material_id', 'materials'], ['asset_id', 'assets']] as const).map(([field, kind]) => ['POST files', field, (ids: Ids) => ({ ...newId(), ...file, [field]: ids[kind] })] as [string, string, (ids: Ids) => object]),
+  ...([['transaction_id', 'transactions'], ['daily_log_id', 'daily-logs'], ['project_id', 'projects'], ['estimate_id', 'estimates'], ['material_id', 'materials'], ['asset_id', 'assets'], ['equipment_id', 'equipment']] as const).map(([field, kind]) => ['POST files', field, (ids: Ids) => ({ ...newId(), ...file, [field]: ids[kind] })] as [string, string, (ids: Ids) => object]),
 ];
 /** The own id of a new record can also be one that the other company has. */
 const taken: [string, string, object][] = [['POST clients', 'clients', contact], ['POST suppliers', 'suppliers', contact], ['POST materials', 'materials', { name: 'Material nuevo', unit: 'pza' }], ['POST files', 'files', file]];
