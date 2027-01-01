@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { exportSays } from './exported';
 import { legible } from './legible';
 
 const hidalgo = { id: 'a1', version: 1, supplier_id: 's1', supplier: 'Concretos Hidalgo', project_id: 'p1', project_name: 'Casa García', order_id: 'o1', order_folio: 'PED-2026-0043', due_date: '2026-01-31', subtotal_cents: 25_000_00, tax_cents: 4_000_00, total_cents: 29_000_00, paid_cents: 0, pending_cents: 29_000_00, status: 'open', due: 'soon' };
@@ -79,4 +80,16 @@ test('a desktop exports beside the title and pays with a button per row', async 
   await expect(page.getByRole('button', { name: 'Exportar' })).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Registrar pago a Concretos Hidalgo' })).toHaveClass(/cc-btn--secondary/);
   await expect(page.locator('.cc-hero')).toBeHidden();
+});
+
+test('the export counts the whole list, and says nothing when only a page of it is known', async ({ page }) => {
+  await open(page);
+  await exportSays(page, '1 cuenta por pagar, $29,000.00.');
+  await page.route('**/api/payables?*', (route) => route.fulfill({ json: { data: [hidalgo], next_cursor: 'more', today: '2026-01-27', totals: { ...totals, pending: { count: 3, cents: 48_430_00 } } } }));
+  await page.reload();
+  await exportSays(page, '3 cuentas por pagar, $48,430.00.');
+  const found = page.waitForResponse(/payables\?.*q=Hidalgo/);
+  await page.getByLabel('Buscar por proveedor, obra o pedido').fill('Hidalgo');
+  await found;
+  await exportSays(page);
 });

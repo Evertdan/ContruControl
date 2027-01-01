@@ -39,11 +39,13 @@ function List({ supplier }: { supplier: string }) {
   const [view, setView] = useState<string>('pending');
   const { status, rows, totals, reload, next } = useList<ListedPayable, Totals>('/api/payables', { q, view, supplier_id: supplier });
   const name = supplier && rows?.[0]?.supplier;
-  // Of the whole list: the sum once all of it is here, or what the server adds up, which knows no search.
-  const total = view === 'paid' || view === 'cancelled' || !rows ? undefined
-    : !next.isLeft ? rows.reduce((sum, one) => sum + one.pending_cents, 0)
-    : q ? undefined : view === 'pending' ? totals?.pending.cents : view === 'overdue' ? totals?.overdue.cents : undefined;
-  const exporter = rows && rows.length > 0 && <ExportList type="payables" title="Cuentas por pagar" filters={{ q, view, supplier_id: supplier }} all={{ view: 'all' }} />;
+  // Of the whole list: what is here once all of it is, or what the server adds up, which knows no search.
+  const whole = !rows ? undefined
+    : !next.isLeft ? { count: rows.length, cents: rows.reduce((sum, one) => sum + one.pending_cents, 0) }
+    : q ? undefined : view === 'pending' ? totals?.pending : view === 'overdue' ? totals?.overdue : undefined;
+  const total = view === 'paid' || view === 'cancelled' ? undefined : whole?.cents;
+  const summary = whole && `${accounts(whole.count)} por pagar${total === undefined ? '' : `, ${money(total)}`}.`;
+  const exporter = rows && rows.length > 0 && <ExportList type="payables" title="Cuentas por pagar" filters={{ q, view, supplier_id: supplier }} all={{ view: 'all' }} summary={summary} />;
   return (
     <Screen title="Por pagar" subtitle={totals && [name, accounts(totals.pending.count)].filter(Boolean).join(' · ')} back={supplier ? `/proveedores/${supplier}` : '/finanzas'} needs="payable.read" action={exporter || undefined}>
       {exporter && <div className="cc-only-phone"><div className="cc-row">{exporter}</div></div>}

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { fileToShare, shareFile } from '@/components/files/share';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
 import { Sheet } from '@/components/ui/sheet';
 import { formatDay } from '@/core/shared/dates';
 
@@ -30,6 +31,7 @@ export function PhotoDetail({ photo, onClose }: { photo: Photo; onClose: () => v
     ['Subió', photo.author],
     ['Lugar', photo.place ?? (latitude !== null && longitude !== null ? `${latitude}, ${longitude}` : null)],
   ].filter(([, value]) => value);
+  const save = (look: string) => <a className={`cc-btn ${look}`} href={`/api/files/${id}?download=true`}><Icon name="download" />Descargar</a>;
   return (
     <Sheet open title={title} onClose={onClose}>
       {hasFailed ? <Alert tone="error">No pudimos mostrar esta foto. Revisa tu conexión e intenta de nuevo.</Alert> : (
@@ -39,9 +41,11 @@ export function PhotoDetail({ photo, onClose }: { photo: Photo; onClose: () => v
       <dl className="cc-facts">{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       {problem && <Alert tone="error">{problem}</Alert>}
       <div className="cc-row">
-        {photo.daily_log_id && <Link className="cc-btn cc-btn--secondary" href={`/bitacoras/${photo.daily_log_id}`}>Ver la bitácora de ese día</Link>}
-        {file && <Button variant="secondary" onClick={() => void shareFile(file).then(setProblem)}>Compartir</Button>}
-        <a className="cc-btn cc-btn--primary" href={`/api/files/${id}?download=true`}>Descargar</a>
+        {photo.daily_log_id && <Link className="cc-btn cc-btn--secondary cc-photo__log" href={`/bitacoras/${photo.daily_log_id}`}>Ver la bitácora de ese día</Link>}
+        {/* A phone that can share does it first. A desktop only downloads. */}
+        {save(file ? 'cc-btn--secondary cc-only-phone' : 'cc-btn--primary')}
+        {file && save('cc-btn--primary cc-only-desktop')}
+        {file && <Button className="cc-only-phone" onClick={() => void shareFile(file).then(setProblem)}><Icon name="upload" />Compartir</Button>}
       </div>
     </Sheet>
   );

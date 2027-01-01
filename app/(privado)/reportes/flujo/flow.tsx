@@ -36,7 +36,8 @@ export function Flow() {
   const query = new URLSearchParams({ from, to, ...(project && { project_id: project }) });
   const { status, data, reload } = useLoad<Report>(`/api/reports/flow?${query}`);
   const share = { variant: 'secondary', disabled: !data, onClick: () => setOpen('pdf'), children: 'Compartir PDF' } as const;
-  const exporting = <ExportList type="flow" title="Flujo del periodo" filters={{ from, to, project_id: project }} />;
+  const results = data && data.projects.length > 0 ? ` y resultado de ${data.projects.length === 1 ? '1 obra' : `${data.projects.length} obras`}` : '';
+  const exporting = <ExportList type="flow" title="Flujo del periodo" filters={{ from, to, project_id: project }} summary={data && `Flujo de ${money(data.flow_cents)}${results}.`} />;
   return (
     <Screen title="Flujo del periodo" subtitle={periodTitle(period)} back="/reportes" needs="project.read_costs" footer={<Button {...share} />} action={<>{exporting}<Button {...share} /></>}>
       <div className="cc-row">

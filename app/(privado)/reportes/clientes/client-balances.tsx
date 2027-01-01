@@ -18,12 +18,13 @@ export function ClientBalances() {
   const { status, data, reload } = useLoad<{ data: Balance[] }>('/api/reports/clients');
   const [chosen, setChosen] = useState<Balance>();
   const send = (one: Balance) => <Button variant="tertiary" aria-label={`Enviar estado de cuenta de ${one.name}`} onClick={() => setChosen(one)}>Enviar</Button>;
+  const summary = data && `${data.data.length === 1 ? '1 cliente' : `${data.data.length} clientes`}, ${money(data.data.reduce((sum, one) => sum + one.pending_cents, 0))} por cobrar.`;
   const isWithheld = data?.data.some(({ withheld_cents }) => withheld_cents > 0);
   return (
     <Screen title="Por cliente" subtitle="Con el IVA de cada obra" back="/reportes" needs="project.read_costs">
       {status === undefined && !data && <LoadingList label="Cargando el reporte" />}
       {status !== undefined && !data && <LoadProblem status={status} title="No pudimos cargar el reporte" onRetry={reload} />}
-      {data && data.data.length > 0 && <div className="cc-row"><ExportList type="client_balances" title="Saldos por cliente" /></div>}
+      {data && data.data.length > 0 && <div className="cc-row"><ExportList type="client_balances" title="Saldos por cliente" summary={summary} /></div>}
       {data && data.data.length > 0 && (
         <div className="cc-only-phone">
           <section className="cc-card cc-list cc-list--plain">

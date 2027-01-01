@@ -42,7 +42,8 @@ const notesOf = ({ differences = [], sundays, pay }: Payslip) => (
 /** What each person is paid, in the order of their names. */
 type Props = { payroll: Payroll; canDeduct: (slip: Payslip) => boolean; onDeduct: (slip: Payslip) => void };
 export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
-  const count = (value?: number | string) => value ?? '–';
+  // Without a day in a list there is nothing to count: «Falta» only where a list is missing.
+  const count = ({ pay, missing_days }: Payslip, what: 'full_days' | 'half_days' | 'overtime_hours') => pay?.[what] ?? (missing_days.length > 0 ? 'Falta' : '–');
   const advanceOf = (one: Payslip) => {
     const amount = one.pay ? money(one.pay.deductions_cents) : '–';
     return canDeduct(one) ? <Button variant="tertiary" aria-label={`Descontar ${amount} a ${one.name}. Cambiar`} onClick={() => onDeduct(one)}>{amount}</Button> : amount;
@@ -88,10 +89,10 @@ export function Payslips({ payroll, canDeduct, onDeduct }: Props) {
           caption="Cálculo" rows={payroll.employees} rowKey={(one) => one.employee_id} empty={null}
           columns={[
             { key: 'name', header: 'Nombre', cell: (one) => <>{one.id ? <Link href={`/personal/nomina/recibo/${one.id}`}>{one.name}</Link> : one.name}<span className="cc-note cc-block">{one.category}</span>{notesOf(one)}</> },
-            { key: 'days', header: 'Días', numeric: true, cell: ({ pay }) => count(pay?.full_days) },
-            { key: 'half', header: 'Medios', numeric: true, cell: ({ pay }) => count(pay?.half_days) },
+            { key: 'days', header: 'Días', numeric: true, cell: (one) => count(one, 'full_days') },
+            { key: 'half', header: 'Medios', numeric: true, cell: (one) => count(one, 'half_days') },
             ...(hasHolidays ? [{ key: 'holidays', header: 'Festivos', cell: (one: Payslip) => holidaysOf(one).join(', ') || '–' }] : []),
-            { key: 'extra', header: 'H. extra', numeric: true, cell: ({ pay }) => count(pay?.overtime_hours) },
+            { key: 'extra', header: 'H. extra', numeric: true, cell: (one) => count(one, 'overtime_hours') },
             { key: 'advances', header: 'Adelantos', numeric: true, cell: advanceOf },
             { key: 'net', header: 'A pagar', numeric: true, total: money(payroll.net_cents), cell: ({ pay }) => (pay ? <strong>{money(pay.net_cents)}</strong> : 'Sin calcular') },
             { key: 'state', header: 'Estado', cell: (one) => <StateOf slip={one} status={payroll.status} /> },

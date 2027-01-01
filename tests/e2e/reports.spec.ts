@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { exportSays } from './exported';
 import { givesFocusBack, legible } from './legible';
 
 const report = {
@@ -187,4 +188,15 @@ test('what a client withheld is beside what was collected', async ({ page, isMob
   await page.route('**/api/reports/clients', (route) => route.fulfill({ json: { data: [{ id: 'c1', name: 'Familia García', projects: 1, contract_cents: 11_600_00, collected_cents: 11_475_00, withheld_cents: 125_00, pending_cents: 0 }] } }));
   await page.reload();
   await expect(page.getByRole(isMobile ? 'listitem' : 'row').filter({ hasText: 'Familia García' })).toContainText(isMobile ? 'ISR retenido $125.00' : '$11,475.00$125.00$0.00');
+});
+
+test('the export of the balances says how many clients and what they owe', async ({ page }) => {
+  await open(page, '/reportes/clientes');
+  await exportSays(page, '1 cliente, $25,000.00 por cobrar.');
+});
+
+test('the export of the flow says its amount and how many projects it has', async ({ page }) => {
+  await open(page, '/reportes/flujo');
+  await expect(page.getByText('$173,000.00')).toBeVisible();
+  await exportSays(page, 'Flujo de $173,000.00 y resultado de 2 obras.');
 });

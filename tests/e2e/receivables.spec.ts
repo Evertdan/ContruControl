@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { exportSays } from './exported';
 import { legible as violations } from './legible';
 
 const account = (last: number, description: string, more = {}) => ({ id: `r${last}`, version: 1, client_id: 'c1', debtor_name: 'Familia García', project_id: 'p1', project_name: 'Casa García', source_type: 'estimate', description, due_date: '2026-01-29', subtotal_cents: 25_900_00, tax_cents: 4_144_00, total_cents: 30_044_00, paid_cents: 0, pending_cents: 30_044_00, status: 'open', due: 'soon', ...more });
@@ -96,4 +97,9 @@ test('the first one owed is reminded from the list of a phone, and a desktop add
   await expect(sheet.getByLabel('Mensaje')).toHaveValue(/EST-2026-0003/);
   await expect(sheet.getByRole('link', { name: 'Abrir WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\/527711234567\?text=/);
   expect(await violations(page)).toEqual([]);
+});
+
+test('the export says how many accounts go out and what is left of them', async ({ page }) => {
+  await open(page, '/finanzas/cobro');
+  await exportSays(page, '3 cuentas por cobrar, $145,088.00.');
 });

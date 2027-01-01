@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { exportSays } from './exported';
 import { legible as violations } from './legible';
 
 const one = (id: string, name: string, price_cents: number, cost_cents: number, margin_bp: number) => ({ id, name, price_cents, cost_cents, margin_bp, target_margin: '0.25', version: 2, quote_id: null, description: null });
@@ -91,4 +92,12 @@ test('each one is a card with its margin on a phone, and a row with a bar on a d
   await expect(actions.getByRole('button', { name: 'Cotizar Losa de concreto' })).toBeVisible();
   await page.getByRole('button', { name: 'Elegir otras' }).click();
   await expect(page.getByLabel(/Losa de concreto/)).toBeChecked();
+});
+
+test('the export says how many simulations go out', async ({ page }) => {
+  await open(page, '/simulador/comparar');
+  await page.getByLabel(/Losa de concreto/).check();
+  await page.getByLabel(/Muro de tabique/).check();
+  await page.getByRole('button', { name: 'Comparar', exact: true }).click();
+  await exportSays(page, '2 simulaciones con costo, precio y margen.');
 });

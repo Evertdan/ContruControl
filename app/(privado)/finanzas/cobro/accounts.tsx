@@ -37,15 +37,17 @@ export function Accounts({ project }: { project: string }) {
   const { status, rows, totals, reload, next } = useList<ListedAccount, Totals>('/api/receivables', { q, view, project_id: project });
   const [reminding, setReminding] = useState<string>();
   const firstOwed = rows?.find(isOwed);
-  // Of the whole list: the sum once all of it is here, or what the server adds up, which knows no search.
-  const total = view === 'paid' || view === 'cancelled' || !rows ? undefined
-    : !next.isLeft ? rows.reduce((sum, one) => sum + one.pending_cents, 0)
-    : q ? undefined : view === 'pending' ? totals?.pending.cents : view === 'overdue' ? totals?.overdue.cents : undefined;
+  // Of the whole list: what is here once all of it is, or what the server adds up, which knows no search.
+  const whole = !rows ? undefined
+    : !next.isLeft ? { count: rows.length, cents: rows.reduce((sum, one) => sum + one.pending_cents, 0) }
+    : q ? undefined : view === 'pending' ? totals?.pending : view === 'overdue' ? totals?.overdue : undefined;
+  const total = view === 'paid' || view === 'cancelled' ? undefined : whole?.cents;
+  const summary = whole && `${accounts(whole.count)} por cobrar${total === undefined ? '' : `, ${money(total)}`}.`;
   return (
     <Screen title="Por cobrar" subtitle={totals && accounts(totals.pending.count)} back="/finanzas" needs="income.read">
       <div className="cc-row">
         {canCollect && <Link className="cc-btn cc-btn--secondary" href="/finanzas/cobro/nueva">Nueva cuenta</Link>}
-        {rows && rows.length > 0 && <ExportList type="receivables" title="Cuentas por cobrar" filters={{ q, view, project_id: project }} all={{ view: 'all' }} />}
+        {rows && rows.length > 0 && <ExportList type="receivables" title="Cuentas por cobrar" filters={{ q, view, project_id: project }} all={{ view: 'all' }} summary={summary} />}
       </div>
       {totals && (
         <>
