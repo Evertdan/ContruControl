@@ -50,7 +50,6 @@ test('attendance, payroll with an advance, signatures and payment', async ({ pag
   const joseId = randomUUID();
   await api(page, 'POST', '/api/employees', { id: joseId, name: jose, daily_wage_cents: 433_35, pays_overtime: true, overtime_rate_cents: 67_45, ...worker });
   await api(page, 'POST', '/api/employees', { id: randomUUID(), name: miguel, daily_wage_cents: 387_25, ...worker });
-  await api(page, 'POST', '/api/salary-advances', { id: randomUUID(), employee_id: joseId, amount_cents: 500_55, given_on: first, payment_method: 'cash' });
   // Without this answer, no period with days of 2027 closes.
   const { limit: _limit, next_limit: _next, ...week } = await api<Record<string, unknown>>(page, 'GET', '/api/settings/work-week');
   await api(page, 'PATCH', '/api/settings/work-week', { ...week, wage_includes_rest: true });
@@ -72,6 +71,8 @@ test('attendance, payroll with an advance, signatures and payment', async ({ pag
   await mark(resident, jose, 'Completo');
   await mark(resident, miguel, 'Medio');
   await saveDay(resident, '2 de 2 presentes');
+  // José already worked for it: from 2027, before those days it would be a loan and less could be taken.
+  await api(page, 'POST', '/api/salary-advances', { id: randomUUID(), employee_id: joseId, amount_cents: 500_55, given_on: third, payment_method: 'cash' });
 
   // José: 2 × 433.35 + 216.68 + 2.5 × 67.45 (168.63) = 1,252.01, and `more` from 2027. Miguel: 387.25 + 193.63 = 580.88.
   await page.goto('/personal/nomina');

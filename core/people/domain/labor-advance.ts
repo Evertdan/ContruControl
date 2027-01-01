@@ -29,10 +29,13 @@ export function loanLimit(one: { pay_cents: number; days: string; minimum_cents:
   return over <= 0n ? 0 : Number((over * 3n) / 10n);
 }
 
-/** What a pay takes: first all that is on account, then the loans up to `loan_limit_cents`. Each from the oldest: `advances` come in that order. */
-export function deductLaborAdvances(advances: LaborAdvance[], gross_cents: number, loan_limit_cents: number) {
-  const onAccount = deductAdvances(advances.map((one) => ({ id: one.id, pending_cents: one.on_account_cents })), gross_cents);
-  const loans = deductAdvances(advances.map((one) => ({ id: one.id, pending_cents: one.loan_cents })), onAccount.net_cents, loan_limit_cents);
+/**
+ * What a pay takes: first all that is on account, then the loans up to `loan_limit_cents`. Each from the oldest: `advances` come
+ * in that order. `asked` takes less than all, when that was agreed.
+ */
+export function deductLaborAdvances(advances: LaborAdvance[], gross_cents: number, loan_limit_cents: number, asked = Infinity) {
+  const onAccount = deductAdvances(advances.map((one) => ({ id: one.id, pending_cents: one.on_account_cents })), gross_cents, asked);
+  const loans = deductAdvances(advances.map((one) => ({ id: one.id, pending_cents: one.loan_cents })), onAccount.net_cents, Math.min(loan_limit_cents, asked - onAccount.deducted_cents));
   const taken = (from: typeof loans, id: string) => from.deductions.find((one) => one.id === id)?.amount_cents ?? 0;
   return {
     deductions: advances.map(({ id }) => ({ id, on_account_cents: taken(onAccount, id), loan_cents: taken(loans, id) })).filter((one) => one.on_account_cents + one.loan_cents > 0),

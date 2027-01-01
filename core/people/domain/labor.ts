@@ -88,6 +88,9 @@ export function restParts(earned_cents: number[]): number[] {
 /** The lowest daily wage. With the rest included it is 7/6 and rounds up: less than that would be under the minimum. */
 export const minimumWage = (minimum_cents: number, rest_included: boolean): number => (rest_included ? Math.ceil((minimum_cents * 7) / 6) : minimum_cents);
 
+/** The general minimum of the zone or the one of the trade, when it is known and higher. */
+export const minimumOf = (rules: LaborRules, zone: 'general' | 'border', trade: string | null): number => Math.max(rules.minimum_cents[zone], rules.trade_minimum_cents[trade ?? ''] ?? 0);
+
 /** Whether a wage is under the general minimum of its zone, which is not saved, and under the one of its trade, which only warns. */
 export function belowMinimum(one: { daily_wage_cents: number; rest_included: boolean; zone: 'general' | 'border'; trade?: string }, rules: LaborRules) {
   const under = (minimum_cents: number) => one.daily_wage_cents < minimumWage(minimum_cents, one.rest_included);

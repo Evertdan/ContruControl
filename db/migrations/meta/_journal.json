@@ -330,6 +330,13 @@
       "when": 1798391511103,
       "tag": "0046_fuel_products",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798391512103,
+      "tag": "0047_advance_loans",
+      "breakpoints": true
     }
   ]
 }

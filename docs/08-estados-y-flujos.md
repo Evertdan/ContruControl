@@ -156,7 +156,7 @@ stateDiagram-v2
 
 1. Se eligen fechas y una obra, o todas. El sistema toma las asistencias sin pagar de ese alcance.
 2. Se revisan días, horas extra y adelantos.
-3. **Cerrar** liga cada asistencia, descuenta adelantos, guarda los renglones de cada recibo y carga el costo por obra y partida.
+3. **Cerrar** liga cada asistencia, descuenta los adelantos entregados hasta el último día del periodo, guarda los renglones de cada recibo y carga el costo por obra y partida.
 4. El trabajador firma en pantalla. Desde ahí el recibo no cambia.
 5. **Pagar** genera la salida de dinero por el neto.
 

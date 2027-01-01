@@ -1,11 +1,11 @@
-/** What a worker still owes of one advance. */
-export type OpenAdvance = { id: string; pending_cents: number };
+/** What a worker still owes of one advance, and how much of that is a loan: nothing in the ones from before the first rules. */
+export type OpenAdvance = { id: string; pending_cents: number; loan_cents?: number };
 
 /**
  * How much of each advance is taken from a pay, from the oldest: `advances` come in that order. `asked` takes less
  * than all, when that was agreed. The net is never negative: what does not fit stays for the next pay.
  */
-export function deductAdvances(advances: OpenAdvance[], gross_cents: number, asked = Infinity) {
+export function deductAdvances(advances: Omit<OpenAdvance, 'loan_cents'>[], gross_cents: number, asked = Infinity) {
   let room = Math.max(0, Math.min(gross_cents, asked));
   const deductions = [];
   for (const { id, pending_cents } of advances) {

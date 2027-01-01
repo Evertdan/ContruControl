@@ -32,6 +32,13 @@ test('on account goes first and whole, then the loans, each from the oldest', ()
   expect(deductLaborAdvances(advances, 400_00, 164_64)).toMatchObject({ deductions: [{ id: 'new', on_account_cents: 400_00, loan_cents: 0 }], net_cents: 0, pending_cents: 500_00 });
 });
 
+test('agreeing to take less leaves the loans for the end, and more than the limit is never taken', () => {
+  const advances = [{ id: 'old', on_account_cents: 0, loan_cents: 100_00 }, { id: 'new', on_account_cents: 500_00, loan_cents: 300_00 }];
+  expect(deductLaborAdvances(advances, 3_360_00, 164_64, 400_00).deductions).toEqual([{ id: 'new', on_account_cents: 400_00, loan_cents: 0 }]);
+  expect(deductLaborAdvances(advances, 3_360_00, 164_64, 520_00).deductions).toEqual([{ id: 'old', on_account_cents: 0, loan_cents: 20_00 }, { id: 'new', on_account_cents: 500_00, loan_cents: 0 }]);
+  expect(deductLaborAdvances(advances, 3_360_00, 164_64, 900_00)).toEqual(deductLaborAdvances(advances, 3_360_00, 164_64));
+});
+
 test('the debt reaches 30 days of wage and no more', () => {
   expect(loanRoom(480_00, 0)).toBe(14_400_00);
   expect(loanRoom(480_00, 14_000_00)).toBe(400_00);

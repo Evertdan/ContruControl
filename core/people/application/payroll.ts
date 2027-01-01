@@ -49,10 +49,13 @@ export async function owedDays(tx: Transaction, scope: Parameters<typeof unpaidD
   const days = await unpaidDays(tx, scope);
   const touched = new Map(days.filter(({ date }) => rulesOn(rules, date)).map(({ employee_id, date }) => [`${employee_id} ${mondayOf(date)}`, { employee_id, monday: mondayOf(date) }]));
   const weeks = Map.groupBy(await weekDays(tx, [...touched.values()]), ({ employee_id }) => employee_id);
-  return new Map([...Map.groupBy(days, ({ employee_id }) => employee_id)].map(([id, mine]) => [id, { days: mine, weeks: { rules, includes_rest: mine[0]!.includes_rest, days: weeks.get(id) ?? [] } }]));
+  return new Map([...Map.groupBy(days, ({ employee_id }) => employee_id)].map(([id, mine]) => [id, { days: mine, weeks: { rules, includes_rest: mine[0]!.includes_rest, days: weeks.get(id) ?? [], zone: mine[0]!.zone, trade: mine[0]!.trade } }]));
 }
 
-/** What each person would be paid now. `asked` takes less of the advances of someone, when that was agreed. */
+/**
+ * What each person would be paid now. `asked` takes less of the advances of someone, when that was agreed. An advance given after
+ * the period waits for the next one, and it is still owed; those from before the first rules never waited.
+ */
 export async function calculate(tx: Transaction, { project_id, starts_on: from, ends_on: to }: Period, asked: ReadonlyMap<string, number> = new Map()) {
   const projectId = project_id ?? undefined;
   const owed = await owedDays(tx, { projectId, from, to });
@@ -61,9 +64,11 @@ export async function calculate(tx: Transaction, { project_id, starts_on: from, 
   const slips = [...new Set([...owed.keys(), ...missing.keys()])].map((id) => {
     const mine = owed.get(id);
     const { name, category } = (mine?.days[0] ?? missing.get(id)![0])!;
-    const result = mine ? payOf(mine.days, advances.get(id) ?? [], asked.get(id), mine.weeks) : null;
+    const { now = [], later = [] } = Object.groupBy(advances.get(id) ?? [], ({ given_on }) => (given_on > to && rulesOn(mine!.weeks.rules, given_on) ? 'later' : 'now'));
+    const result = mine ? payOf(mine.days, now, asked.get(id), mine.weeks) : null;
+    const pay = result && { ...result.pay, pending_advances_cents: later.reduce((all, one) => all + one.pending_cents, result.pay.pending_advances_cents) };
     const differences = differenceLines(result?.by_law ?? [], project_id);
-    return { ...(differences.length > 0 && { differences }), needs_rest_answer: mine !== undefined && needsRestAnswer(mine.days, mine.weeks), employee_id: id, name, category, missing_days: (missing.get(id) ?? []).map((one) => one.day), pay: result?.pay ?? null, days: mine?.days.map((one) => one.id) ?? [], charges: result?.charges ?? [], deductions: result?.deductions ?? [], by_law: result?.by_law ?? [] };
+    return { ...(differences.length > 0 && { differences }), needs_rest_answer: mine !== undefined && needsRestAnswer(mine.days, mine.weeks), employee_id: id, name, category, missing_days: (missing.get(id) ?? []).map((one) => one.day), pay, days: mine?.days.map((one) => one.id) ?? [], charges: result?.charges ?? [], deductions: result?.deductions ?? [], by_law: result?.by_law ?? [] };
   });
   return slips.sort((a, b) => a.name.localeCompare(b.name, 'es') || (a.employee_id < b.employee_id ? -1 : 1));
 }

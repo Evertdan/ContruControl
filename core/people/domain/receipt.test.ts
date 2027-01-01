@@ -23,7 +23,7 @@ test('by law the lines have the rest, the extra hours of each kind and the diffe
   const on = (date: string, more: Partial<WeekDay> = {}): WeekDay => ({ id: date, employee_id: 'e', project_id: 'casa', budget_category_id: null, is_paid: false, paid_overtime_cents: null, ...day({ date, daily_wage_cents: 400_10, ...more }), ...more });
   const mine = [on('2026-12-31', { overtime_hours: '2' }), on('2027-01-01', { overtime_hours: '7.5' }), on('2027-01-02', { overtime_hours: '3', day_fraction: '0.5' })];
   const paid = on('2027-01-03', { is_paid: true, overtime_hours: '1', paid_overtime_cents: 100_00 });
-  const { pay, by_law } = payOf(mine, [], undefined, { rules, includes_rest: false, days: [...mine, paid] });
+  const { pay, by_law } = payOf(mine, [], undefined, { rules, includes_rest: false, days: [...mine, paid], zone: 'general', trade: null });
   const lines = receiptLinesByLaw(mine.map((one) => ({ ...one, project_name: 'Casa' })), by_law, rules, null);
   expect(lines).toEqual([
     { kind: 'full', quantity: '2', rate_cents: 400_10, amount_cents: 800_20 }, { kind: 'half', quantity: '1', rate_cents: 400_10, amount_cents: 200_05 }, { kind: 'overtime', quantity: '2', rate_cents: 50_00, amount_cents: 100_00 },
