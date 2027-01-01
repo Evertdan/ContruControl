@@ -57,7 +57,7 @@ export function OrderDetail({ id }: { id: string }) {
           <div className="cc-company">
             <div className="cc-company__main">
               <Materials order={order} />
-              {isOpenToSupplier(order) && <Deliveries order={order} onChange={reload} />}
+              {(isOpenToSupplier(order) || order.receptions.length > 0) && <Deliveries order={order} onChange={reload} />}
               {order.notes && <section className="cc-card" aria-labelledby="notes"><h2 id="notes">Nota para el proveedor</h2><p>{order.notes}</p></section>}
             </div>
             <Tracking order={order} />
@@ -93,7 +93,7 @@ function State({ order, onOptions }: { order: Order; onOptions?: () => void }) {
           <dt className="cc-view__wide">Recibido</dt>
           <dd>
             <strong className="cc-view__wide">{share}%</strong>
-            <small className="cc-note">{isArriving ? `Llegó el ${share}% de lo que se pidió.` : <>{status === 'approved' && <span className="cc-view__narrow">Recibido 0% · </span>}Sin entregas aún</>}</small>
+            <small className="cc-note">{isArriving ? `Llegó el ${share}% de lo que se pidió.` : <>{status === 'approved' && <span className="cc-view__narrow">Recibido 0% · </span>}{order.receptions.length > 0 ? 'Sin entregas vigentes' : 'Sin entregas aún'}</>}</small>
           </dd>
         </div>
       </dl>

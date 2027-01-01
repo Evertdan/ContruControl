@@ -356,7 +356,7 @@ pantalla	app/ProveedorNuevo	CC-1101	1	planeado	Alta de proveedor
 pantalla	app/CompararPrecios	CC-1102	2	planeado	Comparación entre proveedores
 pantalla	app/Pedidos	CC-1103	2	planeado	Lista por estado
 pantalla	app/PedidoNuevo	CC-1103	2	planeado	Elegir partida por renglón 
-pantalla	app/PedidoDetalle	CC-1103	2	planeado	Detalle y seguimiento
+pantalla	app/PedidoDetalle	CC-1103	2	planeado	Detalle y seguimiento; anular una entrega (CC-1206, PR 3)
 pantalla	app/RecibirPedido	CC-1201	1	planeado	Foto de la entrega y nota
 pantalla	app/EntregaLista	CC-1201	3	planeado	Confirmación sin red
 pantalla	app/Inventario	CC-1202	1	planeado	Existencias y aviso de mínimo
@@ -387,7 +387,7 @@ pantalla	web/WebProveedorDetalle	CC-1101	1	planeado	Compras, pedidos y saldo con
 pantalla	web/WebPrecios	CC-1102	2	planeado	Comparación por proveedor
 pantalla	web/WebPedidos	CC-1103	2	planeado	Lista por estado
 pantalla	web/WebPedidoNuevo	CC-1103	2	planeado	Elegir partida por renglón 
-pantalla	web/WebPedidoDetalle	CC-1103	2	planeado	Recibido y faltante por renglón (CC-1201)
+pantalla	web/WebPedidoDetalle	CC-1103	2	planeado	Recibido y faltante por renglón (CC-1201); anular una entrega (CC-1206, PR 3)
 pantalla	web/WebInventario	CC-1202	1	planeado	Materiales por ubicación y herramienta
 pantalla	web/WebPreciosActualizar	CC-1102	1	planeado	
 pantalla	web/WebPedidoMaterial	CC-1103	2	planeado	Selector del catálogo
@@ -833,7 +833,7 @@ ruta	POST /api/purchase-orders/:id/close	CC-1201	1	planeado	Cerrar con faltantes
 ruta	POST /api/purchase-orders/:id/cancel	CC-1104	2	planeado	Cancelar.
 ruta	POST /api/purchase-orders/:id/receptions	CC-1201	1	planeado	Recibir.
 ruta	POST /api/purchase-orders/:id/excess	CC-1201	1	planeado	Decidir qué pasó con el material de más.
-ruta	POST /api/purchase-orders/:id/receptions/:receptionId/void	CC-1206	1	planeado	Anular una entrega con motivo.
+ruta	POST /api/purchase-orders/:id/receptions/:receptionId/void	CC-1206	1,2	planeado	Anular una entrega con motivo.
 ruta	CRUD /api/inventory/locations	CC-1103	1	planeado	Alta y edición de bodegas y obras.
 ruta	PUT /api/materials/:id/minimums	CC-1203	1	planeado	Mínimo por ubicación.
 ruta	CRUD /api/materials	CC-1102	1	planeado	CRUD de materiales.

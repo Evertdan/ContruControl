@@ -6,7 +6,7 @@ import type { OrderStatus } from './order-status';
 export type Item = { id: string; product_id: string; product_name: string; unit: string; quantity: string; received_quantity: string; unit_price_cents: number; total_cents: number; budget_category: string | null };
 export type ExcessDecision = 'duplicate' | 'arrived' | 'returned';
 export type Reception = {
-  id: string; received_at: string; receiver: string | null; needs_review: boolean; notes: string | null; files: { id: string; name: string; status: 'pending' | 'ready' | 'failed' }[];
+  id: string; received_at: string; receiver: string | null; needs_review: boolean; notes: string | null; voided_at: string | null; voider: string | null; void_reason: string | null; files: { id: string; name: string; status: 'pending' | 'ready' | 'failed' }[];
   items: { id: string; order_item_id: string; product_name: string; unit: string; ok_quantity: string; missing_quantity: string; damaged_quantity: string; reason: string | null;
     /** What came over the order, and what somebody decided about it. */
     excess_quantity: string; excess_decision: ExcessDecision | null; excess_decider: string | null; excess_decided_at: string | null }[];
@@ -18,8 +18,12 @@ export type Order = {
   created_at: string; author: string | null; approved_at: string | null; approver: string | null; shared: { at: string; by: string | null; channel: string } | null; items: Item[]; receptions: Reception[];
 };
 
-/** What says that a delivery was registered twice: it stays in the history and counts for nothing. */
-export const voidedBy = ({ items }: Reception) => items.find((one) => one.excess_decision === 'duplicate');
+/** Who voided a delivery and when: with a reason, or without it because it was registered twice. It stays in the history and counts for nothing. */
+export function voidedBy({ items, voided_at, voider, void_reason }: Reception): { name: string | null; at: string | null; reason: string | null } | undefined {
+  if (voided_at) return { name: voider, at: voided_at, reason: void_reason };
+  const repeated = items.find((one) => one.excess_decision === 'duplicate');
+  return repeated && { name: repeated.excess_decider, at: repeated.excess_decided_at, reason: null };
+}
 
 /** How much of what came over the order fits in it, because another delivery was voided. What was confirmed later does not take its place. */
 export function fitting({ items, receptions }: Order, item: Reception['items'][number]): string {

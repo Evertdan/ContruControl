@@ -1,5 +1,5 @@
 'use client';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useMember } from '@/components/navigation/member';
 import { useOnline } from '@/components/navigation/online';
 import { momentName } from '@/components/offline/describe';
@@ -11,6 +11,7 @@ import { useSend } from '@/components/use-send';
 import { measure } from '@/core/shared/measure';
 import { dec, decimalText } from '@/core/shared/money';
 import { canDo, fitting, voidedBy, type ExcessDecision, type Order, type Reception } from '../order';
+import { useFocusOnceDone } from './use-focus-once-done';
 
 type Item = Reception['items'][number];
 const outcomes: Record<ExcessDecision, string> = { duplicate: 'Era la misma entrega, registrada dos veces', arrived: 'Sí llegó de más', returned: 'Se devolvió al proveedor' };
@@ -24,15 +25,16 @@ const isElsewhere = ({ receptions }: Order, { id }: Reception, { order_item_id }
   receptions.some((one) => one.id !== id && !voidedBy(one) && one.items.some((line) => line.order_item_id === order_item_id && Number(line.ok_quantity) > 0));
 
 /** What it is and what became of it. After another delivery is voided, all of it or a part may fit in the order. */
-function describe(order: Order, item: Item) {
+function describe(order: Order, reception: Reception, item: Item) {
   const { excess_decision: decision, excess_quantity, unit } = item;
-  const fits = decision === 'duplicate' ? '0' : fitting(order, item);
+  const isVoided = Boolean(voidedBy(reception));
+  const fits = isVoided ? '0' : fitting(order, item);
   const over = decimalText(dec(excess_quantity) - dec(fits));
   const share = fits === '0' || decision === 'returned' ? undefined
     : over === '0' ? (decision ? 'Cabe en el pedido: se paga como lo demás.' : 'Cabe en el pedido.')
     : `${measure(fits, unit)} ${fits === '1' ? 'cabe' : 'caben'} en el pedido y ${measure(over, unit)} ${over === '1' ? 'va' : 'van'} de más.`;
-  const outcome = !decision ? undefined : decision !== 'arrived' || !share ? outcomes[decision] : over === '0' ? undefined : 'Sí llegó';
-  return { what: `${measure(excess_quantity, unit)} de ${fits === '0' ? 'más de ' : ''}${item.product_name}`, share, outcome };
+  const outcome = !decision || (isVoided && decision !== 'duplicate') ? undefined : decision !== 'arrived' || !share ? outcomes[decision] : over === '0' ? undefined : 'Sí llegó';
+  return { isVoided, what: `${measure(excess_quantity, unit)} de ${fits === '0' ? 'más de ' : ''}${item.product_name}`, share, outcome };
 }
 
 /** Why it cannot be the same delivery, as far as the order says. The server decides. */
@@ -47,23 +49,17 @@ export function Excess({ order, reception, item, now, onChange }: { order: Order
   // It stays while the line is there: closing the panel after a lost answer does not make another request.
   const [id] = useState(() => crypto.randomUUID());
   const [isOpen, setIsOpen] = useState(false);
-  // Once it is decided the button leaves, so whoever used it continues from the line.
-  const row = useRef<HTMLLIElement>(null);
-  const wasOpen = useRef(false);
-  useEffect(() => {
-    if (isOpen) wasOpen.current = true;
-    else if (wasOpen.current && item.excess_decision) { wasOpen.current = false; row.current?.focus(); }
-  }, [isOpen, item.excess_decision]);
-  const { what, share, outcome } = describe(order, item);
-  const canDecide = !item.excess_decision && !voidedBy(reception) && canDo(member, 'order.approve', order);
+  const row = useFocusOnceDone<HTMLLIElement>(isOpen, Boolean(item.excess_decision));
+  const { isVoided, what, share, outcome } = describe(order, reception, item);
+  const canDecide = !item.excess_decision && !isVoided && canDo(member, 'order.approve', order);
   return (
     <li ref={row} tabIndex={-1} className="cc-split">
       <span className="cc-grow cc-breaks">
         <strong>{what}</strong>
         {share && <span className="cc-note cc-block">{share}</span>}
-        {(outcome || !item.excess_decision) && <span className="cc-note cc-block">{outcome ?? 'Falta que un gerente o un Admin decida qué pasó.'}</span>}
+        {(outcome || (!item.excess_decision && !isVoided)) && <span className="cc-note cc-block">{outcome ?? 'Falta que un gerente o un Admin decida qué pasó.'}</span>}
         {/* The delivery already says who voided it. */}
-        {item.excess_decided_at && item.excess_decision !== 'duplicate' && <span className="cc-note cc-block">{item.excess_decider ?? 'Alguien que ya no está'} · {momentName(item.excess_decided_at, now)}</span>}
+        {item.excess_decided_at && !isVoided && <span className="cc-note cc-block">{item.excess_decider ?? 'Alguien que ya no está'} · {momentName(item.excess_decided_at, now)}</span>}
       </span>
       {canDecide && <Button variant="secondary" aria-label={`Decidir sobre ${what}`} aria-haspopup="dialog" onClick={() => setIsOpen(true)}>Decidir</Button>}
       {isOpen && <Decision id={id} order={order} reception={reception} item={item} onChange={onChange} onClose={() => setIsOpen(false)} />}
@@ -72,7 +68,7 @@ export function Excess({ order, reception, item, now, onChange }: { order: Order
 }
 
 function Decision({ id, order, reception, item, onChange, onClose }: { id: string; order: Order; reception: Reception; item: Item; onChange: () => void; onClose: () => void }) {
-  const { what, share, outcome } = describe(order, item);
+  const { isVoided, what, share, outcome } = describe(order, reception, item);
   const blocked = whyNotRepeated(order, reception, item);
   const { syncNow } = useOffline();
   const { busy, problem, send } = useSend();
@@ -94,7 +90,7 @@ function Decision({ id, order, reception, item, onChange, onClose }: { id: strin
     <Sheet open title={share ? 'Material por decidir' : 'Material de más'} onClose={() => { if (!busy) onClose(); }}>
       {problem && <Alert tone="error">{problem.message}</Alert>}
       <p>{what}{share && <span className="cc-note cc-block">{share}</span>}</p>
-      {item.excess_decision ? (
+      {item.excess_decision || isVoided ? (
         <>
           {outcome && <p><strong>{outcome}</strong></p>}
           <div className="cc-row"><Button variant="secondary" onClick={onClose}>Volver</Button></div>
@@ -130,6 +126,9 @@ function willCharge(order: Order, { id }: Reception): boolean {
     .some((waiting) => waiting.length > 0 && waiting.every((one) => fitting(rest, one) === one.excess_quantity));
 }
 
+export const WillCharge = ({ order, reception }: { order: Order; reception: Reception }) =>
+  willCharge(order, reception) && <Alert tone="warning">Lo que otras entregas traían de más y ahora quepa en el pedido se cobra.</Alert>;
+
 /** Everything that leaves with the delivery, not only what came over the order. */
 function Voided({ order, reception }: { order: Order; reception: Reception }) {
   const lines = reception.items.filter((one) => Number(one.ok_quantity) > 0 || Number(one.damaged_quantity) > 0);
@@ -140,7 +139,7 @@ function Voided({ order, reception }: { order: Order; reception: Reception }) {
         <ul aria-labelledby="voided">{lines.map((one) => <li key={one.id}>{measure(one.ok_quantity, one.unit)} de {one.product_name}{one.damaged_quantity !== '0' && ` y ${one.damaged_quantity} con daño`}</li>)}</ul>
       </div>
       {lines.filter((one) => !isElsewhere(order, reception, one)).map((one) => <Alert key={one.id} tone="warning">{one.product_name} no aparece en otra entrega. También se anula.</Alert>)}
-      {willCharge(order, reception) && <Alert tone="warning">Lo que otras entregas traían de más y ahora quepa en el pedido se cobra.</Alert>}
+      <WillCharge order={order} reception={reception} />
     </>
   );
 }
