@@ -3101,6 +3101,13 @@ Depende de: CC-1403. **Riesgo alto.**
 - **Reglas y pruebas**
   - 07 · Cierre con 30 días y eliminación: Fijar 30 días y eliminación.
 
+**PR 3. Pantalla de la copia de datos**
+
+- **Pantallas y ventanas**
+  - `/ajustes/cuenta`: Datos y cierre. Sin maquetado: sigue las demás pantallas de ajustes.
+- **Rutas**
+  - `GET /api/account/export`: Cómo va la última copia y cuántas quedan hoy.
+
 ### CC-1406 · Validar el producto con uso diario
 
 Depende de: CC-1404, CC-1405.

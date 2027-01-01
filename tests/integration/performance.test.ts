@@ -22,7 +22,8 @@ let owner: typeof db;
 
 beforeAll(async () => {
   await applyMigrations(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
-  vi.stubEnv('DATABASE_URL', url);
+  // No company here has files, so nobody answers at that address.
+  for (const [name, value] of Object.entries({ DATABASE_URL: url, STORAGE_ENDPOINT: 'http://127.0.0.1:9', STORAGE_BUCKET: 'files', STORAGE_ACCESS_KEY: 'x', STORAGE_SECRET_KEY: 'x' })) vi.stubEnv(name, value);
   // The other one shares the tables: what is slow with it would get worse with each new customer.
   owner = patient(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
   // It checks one person at a time, and here thirty thousand days come together.

@@ -4,7 +4,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { fileServices } from '@/core/files/application/files';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
-import { exported, filesAfter, lockExports, readTable, type ExportedTable } from '@/db/account';
+import { exported, filesAfter, findLastExport, lockExports, readTable, type ExportedTable } from '@/db/account';
 import { recordChange } from '@/db/activity';
 import { addTask, hasTask, type Tasks } from '@/db/tasks';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -40,9 +40,8 @@ export async function exportAccount(person: AuthContext, asked: unknown, { db, s
     await start(tx);
     return false;
   });
-  const place = placeOf(organizationId, id);
-  const index = isAsked && (await storage.read(`${place}/index`, 1_000));
-  if (!index) {
+  const parts = isAsked ? await partsOf(storage, organizationId, id) : undefined;
+  if (!parts) {
     // One that failed for good starts again; doing a part twice writes the same place.
     if (isAsked) await withOrganization(db, organizationId, async (tx) => {
       await lockExports(tx, organizationId, id);
@@ -50,11 +49,37 @@ export async function exportAccount(person: AuthContext, asked: unknown, { db, s
     });
     return undefined;
   }
+  return parts;
+}
+
+type Files = ReturnType<typeof fileServices>['storage'];
+/** Where each part is, or nothing until the last one is done. The links only work for some minutes. */
+async function partsOf(storage: Files, organizationId: string, id: string): Promise<AccountCopy | undefined> {
+  const place = placeOf(organizationId, id);
+  const index = await storage.read(`${place}/index`, 1_000);
+  if (!index) return undefined;
   const { parts } = JSON.parse(new TextDecoder().decode(index)) as { parts: number };
   return Promise.all(Array.from({ length: parts }, async (_, part) => {
     const name = part === 0 ? 'Datos.zip' : `Archivos ${part}.zip`;
     return { name, url: await storage.downloadLink(`${place}/${part}`, 'application/zip', name) };
   }));
+}
+
+export type LastCopy = { id: string; requested_at: string; status: 'pending' | 'ready' | 'failed' | 'expired'; parts: AccountCopy };
+/** The latest copy and how many can still be asked for today. It starts nothing. */
+export async function lastCopy(person: AuthContext, { db, storage } = fileServices()): Promise<{ copy: LastCopy | null; left_today: number }> {
+  authorize(person, 'organization.export');
+  const { organizationId } = person;
+  const { last, recent, isWaiting } = await withOrganization(db, organizationId, async (tx) => {
+    const found = await findLastExport(tx);
+    return { ...found, isWaiting: found.last !== undefined && (await hasTask(tx, 'account.export', { organizationId, exportId: found.last.id })) };
+  });
+  const left_today = Math.max(0, perDay - recent);
+  if (!last) return { copy: null, left_today };
+  // Read after the tasks: one that ends in between is ready, not failed.
+  const parts = await partsOf(storage, organizationId, last.id);
+  const status = parts ? 'ready' : isWaiting ? 'pending' : last.is_old ? 'expired' : 'failed';
+  return { copy: { id: last.id, requested_at: last.requested_at, status, parts: parts ?? [] }, left_today };
 }
 
 const safe = (name: string) => name.replace(/[/\\:*?"<>|\p{Cc}]/gu, '_');

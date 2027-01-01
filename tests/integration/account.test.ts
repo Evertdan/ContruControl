@@ -4,7 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as KEEP } from '@/app/api/account/close/cancel/route';
 import { POST as CLOSE } from '@/app/api/account/close/route';
-import { POST } from '@/app/api/account/export/route';
+import { GET as LAST, POST } from '@/app/api/account/export/route';
 import { GET as PLAN } from '@/app/api/settings/subscription/route';
 import { eraseClosedAccounts } from '@/core/account/application/close-account';
 import { makeAccountPart } from '@/core/account/application/export-account';
@@ -110,6 +110,31 @@ test('only an admin asks for it, three times a day, even after the plan ended', 
   for (const id of ids) expect((await ask(id)).status).toBe(202);
   expect((await ask(randomUUID())).body.error.code).toBe('RATE_LIMITED');
   expect((await ask(ids[0]!)).status).toBe(202);
+});
+
+test('the latest copy says how it goes, to any admin, and reading it starts nothing', async () => {
+  const last = async () => { const answer = await LAST(new Request('https://app.test/')); return { status: answer.status, body: await answer.json() }; };
+  expect(await last()).toEqual({ status: 200, body: { copy: null, left_today: 3 } });
+  const id = randomUUID();
+  await ask(id);
+  await as('admin'); // another person
+  expect((await last()).body).toMatchObject({ copy: { id, status: 'pending', parts: [] }, left_today: 2 });
+  await run(sql`update pgboss.job set state = 'failed' where data ->> 'exportId' = ${id}`);
+  expect((await last()).body.copy.status).toBe('failed');
+  expect(await run(sql`select 1 from pgboss.job where data ->> 'exportId' = ${id} and state = 'created'`)).toEqual([]);
+  await make(id);
+  const { copy } = (await last()).body;
+  expect(copy).toMatchObject({ id, status: 'ready', parts: [{ name: 'Datos.zip' }] });
+  expect(Object.keys(await open(copy.parts[0]))).toContain('Empresa.csv');
+  for (const role of ['manager', 'resident', 'accountant'] as const) {
+    await as(role);
+    expect((await last()).status).toBe(403);
+  }
+});
+
+test('a copy that is no longer kept says so, and does not count for today', async () => {
+  await run(sql`insert into audit_log (id, organization_id, created_by, created_at, action, entity_type, entity_id, summary) values (${randomUUID()}, ${company.id}, 'user', now() - interval '8 days', 'organization.export', 'organization', ${randomUUID()}, 'Pidió una copia.')`);
+  expect(await (await LAST(new Request('https://app.test/'))).json()).toMatchObject({ copy: { status: 'expired', parts: [] }, left_today: 3 });
 });
 
 const close = async (name: string) => { const answer = await CLOSE(new Request('https://app.test/', { method: 'POST', body: JSON.stringify({ name }) })); return { status: answer.status, body: await answer.json() }; };
