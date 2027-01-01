@@ -1,11 +1,20 @@
 'use client';
 import { useSyncExternalStore } from 'react';
+import { stopRinging } from '@/components/navigation/this-device';
 import { useSend } from '@/components/use-send';
 
 /** Sends one step of the access. Gives the next screen, or nothing when there is something to correct. */
 export function useAccess(action: string) {
   const { send, ...state } = useSend();
-  return { ...state, send: async (body: object) => (await send<{ next: string }>('POST', `/api/auth/${action}`, body))?.next };
+  return {
+    ...state,
+    send: async (body: object) => {
+      const answer = await send<{ next: string; /** Whether the notices of this browser are of who entered. */ rings?: boolean }>('POST', `/api/auth/${action}`, body);
+      // They were of another person, or of a session that was closed.
+      if (answer?.rings === false) await stopRinging().catch(() => {});
+      return answer?.next;
+    },
+  };
 }
 
 const KEY = 'cc-access-email';

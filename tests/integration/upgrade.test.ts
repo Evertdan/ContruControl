@@ -109,6 +109,10 @@ test('the newest migration runs on the previous version and keeps its data', { t
     await upTo(50);
     expect(await applied()).toBe(50);
     await client.query("insert into auth_users (id, name, email, phone, terms_version, terms_accepted_at) values ('person', 'Ana', 'ana@ejemplo.test', '7715550100', '2026-12', now())");
+    await upTo(51);
+    expect(await applied()).toBe(51);
+    // Before 0051, nobody knew in which session a phone turned its notices on.
+    await client.query("insert into push_subscriptions (id, user_id, endpoint, p256dh, auth) values ($1, 'user', 'https://fcm.googleapis.com/1', 'x', 'x')", [randomUUID()]);
     await applyMigrations(url);
     expect((await client.query('select is_fuel from products')).rows).toEqual([{ is_fuel: false }]);
     expect([await lists(), (await client.query('select is_holiday from attendance')).rows]).toEqual([listsBefore, [{ is_holiday: false }]]);
@@ -116,6 +120,9 @@ test('the newest migration runs on the previous version and keeps its data', { t
     expect((await client.query('select amount_cents::int as amount, recovered_cents::int as recovered, loan_cents, version from salary_advances')).rows).toEqual([{ amount: 50000, recovered: 20000, loan_cents: null, version: 1 }]);
     expect((await client.query('select (select count(*)::int from payroll_item_days) as days, payroll_item_id from attendance')).rows).toEqual([{ days: 0, payroll_item_id: item }]);
     expect((await client.query("select column_default, is_nullable from information_schema.columns where table_name = 'payable_payments' and column_name = 'lost_tax_cents'")).rows).toEqual([{ column_default: '0', is_nullable: 'NO' }]);
+    // One that no session could silence does not stay, and the next ones may leave with their session.
+    expect((await client.query('select 1 from push_subscriptions')).rows).toEqual([]);
+    expect((await client.query("select confdeltype::text as on_delete from pg_constraint where conrelid = 'push_subscriptions'::regclass and contype = 'f'")).rows).toEqual([{ on_delete: 'c' }]);
     // Its cost is the same, and its VAT is not guessed.
     const [{ material: kept, movement }] = storedBefore;
     expect(await stored()).toEqual([{ material: { ...kept, last_subtotal_cents: null, last_total_cents: null }, movement: { ...movement, subtotal_cents: null, total_cents: null, is_tax_included: null } }]);

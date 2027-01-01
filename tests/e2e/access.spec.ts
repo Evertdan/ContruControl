@@ -202,3 +202,24 @@ test('who has the two steps on enters with a code, or with a recovery code', asy
   await expect.poll(() => last).toEqual([{ recovery_code: 'abcde-23456' }]);
   expect(sent).toEqual([{ code: '123456' }]);
 });
+
+test('entering where the notices were of somebody else leaves the browser without them', async ({ page }) => {
+  const ended: string[] = [];
+  await page.exposeFunction('ended', () => ended.push('one'));
+  await page.addInitScript(() => {
+    const device = { unsubscribe: async () => { await (globalThis as unknown as { ended: () => Promise<void> }).ended(); return true; } };
+    const worker = { pushManager: { getSubscription: async () => device } };
+    Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve(worker), getRegistration: async () => worker, register: async () => worker } });
+  });
+  for (const [rings, times] of [[true, 0], [false, 1]] as const) {
+    await page.unroute('**/api/auth/sign-in');
+    const sent = await answer(page, 'sign-in', 200, { next: 'home', rings });
+    await page.goto('/entrar');
+    await page.getByLabel('Correo').fill('persona@ejemplo.test');
+    await page.getByLabel('Contraseña').fill('Obra segura 1');
+    await page.getByRole('button', { name: 'Entrar' }).click();
+    await expect.poll(() => sent.length).toBe(1);
+    await page.waitForURL((url) => url.pathname !== '/entrar' || url.search !== '');
+    expect(ended).toHaveLength(times);
+  }
+});

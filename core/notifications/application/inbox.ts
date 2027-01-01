@@ -3,6 +3,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { database, type Database } from '@/db/client';
 import { countUnread, inboxViews, listNotices, markRead, noticeTypes, preferencesOf, savePreferences, type Preferences } from '@/db/notifications';
+import { ringsIn } from '@/db/push';
 import { withOrganization } from '@/db/tenant';
 import { readFields } from '@/lib/server/fields';
 import { pushKey } from '@/lib/server/push';
@@ -33,7 +34,13 @@ export async function readAllNotices({ organizationId, userId }: AuthContext, in
 }
 
 const choice = z.strictObject({ types: z.array(z.enum(noticeTypes, 'Elige un tipo de aviso.')), push: z.boolean(), email: z.boolean() }).partial();
-export const getPreferences = async ({ organizationId, userId }: AuthContext, db: Database = database()): Promise<Preferences & { push_key: string | null }> => ({ ...(await withOrganization(db, organizationId, (tx) => preferencesOf(tx, userId))), push_key: pushKey() });
+/** `push` is of this device: the browser does not know that closing its session silenced it. */
+export async function getPreferences({ organizationId, userId, sessionId }: AuthContext, db: Database = database()): Promise<Preferences & { push_key: string | null }> {
+  return withOrganization(db, organizationId, async (tx) => {
+    const saved = await preferencesOf(tx, userId);
+    return { ...saved, push: saved.push && (await ringsIn(tx, userId, sessionId)), push_key: pushKey() };
+  });
+}
 
 /** Changes only what is sent. */
 export async function editPreferences({ organizationId, userId }: AuthContext, input: unknown, db: Database = database()): Promise<Preferences> {

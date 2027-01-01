@@ -16,11 +16,11 @@ async function fakePush(page: Page, permission: 'granted' | 'denied') {
   }, permission);
 }
 
-async function open(page: Page, push_key: string | null = 'key', role = 'admin') {
+async function open(page: Page, push_key: string | null = 'key', role = 'admin', push = true) {
   const server = { sent: [] as { path: string; body: unknown }[], refuse: false };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route(/\/api\/(settings\/notifications|push-subscriptions)/, (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { types: ['receivables', 'stock'], push: true, email: true, push_key } });
+    if (route.request().method() === 'GET') return route.fulfill({ json: { types: ['receivables', 'stock'], push, email: true, push_key } });
     if (server.refuse) return route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'Algo falló de nuestro lado. Inténtalo de nuevo.' } } });
     server.sent.push({ path: new URL(route.request().url()).pathname, body: route.request().postDataJSON() });
     return route.fulfill({ json: {} });
@@ -59,6 +59,15 @@ test('this device starts and stops receiving them', async ({ page }) => {
   ]);
   await page.getByRole('button', { name: 'Dejar de avisar aquí' }).click();
   await expect(page.getByRole('button', { name: 'Avisarme en este dispositivo' })).toBeVisible();
+});
+
+test('a browser that was left subscribed by somebody else is offered to turn them on', async ({ page }) => {
+  await fakePush(page, 'granted');
+  await page.addInitScript(() => void navigator.serviceWorker.getRegistration().then((worker) => worker!.pushManager.subscribe()));
+  const server = await open(page, 'key', 'admin', false);
+  await expect(page.getByText('Tus avisos siempre están en la campana.')).toBeVisible();
+  await page.getByRole('button', { name: 'Avisarme en este dispositivo' }).click();
+  await expect.poll(() => server.sent.map(({ path }) => path)).toEqual(['/api/push-subscriptions', '/api/settings/notifications']);
 });
 
 test('it says why a device cannot receive them', async ({ page }) => {

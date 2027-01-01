@@ -13,9 +13,9 @@ const key = (bytes: number) => z.base64url().refine((value) => Buffer.from(value
 /** What `PushSubscription.toJSON()` gives in the browser. */
 const subscription = z.object({ endpoint: z.string().max(2000).refine(isPushAddress), keys: z.object({ p256dh: key(65), auth: key(16) }) });
 
-export async function addDevice({ organizationId, userId }: AuthContext, input: unknown, db: Database = database()): Promise<{ id: string }> {
+export async function addDevice({ organizationId, userId, sessionId }: AuthContext, input: unknown, db: Database = database()): Promise<{ id: string }> {
   const { endpoint, keys } = readFields(subscription, input, 'No pudimos activar los avisos en este teléfono.');
-  return withOrganization(db, organizationId, async (tx) => ({ id: await saveDevice(tx, userId, { endpoint, ...keys }) }));
+  return withOrganization(db, organizationId, async (tx) => ({ id: await saveDevice(tx, userId, sessionId, { endpoint, ...keys }) }));
 }
 
 /** Removing one that is no longer there is not an error: whoever closes the session wants it out. */

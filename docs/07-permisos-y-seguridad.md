@@ -96,7 +96,10 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
   - Quien pierde el teléfono y sus códigos no puede entrar: falta decidir cómo se le ayuda.
   - Una forma nueva de abrir sesión, como Google, debe pedir el segundo paso por su cuenta: la librería solo lo hace con la contraseña.
 - Sesión de 7 días en el teléfono. La vigencia no concede acceso: la membresía se revisa en cada petición.
-- Cambiar contraseña o revocar cierra las demás sesiones.
+- Cambiar contraseña o revocar cierra las demás sesiones. Recuperarla por correo las cierra todas.
+- Cerrar una sesión, de cualquier forma, también calla los avisos de ese dispositivo y de ningún otro. Si la sesión solo venció, los avisos siguen, y al volver a entrar quedan ligados a la sesión nueva.
+- Si otra persona entra en un navegador que tenía avisos activos, los de la persona anterior terminan ahí, aunque no haya cerrado su sesión, y quien entró puede activar los suyos. Pasa al terminar de entrar, no al escribir la contraseña de una cuenta con dos pasos.
+- El navegador se reconoce por una cookie privada con el id aleatorio de su suscripción. Quien la copie solo podría callar ese teléfono, entrando con su propia cuenta. Al activarlos otra vez, el id cambia.
 
 ## Datos personales
 
