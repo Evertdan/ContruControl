@@ -94,7 +94,7 @@ export async function requestUpload({ db, storage }: Services, who: AuthContext,
     const isNew = await insertFile(tx, asked);
     // One that was already registered can finish, whatever happened to the plan since. Adding it to a record is a new change.
     const record = movementId ?? logId ?? projectId ?? estimateId ?? materialId ?? assetId ?? eventId ?? receptionId;
-    const isGoingOn = !isNew && (!record || (await isLinked(tx, id, record)));
+    const isGoingOn = !who.isBeingErased && !isNew && (!record || (await isLinked(tx, id, record)));
     const person = isGoingOn ? { ...who, readOnlySince: undefined } : asOf(who, capturedAt);
     refuseReadOnly(person);
     if (isNew && recent >= uploadsPerHour) throw new AppError('RATE_LIMITED', 'Subiste muchos archivos en poco tiempo. Continúa en unos minutos.');
@@ -137,7 +137,9 @@ async function check(bytes: Uint8Array | undefined, { type, size, sha256 }: { ty
 }
 
 /** Checks what was uploaded and keeps those exact bytes elsewhere: the upload address still works for minutes. */
-export async function completeUpload({ db, storage }: Services, { organizationId, userId }: AuthContext, id: string) {
+export async function completeUpload({ db, storage }: Services, person: AuthContext, id: string) {
+  if (person.isBeingErased) refuseReadOnly(person); // without a plan, what was on its way still finishes
+  const { organizationId, userId } = person;
   const file = isId(id) && (await withOrganization(db, organizationId, (tx) => findFile(tx, id)));
   if (!file || file.createdBy !== userId) throw missing();
   const uploadKey = uploadKeyOf(organizationId, id);

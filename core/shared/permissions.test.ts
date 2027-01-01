@@ -165,4 +165,8 @@ test('without a plan everything can be read and nothing changed', () => {
   expect([reaches(ended, 'expense.read', { projectId: 'p', createdBy: 'u' }), reaches(ended, 'expense.approve', { projectId: 'p', createdBy: 'u' })]).toEqual([true, false]);
   expect(() => authorize({ ...ended, role: 'accountant' }, 'project.create')).toThrow('Tu rol');
   expect([asOf(ended, '2026-01-30T12:00:00-06:00').readOnlySince, asOf(ended, '2026-01-31T00:00:00Z').readOnlySince, asOf(ended, undefined).readOnlySince]).toEqual([undefined, ended.readOnlySince, ended.readOnlySince]);
+  // Once its data is being erased, not even what was captured before.
+  const erased = { ...ended, isBeingErased: true };
+  expect(asOf(erased, '2026-01-30T12:00:00-06:00')).toBe(erased);
+  expect(() => authorize(erased, 'project.create')).toThrow('El borrado de los datos de esta empresa ya empezó');
 });

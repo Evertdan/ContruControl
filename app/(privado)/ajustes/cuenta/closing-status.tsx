@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { type Closing, useClosing } from '@/components/navigation/closing';
+import { type Closing, hasStarted, useClosing } from '@/components/navigation/closing';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem } from '@/components/ui/states';
@@ -19,13 +19,13 @@ export function ClosingStatus() {
     setIsKept(true);
     tell(answer);
   }
-  const { closes_at, can_cancel, must_ask_again, is_erasing } = closing;
+  const { closes_at, can_cancel, must_ask_again, is_erasing, has_started } = closing;
   return (
     <section className="cc-card cc-section" aria-labelledby="closing">
       <h2 id="closing">Cerrar la cuenta</h2>
       {isKept && !closes_at && <Alert tone="success">Cancelaste el cierre. La cuenta y sus datos siguen igual.</Alert>}
       {problem && <Alert tone="error">{problem.message}</Alert>}
-      {closes_at && !can_cancel && <p>Ya no se puede cancelar el cierre.</p>}
+      {closes_at && !can_cancel && <p>{has_started ? hasStarted : 'Ya no se puede cancelar el cierre.'}</p>}
       {closes_at && can_cancel && (
         <>
           <p>Mientras tanto todo sigue funcionando. Si cambiaste de opinión, cancela el cierre y no se borra nada.</p>

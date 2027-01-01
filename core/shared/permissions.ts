@@ -8,7 +8,7 @@ export type Role = (typeof roles)[number];
  */
 export type Scope = 'organization' | 'assigned' | 'own';
 /** `readOnlySince` is when the plan of the company ended. From then on, everything can be read and nothing changed. */
-export type Person = { role: Role; projectIds: string[]; readOnlySince?: string | undefined };
+export type Person = { role: Role; projectIds: string[]; readOnlySince?: string | undefined; /** Its data is already being erased: read only too, and nothing captured before enters. */ isBeingErased?: boolean };
 type Rule = Partial<Record<Role, Scope>>;
 
 const all = 'organization';
@@ -123,15 +123,16 @@ export type EntityType = keyof typeof readers;
 const harmless: Action[] = ['simulator.use', 'profile.update', 'organization.export', 'organization.close'];
 const isBlocked = ({ readOnlySince }: Pick<Person, 'readOnlySince'>, action: Action) => readOnlySince !== undefined && !action.includes('.read') && !harmless.includes(action);
 /** Refuses any change of a company whose plan ended. */
-export function refuseReadOnly({ readOnlySince }: Pick<Person, 'readOnlySince'>): void {
+export function refuseReadOnly({ readOnlySince, isBeingErased }: Pick<Person, 'readOnlySince' | 'isBeingErased'>): void {
+  if (isBeingErased) throw new AppError('SUBSCRIPTION_READ_ONLY', 'El borrado de los datos de esta empresa ya empezó. Ya no se puede agregar ni cambiar nada.');
   if (readOnlySince) throw new AppError('SUBSCRIPTION_READ_ONLY', 'Tu plan terminó. Puedes consultar y exportar; para capturar se necesita un plan activo, y todavía no se puede contratar desde la app.');
 }
 /** The person as they were when they captured something: what was captured before the plan ended is accepted. */
 export const asOf = <One extends Person>(person: One, capturedAt: string | null | undefined): One =>
-  person.readOnlySince && capturedAt && Date.parse(capturedAt) < Date.parse(person.readOnlySince) ? { ...person, readOnlySince: undefined } : person;
+  person.readOnlySince && !person.isBeingErased && capturedAt && Date.parse(capturedAt) < Date.parse(person.readOnlySince) ? { ...person, readOnlySince: undefined } : person;
 
 /** The scope of an action for this person; the query must turn it into a filter. */
-export function authorize(person: Pick<Person, 'role' | 'readOnlySince'>, action: Action): Scope {
+export function authorize(person: Pick<Person, 'role' | 'readOnlySince' | 'isBeingErased'>, action: Action): Scope {
   const scope = permissions[action][person.role];
   if (!scope) throw new AppError('FORBIDDEN', 'Tu rol no permite hacer esto.');
   if (isBlocked(person, action)) refuseReadOnly(person);

@@ -362,7 +362,7 @@ test('who changes their mind while the time ends does not cancel an erasing that
 });
 
 test('with the erasing off nothing promises a date, and it can be cancelled whenever they want', async () => {
-  expect(await state()).toEqual({ closes_at: null, erases_at: null, can_cancel: true, must_ask_again: false, is_erasing: false });
+  expect(await state()).toEqual({ closes_at: null, erases_at: null, can_cancel: true, must_ask_again: false, is_erasing: false, has_started: false });
   const { body } = await close('Constructora ficticia');
   expect(body).toMatchObject({ closes_at: expect.any(String), erases_at: null, can_cancel: true, is_erasing: false });
   await goBack(60);
@@ -436,6 +436,18 @@ test('files that stay after the company is gone are erased later, for a day', as
   expect(await done()).toBe(true);
 });
 
+test('with the erasing off again, the files of a company already erased are still looked for, and no other is erased', async () => {
+  await ripen();
+  await eraseClosedAccounts();
+  const other = await createCompany(db);
+  await owner.execute(sql`update organizations set closure_requested_at = now() - interval '60 days', closure_requested_by = 'user', erasure_started_at = now() where id = ${other.id}`);
+  for (const { id } of [company, other]) await files.storage.write(`files/${id}/late`, new Uint8Array([1]), 'image/jpeg');
+  vi.stubEnv('ERASE_CLOSED_ACCOUNTS', '');
+  await eraseClosedAccounts();
+  expect([await files.countVersions(company.id), await files.countVersions(other.id), await exists(other.id)]).toEqual([0, 1, true]);
+  await owner.execute(sql`update organizations set erasure_started_at = null, closure_requested_at = null, closure_requested_by = null where id = ${other.id}`);
+});
+
 test('once the erasing began nobody cancels it, even with the switch off, and it goes on when it is on', async () => {
   const admin = await signIn(company, 'admin');
   await db.execute(sql`insert into auth_users (id, name, email, email_verified, phone, terms_version, terms_accepted_at) values (${admin.userId}, 'Persona ficticia', ${`${admin.userId}@ejemplo.test`}, true, '7715550100', '1', now())`);
@@ -447,7 +459,7 @@ test('once the erasing began nobody cancels it, even with the switch off, and it
   expect(await hasAccount()).toBe(true); // the people wait for the files
   vi.stubEnv('ERASE_CLOSED_ACCOUNTS', '');
   expect((await keep()).status).toBe(409);
-  expect(await state()).toMatchObject({ can_cancel: false });
+  expect(await state()).toMatchObject({ can_cancel: false, erases_at: null, has_started: true });
   await watch();
   expect(await openNotices()).toEqual(['El borrado de los datos ya empezó']);
   await eraseClosedAccounts();

@@ -3150,6 +3150,12 @@ Depende de: CC-1403. **Riesgo alto.**
   - Con la empresa se va la cuenta de quien no esté en otra, también si ya no trabajaba. Una invitación que no se aceptó no borra a nadie.
   - Quien entra a otra empresa durante el borrado se queda.
 
+**PR 10. Empresa de solo lectura durante el borrado**
+
+- **Reglas y pruebas**
+  - Cuando el borrado empieza, la pantalla lo dice, no se cancela y no entra nada nuevo, tampoco lo que un teléfono capturó antes.
+  - Los archivos que llegan tarde a una empresa borrada se buscan aunque el borrado se apague.
+
 ### CC-1406 · Validar el producto con uso diario
 
 Depende de: CC-1404, CC-1405.
