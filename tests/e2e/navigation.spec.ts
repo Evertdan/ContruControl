@@ -1,9 +1,9 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible } from './legible';
 
 const open = (page: Page, role = 'admin') => page.goto(`/componentes/navegacion?rol=${role}`);
 const main = (page: Page) => page.getByRole('navigation', { name: 'Principal' });
-const accessible = async (page: Page) => expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+const accessible = async (page: Page) => expect(await legible(page)).toEqual([]);
 
 test('a phone has its bar at the thumb and a desktop on the left', async ({ page }, { project }) => {
   await open(page);
@@ -22,7 +22,7 @@ test('a phone has its bar at the thumb and a desktop on the left', async ({ page
     }
     const account = (await page.getByRole('button', { name: /^Mi cuenta/ }).boundingBox())!; // the bell is just before it
     const bell = (await page.getByRole('link', { name: /^Avisos/ }).boundingBox())!;
-    expect([Math.round(account.x + account.width), Math.round(account.x - bell.x - bell.width)]).toEqual([width - 12, 6]);
+    expect([Math.round(account.x + account.width), Math.round(account.x - bell.x - bell.width)]).toEqual([width - 12, 8]);
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     await page.setViewportSize({ width, height });

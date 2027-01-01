@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const [digger, truck, project] = ['e0000000-0000-4000-8000-000000000001', 'e0000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001'];
 const machine = (id: string, name: string) => ({ type: 'equipment', id, operation: 'upsert', record: { id, name, status: 'active', meter_unit: 'hours', meter_value: '2500', project_id: project, archived_at: null, failures: [] } });
@@ -27,7 +27,7 @@ test('a failure is reported without a signal, and a serious one says that it sto
   await page.getByLabel('Qué pasa').fill('Fuga en el sistema hidráulico');
   await page.getByRole('group', { name: '¿Puede seguir trabajando?' }).getByLabel('No', { exact: true }).check();
   await expect(page.getByText(/quedará fuera de servicio/)).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
   phone.isOffline = true;
   await page.getByRole('button', { name: 'Reportar falla' }).click();
   await expect(page.getByText('Guardado en este dispositivo. Se sube solo al volver la señal.')).toBeVisible();

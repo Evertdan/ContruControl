@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { legible } from './legible';
 
 const [garcia, norte] = [{ id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' }, { id: '30000000-0000-4000-8000-000000000002', name: 'Bodega Norte', status: 'active' }];
 const worker = (last: number, name: string) => ({ employee_id: `20000000-0000-4000-8000-00000000000${last}`, name, category: 'Ayudante', pays_overtime: false, status: 'active' });
@@ -28,7 +28,7 @@ test('the resident starts with who works today and what is left to do', async ({
   await expect(day.getByRole('link', { name: /Bitácora de hoy/ })).toHaveAttribute('href', `/bitacoras/${closed.id}`);
   await expect(page.getByRole('link', { name: /Gasto por corregir/ })).toHaveAttribute('href', '/finanzas/g1');
   await expect(page.getByText('Aún no registras gastos.')).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id)).toEqual([]);
+  expect(await legible(page)).toEqual([]);
 });
 
 test('a list that is not finished says who is left, not that nobody is missing', async ({ page }) => {

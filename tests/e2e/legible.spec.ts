@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { legible } from './legible';
 
 const quote = {
   folio: 'COT-2026-0025', company: { name: 'Constructora López', phone: '7715550100', logo_url: null }, client_name: 'Familia García', project_name: 'Casa residencial García',
@@ -12,66 +12,10 @@ const open = async (page: Page, place: string) => {
   await page.goto(place);
   await expect(page.locator('h1:visible').first()).toBeVisible();
 };
-/** What goes out of the screen, or is cut inside its box. */
-const lost = (page: Page) => page.evaluate(() => {
-  const width = document.documentElement.clientWidth;
-  return [...document.querySelectorAll<HTMLElement>('body *')].filter((one) => {
-    const { overflowX } = getComputedStyle(one);
-    const box = one.getBoundingClientRect();
-    if (box.width <= 1 || !one.checkVisibility() || one.closest('.cc-scroll')) return false;
-    return (box.right > width + 1 && box.left < width) || (['hidden', 'clip'].includes(overflowX) && one.textContent && one.scrollWidth > one.clientWidth + 1);
-  }).map((one) => `${one.tagName}.${one.className}: ${one.textContent?.slice(0, 40)}`).slice(0, 5);
-});
-
 for (const place of places) {
-  test(`${place} follows WCAG 2.2 AA`, async ({ page }) => {
+  test(`${place} is read in the sun, touched with gloves and used with the keyboard`, async ({ page }) => {
     await open(page, place);
-    const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
-    expect(violations.map((one) => `${one.id}: ${one.nodes[0]?.html}`)).toEqual([]);
-  });
-
-  test(`${place} loses nothing with the text at 200 %`, async ({ page }) => {
-    await open(page, place);
-    await page.evaluate(() => {
-      const sizes = [...document.querySelectorAll<HTMLElement>('body, body *')].map((one) => [one, parseFloat(getComputedStyle(one).fontSize)] as const);
-      for (const [one, size] of sizes) one.style.fontSize = `${size * 2}px`;
-    });
-    expect(await lost(page)).toEqual([]);
-  });
-
-  test(`${place} is used whole with the keyboard, and the focus is always seen`, async ({ page }) => {
-    await open(page, place);
-    const count = await page.locator('a[href]:visible, button:visible:enabled, input:visible:enabled, select:visible:enabled, textarea:visible:enabled').count();
-    const reached = new Set<string>();
-    for (let i = 0; i < count + 5; i += 1) {
-      await page.keyboard.press('Tab');
-      const now = await page.evaluate(() => {
-        const one = document.activeElement as HTMLElement;
-        if (one === document.body) return undefined;
-        one.dataset.reached ??= String(document.querySelectorAll('[data-reached]').length);
-        const { outlineStyle, outlineWidth, opacity } = getComputedStyle(one);
-        const { top, bottom } = one.getBoundingClientRect();
-        return { id: one.dataset.reached, what: one.outerHTML.slice(0, 80), isSeen: outlineStyle !== 'none' && parseFloat(outlineWidth) >= 2 && opacity !== '0' && bottom > 0 && top < innerHeight };
-      });
-      if (!now) continue;
-      expect(now).toMatchObject({ isSeen: true });
-      reached.add(now.id);
-    }
-    // The options of one group are a single stop: the arrows move inside.
-    const grouped = await page.evaluate(() => { const all = [...document.querySelectorAll<HTMLInputElement>('input[type=radio]')]; return all.length - new Set(all.map(({ name }) => name)).size; });
-    expect(reached.size).toBeGreaterThanOrEqual(count - grouped);
-  });
-
-  test(`${place} is touched with gloves`, async ({ page }, { project }) => {
-    test.skip(project.name === 'desktop', 'It is about phones');
-    await open(page, place);
-    const small = await page.locator('button:visible, a[href]:visible, input:visible, select:visible').evaluateAll((all) => all.filter((one) => {
-      // Guide 09: 48 px. A link inside a sentence, and an input whose label is touched too, are measured by what is around.
-      const target = one.closest('label') ?? one;
-      const { width, height } = target.getBoundingClientRect();
-      return !one.closest('p') && Math.min(width, height) < 48;
-    }).map((one) => `${one.outerHTML.slice(0, 80)} ${Math.round(one.getBoundingClientRect().height)}`));
-    expect(small).toEqual([]);
+    expect(await legible(page)).toEqual([]);
   });
 }
 

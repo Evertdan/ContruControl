@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
+import { legible as violations } from './legible';
 
 const [ana, one] = ['50000000-0000-4000-8000-000000000001', '60000000-0000-4000-8000-000000000001'];
 const matter = (kind: string, severity: string, more = {}) => ({ kind, severity, id: `m-${kind}`, project_id: 'p1', project_name: 'Casa García', title: 'EST-2026-003', amount_cents: null, date: null, ...more });
@@ -11,7 +11,6 @@ const home = {
   people: { site: 23, office: 4, payroll_to_pay_cents: 12_500_00 }, equipment: { available: 3, in_use: 8, in_transit: 0, rented: 0, in_repair: 1 },
   attention: { count: 12, items: [matter('receivable', 'critical', { amount_cents: 30_044_00, date: '2026-01-30' }), matter('budget', 'critical', { title: 'Cimentación', amount_cents: 3_500_00 }), matter('approval', 'warning', { title: 'Renta de retroexcavadora', amount_cents: 24_350_00 })] },
 };
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, answer: () => object | null, role = 'admin', project_ids: string[] = []) {
   const asked: string[] = [];
