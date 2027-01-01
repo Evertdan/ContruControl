@@ -152,6 +152,7 @@ svg { flex: none; }
 .cc-links strong, .cc-account strong { font-weight: 600; }
 .cc-links span + strong { flex: none; margin-left: auto; text-align: right; }
 .cc-links span > .cc-badge { justify-self: start; }
+.cc-row-drawing { flex: none; width: 64px; height: 44px; object-fit: cover; border-radius: 6px; }
 .cc-thumb { flex: none; display: grid; place-items: center; width: 56px; height: 56px; object-fit: cover; border-radius: var(--cc-radius-control); background: var(--cc-neutral-bg); color: var(--cc-text-secondary); }
 .cc-named { display: flex; align-items: center; gap: var(--cc-space-3); }
 /* A search whose name is inside it: the label is only for who does not see it. */
