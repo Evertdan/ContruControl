@@ -2,6 +2,7 @@ import type { Instrumentation } from 'next';
 
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  if (process.env.NODE_ENV === 'production') (await import('./lib/server/private-output.ts')).hideErrorData();
   await import('./lib/server/start.ts');
   const { startTasks } = await import('./core/tasks/application/start-tasks.ts');
   void startTasks();
