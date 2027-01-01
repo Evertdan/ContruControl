@@ -110,16 +110,17 @@ export async function addSlip(tx: Transaction, { organizationId, userId }: Owner
 
 /** From the lines of the receipt: how many were not worked and how many were. */
 type Holidays = { unworked: string; worked: string };
-export type SavedSlip = { holidays?: Holidays; id: string; employee_id: string; name: string; category: string; signed_at: string | null; paid_at: string | null; pay: Slip };
+export type SavedSlip = { holidays?: Holidays; /** The Sundays that were worked, since the first rules. */ sundays?: string[]; id: string; employee_id: string; name: string; category: string; signed_at: string | null; paid_at: string | null; pay: Slip };
 export async function readSlips(tx: Transaction, periodId: string): Promise<SavedSlip[]> {
   const utc = (column: string) => sql`to_char(${sql.identifier(column)} at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as ${sql.identifier(column)}`;
-  const { rows } = await tx.execute<Omit<SavedSlip, 'holidays'> & { holidays: Holidays | null }>(sql`
+  const { rows } = await tx.execute<Omit<SavedSlip, 'holidays' | 'sundays'> & { holidays: Holidays | null; sundays: string[] | null }>(sql`
     select i.id, i.employee_id, e.name, e.category, ${utc('signed_at')}, ${utc('paid_at')}, json_build_object('full_days', i.full_days, 'half_days', i.half_days, 'overtime_hours', trim_scale(i.overtime_hours)::text,
       'gross_cents', i.gross_cents, 'deductions_cents', i.deductions_cents, 'net_cents', i.net_cents) as pay,
       (select json_build_object('unworked', trim_scale(coalesce(sum(quantity) filter (where kind = 'holiday'), 0))::text, 'worked', trim_scale(coalesce(sum(quantity) filter (where kind = 'holiday_worked'), 0))::text)
-        from payroll_item_lines where payroll_item_id = i.id and kind in ('holiday', 'holiday_worked') having count(*) > 0) as holidays
+        from payroll_item_lines where payroll_item_id = i.id and kind in ('holiday', 'holiday_worked') having count(*) > 0) as holidays,
+      (select json_agg(distinct work_date::text) from attendance where payroll_item_id = i.id and day_fraction > 0 and extract(isodow from work_date) = 7 and work_date >= (select min(starts_on) from labor_rules)) as sundays
     from payroll_items i join employees e on e.id = i.employee_id where i.period_id = ${periodId} order by lower(e.name), e.id`);
-  return rows.map(({ holidays, ...slip }) => ({ ...slip, ...(holidays && { holidays }) }));
+  return rows.map(({ holidays, sundays, ...slip }) => ({ ...slip, ...(holidays && { holidays }), ...(sundays && { sundays }) }));
 }
 
 export async function setPeriodStatus(tx: Transaction, id: string, status: PeriodStatus): Promise<void> {

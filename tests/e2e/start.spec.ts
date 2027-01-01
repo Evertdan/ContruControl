@@ -38,6 +38,7 @@ test('the start says how the money goes, what cannot wait and how the projects a
   await expect(attention.getByText('Y 9 más.')).toBeVisible();
   const projects = page.getByRole('region', { name: 'Obras activas' });
   await expect(projects.getByText('Desfasada')).toBeVisible();
+  await expect(projects.getByText('La utilidad no incluye cargas sociales')).toBeVisible();
   if (isMobile) {
     await expect(projects.getByText('Utilidad estimada: $106,250.00')).toBeVisible();
     await expect(projects.getByText('Utilidad estimada: Sin presupuesto')).toBeVisible();

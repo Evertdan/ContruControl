@@ -5,6 +5,7 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { fileServices } from '@/core/files/application/files';
 import { formatDay } from '@/core/shared/dates';
 import { AppError } from '@/core/shared/errors';
+import { profitLeavesOut } from '@/core/shared/legends';
 import { authorizeProject, permissions } from '@/core/shared/permissions';
 import { findFile } from '@/db/files';
 import { projectMoney } from '@/db/finance';
@@ -67,6 +68,7 @@ async function projectReport(tx: Transaction, { project_id, note, with_collected
   const { physical_progress } = (await progressOf(tx, [project_id])).get(project_id)!;
   const parts = await categoryStates(tx, project_id);
   const bars = physical_progress === null ? [] : [{ text: `Avance ejecutado: ${rate(physical_progress)}`, value: Number(physical_progress) }];
+  const warnings: string[] = [];
   const sections: Section[] = parts.length ? [{ columns: ['Partida', 'Estado'], rows: parts.map(({ name, state }) => [name, states[state]]) }] : [];
   if (with_collected) {
     const own = (await printedProjects(tx, project.client_id, { project_id }))[0]!;
@@ -82,10 +84,11 @@ async function projectReport(tx: Transaction, { project_id, note, with_collected
     const [result] = await projectResults(tx, { project_id }, true);
     const { contract_cents, budget_cents, spent_cents, committed_cents } = result!;
     const profit = estimatedProfit(result!);
+    if (profit !== null) warnings.push(profitLeavesOut);
     sections.push({ title: 'Costos y utilidad', columns: ['Concepto', 'Importe'], rows: [['Contrato sin IVA', contract_cents], ['Presupuesto', budget_cents], ['Ejercido', spent_cents], ['Comprometido', committed_cents], ['Utilidad estimada', profit]].map(([name, cents]) => [name as string, cents === null ? 'Sin presupuesto' : money(cents as number)]) });
   }
   const photos = with_photos ? (await listPhotos(tx, { limit: 2 }, { project_id })).slice(0, 2).map(({ id }) => id) : [];
-  return { title: 'Reporte de avance', about: project.name, ...(with_costs && { tag: 'Solo para uso interno' }), sections, bars, photos, notes: [isExempt && with_costs && ownMoney, note].filter((one) => Boolean(one)) as string[] };
+  return { title: 'Reporte de avance', about: project.name, ...(with_costs && { tag: 'Solo para uso interno' }), sections, bars, photos, notes: [isExempt && with_costs && ownMoney, ...warnings, note].filter((one) => Boolean(one)) as string[] };
 }
 
 /** What a client agreed, paid and owes. It has no costs and no profit, and there is no way to ask for them. */

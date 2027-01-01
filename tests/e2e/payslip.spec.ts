@@ -44,7 +44,7 @@ test('the worker signs, and the net is paid', async ({ page }) => {
   const server = await open(page);
   for (const text of ['12 días × $400.00', '1 medio día de $400.00', '6 h extra × $50.00', '−$300.00', '$5,000.00', '13 ene 2026']) await expect(page.getByText(text, { exact: true })).toBeVisible();
   await expect(page.getByText('Le quedan $200.00 de adelantos por descontar.')).toBeVisible();
-  await expect(page.getByText('Es un comprobante interno. No sustituye el recibo fiscal CFDI de nómina.')).toBeVisible();
+  await expect(page.getByText('Antes de impuestos y cuotas. No sustituye la nómina timbrada (CFDI)', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Pagar y guardar firma' }).click();
   await expect(page.getByText('Falta la firma de José Martínez.')).toBeVisible();
   expect(server.sent).toEqual([]);

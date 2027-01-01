@@ -1,4 +1,5 @@
-import { daysBetween } from '@/core/shared/dates';
+import { daysBetween, isWorkday } from '@/core/shared/dates';
+import { hasLaw } from './attendance';
 import { type LaborDay, type LaborWarning, laborWarnings, mondayOf, type OvertimeLimits, warnOver, workDayHours } from './labor';
 
 /** What a list says about the hours of somebody in one project. */
@@ -34,3 +35,7 @@ export function warningText(warnings: LaborWarning[], name?: string, nameOf?: (d
   const codes = Object.keys(texts) as LaborWarning['code'][];
   return `${name ? `${name} pasa` : 'Pasa'} de ${listOf(codes.flatMap((code) => { const one = warnings.find((other) => other.code === code); return one ? [texts[code](one)] : []; }))}.`;
 }
+
+/** What a Sunday adds is not calculated yet, so somebody has to look at it. */
+export const isSundayWorked = ({ date, day_fraction }: Pick<WorkedDay, 'date' | 'day_fraction'>): boolean => hasLaw(date) && !isWorkday(date) && day_fraction !== '0';
+export const sundayNotice = 'Hay trabajo en domingo. Debe revisarlo el contador: lleva 25 % más y, si era el día de descanso, también un pago doble. La app no lo calcula.';

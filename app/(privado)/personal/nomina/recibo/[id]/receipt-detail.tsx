@@ -14,6 +14,7 @@ import type { Pay } from '@/core/people/domain/payroll';
 import { holidays } from '@/core/people/domain/attendance';
 import { differenceName, type ReceiptDay, type ReceiptLine } from '@/core/people/domain/receipt';
 import { formatDay } from '@/core/shared/dates';
+import { beforeTaxes } from '@/core/shared/legends';
 import { permissions } from '@/core/shared/permissions';
 import { money, type Period, type PeriodStatus, spanOf } from '../../payroll';
 import { SignAndPay } from './sign-and-pay';
@@ -74,7 +75,7 @@ export function ReceiptDetail({ id }: { id: string }) {
               />
             </section>
           )}
-          <p className="cc-note">Es un comprobante interno. No sustituye el recibo fiscal CFDI de nómina.</p>
+          <p className="cc-note">{beforeTaxes}</p>
           {isPrinting && <PdfSheet title="Recibo en PDF" address={`/api/payroll-items/${id}/pdf`} gone="No encontramos este recibo." name={`Recibo ${receipt.name} ${receipt.ends_on}`} onClose={() => setIsPrinting(false)} />}
         </>
       )}

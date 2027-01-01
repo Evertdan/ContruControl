@@ -66,8 +66,9 @@ test('a draft shows what each person is paid and which lists are missing', async
   const server = await open(page, [jose, miguel, pedro]);
   await expect(page.getByText('2 de 3 personas con todos sus días').filter({ visible: true })).toBeVisible();
   await expect(page.getByText('A 1 persona le falta asistencia.')).toBeVisible();
+  await expect(page.getByText(/domingo/)).toHaveCount(0);
   for (const text of ['$5,300.00', '$3,525.00', '$500.00', 'Sin calcular', 'Falta la lista del 24 ene 2026']) await expect(seen(page, text).first()).toBeVisible();
-  await expect(page.getByText('No sustituye el recibo fiscal CFDI de nómina.')).toBeVisible();
+  await expect(page.getByText('Antes de impuestos y cuotas. No sustituye la nómina timbrada (CFDI)', { exact: true })).toBeVisible();
   // One button to complete the lists: beside the title of a desktop, and in the notice of a phone.
   await expect(page.getByRole('link', { name: /^Completar/ })).toHaveText(isMobile ? 'Completar listas' : 'Completar asistencia');
   await expect(page.getByRole('button', { name: 'Exportar' })).toHaveCount(1);
@@ -91,6 +92,13 @@ test('a draft says which paid days it corrects', async ({ page }) => {
   const difference = { kind: 'overtime_difference', quantity: '1', rate_cents: 120_00, amount_cents: 120_00 };
   await open(page, [slip(1, 'José Martínez', { differences: [{ ...difference, date: '2027-01-05' }, { ...difference, date: '2027-01-06', is_other_project: true }] }), miguel]);
   for (const text of ['Diferencia del 5 ene 2027: $120.00', 'Diferencia del 6 ene 2027, otra obra: $120.00']) await expect(seen(page, text)).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a payroll names who worked on a Sunday, and that the accountant looks at it', async ({ page }) => {
+  await open(page, [slip(1, 'José Martínez', { sundays: ['2027-01-10', '2027-01-17'] }), miguel]);
+  await expect(page.getByText('Hay trabajo en domingo. Debe revisarlo el contador: lleva 25 % más y, si era el día de descanso, también un pago doble. La app no lo calcula.')).toBeVisible();
+  await expect(seen(page, 'Trabajó en domingo: 10 ene 2027, 17 ene 2027')).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
 

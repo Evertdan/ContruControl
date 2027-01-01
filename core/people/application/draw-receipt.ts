@@ -1,11 +1,12 @@
 import { formatDay } from '@/core/shared/dates';
+import { beforeTaxes } from '@/core/shared/legends';
 import { formatMxn } from '@/core/shared/money';
 import { drawCompany, drawFooters, ink, margin, readable, soft, startPdf, width, type Letterhead } from '@/lib/server/pdf';
 import { holidays } from '../domain/attendance';
 import { differenceName, type ReceiptDay, type ReceiptLine } from '../domain/receipt';
 
 /** Raise it when the design changes: the saved PDFs are drawn again. */
-export const layout = 1;
+export const layout = 2;
 
 export type PrintedReceipt = {
   name: string; category: string; starts_on: string; ends_on: string; project_name: string | null; lines: ReceiptLine[]; days: Pick<ReceiptDay, 'date' | 'project_name' | 'day_fraction' | 'overtime_hours' | 'is_holiday'>[];
@@ -55,7 +56,7 @@ export function drawReceipt(saved: PrintedReceipt, signature?: Buffer, logo?: Bu
   style(9.5, ink, 'bold').text(receipt.name, margin, y + 90, { width: 240, align: 'center' });
   style(9, soft).text(receipt.signed_on ? `Firmó el ${formatDay(receipt.signed_on)}` : 'Sin firma', { width: 240, align: 'center' });
   style(10, ink).text(receipt.paid_on ? `Pagado el ${formatDay(receipt.paid_on)}` : 'Pendiente de pago', margin + 270, y + 66, { width: width - 270 });
-  style(9, soft).text('Comprobante interno. No sustituye el recibo fiscal CFDI de nómina.', margin + 270, y + 90, { width: width - 270 });
+  style(9, soft).text(beforeTaxes, margin + 270, y + 90, { width: width - 270 });
   doc.y = y + 124;
 
   if (receipt.days.length > 0) { room(60); style(11, ink, 'bold').text('Asistencias', margin, doc.y + 14, { width }).moveDown(0.3); }

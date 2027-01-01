@@ -9,7 +9,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { LoadingList, LoadProblem, Message, StatePanel } from '@/components/ui/states';
 import { useLoad } from '@/components/use-load';
+import { sundayNotice } from '@/core/people/domain/labor-warnings';
 import { withDeduction } from '@/core/people/domain/payroll';
+import { beforeTaxes } from '@/core/shared/legends';
 import { permissions } from '@/core/shared/permissions';
 import { ChoosePeriod } from '../choose-period';
 import { money, type Payroll, type Payslip, spanOf, statuses, whereOf } from '../payroll';
@@ -67,8 +69,9 @@ export function PayrollDetail({ id }: { id: string }) {
           {payroll.status === 'closed' && <Alert tone="info" action={sign('tertiary') || undefined}>{hasStarted ? 'Ya hay recibos firmados. Si falta corregir algo, haz el ajuste en el siguiente periodo.' : 'Periodo cerrado. Ya puedes pagar y recoger firmas.'}</Alert>}
           <Summary payroll={shown!} />
           {payroll.needs_rest_answer && <Alert tone="warning" action={permissions['organization.read'][role] && <Link className="cc-btn cc-btn--secondary" href="/ajustes/jornada">Jornada y descanso</Link>}>Falta decir si el sueldo por día ya incluye el descanso. Si no lo incluye, el total sube.</Alert>}
+          {payroll.employees.some(({ sundays }) => sundays) && <Alert tone="warning">{sundayNotice}</Alert>}
           {payroll.employees.length === 0 ? <Message title="No hay días por pagar" detail="En estas fechas nadie tiene días sin pagar. Elige otras o pasa lista." /> : <Payslips payroll={shown!} canDeduct={(one) => canClose && agreeable(payroll, one)} onDeduct={(one) => setOpen(payroll.employees.find(({ employee_id }) => employee_id === one.employee_id))} />}
-          <p className="cc-note">Es un control interno. No sustituye el recibo fiscal CFDI de nómina.</p>
+          <p className="cc-note">{beforeTaxes}</p>
           {canClose && <div className="cc-only-desktop"><div className="cc-row">{closeButton(isLate ? 'secondary' : 'primary')}</div></div>}
           {isChanging && <ChoosePeriod period={payroll} onClose={() => setIsChanging(false)} onDone={() => { setIsChanging(false); done(); }} />}
           {open === 'close' && <ClosePeriod payroll={shown!} agreed={agreed} onClose={() => setOpen(undefined)} onDone={() => { setHasClosed(true); done(); }} onChanged={(message) => { setNotice(message); done(); }} />}

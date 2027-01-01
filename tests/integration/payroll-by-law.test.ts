@@ -69,6 +69,21 @@ test('José is paid $6,720 in two weeks, and his receipt says why', async () => 
   expect([await costs(), await earned()]).toEqual([{ project: 6_720_00 }, 0]);
 });
 
+test('a Sunday that was worked is named before and after closing, only from 2027', async () => {
+  await work('2026-12-27');
+  for (const day of ['2027-01-09', '2027-01-10', '2027-01-17']) await work(day, day === '2027-01-17' ? { fraction: '0' } : {});
+  await work('2027-01-10', { project: other, fraction: '0' });
+  const draft = await open('2027-01-09', '2027-01-17');
+  expect(draft.employees.map(({ sundays }: { sundays?: string[] }) => sundays)).toEqual([['2027-01-10']]);
+  const { body } = await closeAs(draft);
+  expect(body.employees.map(({ sundays }: { sundays?: string[] }) => sundays)).toEqual([['2027-01-10']]);
+  // It changes no amount: the accountant looks at it.
+  expect(body.net_cents).toBe(2 * 480_00);
+  const old = await open('2026-12-27', '2026-12-27');
+  expect(old.employees[0]).not.toHaveProperty('sundays');
+  expect((await closeAs(old)).body.employees[0]).not.toHaveProperty('sundays');
+});
+
 test('the week adds the hours of all the projects, also when only one of them is paid', async () => {
   await work('2027-01-04', { project: other, overtime: '4' });
   await work('2027-01-05', { project: other, overtime: '4' });

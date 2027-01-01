@@ -13,7 +13,7 @@ import { Icon } from '@/components/ui/icon';
 import { LoadingList, Message, StatePanel } from '@/components/ui/states';
 import { dayProblem, hasLaw } from '@/core/people/domain/attendance';
 import type { LaborWarning, OvertimeLimits } from '@/core/people/domain/labor';
-import { type Schedule, warningsHere, warningText } from '@/core/people/domain/labor-warnings';
+import { isSundayWorked, type Schedule, sundayNotice, warningsHere, warningText } from '@/core/people/domain/labor-warnings';
 import { useAskedId } from '@/components/use-asked-id';
 import { useLoad } from '@/components/use-load';
 import { formatDay } from '@/core/shared/dates';
@@ -130,6 +130,7 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
     const warnings = warningsHere([...others, here], [here], schedule, limits);
     return warnings.length > 0 ? warningText(warnings) : undefined;
   }
+  const hasSunday = lines.some((line) => isSundayWorked({ date, day_fraction: choiceOf(line)?.day_fraction ?? '0' }));
   return (
     <form id="list" className="cc-form" onSubmit={submit} noValidate>
       <div className="cc-day__name">
@@ -137,6 +138,7 @@ function List({ projectId, date, isPast, lines, onSaved }: ListProps) {
         {isOpen && <Button variant="secondary" onClick={everybody}><Icon name="check" />Todos completos</Button>}
       </div>
       {failure && <Alert tone="error">{failure}</Alert>}
+      {hasSunday && <Alert tone="warning">{sundayNotice}</Alert>}
       <ul className="cc-days" aria-label="Personal de la obra">
         {lines.map((line) => <WorkerLine key={line.employee_id} line={line} canBeHoliday={hasLaw(date)} choice={choiceOf(line)} error={errors[line.employee_id]} warning={warningOf(line)} categories={categories} onChange={(choice) => { setTouched((all) => ({ ...all, [line.employee_id]: choice })); setErrors({}); }} />)}
       </ul>

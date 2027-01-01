@@ -3153,6 +3153,11 @@ Depende de: CC-802, CC-803.
 
 **PR 4. Recibo y avisos**
 
+- **Pantallas**
+  - Lista y semana: avisos de horas extra, de horas de trabajo y de domingo
+  - Recibo, su PDF, prenómina y su exportación: «Antes de impuestos y cuotas. No sustituye la nómina timbrada (CFDI)»
+  - Inicio, obras, resumen, flujo y reporte de la obra: la utilidad no incluye cargas sociales
+
 ### CC-905 · Cobrar cada obra con su tipo de IVA
 
 Depende de: CC-303, CC-901.

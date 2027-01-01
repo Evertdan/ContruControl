@@ -30,6 +30,8 @@ test('the list shows how each project goes, and is searched, filtered and sorted
   // The progress of the project without a budget, and on desktop its estimated profit too.
   await expect(page.getByText(/Sin presupuesto/).filter({ visible: true })).toHaveCount(isMobile ? 1 : 2);
   if (!isMobile) await expect(seen(page, '$106,250.00')).toBeVisible();
+  // Only where there is a profit to read.
+  await expect(page.getByText('La utilidad no incluye cargas sociales').filter({ visible: true })).toHaveCount(isMobile ? 0 : 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(await violations(page)).toEqual([]);
 
@@ -104,6 +106,7 @@ test('a project shows its progress and money, and its people are changed', async
   await expect(page.getByText('Cobraste 12 puntos más de lo ejecutado. Ese dinero aún no es utilidad.')).toBeVisible();
   await expect(page.getByText('Desfasada')).toBeVisible();
   await expect(page.getByText('$106,250.00')).toBeVisible();
+  await expect(page.getByText('La utilidad no incluye cargas sociales: IMSS, Infonavit, impuesto sobre nómina, aguinaldo y vacaciones. La real es menor.')).toBeVisible();
   await expect(page.getByText('Hay 2 gastos por autorizar: $1,500.00. Todavía no se suman.')).toBeVisible();
   await expect(page.getByText('5 ene 2026', { exact: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -129,6 +132,7 @@ test('a project without a budget says so in place of the estimated profit', asyn
   await page.route(`**/api/projects/${garcia.id}/members`, (route) => route.fulfill({ json: { version: 3, members: [maria] } }));
   await page.goto(`/proyectos/${garcia.id}`);
   await expect(page.locator('.cc-facts__total', { hasText: 'Utilidad estimada' })).toContainText('Sin presupuesto');
+  await expect(page.getByText(/cargas sociales/)).toHaveCount(0);
 });
 
 test('a cancelled project shows what came in, went out and is owed, and an active one what its profit leaves out', async ({ page }) => {
