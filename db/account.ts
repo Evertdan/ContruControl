@@ -77,20 +77,27 @@ export async function findLastExport(tx: Transaction): Promise<{ last: LastExpor
 /** Days to change one's mind. The database checks them again before it erases. */
 export const closingDays = 30;
 const closesAt = sql`to_char((closure_requested_at + interval '30 days') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
-export type Closing = { name: string; closes_at: string | null; is_due: boolean };
+/** `closes_on` is the day in the time zone of the company. `is_due`: nothing is left to wait for before erasing it. */
+export type Closing = { name: string; closes_at: string | null; closes_on: string | null; is_due: boolean };
 
+/** Its time ended, somebody asked for it and the last notice was sent a day before. With the clock of now: a request may have waited for its turn. */
+const isDue = sql`(closure_requested_at <= clock_timestamp() - interval '30 days' and closure_requested_by is not null and exists (
+  select 1 from notifications n where n.dedupe_key = 'watch:account:' || organizations.id || ':' || ${closesAt} || ':last' and n.created_at <= clock_timestamp() - interval '1 day'))`;
 /** When the company will be erased, if someone asked for it. */
 export async function findClosing(tx: Transaction, id: string, lock = false): Promise<Closing> {
+  // Apart: in one query, whether it is due would be decided before waiting for the lock.
+  if (lock) await tx.execute(sql`select 1 from organizations where id = ${id} for update`);
   const { rows } = await tx.execute<Closing>(sql`
-    select name, ${closesAt} as closes_at, coalesce(closure_requested_at <= now() - interval '30 days', false) as is_due from organizations where id = ${id} ${lock ? sql`for update` : sql``}`);
+    select name, ${closesAt} as closes_at, to_char((closure_requested_at + interval '30 days') at time zone timezone, 'YYYY-MM-DD') as closes_on, coalesce(${isDue}, false) as is_due from organizations where id = ${id}`);
   return rows[0]!;
 }
 
-export async function setClosing(tx: Transaction, id: string, isClosing: boolean): Promise<void> {
-  await tx.execute(sql`update organizations set closure_requested_at = ${isClosing ? sql`now()` : sql`null`} where id = ${id}`);
+/** `userId` asks for it; without one, it is taken back. */
+export async function setClosing(tx: Transaction, id: string, userId: string | null): Promise<void> {
+  await tx.execute(sql`update organizations set closure_requested_at = ${userId ? sql`now()` : sql`null`}, closure_requested_by = ${userId} where id = ${id}`);
 }
 
-/** The companies whose time to change their mind ended. */
+/** The companies whose 30 days ended. `findClosing` says whether each one can be erased. */
 export async function dueToErase(db: Database): Promise<string[]> {
   const { rows } = await db.execute<{ id: string }>(sql`select id from organizations where closure_requested_at <= now() - interval '30 days' order by closure_requested_at`);
   return rows.map(({ id }) => id);

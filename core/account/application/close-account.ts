@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { fileServices } from '@/core/files/application/files';
+import { watchAll } from '@/core/notifications/application/watch';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
 import { closingDays, dueToErase, eraseOrganization, findClosing, setClosing } from '@/db/account';
@@ -21,14 +22,16 @@ export async function closeAccount(person: AuthContext, asked: unknown, db: Data
   authorize(person, 'organization.close');
   const { name } = readFields(input, asked, 'Confirma el cierre de la cuenta.');
   const { organizationId, userId } = person;
-  return withOrganization(db, organizationId, async (tx) => {
+  const answer = await withOrganization(db, organizationId, async (tx) => {
     const company = await findClosing(tx, organizationId, true);
     if (plain(name) !== plain(company.name)) throw new AppError('VALIDATION_FAILED', 'Confirma el cierre de la cuenta.', { name: help });
     if (company.closes_at) return { closes_at: company.closes_at };
-    await setClosing(tx, organizationId, true);
+    await setClosing(tx, organizationId, userId);
     await recordChange(tx, { organizationId, userId, action: 'organization.close', entityType: 'organization', entityId: organizationId, summary: `Pidió cerrar la cuenta. En ${closingDays} días se borran todos los datos.` });
     return { closes_at: (await findClosing(tx, organizationId)).closes_at };
   });
+  await watchAll(db, [organizationId]); // tells the admins now; if it fails, the next round does
+  return answer;
 }
 
 /** Off until a lawyer confirms how long the data must be kept. */
@@ -38,15 +41,16 @@ const isErasing = () => process.env.ERASE_CLOSED_ACCOUNTS === 'on';
 export async function keepAccount(person: AuthContext, db: Database = database()): Promise<ClosingDate> {
   authorize(person, 'organization.close');
   const { organizationId, userId } = person;
-  return withOrganization(db, organizationId, async (tx) => {
+  await withOrganization(db, organizationId, async (tx) => {
     const { closes_at, is_due } = await findClosing(tx, organizationId, true);
     if (is_due && isErasing()) throw new AppError('INVALID_TRANSITION', 'El plazo para conservar la cuenta terminó.');
     if (closes_at) {
-      await setClosing(tx, organizationId, false);
+      await setClosing(tx, organizationId, null);
       await recordChange(tx, { organizationId, userId, action: 'organization.close', entityType: 'organization', entityId: organizationId, summary: 'Canceló el cierre de la cuenta.' });
     }
-    return { closes_at: null };
   });
+  await watchAll(db, [organizationId]); // the notices of the closing end with it
+  return { closes_at: null };
 }
 
 /** The files go first: if something fails, the company is still there and the next hour finishes it. */
@@ -55,6 +59,8 @@ export async function eraseClosedAccounts({ db, storage } = fileServices()): Pro
   for (const organizationId of await dueToErase(db)) {
     await withContext({ request_id: crypto.randomUUID(), route: 'account.erase', organization_id: organizationId }, async () => {
       try {
+        // The files cannot come back, so everything is checked before them, waiting for whoever is changing their mind.
+        if (!(await withOrganization(db, organizationId, (tx) => findClosing(tx, organizationId, true)))?.is_due) return;
         await storage.eraseAll(organizationId);
         await withOrganization(db, organizationId, (tx) => eraseOrganization(tx, organizationId));
         await storage.eraseAll(organizationId); // what was being uploaded in the meantime

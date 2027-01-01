@@ -5,6 +5,7 @@ const places: Record<string, string> = {
 
 /** The screen of a record, for the ones that have their own. */
 export function placeOf(type: string, id: string, projectId?: string | null): string | undefined {
+  if (type === 'account') return '/ajustes/cuenta';
   if (type === 'budget_category') return projectId ? `/proyectos/${projectId}/presupuesto/${id}` : undefined;
   return places[type] && `${places[type]}/${id}`;
 }

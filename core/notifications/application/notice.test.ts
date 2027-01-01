@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Attention } from '@/db/dashboard';
-import { noticeOf } from './notice';
+import { closingNotice, noticeOf } from './notice';
 
 const one: Attention = { kind: 'receivable', severity: 'warning', id: 'a', project_id: 'p', project_name: 'Casa García', title: 'Familia García', amount_cents: 30_044_00, date: '2026-01-29' };
 const read = (change: Partial<Attention>, today = '2026-01-23') => { const { title, body, type, period } = noticeOf({ ...one, ...change }, today)!; return [type, title, body, period]; };
@@ -19,4 +19,14 @@ test('the rest say what happened and where', () => {
   expect(read({ kind: 'stock', title: 'Cemento · -3 bulto en Bodega central', amount_cents: null, date: null })).toEqual(['stock', 'Existencia negativa', 'Cemento · -3 bulto en Bodega central', 'negative']);
   expect(read({ kind: 'low', title: 'Cemento · quedan 3 bulto', amount_cents: null, date: null })).toEqual(['stock', 'Material bajo', 'Cemento · quedan 3 bulto', 'low']);
   expect(noticeOf({ ...one, kind: 'correction' }, '2026-01-23')).toBeUndefined();
+});
+
+test('a closing is told when it is asked for, a week before and a day before', () => {
+  const at = (now: string) => { const { type, title, body, severity, period } = closingNotice('a', { closes_at: '2026-02-28T18:00:00Z', closes_on: '2026-02-28' }, new Date(now)); return [type, severity, title, body, period]; };
+  const body = 'Desde el 28 feb 2026 se borra todo lo que capturó la empresa. Descarga tu copia o cancela el cierre en Ajustes, «Datos y cierre».';
+  expect(at('2026-01-29T18:00:00Z')).toEqual(['account', 'warning', 'Se pidió cerrar la cuenta', body, '2026-02-28T18:00:00Z:asked']);
+  expect(at('2026-02-21T17:59:00Z')[4]).toContain(':asked');
+  expect(at('2026-02-21T18:00:00Z')).toEqual(['account', 'critical', 'En una semana o menos se borran tus datos', body, '2026-02-28T18:00:00Z:week']);
+  expect(at('2026-02-27T18:00:00Z')).toEqual(['account', 'critical', 'Último aviso: tus datos se van a borrar', body, '2026-02-28T18:00:00Z:last']);
+  expect(at('2026-04-01T00:00:00Z')[4]).toContain(':last'); // the server was off: it is told all the same
 });
