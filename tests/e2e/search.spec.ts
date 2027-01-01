@@ -75,3 +75,11 @@ test('each result has its icon or initials, a chevron and an amount of normal si
   await expect(page.getByRole('heading', { name: 'Documentos' })).toHaveCount(isMobile ? 1 : 0);
   await expect(page.locator('.cc-hits')).toHaveCount(isMobile ? 3 : 1);
 });
+
+test('after too many searches it says to wait, not that something failed', async ({ page }) => {
+  await open(page);
+  await page.route('**/api/search?*', (route) => route.fulfill({ status: 429, json: { error: { code: 'RATE_LIMITED', message: 'Demasiados intentos.' } } }));
+  await page.getByRole('searchbox').fill('garcía');
+  await expect(page.getByText('Hiciste muchas consultas seguidas. Espera unos minutos e intenta de nuevo.')).toBeVisible();
+  await expect(page.getByText('Algo falló de nuestro lado.')).toHaveCount(0);
+});

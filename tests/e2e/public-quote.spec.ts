@@ -109,7 +109,7 @@ test('downloads the PDF when the server finishes it, and says when it cannot', a
   await page.route('https://archivos.test/x', (route) => route.fulfill({ contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="COT-2026-0025.pdf"' }, body: '%PDF-1.4' }));
   const button = page.getByRole('button', { name: 'Descargar PDF' });
   await button.click();
-  await expect(page.getByText('Hubo muchos intentos desde tu conexión. Espera unos minutos.')).toBeVisible();
+  await expect(page.getByText('Hubo muchos intentos. Espera unos minutos.')).toBeVisible();
   const download = page.waitForEvent('download');
   await button.click();
   await expect(page.getByRole('button', { name: 'Preparando el PDF' })).toBeVisible();

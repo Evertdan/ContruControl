@@ -71,6 +71,25 @@ test('the queue goes in order, in batches, and a refusal does not stop the rest'
   expect(await phone(page)).toMatchObject({ queue: ['r1 rejected', 'r2 conflict'], synced: true });
 });
 
+test('what weighs a lot goes in several batches, and what can never go up is told', async ({ page }) => {
+  await openPhone(page);
+  const server = await serve(page);
+  await page.evaluate(async (who) => {
+    const store = await offline.LocalStore.open(who);
+    for (let n = 0; n < 12; n += 1) await offline.capture(store, 'daily_log.upsert', { id: `log${n}`, text: 'ñ'.repeat(500_000) });
+    const big = await offline.capture(store, 'daily_log.upsert', { id: 'big', text: 'ñ'.repeat(3_000_000) });
+    await offline.capture(store, 'daily_log.close', { id: 'close' }, [big]);
+    await offline.capture(store, 'quote.upsert', { id: 'last' });
+    store.close();
+  }, ana);
+  await start(page);
+  await state(page).toBe('synced');
+  expect(server.sent.flatMap(({ operations }) => operations.map(({ payload }) => payload.id))).toEqual([...Array.from({ length: 12 }, (_, n) => `log${n}`), 'last']);
+  expect(server.sent.every((sent) => Buffer.byteLength(JSON.stringify(sent)) < 6 * 1024 * 1024)).toBe(true);
+  expect((await phone(page)).queue).toEqual(['big rejected', 'close pending']);
+  expect(await page.evaluate(async (who) => { const store = await offline.LocalStore.open(who); const [one] = await offline.listQueue(store); store.close(); return one!.error!.message; }, ana)).toContain('demasiado grande');
+});
+
 test('losing the answer, or closing the app before it, saves each capture once', async ({ page, context }) => {
   await openPhone(page);
   const server = await serve(page);

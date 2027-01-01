@@ -19,5 +19,9 @@ export function createLimit(max: number, windowMs: number) {
   };
 }
 
+/** For what costs most to answer: lists as files, reports and search. Nobody asks this many by hand, not even waiting for twenty PDFs. Each route counts apart. */
+const expensive = createLimit(300, 600_000);
+export const limitExpensive = (route: 'exports' | 'reports' | 'reports/clients' | 'reports/flow' | 'search', { userId }: { userId: string }): void => expensive(`${route} ${userId}`);
+
 /** The address that our own proxy saw. What the visitor writes in the header comes before it. */
 export const addressOf = (request: Request): string => request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || 'unknown';

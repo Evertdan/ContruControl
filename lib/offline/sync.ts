@@ -57,6 +57,21 @@ async function heldClosings(store: LocalStore, queue: Queued[]): Promise<Set<str
   return new Set(closings.filter(({ payload }) => logs.has(payload.id)).flatMap(({ id }) => withDependents(queue, id).map((one) => one.id)));
 }
 
+/** Half of what the server reads. No capture that it accepts weighs this much: a log with its 200 entries full stays under 3 MB. */
+export const maxBatchBytes = 5 * 1024 * 1024;
+const weight = (one: Queued) => new TextEncoder().encode(JSON.stringify(asSent(one))).length;
+/** What goes now, in order. `tooBig` is the first one when it could never go up. */
+export function nextBatch(ready: Queued[]): { batch: Queued[]; tooBig?: Queued | undefined } {
+  const batch: Queued[] = [];
+  let bytes = 0;
+  for (const one of ready.slice(0, batchSize)) {
+    bytes += weight(one);
+    if (bytes > maxBatchBytes) return { batch, tooBig: batch.length === 0 ? one : undefined };
+    batch.push(one);
+  }
+  return { batch };
+}
+
 /** Sends the queue in batches. If the answer never arrives, the same operations go again and the server recognizes them. */
 async function push(store: LocalStore): Promise<boolean> {
   const { userId: user_id, organizationId: organization_id } = store.account;
@@ -67,7 +82,12 @@ async function push(store: LocalStore): Promise<boolean> {
     // The same queue for both, so a closing captured in between waits for the next time.
     const queue = await listQueue(store);
     const held = await heldClosings(store, queue);
-    const batch = sendable(queue).filter(({ id }) => !later.has(id) && !held.has(id)).slice(0, batchSize);
+    const { batch, tooBig } = nextBatch(sendable(queue).filter(({ id }) => !later.has(id) && !held.has(id)));
+    if (tooBig) {
+      // It waits for the person, like one that the server refused, and the rest goes on.
+      await saveResults(store, [{ id: tooBig.id, status: 'rejected', error: { code: 'VALIDATION_FAILED', message: 'Esta captura es demasiado grande para subirla. Divídela en varias.' } }]);
+      continue;
+    }
     if (batch.length === 0) return later.size === 0;
     const { body } = await call<{ results: Result[] }>('/api/sync/push', {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ device_id, schema_version: schemaVersion, user_id, organization_id, operations: batch.map(asSent) }),
