@@ -3136,6 +3136,12 @@ Depende de: CC-1403. **Riesgo alto.**
   - Un borrado que empezó no se cancela, y los archivos que quedan se buscan después.
   - Una copia que falló no cuenta para el límite, y una que ya no existe no empieza de nuevo.
 
+**PR 8. Textos según lo que hace el servidor**
+
+- **Reglas y pruebas**
+  - Con el borrado apagado, ninguna pantalla promete una fecha.
+  - La pantalla dice qué trae la copia y qué no, y pide sincronizar los teléfonos antes de cerrar.
+
 ### CC-1406 · Validar el producto con uso diario
 
 Depende de: CC-1404, CC-1405.

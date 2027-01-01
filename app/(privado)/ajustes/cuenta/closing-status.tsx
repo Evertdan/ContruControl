@@ -1,37 +1,39 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useClosing } from '@/components/navigation/closing';
+import { type Closing, useClosing } from '@/components/navigation/closing';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { useSend } from '@/components/use-send';
 
 /** Leads to the closing, or takes it back while there is time. */
 export function ClosingStatus() {
-  const { closesAt, tell } = useClosing();
+  const { closing, status, reload, tell } = useClosing();
   const { busy, problem, send } = useSend();
   const [isKept, setIsKept] = useState(false);
+  if (!closing) return status === undefined ? <LoadingList label="Cargando el cierre" /> : <LoadProblem status={status} title="No pudimos cargar el cierre" onRetry={reload} />;
   async function keep() {
-    if (!(await send('POST', '/api/account/close/cancel'))) return;
+    const answer = await send<Closing>('POST', '/api/account/close/cancel');
+    if (!answer) return;
     setIsKept(true);
-    tell(null);
+    tell(answer);
   }
+  const { closes_at, can_cancel, must_ask_again, is_erasing } = closing;
   return (
     <section className="cc-card cc-section" aria-labelledby="closing">
       <h2 id="closing">Cerrar la cuenta</h2>
-      {isKept && !closesAt && <Alert tone="success">Cancelaste el cierre. La cuenta y sus datos siguen igual.</Alert>}
+      {isKept && !closes_at && <Alert tone="success">Cancelaste el cierre. La cuenta y sus datos siguen igual.</Alert>}
       {problem && <Alert tone="error">{problem.message}</Alert>}
-      {closesAt ? (
+      {closes_at && !can_cancel && <p>Ya no se puede cancelar el cierre.</p>}
+      {closes_at && can_cancel && (
         <>
           <p>Mientras tanto todo sigue funcionando. Si cambiaste de opinión, cancela el cierre y no se borra nada.</p>
           <Button busy={busy} onClick={() => void keep()}>Cancelar el cierre</Button>
         </>
-      ) : (
-        <>
-          <p>Se borra todo lo que capturó la empresa. Tienes 30 días para arrepentirte.</p>
-          <Link className="cc-btn cc-btn--secondary" href="/ajustes/cuenta/cerrar">Cerrar la cuenta</Link>
-        </>
       )}
+      {!closes_at && <p>{is_erasing ? 'Se borra todo lo que capturó la empresa. Tienes 30 días para arrepentirte.' : 'La cuenta queda en proceso de cierre. Por ahora no se borra nada y puedes cancelarlo cuando quieras.'}</p>}
+      {(!closes_at || must_ask_again) && <Link className="cc-btn cc-btn--secondary" href="/ajustes/cuenta/cerrar">{closes_at ? 'Pedir el cierre de nuevo' : 'Cerrar la cuenta'}</Link>}
     </section>
   );
 }
