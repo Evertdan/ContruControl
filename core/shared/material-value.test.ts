@@ -1,11 +1,13 @@
 import { expect, test } from 'vitest';
-import { chargedTo, givenBack, takenBack, valueOf, writtenCost } from './material-value';
+import { dec } from './money';
+import { backOfGone, chargedTo, givenBack, takenBack, valueOf, writtenCost } from './material-value';
 
 const last = { subtotal: '20000', total: '23200' };
 type Charged = [quantity: string, subtotal: number, total: number];
+const saved = (all: Charged[], missing = '0') => all.map((one, index) => ({ id: String(index), quantity: one[0], subtotal: String(one[1]), total: String(one[2]), missing: one[0].startsWith('-') ? missing : '0' }));
 const back = (charges: Charged | Charged[], quantity: string) => {
   const all = (Array.isArray(charges[0]) ? charges : [charges]) as Charged[];
-  const { subtotal, total } = givenBack(all.map((one) => ({ quantity: one[0], subtotal: String(one[1]), total: String(one[2]) })), quantity, last);
+  const { subtotal, total } = givenBack(saved(all), quantity, last);
   return [Number(subtotal), Number(total)];
 };
 
@@ -43,9 +45,22 @@ test('what was not charged goes at the last cost', () => {
   expect(back(['0', 0, 0], '1')).toEqual([200_00, 232_00]);
 });
 
+test('what is charged after it left goes back, but not what an older movement already gave back', () => {
+  const gone = (charges: Charged[], missing?: string) => Number(backOfGone(saved(charges, missing), new Map([[String(charges.length > 3 ? 3 : 0), { units: dec('3'), cents: 100n }]])));
+  // 4 were charged and 3 are confirmed now, for $1.
+  expect(gone([['7', 500, 500], ['-5', -400, -400], ['-2', 0, 0]])).toBe(100);
+  expect(gone([['7', 500, 500], ['-5', -400, -400]])).toBe(33);
+  expect(gone([['7', 500, 500], ['-7', -500, -500]])).toBe(0);
+  expect(gone([['7', 500, 500], ['-3', -300, -300]])).toBe(0);
+  // It left before it came. Without a missing movement, what left was something else.
+  const late: Charged[] = [['4', 400, 400], ['-5', -400, -400], ['-2', 0, 0], ['3', 100, 100]];
+  expect([gone(late, '2'), gone(late)]).toEqual([100, 0]);
+});
+
 test('a voided delivery takes back what it charged, or what the project still has, to the cent and never below zero', () => {
   const charges = (...totals: number[]) => totals.map((total) => ({ quantity: '1', subtotal: '0', total: String(total) }));
   expect(takenBack(charges(500, 100, 200), [100n, 200n])).toEqual([100n, 200n]);
   expect(takenBack(charges(100, 300, -300), [100n, 100n, 100n])).toEqual([33n, 34n, 33n]);
   expect(takenBack(charges(300, -400), [100n, 200n])).toEqual([0n, 0n]);
+  expect(takenBack(charges(300, -300), [0n])).toEqual([0n]);
 });

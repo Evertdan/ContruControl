@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import type { Charge, Value } from '@/core/shared/material-value';
+import { backOfGone, takenBack, type Charge, type Cost, type Value } from '@/core/shared/material-value';
+import { dec } from '@/core/shared/money';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
 import { charged, isVoided, taxOfLines } from './orders';
@@ -98,11 +99,11 @@ export async function findMovement(tx: Transaction, id: string): Promise<(NewMov
     select id, type, material_id, from_location_id, to_location_id, trim_scale(quantity)::text as quantity, occurred_on::text as occurred_on, reason, budget_category_id, from_budget_category_id, trim_scale(counted_quantity)::text as counted_quantity, created_by from stock_movements where id = ${id}`);
   return rows[0];
 }
-/** Answers whether it could: the same id may be of another company, which nobody can see. The value is only of what somebody is charged for, when its VAT is known. */
+/** Its time is the one when it got its turn, not when its request started. Answers whether it could: the same id may be of another company, which nobody can see. The value is only of what somebody is charged for, when its VAT is known. */
 export async function insertMovement(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, one: NewMovement, unitCost: number, value?: Value): Promise<boolean> {
   const { rowCount } = await tx.execute(sql`
-    insert into stock_movements (id, organization_id, created_by, material_id, type, from_location_id, to_location_id, quantity, unit_cost_cents, occurred_on, reason, budget_category_id, from_budget_category_id, counted_quantity, subtotal_cents, total_cents)
-    values (${one.id}, ${organizationId}, ${userId}, ${one.material_id}, ${one.type}, ${one.from_location_id}, ${one.to_location_id}, ${one.quantity}::numeric, ${unitCost}, ${one.occurred_on}, ${one.reason}, ${one.budget_category_id}, ${one.from_budget_category_id}, ${one.counted_quantity}::numeric, ${value?.subtotal ?? null}, ${value?.total ?? null}) on conflict (id) do nothing`);
+    insert into stock_movements (id, organization_id, created_by, material_id, type, from_location_id, to_location_id, quantity, unit_cost_cents, occurred_on, reason, budget_category_id, from_budget_category_id, counted_quantity, subtotal_cents, total_cents, created_at)
+    values (${one.id}, ${organizationId}, ${userId}, ${one.material_id}, ${one.type}, ${one.from_location_id}, ${one.to_location_id}, ${one.quantity}::numeric, ${unitCost}, ${one.occurred_on}, ${one.reason}, ${one.budget_category_id}, ${one.from_budget_category_id}, ${one.counted_quantity}::numeric, ${value?.subtotal ?? null}, ${value?.total ?? null}, clock_timestamp()) on conflict (id) do nothing`);
   return rowCount === 1;
 }
 /** How far what was counted is from what the movements say. */
@@ -111,26 +112,56 @@ export async function differenceOf(tx: Transaction, materialId: string, location
     select trim_scale(abs(d))::text as quantity, d > 0 as is_more from (select ${counted}::numeric - coalesce((select quantity from material_stock where material_id = ${materialId} and location_id = ${locationId}), 0) as d) one where d <> 0`);
   return rows[0];
 }
+const enteredIn = (projectId: string, source: string, ids: Column) => sql`coalesce((select sum(e.amount_cents) from cost_entries e where e.source_type = ${source} and e.source_id in (${ids}) and e.project_id = ${projectId}), 0)`;
+/** What came to a project from another place, or was there from the start, and what left it. */
+const transfers = (materialId: string, locationId: string, projectId: string) => sql`
+    select s.created_at, s.id, s.id, s.quantity, coalesce(s.subtotal_cents, c.cents), c.cents from stock_movements s cross join lateral (
+      -- What was already in the costs of the project has no entry of its own.
+      select case when s.is_in_costs then coalesce(s.total_cents, round(s.unit_cost_cents * s.quantity)) else ${enteredIn(projectId, 'stock_movement', sql`s.id`)} end as cents) c
+    where s.material_id = ${materialId} and s.to_location_id = ${locationId} and s.reception_item_id is null and (s.type = 'transfer' or c.cents > 0)
+    union all select s.created_at, s.id, s.id, -s.quantity, -coalesce(s.subtotal_cents, -c.cents), c.cents from stock_movements s cross join lateral (select ${enteredIn(projectId, 'stock_movement', sql`s.id`)} as cents) c
+    where s.material_id = ${materialId} and s.from_location_id = ${locationId} and s.type = 'transfer'`;
 /**
  * What a project was charged for a material and what it already got back, as it was saved and in that order. The project and the material are locked.
  * What is used or counted there changes nothing: it was charged when it came. Of a voided delivery only counts what it could not take back.
+ * `missing` is how far below zero a movement left the stock. A voided delivery was never in it, so neither its arrival nor what took it out counts.
  */
 export async function chargesOf(tx: Transaction, materialId: string, locationId: string, projectId: string): Promise<Charge[]> {
-  const entered = (source: string, ids: Column) => sql`coalesce((select sum(e.amount_cents) from cost_entries e where e.source_type = ${source} and e.source_id in (${ids}) and e.project_id = ${projectId}), 0)`;
+  // What was charged after it had left, and went back at once: a reversal of that same cost.
+  const gone = sql`select b.id, b.amount_cents from cost_entries e join cost_entries b on b.source_type = 'reversal' and b.source_id = e.id
+    where e.source_type = case when s.reception_item_id is null then 'stock_movement' else 'reception_item' end and e.source_id in (coalesce(s.reception_item_id, s.id), r.excess_decision_id) and e.project_id = ${projectId}`;
   const { rows } = await tx.execute<Charge>(sql`
-    with moved as (
-      select s.created_at, s.id, case when v.is_voided then 0 else r.ok_quantity - case when r.excess_decision = 'arrived' then 0 else r.excess_quantity end end as quantity,
-        case when v.is_voided then coalesce(round(${charged} * (v.total + v.back) / nullif(v.total, 0)), 0) else ${charged} end as subtotal, v.total + v.back as total
+    with counted as (
+      select s.id, sum(case when s.from_location_id = ${locationId} then case when s.type = 'adjustment' and s.counted_quantity is null then 0 else -s.quantity end
+        when r.id is null then s.quantity when ${isVoided(sql`r.reception_id`)} then 0 when r.excess_decision = 'returned' then r.ok_quantity - r.excess_quantity else s.quantity end) over (order by s.created_at, s.id) as stock
+      from stock_movements s left join reception_items r on r.id = s.reception_item_id where s.material_id = ${materialId} and ${locationId} in (s.from_location_id, s.to_location_id)),
+    moved as (
+      select s.created_at, s.id as place, s.id, case when v.is_voided then 0 else r.ok_quantity - case when r.excess_decision = 'arrived' then 0 else r.excess_quantity end end as quantity,
+        case when v.is_voided then coalesce(round(${charged} * (v.total + v.back + (select coalesce(sum(g.amount_cents), 0) from (${gone}) g)) / nullif(v.total, 0)), 0) else ${charged} end as subtotal, v.total + v.back as total
       from stock_movements s join reception_items r on r.id = s.reception_item_id join purchase_order_items i on i.id = r.order_item_id
-        cross join lateral (select ${isVoided(sql`r.reception_id`)} as is_voided, ${entered('reception_item', sql`r.id, r.excess_decision_id`)} as total, ${entered('reversal', sql`r.id, r.excess_decision_id`)} as back) v
+        cross join lateral (select ${isVoided(sql`r.reception_id`)} as is_voided, ${enteredIn(projectId, 'reception_item', sql`r.id, r.excess_decision_id`)} as total, ${enteredIn(projectId, 'reversal', sql`r.id, r.excess_decision_id`)} as back) v
       where s.material_id = ${materialId} and s.to_location_id = ${locationId}
-      union all select s.created_at, s.id, s.quantity, coalesce(s.subtotal_cents, c.cents), c.cents from stock_movements s cross join lateral (
-        -- What was already in the costs of the project has no entry of its own.
-        select case when s.is_in_costs then coalesce(s.total_cents, round(s.unit_cost_cents * s.quantity)) else ${entered('stock_movement', sql`s.id`)} end as cents) c
-      where s.material_id = ${materialId} and s.to_location_id = ${locationId} and s.reception_item_id is null and (s.type = 'transfer' or c.cents > 0)
-      union all select s.created_at, s.id, -s.quantity, -coalesce(s.subtotal_cents, -c.cents), c.cents from stock_movements s cross join lateral (select ${entered('stock_movement', sql`s.id`)} as cents) c
-      where s.material_id = ${materialId} and s.from_location_id = ${locationId} and s.type = 'transfer')
-    select trim_scale(quantity)::text as quantity, subtotal::bigint::text as subtotal, total::bigint::text as total from moved order by created_at, id`);
+      union all select s.created_at, s.id, g.id, 0, 0, g.amount_cents from stock_movements s left join reception_items r on r.id = s.reception_item_id cross join lateral (${gone}) g
+      where s.material_id = ${materialId} and s.to_location_id = ${locationId}
+      union all ${transfers(materialId, locationId, projectId)})
+    select moved.id, trim_scale(quantity)::text as quantity, subtotal::bigint::text as subtotal, total::bigint::text as total, trim_scale(case when quantity < 0 then least(-quantity, greatest(-stock, 0)) else 0 end)::text as missing
+    from moved join counted on counted.id = moved.place order by created_at, place, moved.id <> place`);
+  return rows;
+}
+/** The same as money alone, each cost and each compensation when it was saved: what is confirmed late was not there when something left. A compensation has the part of the VAT of its cost. */
+export async function costsOf(tx: Transaction, materialId: string, locationId: string, projectId: string): Promise<Cost[]> {
+  const { rows } = await tx.execute<Cost>(sql`
+    with moved (at, place, id, quantity, subtotal, total) as (${transfers(materialId, locationId, projectId)})
+    select subtotal::bigint::text as subtotal, total::bigint::text as total from (
+      select at, subtotal, total from moved
+      union all select m.at, round(p.subtotal * m.cents / e.amount_cents), m.cents
+      from stock_movements s left join reception_items r on r.id = s.reception_item_id left join purchase_order_items i on i.id = r.order_item_id
+        join cost_entries e on e.source_type = case when r.id is null then 'stock_movement' else 'reception_item' end and e.source_id in (coalesce(r.id, s.id), r.excess_decision_id) and e.project_id = ${projectId} and e.amount_cents > 0
+        cross join lateral (select case when r.id is null then coalesce(s.subtotal_cents, e.amount_cents) when e.source_id = r.id then r.total_cents else round(r.excess_quantity * i.unit_price_cents) end::numeric as subtotal) p
+        cross join lateral (select case when e.source_id = r.id then s.created_at else e.created_at end as at, e.amount_cents as cents where r.id is not null
+          union all select b.created_at, b.amount_cents from cost_entries b where b.source_type = 'reversal' and b.source_id in (e.id, e.source_id) and b.project_id = e.project_id) m
+      where s.material_id = ${materialId} and s.to_location_id = ${locationId}) one
+    order by at, total desc`);
   return rows;
 }
 /** What a project is charged for the material that comes from outside, or gets back for the one that leaves. */
@@ -139,6 +170,29 @@ export async function chargeMovement(tx: Transaction, { organizationId, userId }
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
     values (gen_random_uuid(), ${organizationId}, ${userId}, ${project_id}, ${budget_category_id}, 'materials', ${day}, ${cents}, 'stock_movement', ${movementId})`);
+}
+/**
+ * After something is charged for material: a delivery, an excess that is confirmed or what comes from another place. The part that had already left goes back at once, with a reversal of each of those costs.
+ * `sources` are the ones of the costs. The project and the materials are locked.
+ */
+export async function giveBackGone(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, sources: string[]): Promise<void> {
+  const { rows } = await tx.execute<{ id: string; movement_id: string; material_id: string; location_id: string; project_id: string; quantity: string; cents: string }>(sql`
+    select e.id, s.id as movement_id, s.material_id, s.to_location_id as location_id, e.project_id, e.amount_cents::text as cents, trim_scale(case when i.id is null then s.quantity when e.source_id = i.id then i.ok_quantity - i.excess_quantity else i.excess_quantity end)::text as quantity
+    from cost_entries e left join reception_items i on e.source_type = 'reception_item' and e.source_id in (i.id, i.excess_decision_id)
+      join stock_movements s on (e.source_type = 'stock_movement' and s.id = e.source_id) or s.reception_item_id = i.id
+    where e.source_id = any(${sql.param(sources)}::uuid[]) and e.source_type in ('reception_item', 'stock_movement') and e.amount_cents > 0 order by e.id`);
+  const parts: { id: string; cents: string }[] = [];
+  for (const material of new Set(rows.map(({ material_id }) => material_id))) {
+    const some = rows.filter(({ material_id }) => material_id === material);
+    const { location_id, project_id } = some[0]!;
+    const back = backOfGone(await chargesOf(tx, material, location_id, project_id), new Map(some.map((one) => [one.movement_id, { units: dec(one.quantity), cents: BigInt(one.cents) }])));
+    const shares = takenBack([{ total: String(back) }], some.map(({ cents }) => BigInt(cents)));
+    parts.push(...some.map(({ id }, index) => ({ id, cents: String(shares[index]) })));
+  }
+  await tx.execute(sql`
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id, created_at)
+    select gen_random_uuid(), ${organizationId}, ${userId}, e.project_id, e.budget_category_id, e.category, e.occurred_on, -p.cents, 'reversal', e.id, clock_timestamp()
+    from cost_entries e join jsonb_to_recordset(${JSON.stringify(parts)}::jsonb) as p(id uuid, cents bigint) on p.id = e.id where p.cents > 0`);
 }
 
 export type KnownMaterial = { id: string; name: string; unit: string; category: string | null; archived_at: string | null; places: { location_id: string; quantity: string; minimum_quantity: string | null; budget_category_id: string | null }[] };

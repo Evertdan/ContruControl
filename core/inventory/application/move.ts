@@ -11,7 +11,7 @@ import { lastCostOf, materials, type Material } from '@/db/materials';
 import type { Place } from '@/db/places';
 import { findProject, type SavedProject } from '@/db/projects';
 import { findRecord, findRecords } from '@/db/records';
-import { chargesOf, chargeMovement, changeMaterial, differenceOf, findMovement, insertMovement, type NewMovement } from '@/db/stock';
+import { chargesOf, chargeMovement, changeMaterial, costsOf, differenceOf, findMovement, giveBackGone, insertMovement, type NewMovement } from '@/db/stock';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { decimal, optional, readFields, text } from '@/lib/server/fields';
@@ -103,11 +103,12 @@ export async function moveMaterial(person: AuthContext, input: unknown, db: Data
     const last = { subtotal, total: total ?? subtotal };
     const giver = from.project_id ? projects.get(from.project_id) : undefined;
     const isBack = to && giver?.tax_kind === 'exempt';
-    const value = isBack ? givenBack(await chargesOf(tx, material.id, from.id, giver.id), saved.quantity, last) : valueOf(last, saved.quantity);
+    const value = isBack ? givenBack(await chargesOf(tx, material.id, from.id, giver.id), saved.quantity, last, await costsOf(tx, material.id, from.id, giver.id)) : valueOf(last, saved.quantity);
     if (!(await insertMovement(tx, person, saved, material.last_cost_cents, to && (isBack || total !== null) ? value : undefined))) throw new AppError('IDEMPOTENCY_CONFLICT', 'Ese movimiento ya se guardó con otros datos.');
     if (to) {
       if (giver) await chargeMovement(tx, person, asked.id, { project_id: giver.id, budget_category_id: origin ?? (to.project_id ? null : category), cents: -chargedTo(giver.tax_kind, value), day });
       if (target) await chargeMovement(tx, person, asked.id, { project_id: target.id, budget_category_id: category, cents: chargedTo(target.tax_kind, value), day });
+      if (target) await giveBackGone(tx, person, [asked.id]);
     }
     const log = (projectId: string | null, summary: string) => recordChange(tx, { organizationId, userId, projectId: projectId ?? undefined, action, entityType: 'stock_movement', entityId: asked.id, summary });
     // Each project has its own line, because who reads one may not see the other.

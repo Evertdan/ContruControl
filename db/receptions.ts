@@ -2,7 +2,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { takenBack } from '@/core/shared/material-value';
 import { charged, isExempt, isVoided, type OrderStatus } from './orders';
 import { cancelPayableAccount, updateOwed } from './payables';
-import { changeMaterial, chargesOf, insertMovement, refreshCosts } from './stock';
+import { changeMaterial, chargesOf, giveBackGone, insertMovement, refreshCosts } from './stock';
 import type { Transaction } from './tenant';
 
 type Owner = { organizationId: string; userId: string };
@@ -57,8 +57,8 @@ export async function stockReception(tx: Transaction, { organizationId, userId }
     reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id
     join products p on p.id = o.product_id join organizations c on c.id = r.organization_id where r.id = ${id} and i.ok_quantity > 0 and p.material_id is not null`;
   await tx.execute(sql`
-    insert into stock_movements (id, organization_id, created_by, material_id, type, to_location_id, quantity, unit_cost_cents, occurred_on, reception_item_id)
-    select gen_random_uuid(), ${organizationId}, ${userId}, p.material_id, 'reception', d.location_id, i.ok_quantity, o.unit_price_cents, (r.received_at at time zone c.timezone)::date, i.id from ${received}`);
+    insert into stock_movements (id, organization_id, created_by, material_id, type, to_location_id, quantity, unit_cost_cents, occurred_on, reception_item_id, created_at)
+    select gen_random_uuid(), ${organizationId}, ${userId}, p.material_id, 'reception', d.location_id, i.ok_quantity, o.unit_price_cents, (r.received_at at time zone c.timezone)::date, i.id, clock_timestamp() from ${received}`);
   // The phones keep the stock with the material, and the change is logged in the order.
   await tx.execute(sql`insert into change_log (organization_id, entity_type, entity_id, operation) select distinct ${organizationId}::uuid, 'material', p.material_id, 'upsert' from ${received}`);
   // One that arrives late from a phone does not replace a newer cost.
@@ -119,6 +119,8 @@ export async function chargeReception(tx: Transaction, { organizationId, userId 
     from (select l.*, ${taxOf(upTo)} - ${taxOf(sql`${upTo} - l.total_cents`)} as tax from reception_items l join purchase_order_items i on i.id = l.order_item_id where l.reception_id = ${id}) i
       join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id join organizations c on c.id = r.organization_id
     where r.id = ${id} and d.project_id is not null and i.total_cents > 0`);
+  const { rows } = await tx.execute<{ id: string }>(sql`select id from reception_items where reception_id = ${id}`);
+  await giveBackGone(tx, { organizationId, userId }, rows.map((one) => one.id));
 }
 
 export type Excess = { id: string; reception_id: string; order_item_id: string; product_name: string; unit: string; unit_price_cents: number; quantity: string; ok_quantity: string; decision: ExcessDecision | null; decision_id: string | null; decided_by: string | null; /** Nobody answered: it fitted when another delivery was voided. */ is_automatic: boolean };
@@ -138,9 +140,13 @@ export async function waitingExcesses(tx: Transaction, orderId: string): Promise
   return (await tx.execute<Excess>(sql`${excesses} where r.order_id = ${orderId} and i.excess_quantity > 0 and i.excess_decision is null and not ${isVoided(sql`r.id`)} order by r.received_at, r.created_at, r.id, o.position, i.id`)).rows;
 }
 
-/** Every line of a delivery, with its materials locked in the same order as everywhere. */
+/** All the materials that arrived of an order, in the same order as everywhere: another of its deliveries may be charged too. */
+export async function lockMaterials(tx: Transaction, orderId: string): Promise<void> {
+  await tx.execute(sql`select 1 from materials where id in (select s.material_id from stock_movements s join reception_items i on i.id = s.reception_item_id join receptions r on r.id = i.reception_id where r.order_id = ${orderId}) order by id for update`);
+}
+
+/** Every line of a delivery. */
 export async function linesOfReception(tx: Transaction, id: string): Promise<Excess[]> {
-  await tx.execute(sql`select 1 from materials where id in (select s.material_id from stock_movements s join reception_items i on i.id = s.reception_item_id where i.reception_id = ${id}) order by id for update`);
   return (await tx.execute<Excess>(sql`${excesses} where r.id = ${id} order by o.position, i.id`)).rows;
 }
 
@@ -173,8 +179,8 @@ export async function accountOfReception(tx: Transaction, receptionId: string): 
 export async function chargeExcess(tx: Transaction, { organizationId, userId }: Owner, itemId: string, decisionId: string, { subtotal, tax }: { subtotal: bigint; tax: bigint }): Promise<void> {
   if (subtotal === 0n) return;
   await tx.execute(sql`
-    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
-    select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, ${subtotal}::bigint + case when ${isExempt(sql`d.project_id`)} then ${tax}::bigint else 0 end, 'reception_item', ${decisionId}
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id, created_at)
+    select gen_random_uuid(), ${organizationId}, ${userId}, d.project_id, o.budget_category_id, 'materials', (r.received_at at time zone c.timezone)::date, ${subtotal}::bigint + case when ${isExempt(sql`d.project_id`)} then ${tax}::bigint else 0 end, 'reception_item', ${decisionId}, clock_timestamp()
     from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id join purchase_orders d on d.id = r.order_id join organizations c on c.id = r.organization_id
     where i.id = ${itemId} and d.project_id is not null`);
 }
@@ -186,8 +192,9 @@ export async function chargeExcess(tx: Transaction, { organizationId, userId }: 
 export async function reverseReception(tx: Transaction, { organizationId, userId }: Owner, id: string, accountId?: string): Promise<void> {
   if (accountId) await cancelPayableAccount(tx, accountId);
   const { rows } = await tx.execute<{ id: string; cents: string; project_id: string; material_id: string | null; location_id: string }>(sql`
-    select e.id, e.amount_cents::text as cents, e.project_id, s.material_id, s.to_location_id as location_id
+    select e.id, (e.amount_cents + coalesce(b.amount_cents, 0))::text as cents, e.project_id, s.material_id, s.to_location_id as location_id
     from reception_items i join purchase_order_items o on o.id = i.order_item_id join cost_entries e on e.source_type = 'reception_item' and e.source_id in (i.id, i.excess_decision_id) left join stock_movements s on s.reception_item_id = i.id
+      left join cost_entries b on b.source_type = 'reversal' and b.source_id = e.id
     where i.reception_id = ${id} order by o.position, i.id, e.created_at, e.id`);
   const parts: { id: string; cents: string }[] = rows.filter((one) => !one.material_id);
   for (const material of new Set(rows.flatMap(({ material_id }) => material_id ?? []))) {
@@ -196,8 +203,8 @@ export async function reverseReception(tx: Transaction, { organizationId, userId
     parts.push(...some.map((one, index) => ({ id: one.id, cents: String(taken[index]) })));
   }
   await tx.execute(sql`
-    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
-    select gen_random_uuid(), ${organizationId}, ${userId}, e.project_id, e.budget_category_id, e.category, e.occurred_on, -p.cents, 'reversal', e.source_id
+    insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id, created_at)
+    select gen_random_uuid(), ${organizationId}, ${userId}, e.project_id, e.budget_category_id, e.category, e.occurred_on, -p.cents, 'reversal', e.source_id, clock_timestamp()
     from cost_entries e join jsonb_to_recordset(${JSON.stringify(parts)}::jsonb) as p(id uuid, cents bigint) on p.id = e.id where p.cents > 0`);
 }
 
