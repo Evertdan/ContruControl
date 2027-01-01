@@ -89,7 +89,7 @@ export async function giveBack(tx: Transaction, person: AuthContext, order: Orde
   await lockAccounts(tx, order.id);
   const account = await accountOfReception(tx, receptionId);
   const lines = await linesOfReception(tx, receptionId);
-  if (lines.some(({ decision }) => decision)) throw refuse(repeated ? 'Ya se decidió sobre otro material de esta entrega. No se puede anular completa.' : 'Ya se decidió qué pasó con el material de más de esta entrega. No se puede anular.');
+  if (lines.some(({ decision, is_automatic }) => decision && !is_automatic)) throw refuse(repeated ? 'Ya se decidió sobre otro material de esta entrega. No se puede anular completa.' : 'Ya se decidió qué pasó con el material de más de esta entrega. No se puede anular.');
   if (repeated && !(await hasOtherDelivery(tx, repeated))) throw refuse('No hay otra entrega de este material que pueda estar repetida.');
   if (account && account.paid_cents > 0) throw refuse('Esta entrega ya tiene pagos. Cancélalos primero en su cuenta por pagar.');
   const owed = account && account.status !== 'cancelled' ? await findPayable(tx, account.id) : undefined;

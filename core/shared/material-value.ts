@@ -62,3 +62,12 @@ export function givenBack(charges: Charge[], quantity: string, last: UnitCost): 
   const rest = valueOf(last, decimalText(asked - some));
   return { subtotal: least(part.subtotal, balance.subtotal) + rest.subtotal, total: least(part.total, balance.total) + rest.total };
 }
+
+/** What a voided delivery takes back of each of its costs of one material: whole, or among all what the project is still charged for it if some was already given back. Rounding what is accumulated, the parts always add up to it. */
+export function takenBack(charges: Charge[], costs: bigint[]): bigint[] {
+  const [charged, left] = [costs, charges.map(({ total }) => BigInt(total))].map((some) => some.reduce((sum, one) => sum + one, 0n)) as [bigint, bigint];
+  const taken = left < 0n ? 0n : left < charged ? left : charged;
+  let upTo = 0n;
+  const partOf = (accumulated: bigint) => divRound(taken * accumulated, charged);
+  return costs.map((cost) => partOf((upTo += cost)) - partOf(upTo - cost));
+}

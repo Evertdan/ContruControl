@@ -1,7 +1,8 @@
 import { sql, type SQL } from 'drizzle-orm';
+import { takenBack } from '@/core/shared/material-value';
 import { charged, isExempt, isVoided, type OrderStatus } from './orders';
 import { cancelPayableAccount, updateOwed } from './payables';
-import { changeMaterial, insertMovement, refreshCosts } from './stock';
+import { changeMaterial, chargesOf, insertMovement, refreshCosts } from './stock';
 import type { Transaction } from './tenant';
 
 type Owner = { organizationId: string; userId: string };
@@ -120,9 +121,12 @@ export async function chargeReception(tx: Transaction, { organizationId, userId 
     where r.id = ${id} and d.project_id is not null and i.total_cents > 0`);
 }
 
-export type Excess = { id: string; reception_id: string; order_item_id: string; product_name: string; unit: string; unit_price_cents: number; quantity: string; ok_quantity: string; decision: ExcessDecision | null; decision_id: string | null; decided_by: string | null };
+export type Excess = { id: string; reception_id: string; order_item_id: string; product_name: string; unit: string; unit_price_cents: number; quantity: string; ok_quantity: string; decision: ExcessDecision | null; decision_id: string | null; decided_by: string | null; /** Nobody answered: it fitted when another delivery was voided. */ is_automatic: boolean };
+// Both are saved at once, so they have the time of the same transaction.
+const isAutomatic = sql`(i.excess_decision = 'arrived' and exists (select 1 from receptions x left join reception_items y on y.reception_id = x.id and y.excess_decision = 'duplicate'
+  where x.order_id = r.order_id and x.id <> r.id and i.excess_decided_at in (x.voided_at, y.excess_decided_at)))`;
 const excesses = sql`
-    select i.id, i.reception_id, i.order_item_id, o.product_name, o.unit, o.unit_price_cents::float8 as unit_price_cents, trim_scale(i.excess_quantity)::text as quantity, trim_scale(i.ok_quantity)::text as ok_quantity, i.excess_decision as decision, i.excess_decision_id as decision_id, i.excess_decided_by as decided_by
+    select i.id, i.reception_id, i.order_item_id, o.product_name, o.unit, o.unit_price_cents::float8 as unit_price_cents, trim_scale(i.excess_quantity)::text as quantity, trim_scale(i.ok_quantity)::text as ok_quantity, i.excess_decision as decision, i.excess_decision_id as decision_id, i.excess_decided_by as decided_by, ${isAutomatic} as is_automatic
     from reception_items i join receptions r on r.id = i.reception_id join purchase_order_items o on o.id = i.order_item_id`;
 /** What came over an order in one line of a delivery. The order is already locked. */
 export async function findExcess(tx: Transaction, orderId: string, itemId: string): Promise<Excess | undefined> {
@@ -175,13 +179,26 @@ export async function chargeExcess(tx: Transaction, { organizationId, userId }: 
     where i.id = ${itemId} and d.project_id is not null`);
 }
 
-/** Its account is no longer owed, and a reversal compensates each cost that it charged. The reversal says which line it was. */
+/**
+ * Its account is no longer owed, and a reversal compensates each cost that it charged, also of what came over the order. The reversal says which line it was.
+ * What the project already got back for that material is not taken again. The project and the materials are locked.
+ */
 export async function reverseReception(tx: Transaction, { organizationId, userId }: Owner, id: string, accountId?: string): Promise<void> {
   if (accountId) await cancelPayableAccount(tx, accountId);
+  const { rows } = await tx.execute<{ id: string; cents: string; project_id: string; material_id: string | null; location_id: string }>(sql`
+    select e.id, e.amount_cents::text as cents, e.project_id, s.material_id, s.to_location_id as location_id
+    from reception_items i join purchase_order_items o on o.id = i.order_item_id join cost_entries e on e.source_type = 'reception_item' and e.source_id in (i.id, i.excess_decision_id) left join stock_movements s on s.reception_item_id = i.id
+    where i.reception_id = ${id} order by o.position, i.id, e.created_at, e.id`);
+  const parts: { id: string; cents: string }[] = rows.filter((one) => !one.material_id);
+  for (const material of new Set(rows.flatMap(({ material_id }) => material_id ?? []))) {
+    const some = rows.filter(({ material_id }) => material_id === material);
+    const taken = takenBack(await chargesOf(tx, material, some[0]!.location_id, some[0]!.project_id), some.map(({ cents }) => BigInt(cents)));
+    parts.push(...some.map((one, index) => ({ id: one.id, cents: String(taken[index]) })));
+  }
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
-    select gen_random_uuid(), ${organizationId}, ${userId}, project_id, budget_category_id, category, occurred_on, -amount_cents, 'reversal', source_id
-    from cost_entries where source_type = 'reception_item' and source_id in (select id from reception_items where reception_id = ${id})`);
+    select gen_random_uuid(), ${organizationId}, ${userId}, e.project_id, e.budget_category_id, e.category, e.occurred_on, -p.cents, 'reversal', e.source_id
+    from cost_entries e join jsonb_to_recordset(${JSON.stringify(parts)}::jsonb) as p(id uuid, cents bigint) on p.id = e.id where p.cents > 0`);
 }
 
 /**
