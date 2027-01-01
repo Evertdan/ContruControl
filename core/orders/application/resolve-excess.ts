@@ -11,8 +11,8 @@ import { hasValidReceptions, orderItems, type Order } from '@/db/orders';
 import { findOrganization } from '@/db/organizations';
 import { findPayable } from '@/db/payables';
 import { findProject } from '@/db/projects';
-import { accountOfReception, chargedOf, chargeExcess, findExcess, findReception, hasOtherDelivery, isExcessIdTaken, linesOfReception, lockAccounts, owedOf, oweReception, receptionsOf, removeExcess, reverseReception, saveExcessDecision, saveOrderStatus, waitingExcesses, type Excess } from '@/db/receptions';
-import { refreshCosts } from '@/db/stock';
+import { accountOfReception, chargedOf, chargeExcess, findExcess, findReception, hasOtherDelivery, isExcessIdTaken, linesOfReception, lockAccounts, lockMaterials, owedOf, oweReception, receptionsOf, removeExcess, reverseReception, saveExcessDecision, saveOrderStatus, waitingExcesses, type Excess } from '@/db/receptions';
+import { giveBackGone, refreshCosts } from '@/db/stock';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { readFields } from '@/lib/server/fields';
@@ -54,6 +54,7 @@ export async function resolveExcess(person: AuthContext, id: string, input: unkn
       if (isDuplicate) what = `una entrega registrada dos veces: ${namesOf(lines)}`;
     }
     await saveExcessDecision(tx, excess, { id: asked.id, answer: asked.answer, userId });
+    if (asked.answer === 'arrived') await giveBackGone(tx, person, [asked.id]);
     if (asked.answer === 'duplicate') what += await takeWhatFits(tx, person, order);
     // What its account owes, or whether it counts, also says what the material costs.
     if (asked.answer !== 'returned') await refreshCosts(tx, excess.reception_id);
@@ -88,6 +89,7 @@ export async function giveBack(tx: Transaction, person: AuthContext, order: Orde
   const refuse = (message: string) => new AppError('INVALID_TRANSITION', message);
   await lockAccounts(tx, order.id);
   const account = await accountOfReception(tx, receptionId);
+  await lockMaterials(tx, order.id);
   const lines = await linesOfReception(tx, receptionId);
   if (lines.some(({ decision, is_automatic }) => decision && !is_automatic)) throw refuse(repeated ? 'Ya se decidió sobre otro material de esta entrega. No se puede anular completa.' : 'Ya se decidió qué pasó con el material de más de esta entrega. No se puede anular.');
   if (repeated && !(await hasOtherDelivery(tx, repeated))) throw refuse('No hay otra entrega de este material que pueda estar repetida.');
@@ -122,6 +124,7 @@ export async function takeWhatFits(tx: Transaction, person: AuthContext, order: 
       const id = crypto.randomUUID();
       await charge(tx, person, order, one, id, chargeOf(line, charged.get(line.id), dec(one.quantity)));
       await saveExcessDecision(tx, one, { id, answer: 'arrived', userId: person.userId });
+      await giveBackGone(tx, person, [id]);
       taken.push(`${measure(one.quantity, one.unit)} de ${one.product_name}`);
     }
   }
@@ -147,6 +150,7 @@ async function owe(tx: Transaction, person: AuthContext, order: Order, excess: E
   if (order.status === 'cancelled') throw new AppError('INVALID_TRANSITION', 'Este pedido se canceló. No se le puede sumar material.');
   const account = await accountOfReception(tx, excess.reception_id);
   if (account?.status === 'cancelled') throw new AppError('INVALID_TRANSITION', 'La cuenta por pagar de esta entrega se canceló. No se le puede sumar material.');
+  await lockMaterials(tx, order.id);
   await charge(tx, person, order, excess, decisionId, cents);
 }
 

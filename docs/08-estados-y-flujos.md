@@ -117,7 +117,7 @@ stateDiagram-v2
 - **Lo que vuelve a caber:** al anular, el material de más de otras entregas que cabe entero en el pedido se debe y se carga sin preguntar, del más antiguo al más nuevo. Una entrega se toma completa o no se toma: si algo de lo que tiene por decidir no cabe, o su cuenta se canceló, toda sigue por decidir y todavía se puede anular.
 - **Devuelto al proveedor:** lo que llegó de más sale del inventario con un ajuste y no se paga.
 - En los dos casos, si ya se usó o se trasladó, la existencia queda en negativo y avisa. Si al pedido le vuelve a faltar material, regresa a `partial`; uno cerrado sigue cerrado.
-- **Sí llegó:** se suma a la cuenta por pagar de esa entrega y al costo de la obra, aunque esté detenida. Una cuenta pagada vuelve a `partial` con solo lo nuevo pendiente; si se canceló, se rechaza.
+- **Sí llegó:** se suma a la cuenta por pagar de esa entrega y al costo de la obra, aunque esté detenida. Lo que ya se había trasladado no se queda en ese costo: se compensa en el acto. Una cuenta pagada vuelve a `partial` con solo lo nuevo pendiente; si se canceló, se rechaza.
 
 ## Estimación
 
