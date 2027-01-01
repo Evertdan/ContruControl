@@ -7,12 +7,12 @@ import { identify } from '@/lib/server/log';
 
 /** What the session says: who is asking and in which company. It never says the role. */
 export type Identity = { userId: string; organizationId: string | null; sessionId?: string };
-export type AuthContext = Person & { userId: string; organizationId: string; memberId: string };
+export type AuthContext = Person & { userId: string; organizationId: string; memberId: string; /** The one that is asking: what a phone turns on ends with it. */ sessionId?: string };
 
 /** Reads the membership on every request, so a revoked person loses access on the next one. `account` is the one whose data a phone keeps. */
 export async function getAuthContext(identity: Identity | null, db: Database = database(), account?: { user_id: unknown; organization_id: unknown }): Promise<AuthContext> {
   if (!identity) throw new AppError('UNAUTHENTICATED', 'Inicia sesión para continuar.');
-  const { userId, organizationId } = identity;
+  const { userId, organizationId, sessionId } = identity;
   identify({ user_id: userId });
   // An erased company leaves its id in the sessions that were open.
   if (!organizationId || !(await organizationExists(db, organizationId))) throw new AppError('NO_ACTIVE_ORGANIZATION', 'Elige una empresa para continuar.');
@@ -22,5 +22,5 @@ export async function getAuthContext(identity: Identity | null, db: Database = d
   const member = await findMembership(db, organizationId, userId);
   if (member?.status === 'revoked') throw new AppError('MEMBERSHIP_REVOKED', 'Tu acceso a esta empresa terminó.');
   if (member?.status !== 'active') throw new AppError('FORBIDDEN', 'No tienes acceso a esta empresa.');
-  return { userId, organizationId, memberId: member.id, role: member.role, projectIds: member.projectIds, readOnlySince: readOnlySince(member.subscription, new Date()) };
+  return { userId, organizationId, ...(sessionId && { sessionId }), memberId: member.id, role: member.role, projectIds: member.projectIds, readOnlySince: readOnlySince(member.subscription, new Date()) };
 }

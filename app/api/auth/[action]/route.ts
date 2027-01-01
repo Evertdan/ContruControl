@@ -19,14 +19,17 @@ function waiting(id: string): Response {
 const actions: Record<string, (request: Request, address: string) => Promise<Response>> = {
   'sign-up': async (request, address) => waiting((await signUp(await readJson(request), address)).pending),
   'sign-in': async (request, address) => {
-    const { next, cookies } = await signIn(await readJson(request), request.headers, address);
-    return answer({ next }, cookies);
+    const { cookies, ...entry } = await signIn(await readJson(request), request.headers, address);
+    return answer(entry, cookies);
   },
-  'second-step': async (request, address) => answer({ next: 'home' }, await secondStep(await readJson(request), request.headers, address)),
+  'second-step': async (request, address) => {
+    const { rings, cookies } = await secondStep(await readJson(request), request.headers, address);
+    return answer({ next: 'home', rings }, cookies);
+  },
   verify: async (request, address) => {
-    const cookies = await verifyEmail(await readJson(request), pendingOf(request), request.headers, address);
+    const { rings, cookies } = await verifyEmail(await readJson(request), pendingOf(request), request.headers, address);
     cookies.append('set-cookie', pendingCookie('', 0));
-    return answer({ next: 'home' }, cookies);
+    return answer({ next: 'home', rings }, cookies);
   },
   resend: async (request, address) => {
     await resendCode(await readJson(request), pendingOf(request), address);

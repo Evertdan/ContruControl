@@ -83,7 +83,7 @@ const decoded = (value: string) => { try { return decodeURIComponent(value); } c
  * Opens the session of who already wrote the password in this browser: its challenge travels in a private cookie.
  * The library counts the wrong codes, five for each password and ten for each person, and spends the recovery code.
  */
-export async function passSecondStep(input: unknown, headers: Headers): Promise<{ userId: string; cookies: Headers }> {
+export async function passSecondStep(input: unknown, headers: Headers): Promise<{ userId: string; sessionToken: string | undefined; cookies: Headers }> {
   const isRecovery = typeof input === 'object' && input !== null && 'recovery_code' in input;
   const code = isRecovery ? readFields(recoveryFields, input, check).recovery_code : readFields(codeFields, input, check).code;
   const [, name, written = ''] = headers.get('cookie')?.match(/(?:^|;\s*)((?:__Secure-)?cc\.two_factor)=([^;]*)/) ?? [];
@@ -100,5 +100,5 @@ export async function passSecondStep(input: unknown, headers: Headers): Promise<
     if (step !== undefined && !(await takeStep(database(), steps.user_id, step))) throw wrongCode('Ese código ya se usó. Espera el siguiente.');
   }
   const { headers: cookies, response } = await (isRecovery ? auth().api.verifyBackupCode({ body: { code }, ...request }) : auth().api.verifyTOTP({ body: { code }, ...request })).catch(refuseEntry);
-  return { userId: response.user.id, cookies };
+  return { userId: response.user.id, sessionToken: response.token, cookies };
 }

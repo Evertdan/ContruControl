@@ -203,15 +203,17 @@ CREATE TABLE user_settings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Un registro por navegador que aceptó avisos. Es de la persona, no de una empresa.
+-- Un registro por navegador que aceptó avisos. Es de la persona, no de una empresa, y se borra al cerrar su sesión.
 CREATE TABLE push_subscriptions (
   id uuid PRIMARY KEY,
   user_id text NOT NULL,
   endpoint text NOT NULL UNIQUE,
   p256dh text NOT NULL,
   auth text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  session_id text REFERENCES auth_sessions ON DELETE CASCADE
 );
+CREATE INDEX push_subscriptions_session_idx ON push_subscriptions (session_id);
 
 -- Evita procesar dos veces el mismo aviso del proveedor de cobros.
 CREATE TABLE webhook_events (

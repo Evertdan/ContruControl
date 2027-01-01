@@ -74,7 +74,7 @@ test('one is read by its owner only, and all only until what was on the screen',
 
 test('each person chooses what and where, and changes one thing at a time', async () => {
   const edit = async (body: unknown) => (await answerOf(PATCH(send(body)))).body;
-  expect((await answerOf(PREFERENCES(new Request('https://app.test/')))).body).toEqual({ types: ['receivables', 'approvals', 'projects', 'stock', 'attendance', 'equipment'], push: true, email: true, push_key: null });
+  expect((await answerOf(PREFERENCES(new Request('https://app.test/')))).body).toEqual({ types: ['receivables', 'approvals', 'projects', 'stock', 'attendance', 'equipment'], push: false, email: true, push_key: null }); // `push` is of this device, and it was never turned on here
   expect(await edit({ email: false })).toMatchObject({ push: true, email: false });
   expect(await edit({ types: ['attendance', 'approvals', 'approvals'] })).toEqual({ types: ['approvals', 'attendance'], push: true, email: false });
   expect((await edit({ types: ['otro'] })).error.fields).toBeDefined();

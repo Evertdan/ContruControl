@@ -3,17 +3,23 @@ import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST } from '@/app/api/auth/[action]/route';
 import { GET as readMe } from '@/app/api/me/route';
+import { POST as addPhone } from '@/app/api/push-subscriptions/route';
+import { GET as readNotices } from '@/app/api/settings/notifications/route';
 import { POST as renewCodes } from '@/app/api/settings/security/two-steps/recovery-codes/route';
 import { DELETE as stopSteps, GET as readSteps, POST as startSteps, PUT as confirmSteps } from '@/app/api/settings/security/two-steps/route';
 import { DELETE as closeOne } from '@/app/api/settings/security/sessions/[id]/route';
 import { GET as listOpen } from '@/app/api/settings/security/sessions/route';
 import { POST as changePassword } from '@/app/api/settings/security/password/route';
+import { sendPush } from '@/core/notifications/application/push';
 import { exported, internal } from '@/db/account';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
+import { notify } from '@/db/notifications';
+import type { Tasks } from '@/db/tasks';
 import { auth } from '@/lib/server/auth';
 import { sendMail } from '@/lib/server/mail';
 import { currentIdentity } from '@/lib/server/session';
+import { createCompany } from './fixtures';
 
 vi.mock('@/lib/server/mail', () => ({ sendMail: vi.fn(async () => {}) }));
 const seen = vi.hoisted(() => ({ headers: new Headers() }));
@@ -441,4 +447,133 @@ test('neither the key nor the recovery codes can be read in the base, in the log
   for (const text of [rows[0]!.kept, me, written.join()]) for (const hidden of [key, decode(key), password, ...recovery_codes]) expect(text).not.toContain(hidden);
   expect(me).not.toMatch(/two_|factor|recovery/);
   expect([...Object.keys(exported), ...internal].filter((table) => table.startsWith('auth_'))).toEqual([]);
+});
+
+/** A company where this person works, and what each of their browsers receives of a new notice. */
+async function atWork() {
+  await register();
+  const [company, { userId }] = [await createCompany(db), (await who())!];
+  await company.run((tx) => tx.execute(sql`insert into team_members (id, organization_id, created_by, user_id, email, role, status) values (${randomUUID()}, ${company.id}, 'user', ${userId}, ${email}, 'admin', 'active')`));
+  const inside = async (cookies: Map<string, string>) => void (await db.execute(sql`update auth_sessions set active_organization_id = ${company.id} where id = ${(await who(cookies))!.sessionId}`));
+  const entered = async (cookies = new Map<string, string>()) => { expect((await call('sign-in', { email, password }, { cookies })).status).toBe(200); await inside(cookies); return cookies; };
+  /** Turns the notices on in this browser, which keeps the cookies of the answer. */
+  const subscribe = async (cookies: Map<string, string>, name: string) => {
+    await who(cookies);
+    const body = { endpoint: `https://fcm.googleapis.com/fcm/send/${name}-${userId}`, keys: { p256dh: Buffer.alloc(65, 1).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') } };
+    const answer = await addPhone(new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) }));
+    expect(answer.status).toBe(201);
+    for (const cookie of answer.headers.getSetCookie()) { expect(cookie).toMatch(/Path=\/api\/auth;.*HttpOnly; SameSite=Strict; Secure/); cookies.set(...(cookie.split(';')[0]!.split('=', 2) as [string, string])); }
+  };
+  const tell = async () => {
+    const title = randomUUID();
+    await company.run((tx) => notify(tx, { organizationId: company.id, userId, type: 'approvals', severity: 'info', title, body: '', entityType: 'expense', entityId: company.project, period: title }));
+    const { rows } = await db.execute<{ data: Tasks['notification.push'] }>(sql`select data from pgboss.job where name = 'notification.push' and data ->> 'userId' = ${userId} order by created_on`);
+    return rows.map(({ data }) => data);
+  };
+  const heard = async (tasks: Tasks['notification.push'][]) => {
+    const names = new Set<string>();
+    for (const task of tasks) await sendPush(task, db, async ({ endpoint }) => { names.add(endpoint.split('/').at(-1)!.split('-')[0]!); return 'sent'; });
+    return [...names].sort();
+  };
+  return { entered, inside, subscribe, tell, ring: async () => heard(await tell()), heard, rings: async (cookies: Map<string, string>) => { await who(cookies); return (await (await readNotices(new Request('https://app.test/'))).json()).push; } };
+}
+
+test('closing a session silences that phone and no other, also for what was already on its way', async () => {
+  const { entered, inside, subscribe, ring, tell, heard, rings } = await atWork();
+  await inside(jar);
+  const [phone, tablet] = [await entered(), await entered()];
+  for (const [cookies, name] of [[jar, 'office'], [phone, 'phone'], [tablet, 'tablet']] as const) await subscribe(cookies, name);
+  expect(await ring()).toEqual(['office', 'phone', 'tablet']);
+  const waiting = await tell();
+  const { sessionId } = (await who(phone))!;
+  expect((await ask(closeOne, { id: sessionId! })).status).toBe(204);
+  expect([await heard(waiting), await ring()]).toEqual([['office', 'tablet'], ['office', 'tablet']]);
+  // Entering again does not turn it on by itself, and its settings say so.
+  await entered(phone);
+  expect([await ring(), await rings(phone), await rings(tablet)]).toEqual([['office', 'tablet'], false, true]);
+  await call('sign-out', {}, { cookies: tablet });
+  expect(await ring()).toEqual(['office']);
+});
+
+test('a new password silences the other phones, and recovering it silences all', async () => {
+  const { entered, inside, subscribe, ring } = await atWork();
+  await inside(jar);
+  const phone = await entered();
+  await subscribe(jar, 'office');
+  await subscribe(phone, 'phone');
+  expect((await ask(changePassword, { body: { current_password: password, password: 'Otra segura 2' } })).status).toBe(204);
+  expect(await ring()).toEqual(['office']);
+  // Also one that had already ended.
+  await db.execute(sql`update auth_sessions set expires_at = now() - interval '1 minute' where id = ${(await who())!.sessionId}`);
+  expect((await call('recover', { email })).status).toBe(200);
+  expect((await call('reset', { email, code: lastCode(), password })).status).toBe(200);
+  expect(await ring()).toEqual([]);
+});
+
+test('a session that ends by itself does not silence the phone, which goes on with the next one', async () => {
+  const { entered, subscribe, ring, rings } = await atWork();
+  const phone = await entered();
+  await subscribe(phone, 'phone');
+  const before = (await who(phone))!.sessionId;
+  await db.execute(sql`update auth_sessions set expires_at = now() - interval '1 minute' where id = ${before}`);
+  // Its cookie may still arrive: the clocks of a phone and of the server are not the same.
+  expect([await who(phone), await ring()]).toEqual([null, ['phone']]);
+  for (const name of [...phone.keys()].filter((one) => one.includes('session'))) phone.delete(name); // the browser forgets it at the same time
+  await entered(phone);
+  expect([await ring(), await rings(phone)]).toEqual([['phone'], true]);
+  // From now on it is of the new session: closing the others leaves it, and closing this one silences it.
+  await db.execute(sql`delete from auth_sessions where id = ${before}`);
+  expect(await ring()).toEqual(['phone']);
+  const { sessionId } = (await who(phone))!;
+  await ask(closeOne, { id: sessionId! });
+  expect(await ring()).toEqual([]);
+});
+
+test('the phone also goes on with the second step', async () => {
+  const { entered, subscribe, ring, inside } = await atWork();
+  const phone = await entered();
+  await subscribe(phone, 'phone');
+  const { body: { key } } = await ask(startSteps, { body: { password } });
+  expect((await ask(confirmSteps, { body: { code: await shown(key) } })).status).toBe(204);
+  nextCode();
+  const before = (await who(phone))!.sessionId;
+  expect(await enter(phone)).toBe('code');
+  expect((await call('second-step', { code: await shown(key) }, { cookies: phone })).status).toBe(200);
+  await inside(phone);
+  await db.execute(sql`delete from auth_sessions where id = ${before}`);
+  expect(await ring()).toEqual(['phone']);
+});
+
+test('who enters in the phone of somebody else silences that phone, and only once they are inside', async () => {
+  const { entered, subscribe, ring } = await atWork();
+  const [phone, tablet, ana] = [await entered(), await entered(), email];
+  await subscribe(tablet, 'tablet');
+  /** Ana turns the notices on in the phone and leaves it with her session open. */
+  const left = async () => { email = ana; await entered(phone); await subscribe(phone, 'phone'); expect(await ring()).toEqual(['phone', 'tablet']); };
+  const silent = async ({ body }: { body: object }) => { expect([body, phone.has('cc_device'), await ring()]).toEqual([{ next: 'home', rings: false }, false, ['tablet']]); };
+
+  await left();
+  const beto = email = `${randomUUID()}@ejemplo.test`;
+  jar = phone;
+  await call('sign-up', form());
+  expect(await ring()).toEqual(['phone', 'tablet']);
+  await silent(await call('verify', { email, code: lastCode() }));
+
+  await left();
+  email = beto;
+  expect((await call('sign-in', { email, password: 'No es 1' })).status).toBe(401);
+  expect(await ring()).toEqual(['phone', 'tablet']);
+  await silent(await call('sign-in', { email, password }));
+
+  const { body: { key } } = await ask(startSteps, { body: { password } });
+  await ask(confirmSteps, { body: { code: await shown(key) } });
+  nextCode();
+  await left();
+  email = beto;
+  expect(await enter(phone)).toBe('code');
+  expect(await ring()).toEqual(['phone', 'tablet']);
+  await silent(await call('second-step', { code: await shown(key) }));
+  // Who comes back to their own phone goes on.
+  email = ana;
+  expect((await call('sign-in', { email, password }, { cookies: tablet })).body).toEqual({ next: 'home', rings: true });
 });

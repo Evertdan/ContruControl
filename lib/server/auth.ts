@@ -56,6 +56,8 @@ const create = () =>
       modelName: 'auth_accounts',
       fields: { userId: 'user_id', accountId: 'account_id', providerId: 'provider_id', accessToken: 'access_token', refreshToken: 'refresh_token', idToken: 'id_token', accessTokenExpiresAt: 'access_token_expires_at', refreshTokenExpiresAt: 'refresh_token_expires_at', ...dates },
     },
+    // Asking with a session that ended would delete it, and the phone would go silent with it. Only closing it does that.
+    databaseHooks: { session: { delete: { before: async ({ expiresAt }, context) => context?.path !== '/get-session' || expiresAt > new Date() } } },
     verification: { modelName: 'auth_verifications', fields: { expiresAt: 'expires_at', ...dates } },
     emailAndPassword: {
       enabled: true,

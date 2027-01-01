@@ -3,7 +3,9 @@ import { AppError } from '@/core/shared/errors';
 import { forgetUnverified, keepingRegistration, saveProfile } from '@/db/access';
 import { recordSignIn } from '@/db/activity';
 import { database } from '@/db/client';
+import { claimDevice } from '@/db/push';
 import { auth } from '@/lib/server/auth';
+import { deviceCookie, deviceOf } from '@/lib/server/device-cookie';
 import { readFields } from '@/lib/server/fields';
 import { reportError } from '@/lib/server/monitor';
 import { createLimit } from '@/lib/server/rate-limit';
@@ -35,6 +37,16 @@ function refuseCode(error: unknown): never {
   throw ['INVALID_OTP', 'OTP_EXPIRED', 'TOO_MANY_ATTEMPTS', 'USER_NOT_FOUND'].includes(codeOf(error) ?? '') ? wrongCode() : error;
 }
 
+/** `rings`: the notices of this browser are of who entered. If not, the browser also has to let them go. */
+type Entry = { rings: boolean; cookies: Headers };
+async function claimBrowser(userId: string, sessionToken: string | null | undefined, headers: Headers, cookies: Headers): Promise<Entry> {
+  const device = deviceOf(headers);
+  // The session is open: a failure cannot stop the entry, and the browser lets them go.
+  const rings = Boolean(device && sessionToken && (await claimDevice(database(), userId, device, sessionToken).catch((error) => (reportError(error), false))));
+  if (device && !rings) cookies.append('set-cookie', deviceCookie('', 0));
+  return { rings, cookies };
+}
+
 const sendCode = (email: string) => auth().api.sendVerificationOTP({ body: { email, type: 'email-verification' } });
 const adapter = async () => (await auth().$context).internalAdapter;
 const personWith = async (email: string) => (await (await adapter()).findUserByEmail(email))?.user;
@@ -59,7 +71,7 @@ export async function signUp(input: unknown, address: string): Promise<{ pending
 }
 
 /** Ends the registration and opens the session. */
-export async function verifyEmail(input: unknown, pending: string | undefined, headers: Headers, address: string): Promise<Headers> {
+export async function verifyEmail(input: unknown, pending: string | undefined, headers: Headers, address: string): Promise<Entry> {
   const { email, code } = readFields(verifyFields, input, check);
   if (!pending) throw expired();
   attempt(email, address);
@@ -71,7 +83,7 @@ export async function verifyEmail(input: unknown, pending: string | undefined, h
   // The code is already used, so this cannot stop the entry. Signing in completes the profile.
   await saveProfile(database(), person.id).catch(reportError);
   await recordSignIn(database(), person.id).catch(reportError);
-  return verified.headers;
+  return claimBrowser(person.id, verified.response.token, headers, verified.headers);
 }
 
 export async function resendCode(input: unknown, pending: string | undefined, address: string): Promise<void> {
@@ -84,7 +96,7 @@ export async function resendCode(input: unknown, pending: string | undefined, ad
 }
 
 /** Opens the session, unless the person has the two steps on: then it only remembers in a private cookie that the password was right. An email that is not verified answers as a wrong password: the difference would tell who has an account. */
-export async function signIn(input: unknown, headers: Headers, address: string): Promise<{ next: 'home' | 'code'; cookies: Headers }> {
+export async function signIn(input: unknown, headers: Headers, address: string): Promise<{ next: 'home' | 'code'; rings?: boolean; cookies: Headers }> {
   const { email, password } = readFields(signInFields, input, check);
   attempt(email, address);
   const { headers: cookies, response } = await auth().api.signInEmail({ body: { email, password }, headers, returnHeaders: true }).catch((error) => {
@@ -92,19 +104,18 @@ export async function signIn(input: unknown, headers: Headers, address: string):
     throw new AppError('INVALID_CREDENTIALS', 'El correo o la contraseña no son correctos. Si no verificaste tu correo, crea tu cuenta de nuevo.');
   });
   if ('twoFactorRedirect' in response) return { next: 'code', cookies };
-  await entered(response.user.id);
-  return { next: 'home', cookies };
+  return { next: 'home', ...(await entered(response.user.id, response.token, headers, cookies)) };
 }
-async function entered(userId: string): Promise<void> {
+async function entered(userId: string, sessionToken: string | undefined, headers: Headers, cookies: Headers): Promise<Entry> {
   await saveProfile(database(), userId); // in case it failed when the email was verified
   await recordSignIn(database(), userId).catch(reportError); // the session is open: this cannot stop the entry
+  return claimBrowser(userId, sessionToken, headers, cookies);
 }
 
-export async function secondStep(input: unknown, headers: Headers, address: string): Promise<Headers> {
+export async function secondStep(input: unknown, headers: Headers, address: string): Promise<Entry> {
   limits.address(address);
-  const { userId, cookies } = await passSecondStep(input, headers);
-  await entered(userId);
-  return cookies;
+  const { userId, sessionToken, cookies } = await passSecondStep(input, headers);
+  return entered(userId, sessionToken, headers, cookies);
 }
 
 /** The answer never says if the email has an account. */
