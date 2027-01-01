@@ -6,9 +6,9 @@ import { findSubscription, type Subscription } from './subscriptions';
 import { withOrganization, type Transaction } from './tenant';
 
 /** `organizations` has no row security, because this lookup happens before the company is known. */
-export async function organizationExists(db: Database, organizationId: string): Promise<boolean> {
-  const { rows } = await db.execute(sql`select 1 from organizations where id = ${organizationId}`);
-  return rows.length > 0;
+export async function findStanding(db: Database, organizationId: string): Promise<{ /** When its erasing began. */ erasing_since: string | null } | undefined> {
+  const { rows } = await db.execute<{ erasing_since: string | null }>(sql`select to_char(erasure_started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as erasing_since from organizations where id = ${organizationId}`);
+  return rows[0];
 }
 
 export type Membership = { id: string; role: Role; status: 'pending' | 'active' | 'revoked'; projectIds: string[]; subscription: Subscription };

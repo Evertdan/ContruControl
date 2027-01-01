@@ -11,6 +11,8 @@ export type FoundInvitation = {
   is_mine: boolean;
   /** This account has another place in the company, with another email. */
   has_other: boolean;
+  /** The data of the company is already being erased. */
+  is_being_erased: boolean;
 };
 
 /** Locks the invitation, so accepting and cancelling at once leave only one of them. */
@@ -18,7 +20,8 @@ export async function lockInvitation(tx: Transaction, hash: string, userId: stri
   const { rows } = await tx.execute<FoundInvitation>(sql`
     select m.id, m.role, m.status, coalesce(m.invitation_expires_at <= now(), true) as is_expired, m.user_id is not distinct from ${userId} as is_mine,
       exists (select 1 from auth_users u where u.id = ${userId} and u.email_verified and lower(u.email) = m.email) as is_for_me,
-      exists (select 1 from team_members o where o.user_id = ${userId} and o.id <> m.id) as has_other
+      exists (select 1 from team_members o where o.user_id = ${userId} and o.id <> m.id) as has_other,
+      exists (select 1 from organizations g where g.id = m.organization_id and g.erasure_started_at is not null) as is_being_erased
     from team_members m where m.invitation_hash = ${hash} for update of m`);
   return rows[0];
 }

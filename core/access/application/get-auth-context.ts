@@ -1,7 +1,7 @@
 import { readOnlySince } from '@/core/billing/application/ended';
 import { AppError } from '@/core/shared/errors';
 import type { Person } from '@/core/shared/permissions';
-import { findMembership, organizationExists } from '@/db/access';
+import { findMembership, findStanding } from '@/db/access';
 import { database, type Database } from '@/db/client';
 import { identify } from '@/lib/server/log';
 
@@ -15,12 +15,14 @@ export async function getAuthContext(identity: Identity | null, db: Database = d
   const { userId, organizationId, sessionId } = identity;
   identify({ user_id: userId });
   // An erased company leaves its id in the sessions that were open.
-  if (!organizationId || !(await organizationExists(db, organizationId))) throw new AppError('NO_ACTIVE_ORGANIZATION', 'Elige una empresa para continuar.');
+  const standing = organizationId ? await findStanding(db, organizationId) : undefined;
+  if (!organizationId || !standing) throw new AppError('NO_ACTIVE_ORGANIZATION', 'Elige una empresa para continuar.');
   identify({ organization_id: organizationId });
   // Before the membership: a phone that hears of an ended access erases its data, and it must be its own.
   if (account && (account.user_id !== userId || account.organization_id !== organizationId)) throw new AppError('FORBIDDEN', 'Los datos de este teléfono son de otra cuenta. Entra con ella para sincronizarlos.');
   const member = await findMembership(db, organizationId, userId);
   if (member?.status === 'revoked') throw new AppError('MEMBERSHIP_REVOKED', 'Tu acceso a esta empresa terminó.');
   if (member?.status !== 'active') throw new AppError('FORBIDDEN', 'No tienes acceso a esta empresa.');
-  return { userId, organizationId, ...(sessionId && { sessionId }), memberId: member.id, role: member.role, projectIds: member.projectIds, readOnlySince: readOnlySince(member.subscription, new Date()) };
+  const { erasing_since: erasingSince } = standing;
+  return { userId, organizationId, ...(sessionId && { sessionId }), memberId: member.id, role: member.role, projectIds: member.projectIds, readOnlySince: erasingSince ?? readOnlySince(member.subscription, new Date()), ...(erasingSince && { isBeingErased: true }) };
 }

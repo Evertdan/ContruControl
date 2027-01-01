@@ -19,9 +19,9 @@ const unsure = 'Confirma que ya descargaste lo que debes conservar.';
 const input = z.strictObject({ name: z.string(help).trim(), has_downloaded: z.literal(true, unsure) });
 const plain = (name: string) => name.trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
 /** `erases_at` only when it is true: with the erasing off, or without knowing who asked, there is no date. */
-export type ClosingState = { closes_at: string | null; erases_at: string | null; can_cancel: boolean; must_ask_again: boolean; is_erasing: boolean };
+export type ClosingState = { closes_at: string | null; erases_at: string | null; can_cancel: boolean; must_ask_again: boolean; is_erasing: boolean; /** Whether or not the erasing is still on. */ has_started: boolean };
 const stateOf = ({ closes_at, erases_at, is_due, must_ask_again, has_started }: Closing): ClosingState => ({
-  closes_at, erases_at: isErasing() ? erases_at : null, can_cancel: !has_started && !(is_due && isErasing()), must_ask_again, is_erasing: isErasing(),
+  closes_at, erases_at: isErasing() ? erases_at : null, can_cancel: !has_started && !(is_due && isErasing()), must_ask_again, is_erasing: isErasing(), has_started,
 });
 
 export async function readClosing(person: AuthContext, db: Database = database()): Promise<ClosingState> {
@@ -67,15 +67,12 @@ export async function keepAccount(person: AuthContext, db: Database = database()
 
 /** The files go first: if something fails, the company is still there and the next hour finishes it. */
 export async function eraseClosedAccounts({ db, storage } = fileServices()): Promise<void> {
-  if (!isErasing()) {
-    if (isSwitchOn()) reportError(new Error('ERASE_CLOSED_ACCOUNTS is on, but the copy is incomplete: nothing is erased'));
-    return;
-  }
+  if (isSwitchOn() && !isErasing()) reportError(new Error('ERASE_CLOSED_ACCOUNTS is on, but the copy is incomplete: nothing is erased'));
   // One company must not stop the others.
   const each = async (ids: string[], work: (id: string) => Promise<void>) => {
     for (const id of ids) await withContext({ request_id: crypto.randomUUID(), route: 'account.erase', organization_id: id }, () => work(id).catch(reportError));
   };
-  await each(await dueToErase(db), async (id) => {
+  if (isErasing()) await each(await dueToErase(db), async (id) => {
     // The files cannot come back, so everything is checked before them, waiting for whoever is changing their mind.
     const isStarted = await withOrganization(db, id, async (tx) => {
       if (!(await closingOf(tx, id, true)).is_due) return false;
@@ -87,6 +84,7 @@ export async function eraseClosedAccounts({ db, storage } = fileServices()): Pro
     await withOrganization(db, id, (tx) => eraseOrganization(tx, id));
   });
   // What was being uploaded in the meantime, or could not be erased before: for a day, and until nothing is left.
+  // It belongs to an erasing that already happened, so it does not depend on the switch.
   await each(await filesToErase(db), async (id) => {
     await storage.eraseAll(id);
     await markFilesErased(db, id);

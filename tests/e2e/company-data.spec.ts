@@ -6,7 +6,7 @@ const copy = { id: '7b1f7c52-0d0c-4c57-8f0e-2f3f0a4f1a11', requested_at: '2026-0
 async function open(page: Page, found: object, role = 'admin', path = '/ajustes/cuenta') {
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route(address, (route) => route.fulfill({ json: found }));
-  await page.route('**/api/account/close', (route) => route.fulfill({ json: { closes_at: null, erases_at: null, can_cancel: true, must_ask_again: false, is_erasing: false } }));
+  await page.route('**/api/account/close', (route) => route.fulfill({ json: { closes_at: null, erases_at: null, can_cancel: true, must_ask_again: false, is_erasing: false, has_started: false } }));
   await page.goto(path);
 }
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);

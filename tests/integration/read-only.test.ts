@@ -2,13 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { globSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { POST as COMPLETE } from '@/app/api/files/[id]/complete/route';
 import { POST as UPLOAD } from '@/app/api/files/route';
-import { GET as PROJECTS } from '@/app/api/projects/route';
+import { POST as CREATE, GET as PROJECTS } from '@/app/api/projects/route';
 import { GET as PLAN } from '@/app/api/settings/subscription/route';
 import { POST as PUSH } from '@/app/api/sync/push/route';
+import { accept } from '@/core/access/application/accept-invitation';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { currentIdentity } from '@/lib/server/session';
+import { newShareToken } from '@/lib/server/share-token';
 import { createCompany, signIn } from './fixtures';
 import { startStorage } from './storage';
 
@@ -82,5 +85,33 @@ test('a photo taken before is accepted, one that was on its way finishes, and a 
   expect([await ask(started), await ask(linked, undefined, company.project)]).toEqual([200, 200]);
   // It was on its way, but adding it now to a project is a new change.
   expect(await ask(started, undefined, company.project)).toBe(402);
+  files.stop();
+});
+
+test('once the erasing of the company began nothing new enters, whenever it was captured, and it can still be read', async () => {
+  const files = await startStorage();
+  for (const [name, value] of Object.entries(files.variables)) vi.stubEnv(name, value);
+  await run(sql`update subscriptions set status = 'active', plan = 'builder'`);
+  const before = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const post = (body: object) => new Request('https://app.test/', { method: 'POST', body: JSON.stringify(body) });
+  const photo = { id: randomUUID(), name: 'foto.jpg', type: 'image/jpeg', size: 10, sha256: 'a'.repeat(64), captured_at: before };
+  expect((await UPLOAD(post(photo))).status).toBe(200);
+  const [guest, { token, hash }] = [randomUUID(), newShareToken(company.id)];
+  await db.execute(sql`insert into auth_users (id, name, email, email_verified, phone, terms_version, terms_accepted_at) values (${guest}, 'Invitada', ${`${guest}@ejemplo.test`}, true, '7715550100', '1', now())`);
+  await run(sql`insert into team_members (id, organization_id, created_by, email, role, status, invitation_hash, invitation_expires_at) values (${randomUUID()}, ${company.id}, 'user', ${`${guest}@ejemplo.test`}, 'resident', 'pending', ${hash}, now() + interval '1 day')`);
+  // Only the owner of the tables can move the date.
+  const owner = createDatabase(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
+  await owner.execute(sql`update organizations set closure_requested_at = now() - interval '31 days', closure_requested_by = ${userId}, erasure_started_at = now() where id = ${company.id}`);
+  await owner.$client.end();
+
+  const created = await CREATE(post({}));
+  expect([created.status, (await created.json()).error]).toEqual([402, expect.objectContaining({ code: 'SUBSCRIPTION_READ_ONLY', message: 'El borrado de los datos de esta empresa ya empezó. Ya no se puede agregar ni cambiar nada.' })]);
+  const answers = [await UPLOAD(post({ ...photo, id: randomUUID() })), await UPLOAD(post(photo)), await COMPLETE(post({}), { params: Promise.resolve({ id: photo.id }) })];
+  expect(answers.map(({ status }) => status)).toEqual([402, 402, 402]);
+  const operation = { id: randomUUID(), type: 'quote.upsert', created_at: before, depends_on: [], payload: { id: randomUUID(), project_name: 'Casa', advance_rate: '0', markup_rate: '0.25', items: [] } };
+  const pushed = await PUSH(post({ device_id: 'phone', schema_version: 1, user_id: userId, organization_id: company.id, operations: [operation] }));
+  expect((await pushed.json()).results).toMatchObject([{ status: 'rejected', error: { code: 'SUBSCRIPTION_READ_ONLY' } }]);
+  expect(await accept({ userId: guest, organizationId: null }, token, db).then(() => 'joined', (error) => error.code)).toBe('NOT_FOUND');
+  expect((await PROJECTS(new Request('https://app.test/'))).status).toBe(200);
   files.stop();
 });

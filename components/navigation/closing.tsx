@@ -7,7 +7,7 @@ import { Alert } from '../ui/alert';
 import { useMember } from './member';
 
 /** What the server says: `erases_at` only comes when the data will really be erased. */
-export type Closing = { closes_at: string | null; erases_at: string | null; can_cancel: boolean; must_ask_again: boolean; is_erasing: boolean };
+export type Closing = { closes_at: string | null; erases_at: string | null; can_cancel: boolean; must_ask_again: boolean; is_erasing: boolean; /** The files may be gone, even if the erasing was turned off later. */ has_started: boolean };
 type Known = { closing: Closing | undefined; /** Why it is not known: 0 without a signal, undefined while it loads. */ status: number | undefined };
 const Context = createContext<Known & { reload: () => void; tell: (closing: Closing) => void }>({ closing: undefined, status: undefined, reload: () => {}, tell: () => {} });
 /** Whether somebody asked to close the company, and `tell` for who changes it. */
@@ -37,7 +37,11 @@ export function ClosingProvider({ children }: { children: ReactNode }) {
   return <Context value={{ ...known, reload, tell: (closing) => setKnown({ closing, status: 200 }) }}>{children}</Context>;
 }
 
-function describe({ erases_at, can_cancel, must_ask_again, is_erasing }: Closing): string {
+/** For the screens of the closing, under the notice. */
+export const hasStarted = 'Puede haber archivos que ya no existen. Ya no se puede agregar ni cambiar nada.';
+
+function describe({ erases_at, can_cancel, must_ask_again, is_erasing, has_started }: Closing): string {
+  if (has_started) return 'El borrado de los datos de esta empresa ya empezó y no se puede cancelar.';
   if (!can_cancel) return 'El plazo para cancelar el cierre terminó. Los datos se pueden borrar en cualquier momento.';
   if (is_erasing && must_ask_again) return 'Se pidió cerrar la cuenta de esta empresa, pero no sabemos quién lo pidió. No se borra nada hasta que un Admin lo pida de nuevo.';
   if (!erases_at) return 'Se pidió cerrar la cuenta de esta empresa. Por ahora no se borra nada: conservamos los datos.';

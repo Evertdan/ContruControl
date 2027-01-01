@@ -3,7 +3,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 const later = new Date(Date.now() + 30 * 86_400_000).toISOString();
 /** What the server says with the erasing on; `off` is how it comes. */
-const on = { closes_at: null as string | null, erases_at: null as string | null, can_cancel: true, must_ask_again: false, is_erasing: true };
+const on = { closes_at: null as string | null, erases_at: null as string | null, can_cancel: true, must_ask_again: false, is_erasing: true, has_started: false };
 const asked = { ...on, closes_at: later, erases_at: later };
 const off = { ...on, is_erasing: false };
 async function open(page: Page, { state = on, role = 'admin', path = '/ajustes/cuenta/cerrar' } = {}) {
@@ -76,6 +76,19 @@ test('after the time it says so, and what cannot be cancelled is told', async ({
   await open(page, { state: asked, path: '/ajustes/cuenta' }); // it ended while they looked
   await page.getByRole('button', { name: 'Cancelar el cierre' }).click();
   await expect(page.getByText('El plazo para conservar la cuenta terminó.', { exact: true })).toBeVisible();
+});
+
+test('once the erasing began every screen says so, with the erasing on or off', async ({ page }) => {
+  for (const state of [{ ...asked, can_cancel: false, has_started: true }, { ...off, closes_at: later, can_cancel: false, has_started: true }]) {
+    for (const path of ['/ajustes/cuenta/cerrar', '/ajustes/cuenta']) {
+      await open(page, { state, path });
+      await expect(page.getByText('El borrado de los datos de esta empresa ya empezó y no se puede cancelar.')).toBeVisible();
+      await expect(page.getByText('Puede haber archivos que ya no existen. Ya no se puede agregar ni cambiar nada.')).toBeVisible();
+      await expect(page.locator('main')).not.toContainText(/sigue funcionando|nuevo aviso|no se borra nada|Hasta entonces/);
+      await expect(page.getByRole('button', { name: 'Cancelar el cierre' })).toHaveCount(0);
+    }
+  }
+  expect(await violations(page)).toEqual([]);
 });
 
 test('without a signal nothing is closed and what was written stays', async ({ page }) => {

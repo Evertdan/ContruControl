@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
-import { type Closing, closingDay, useClosing } from '@/components/navigation/closing';
+import { type Closing, closingDay, hasStarted, useClosing } from '@/components/navigation/closing';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
@@ -55,7 +55,7 @@ export function CloseAccount() {
         <section className="cc-card cc-section">
           <h2>El cierre está pedido</h2>
           <p>
-            {closing.erases_at
+            {closing.has_started ? hasStarted : closing.erases_at
               ? `Desde el ${closingDay(closing.erases_at)} se borran los datos. Hasta entonces todo sigue funcionando. Avisamos a los Admin ahora, 7 días antes y 1 día antes.`
               : 'Todo sigue funcionando. Los datos solo se borrarán después de un nuevo aviso a los Admin.'}
           </p>
