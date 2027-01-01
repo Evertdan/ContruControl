@@ -22,6 +22,12 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
     const { startsAt, endsAt } = must(id);
     paid.set(id, [{ id: newId('in'), totalCents, paidAt: new Date().toISOString(), startsAt, endsAt, upgradeId }, ...(paid.get(id) ?? [])]);
   }
+  /** The month ends and the next one is paid. */
+  function renew(id: string) {
+    const { endsAt, plan, totalCents, next } = must(id);
+    change(id, { startsAt: endsAt, endsAt: new Date(Date.parse(endsAt) + MONTH).toISOString(), isTrial: false, next: null, ...(next ?? { plan, totalCents }) });
+    charge(id, must(id).totalCents!);
+  }
   function pay(checkoutId: string): string {
     const checkout = checkouts.get(checkoutId)!;
     if (checkout.status !== 'open') throw new Error('The checkout is not open');
@@ -59,13 +65,14 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
         charge(id, order.dueCents, order.id);
       }
       if (fails.afterPaying) throw new Error('down');
-      change(id, { plan: order.plan, totalCents: order.totalCents, upgradeId: order.id });
+      change(id, { plan: order.plan, totalCents: order.totalCents, upgradeId: order.id, next: null });
       return true;
     },
     async finishUpgrade(id, paymentId) {
       const { plan, totalCents, id: upgradeId } = upgrades.get(paid.get(id)!.find((one) => one.id === paymentId)!.upgradeId!)!;
-      change(id, { plan, totalCents, upgradeId });
+      change(id, { plan, totalCents, upgradeId, next: null });
     },
+    changeNext: async (id, { plan, totalCents }) => change(id, { next: plan === must(id).plan ? null : { plan, totalCents } }),
     dropUpgrades: async () => undefined,
     payLink: async (id) => (must(id).state === 'unpaid' ? `https://invoice.example.test/${id}` : null),
     read: async (id) => subscriptions.get(id) ?? null,
@@ -74,6 +81,6 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
     payments: async ({ id }) => paid.get(id) ?? [],
     readNotice: (body, signature, now) => readNotice(body, signature, secret, now),
   };
-  return { ...provider, checkouts, subscriptions, upgrades, fails, change, charge, pay };
+  return { ...provider, checkouts, subscriptions, upgrades, fails, change, charge, renew, pay };
 }
 export type FakeBilling = ReturnType<typeof fakeBilling>;

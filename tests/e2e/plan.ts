@@ -21,7 +21,7 @@ const day = '2030-01-19T18:00:00Z';
 /** Without the keys of the provider, as every installation is today. */
 export const trial: Subscription = {
   plan: 'trial', status: 'trialing', trial_ends_at: day, current_period_ends_at: null, grace_ends_at: null, read_only_since: null, closes_at: null, trial_days_left: 18,
-  limits: { users: 10, projects: 15 }, usage: { users: 3, projects: 4 }, plans, can_pay: false, is_hired: false, hired_price: null, first_charge_at: day, next_charge_at: null,
+  limits: { users: 10, projects: 15 }, usage: { users: 3, projects: 4 }, plans, can_pay: false, is_hired: false, hired_price: null, first_charge_at: day, next_plan: null, next_charge_at: null,
 };
 export const open: Subscription = { ...trial, can_pay: true };
 export const active: Subscription = { ...open, plan: 'builder', status: 'active', trial_days_left: null, is_hired: true, hired_price: { subtotal_cents: 1_199_00, tax_cents: 191_84, total_cents: 1_390_84 }, current_period_ends_at: day, next_charge_at: day };

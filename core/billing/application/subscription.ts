@@ -3,12 +3,12 @@ import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
 import { findCompany } from '@/db/access';
 import { findClosing } from '@/db/account';
-import { findAccount } from '@/db/billing';
+import { findAccount, lastConsent } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { findSubscription, lockPlan, planUsage } from '@/db/subscriptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { billingProvider } from '@/lib/server/billing';
-import { consentDay, consentText, nextChargeAt, partsOf, withTax } from '../domain/billing';
+import { consentDay, consentText, nextChargeAt, nextPlanOf, partsOf, withTax } from '../domain/billing';
 import { daysLeft, isOver, limitsOf, plans, readOnlySince, type Limits } from '../domain/plans';
 
 /** The plan of the company, how much of it is used and the ones that there are. */
@@ -20,6 +20,7 @@ export async function getSubscription(person: AuthContext, db: Database = databa
     const read_only_since = readOnlySince(subscription, now) ?? null;
     const account = await findAccount(tx, person.organizationId);
     const first_charge_at = nextChargeAt(account ?? { ...subscription, subscription_id: null }, now);
+    const next_plan = account?.subscription_id && !read_only_since ? nextPlanOf(account, await lastConsent(tx, person.organizationId, account.hired_total_cents)) : null;
     const day = consentDay(first_charge_at, timezone, now);
     const status = read_only_since && subscription.status !== 'cancelled' ? 'read_only' : subscription.status;
     return {
@@ -28,7 +29,7 @@ export async function getSubscription(person: AuthContext, db: Database = databa
         const amounts = withTax(plan.price_cents);
         return { id, ...plan, ...amounts, consent_text: consentText({ name: plan.name, total_cents: amounts.total_cents }, day) };
       }),
-      can_pay: billingProvider() !== undefined, is_hired: Boolean(account?.subscription_id), hired_price: account?.subscription_id && account.hired_total_cents ? partsOf(account.hired_total_cents) : null, first_charge_at, next_charge_at: account?.subscription_id && status === 'active' ? subscription.current_period_ends_at : null,
+      can_pay: billingProvider() !== undefined, is_hired: Boolean(account?.subscription_id), hired_price: account?.subscription_id && account.hired_total_cents ? partsOf(account.hired_total_cents) : null, first_charge_at, next_plan, next_charge_at: account?.subscription_id && status === 'active' ? subscription.current_period_ends_at : null,
     };
   });
 }

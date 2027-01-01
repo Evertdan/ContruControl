@@ -31,6 +31,20 @@ function planOf({ lookup_key, unit_amount, currency, recurring }: Price): string
   return plan && Number(amount) === unit_amount && currency === 'mxn' && recurring?.interval === 'month' && recurring.interval_count === 1 ? plan : null;
 }
 
+/**
+ * The plan that was paid, and the one of the next charge if it is another. The price of Stripe is already the next one, because changing it without
+ * prorations only matters to the next invoice: https://docs.stripe.com/api/subscriptions/update. What was paid is kept in the same request, until
+ * the month changes. A schedule (https://docs.stripe.com/billing/subscriptions/subscription-schedules) would overwrite a charge that is postponed.
+ */
+function planNow({ items: { data }, metadata: { kept_plan, kept_total, kept_until } }: z.infer<typeof subscription>) {
+  const [{ price, current_period_start }] = data as [(typeof data)[number]];
+  const plan = data.length === 1 ? planOf(price) : null;
+  if (plan === null) return { plan, totalCents: null, next: null };
+  const now = { plan, totalCents: price.unit_amount! };
+  const isKept = kept_plan && kept_total && Date.parse(current_period_start) < Number(kept_until) * 1000;
+  return isKept ? { plan: kept_plan, totalCents: Number(kept_total), next: now } : { ...now, next: null };
+}
+
 function stateOf(status: string, reason: string | undefined | null): RemoteSubscription['state'] {
   if (status === 'active' || status === 'trialing') return 'paid';
   if (status === 'past_due' || status === 'unpaid') return 'unpaid';
@@ -91,9 +105,10 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
   const seconds = (moment: string) => Math.floor(Date.parse(moment) / 1000);
 
   /** The price changes now without charging nor crediting anything, and the next invoices are of it: https://docs.stripe.com/api/subscriptions/update. */
-  const give = async ({ id, items }: z.infer<typeof subscription>, price: string, upgradeId: string) => void (await must('POST', at('subscriptions', id), {
-    'items[0][id]': items.data[0]!.id, 'items[0][price]': price, proration_behavior: 'none', 'metadata[upgrade]': upgradeId,
+  const give = async ({ id, items }: z.infer<typeof subscription>, price: string, more: Record<string, string | number>) => void (await must('POST', at('subscriptions', id), {
+    'items[0][id]': items.data[0]!.id, 'items[0][price]': price, proration_behavior: 'none', ...more,
   }));
+  const forget = { 'metadata[kept_plan]': '', 'metadata[kept_total]': '', 'metadata[kept_until]': '' };
   const readUpgrade = async (id: string) => upgradeInvoice.parse(await must('GET', at('invoices', id)));
   async function dropUpgrades(customer: string, except?: string) {
     for (const status of ['open', 'draft']) {
@@ -150,20 +165,27 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
     // of this trial, and without prorations the days between are free. Meanwhile it is `trialing`, as when it is hired during the trial.
     async postpone(id, from, to) {
       const [before, after] = [from, to].map((moment) => Math.floor(Date.parse(moment) / 1000));
-      await must('POST', at('subscriptions', id), { trial_end: after!, proration_behavior: 'none' }, `postpone:${id}:${before}:${after}`);
+      await must('POST', at('subscriptions', id), { trial_end: after!, proration_behavior: 'none', 'metadata[kept_until]': after! }, `postpone:${id}:${before}:${after}`);
     },
     async upgrade(id, order) {
       const price = await priceId(order);
       const found = await find(id);
       if (!found) throw new Error('The billing service does not have this subscription');
       if (order.dueCents > 0 && !(await takeDifference(found, price, order))) return false;
-      await give(found, price, order.id);
+      await give(found, price, { 'metadata[upgrade]': order.id, ...forget });
       return true;
+    },
+    async changeNext(id, next) {
+      const found = await find(id);
+      const { plan, totalCents } = (found && planNow(found)) ?? {};
+      if (!found || !plan || !totalCents) throw new Error('The plan of this subscription is not known');
+      const kept = { 'metadata[kept_plan]': plan, 'metadata[kept_total]': totalCents, 'metadata[kept_until]': seconds(found.items.data[0]!.current_period_end) };
+      await give(found, await priceId(next), next.plan === plan ? forget : kept);
     },
     async finishUpgrade(id, paymentId) {
       const [found, { status, metadata }] = [await find(id), await readUpgrade(paymentId)];
       if (!found || status !== 'paid' || metadata.subscription !== id) throw new Error('This is not a paid upgrade of this subscription');
-      await give(found, metadata.price, metadata.upgrade);
+      await give(found, metadata.price, { 'metadata[upgrade]': metadata.upgrade, ...forget });
     },
     dropUpgrades,
     async payLink(id) {
@@ -178,10 +200,9 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
       if (!found) return null;
       const { items: { data: [item] }, latest_invoice, cancellation_details, status } = found;
       const { current_period_start: startsAt, current_period_end: endsAt } = item!;
-      const plan = found.items.data.length === 1 ? planOf(item!.price) : null;
       const state = stateOf(status, cancellation_details?.reason);
       return {
-        id: found.id, customerId: found.customer, organizationId: found.metadata.organization_id ?? null, plan, totalCents: plan === null ? null : item!.price.unit_amount, state, startsAt, endsAt,
+        id: found.id, customerId: found.customer, organizationId: found.metadata.organization_id ?? null, ...planNow(found), state, startsAt, endsAt,
         cancelsAt: found.cancel_at ?? (found.cancel_at_period_end && status !== 'canceled' ? endsAt : null), endedAt: found.ended_at,
         // The first attempt to charge is made when the invoice is closed.
         failedAt: state === 'unpaid' ? (latest_invoice?.status_transitions.finalized_at ?? startsAt) : null,

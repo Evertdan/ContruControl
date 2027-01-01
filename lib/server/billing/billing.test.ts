@@ -69,7 +69,7 @@ test('a checkout is of our customer and our price, and the card is asked for out
 
 test('a subscription is read with what it means for the company', async () => {
   const read = async (more: object, thePrice?: object) => { network(remote(more, thePrice)); return stripe().read('sub_1'); };
-  const paid = { id: 'sub_1', customerId: 'cus_1', organizationId: 'org', plan: 'builder', totalCents: 139084, state: 'paid', startsAt: iso(start), endsAt: iso(end), cancelsAt: null, failedAt: null, endedAt: null, isTrial: false };
+  const paid = { id: 'sub_1', customerId: 'cus_1', organizationId: 'org', plan: 'builder', totalCents: 139084, state: 'paid', startsAt: iso(start), endsAt: iso(end), cancelsAt: null, failedAt: null, endedAt: null, isTrial: false, next: null };
   expect(await read({})).toEqual(paid);
   expect(await read({ status: 'trialing', metadata: { organization_id: 'org', upgrade: 'one' } })).toEqual({ ...paid, isTrial: true, upgradeId: 'one' });
   expect(await read({ cancel_at_period_end: true })).toEqual({ ...paid, cancelsAt: iso(end) });
@@ -121,7 +121,7 @@ test('moving a charge neither charges now nor credits anything, and the same mov
   await stripe().postpone('sub_1', iso(end), iso(end + 86_400));
   await stripe().postpone('sub_1', iso(end), iso(end + 86_400));
   expect(calls[0]).toMatchObject({ method: 'POST', path: '/v1/subscriptions/sub_1' });
-  for (const { fields, headers } of calls) expect([fields, headers['idempotency-key']]).toEqual([{ trial_end: String(end + 86_400), proration_behavior: 'none' }, `postpone:sub_1:${end}:${end + 86_400}`]);
+  for (const { fields, headers } of calls) expect([fields, headers['idempotency-key']]).toEqual([{ trial_end: String(end + 86_400), proration_behavior: 'none', 'metadata[kept_until]': String(end + 86_400) }, `postpone:sub_1:${end}:${end + 86_400}`]);
   await expect(stripe().postpone('sub_1', iso(end), iso(end + 86_400))).rejects.toThrow('The billing service answered 400');
 });
 
@@ -142,7 +142,7 @@ test('the difference is an invoice apart, of what was accepted, and the plan is 
   expect(item.fields).toMatchObject({ invoice: 'in_9', amount: '104400', currency: 'mxn', 'period[start]': String(start), 'period[end]': String(end) });
   expect(closed.fields).toEqual({ auto_advance: 'false' });
   expect([made, item, closed, paid].map(({ headers }) => headers['idempotency-key'])).toEqual(['upgrade:one', 'upgrade-item:one', 'upgrade-close:one', 'upgrade-pay:one']);
-  expect(given.fields).toEqual({ 'items[0][id]': 'si_1', 'items[0][price]': 'price_2', proration_behavior: 'none', 'metadata[upgrade]': 'one' });
+  expect(given.fields).toEqual({ 'items[0][id]': 'si_1', 'items[0][price]': 'price_2', proration_behavior: 'none', 'metadata[upgrade]': 'one', 'metadata[kept_plan]': '', 'metadata[kept_total]': '', 'metadata[kept_until]': '' });
 });
 
 test('an upgrade that is not paid is closed and changes nothing, and nobody guesses whether it was', async () => {
@@ -171,6 +171,24 @@ test('without a difference there is no invoice, and a paid upgrade is finished w
   calls = network({ data: halfway }, {}, { data: halfway }, {});
   await stripe().dropUpgrades('cus_1', 'one');
   expect(asked(calls)).toEqual(['GET invoices', 'POST invoices/in_1/void', 'GET invoices', 'DELETE invoices/in_1']);
+});
+
+test('a smaller plan is the price of the next charge, and until then the plan is the one that was paid', async () => {
+  const smaller = { plan: 'independent', name: 'Independiente', totalCents: 46284 };
+  const cheap = { id: 'price_0', ...price, lookup_key: 'contrucontrol_independent_46284', unit_amount: 46284 };
+  const kept = { organization_id: 'org', kept_plan: 'builder', kept_total: '139084', kept_until: String(end) };
+  const lower = async (now: object, to = smaller, its: object = cheap) => { const calls = network(now, { data: [its] }, {}); await stripe().changeNext('sub_1', to); return calls[2]!.fields; };
+  const change = { 'items[0][id]': 'si_1', 'items[0][price]': 'price_0', proration_behavior: 'none' };
+  expect(await lower(remote())).toEqual({ ...change, 'metadata[kept_plan]': 'builder', 'metadata[kept_total]': '139084', 'metadata[kept_until]': String(end) });
+  // Another one before that day: what was paid is still the first.
+  expect(await lower(remote({ metadata: kept }, bigger))).toMatchObject({ 'metadata[kept_plan]': 'builder', 'metadata[kept_total]': '139084' });
+  // Taking it back leaves nothing of it.
+  const clean = { 'metadata[kept_plan]': '', 'metadata[kept_total]': '', 'metadata[kept_until]': '' };
+  expect(await lower(remote({ metadata: kept }, cheap), offer, { id: 'price_1', ...price })).toEqual({ ...change, 'items[0][price]': 'price_1', ...clean });
+  const read = async (metadata: object) => { network(remote({ metadata }, cheap)); return stripe().read('sub_1'); };
+  expect(await read(kept)).toMatchObject({ plan: 'builder', totalCents: 139084, next: { plan: 'independent', totalCents: 46284 } });
+  // The next month started, or nothing was kept.
+  for (const metadata of [{ ...kept, kept_until: String(start) }, { organization_id: 'org', kept_until: String(end) }]) expect(await read(metadata)).toMatchObject({ plan: 'independent', totalCents: 46284, next: null });
 });
 
 test('the subscriptions of a customer are those that did not end, and those of a company are all', async () => {
