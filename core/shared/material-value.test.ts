@@ -5,9 +5,9 @@ import { backOfGone, chargedTo, givenBack, takenBack, valueOf, writtenCost } fro
 const last = { subtotal: '20000', total: '23200' };
 type Charged = [quantity: string, subtotal: number, total: number];
 const saved = (all: Charged[], missing = '0') => all.map((one, index) => ({ id: String(index), quantity: one[0], subtotal: String(one[1]), total: String(one[2]), missing: one[0].startsWith('-') ? missing : '0' }));
-const back = (charges: Charged | Charged[], quantity: string) => {
-  const all = (Array.isArray(charges[0]) ? charges : [charges]) as Charged[];
-  const { subtotal, total } = givenBack(saved(all), quantity, last);
+const leaves = (charges: Charged | Charged[], quantity: string, kind?: 'general') => givenBack(saved((Array.isArray(charges[0]) ? charges : [charges]) as Charged[]), quantity, last, kind);
+const back = (...args: Parameters<typeof leaves>) => {
+  const { subtotal, total } = leaves(...args);
   return [Number(subtotal), Number(total)];
 };
 
@@ -40,9 +40,13 @@ test('what leaves is the last that came: the older was used first', () => {
   expect(back([first, ['-1', -1_800_00, -2_100_00]], '5')).toEqual([46_00, 46_00]);
 });
 
-test('what was not charged goes at the last cost', () => {
+test('what was not charged goes at the last cost to who receives it, and gives nothing back', () => {
   expect(back(['10', 1_850_00, 2_146_00], '12')).toEqual([2_250_00, 2_610_00]);
+  expect(leaves(['10', 1_850_00, 2_146_00], '12').back).toBe(2_146_00n);
   expect(back(['0', 0, 0], '1')).toEqual([200_00, 232_00]);
+  expect(leaves(['0', 0, 0], '1').back).toBe(0n);
+  // A project that charges VAT gets back the last cost, up to what it still has charged.
+  expect([leaves(['10', 2_100_00, 2_100_00], '5', 'general').back, leaves(['10', 2_100_00, 2_100_00], '12', 'general').back, leaves(['10', 1_850_00, 1_850_00], '10', 'general').back]).toEqual([1_000_00n, 2_000_00n, 1_850_00n]);
 });
 
 test('what is charged after it left goes back, but not what an older movement already gave back', () => {

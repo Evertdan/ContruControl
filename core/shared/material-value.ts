@@ -90,17 +90,20 @@ function replay(charges: Charge[]) {
 }
 
 /**
- * What a project gets back for the material that now leaves it, never more than what it still has charged. The last unit takes all that is left, so nothing stays in the project.
- * What was never charged, like something that was found in a count, goes at the last cost. The charges come in the order they were saved.
+ * What some material that now leaves a project is worth for whoever receives it and, in `back`, what the project gets back: never more than what it still has charged, and nothing for what was never charged.
+ * An exempt project gets back what it was charged, and its last unit takes all that is left. Another one, the last cost.
+ * What was never charged, like what came over an order and nobody confirmed, is worth the last cost for who receives it, as when it comes from a warehouse.
  */
-export function givenBack(charges: Charge[], quantity: string, last: UnitCost, costs: Cost[] = charges): Value {
+export function givenBack(charges: Charge[], quantity: string, last: UnitCost, taxKind: TaxKind = 'exempt', costs: Cost[] = charges): Value & { back: bigint } {
   const { lots } = replay(charges);
   const balance = stillCharged(costs);
   const [asked, units] = [dec(quantity), lots.reduce((sum, lot) => sum + lot.units, 0n)];
   const some = least(asked, units);
+  if (taxKind !== 'exempt') return { ...valueOf(last, quantity), back: least(valueOf(last, decimalText(some)).subtotal, balance.total) };
   const part = some === units ? (units === 0n ? { subtotal: 0n, total: 0n } : balance) : takeLast(lots, some);
   const rest = valueOf(last, decimalText(asked - some));
-  return { subtotal: least(part.subtotal, balance.subtotal) + rest.subtotal, total: least(part.total, balance.total) + rest.total };
+  const back = least(part.total, balance.total);
+  return { subtotal: least(part.subtotal, balance.subtotal) + rest.subtotal, total: back + rest.total, back };
 }
 
 /** What goes back of what was just charged, because that part of the material had already left, like an excess that is confirmed late. `fresh` is what was charged now, by the movement in which it came. */

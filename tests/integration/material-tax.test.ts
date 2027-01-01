@@ -123,9 +123,9 @@ test('an exempt project gets back what it was charged, and who receives it pays 
   await move(exempt.place, taxed.place, '5');
   expect(await costs(exempt)).toEqual([2_146_00, -429_20, -643_80, -1_073_00]);
   expect([await costs(other), await costs(taxed)]).toEqual([[643_80], [925_00]]);
-  // A project that charges VAT gets back the last cost, as always, and the exempt one pays the VAT.
+  // A project that charges VAT gets back the last cost, up to what it still has charged, and the exempt one pays the VAT.
   await move(taxed.place, other.place, '5');
-  expect([await costs(other), await costs(taxed)]).toEqual([[643_80, 1_160_00], [925_00, -1_000_00]]);
+  expect([await costs(other), await costs(taxed)]).toEqual([[643_80, 1_160_00], [925_00, -925_00]]);
 });
 
 test('what an exempt project received from a supplier also comes back whole', async () => {
@@ -265,10 +265,11 @@ test('a movement that is sent again, or late from a phone, counts once', async (
   const [there, back] = [transfer(warehouse, exempt.place, '10', { occurred_on: '2026-01-15' }), transfer(exempt.place, warehouse, '10', { occurred_on: '2026-01-14' })];
   for (const one of [there, there, back, back]) await moveCaptured(admin, one, db);
   expect(await costs(exempt)).toEqual([2_146_00, -2_146_00]);
-  // It left before its arrival was saved: at the last cost, and what arrives is charged whole.
+  // It left before its arrival was saved: nothing goes back until it arrives.
   await moveCaptured(admin, transfer(other.place, warehouse, '5', { occurred_on: '2026-01-16' }), db);
+  expect(await costs(other)).toEqual([]);
   await moveCaptured(admin, transfer(warehouse, other.place, '5', { occurred_on: '2026-01-15' }), db);
-  expect(await costs(other)).toEqual([-1_073_00, 1_073_00]);
+  expect(await costs(other)).toEqual([1_073_00, -1_073_00]);
 });
 
 test('two movements at the same time never give back more than was charged', async () => {
@@ -304,9 +305,9 @@ test('a count that is corrected does not change what is given back', async () =>
   await buy('1', 100_00, { day: '12' });
   await move(exempt.place, warehouse, '10');
   expect(await net(exempt)).toBe(0);
-  // Something that was found, and that nobody paid for, goes at the last cost.
+  // Something that was found, and that nobody paid for, takes no cost from the project.
   await move(exempt.place, warehouse, '1');
-  expect(await net(exempt)).toBe(-116_00);
+  expect(await net(exempt)).toBe(0);
 });
 
 async function pay(account: string, payment_method: string, more: { amount?: number; has_invoice?: boolean; id?: string } = {}) {
