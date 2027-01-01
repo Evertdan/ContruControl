@@ -33,13 +33,14 @@ export function WorkerForm({ id, worker, onDone, onReload, actions }: Props) {
   // Sending it again after losing the signal does not create another.
   const [newId] = useState(() => crypto.randomUUID());
   const [kind, setKind] = useState<WorkerKind>(worker?.kind ?? 'site');
-  const [paysOvertime, setPaysOvertime] = useState(worker?.pays_overtime ?? false);
   const [wage, setWage] = useState(amount(worker?.daily_wage_cents));
   const [rate, setRate] = useState(amount(worker?.overtime_rate_cents));
   const today = useToday();
   const [chosenDay, setChosenDay] = useState<string>();
   const isOtherWage = worker && centsOf(wage) !== worker.daily_wage_cents;
-  const isOtherRate = worker && (paysOvertime ? centsOf(rate) ?? null : null) !== (worker.overtime_rate_cents ?? null);
+  // What cannot be read goes as 0, for the server to refuse it: it would erase the rate.
+  const rateCents = rate.trim() ? centsOf(rate) ?? 0 : null;
+  const isOtherRate = worker && rateCents !== (worker.overtime_rate_cents ?? null);
   const isNew = isOtherWage || isOtherRate;
   const [wages, rates] = [changesOf(worker?.wages, 'daily_wage_cents'), changesOf(worker?.wages, 'overtime_rate_cents')];
   // Without another amount, it is the day when the current wage started, which can be corrected.
@@ -57,7 +58,7 @@ export function WorkerForm({ id, worker, onDone, onReload, actions }: Props) {
     event.preventDefault();
     if (busy) return;
     const { project_id, wage_includes_rest, ...written } = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>;
-    const fields = { ...written, work_hours: numberText(written.work_hours ?? ''), lunch_hours: numberText(written.lunch_hours ?? ''), kind, wage_includes_rest: wage_includes_rest ? wage_includes_rest === 'yes' : null, pays_overtime: paysOvertime, daily_wage_cents: centsOf(wage) ?? null, overtime_rate_cents: paysOvertime ? centsOf(rate) ?? null : null };
+    const fields = { ...written, work_hours: numberText(written.work_hours ?? ''), lunch_hours: numberText(written.lunch_hours ?? ''), kind, wage_includes_rest: wage_includes_rest ? wage_includes_rest === 'yes' : null, daily_wage_cents: centsOf(wage) ?? null, overtime_rate_cents: rateCents };
     const saved = worker
       ? await send<Worker>('PATCH', `/api/employees/${worker.id}`, { ...fields, ...((isNew || (start && day !== start)) && { wage_from: day }), version: worker.version })
       : await send<Worker>('POST', '/api/employees', { ...fields, id: newId, project_ids: project_id ? [project_id] : [] });
@@ -92,8 +93,7 @@ export function WorkerForm({ id, worker, onDone, onReload, actions }: Props) {
         <TextField label="Horas de jornada" name="work_hours" inputMode="decimal" defaultValue={worker?.work_hours ?? '8'} error={errors.work_hours} />
         <TextField label="Horas de comida" name="lunch_hours" inputMode="decimal" defaultValue={worker?.lunch_hours ?? '1'} error={errors.lunch_hours} />
       </div>
-      <label className="cc-check"><input type="checkbox" checked={paysOvertime} onChange={(event) => setPaysOvertime(event.target.checked)} />Paga horas extra</label>
-      {paysOvertime && <TextField label="Pago por hora extra" inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} error={errors.overtime_rate_cents} />}
+      <TextField label="Pago por hora extra (opcional)" inputMode="decimal" hint="Desde 2027 se paga al menos lo que marca la ley." value={rate} onChange={(event) => setRate(event.target.value)} error={errors.overtime_rate_cents} />
       {(isNew || start) && <TextField label="Desde qué día" type="date" max={today} value={day} onChange={(event) => setChosenDay(event.target.value)} hint="Cuenta en las listas de ese día en adelante que todavía no se guardan." error={errors.wage_from} />}
       {replaced.map(({ name, cents, starts_on }) => <Alert key={name + starts_on} tone="warning">Reemplaza {name} de {formatMxn(BigInt(cents!))} que empezó el {formatDay(starts_on)}.</Alert>)}
       <TextField label="Teléfono (opcional)" type="tel" name="phone" defaultValue={worker?.phone ? formatPhone(worker.phone) : ''} error={errors.phone} />

@@ -12,14 +12,15 @@ const fields = {
   daily_wage_cents: money('Escribe el sueldo por día.'),
   work_hours: decimal(2, 'Escribe las horas de jornada.'),
   lunch_hours: decimal(2, 'Escribe las horas de comida.'),
-  pays_overtime: z.boolean(),
+  /** An app from before 2027 sends it. Without it, the rate says it: only the lists of before still look at it. */
+  pays_overtime: z.boolean().optional(),
   overtime_rate_cents: money('Escribe cuánto pagas por hora extra.').nullable(),
   phone: optional(parsed(parsePhone, 'Escribe los 10 dígitos del teléfono.')),
 };
 /** What the minimum wage depends on, apart from the zone of the company. */
 const minimum = { wage_includes_rest: z.boolean('Elige una opción.').nullable(), trade: optional(text(60)) };
 
-type Terms = { work_hours: string; lunch_hours: string; pays_overtime: boolean; overtime_rate_cents: number | null };
+type Terms = { work_hours: string; lunch_hours: string; pays_overtime?: boolean | undefined; overtime_rate_cents: number | null };
 function checkTerms({ work_hours, lunch_hours, pays_overtime, overtime_rate_cents }: Terms, context: z.RefinementCtx) {
   const say = (field: string, message: string) => context.addIssue({ code: 'custom', path: [field], message });
   if (Number(work_hours) <= 0 || Number(work_hours) + Number(lunch_hours) > 24) say('work_hours', 'Revisa la jornada: con la comida debe caber en un día.');
@@ -31,7 +32,7 @@ const projectIds = z.array(z.uuid().toLowerCase()).max(50);
 export const newEmployee = z.strictObject({
   id: z.uuid().toLowerCase(), project_ids: projectIds.default([]), ...fields,
   kind: fields.kind.default('site'), work_hours: fields.work_hours.default('8'), lunch_hours: fields.lunch_hours.default('1'),
-  pays_overtime: fields.pays_overtime.default(false), overtime_rate_cents: fields.overtime_rate_cents.default(null), phone: fields.phone.default(null),
+  overtime_rate_cents: fields.overtime_rate_cents.default(null), phone: fields.phone.default(null),
   wage_includes_rest: minimum.wage_includes_rest.default(null), trade: minimum.trade.default(null),
 }).superRefine(checkTerms);
 

@@ -11,10 +11,10 @@ type Props = { worker: Worker; period: ReturnType<typeof usePeriod>; balance?: R
 export function Figures({ worker: { daily_wage_cents, overtime_rate_cents }, period, balance }: Props) {
   const totals = period.data?.totals;
   const figures: [label: string, value: string | number, note: string][] = [];
-  if (daily_wage_cents !== undefined) figures.push(['Sueldo por día', money(daily_wage_cents), overtime_rate_cents ? `Hora extra ${money(overtime_rate_cents)}` : 'No se paga hora extra']);
+  if (daily_wage_cents !== undefined) figures.push(['Sueldo por día', money(daily_wage_cents), overtime_rate_cents ? `Hora extra ${money(overtime_rate_cents)}` : 'Hora extra según la ley']);
   if (totals) {
     const extra = Number(totals.overtime_hours) > 0 ? `, ${count(totals.overtime_hours, 'hora extra', 'horas extra')}` : '';
-    figures.push([`Días ${period.name.replace('Del', 'del')}`, totals.full_days + totals.half_days / 2, `${count(totals.full_days, 'completo', 'completos')}, ${count(totals.half_days, 'medio', 'medios')}${extra}`]);
+    figures.push([`Días ${period.name.replace('Del', 'del')}`, totals.full_days + totals.half_days / 2, `${count(totals.full_days, 'completo', 'completos')}, ${count(totals.half_days, 'medio', 'medios')}${totals.holidays ? `, ${count(totals.holidays, 'festivo', 'festivos')}` : ''}${extra}`]);
   }
   if (balance?.data) {
     const { owed, later } = owedOf(balance.data);
