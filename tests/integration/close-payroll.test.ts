@@ -93,6 +93,16 @@ test('closing freezes the pay, takes the advances and charges each project and b
   expect(late.body.error.code).toBe('ATTENDANCE_ALREADY_PAID');
 });
 
+test.each(['resting', 'unavailable'])('it does not close while who is %s has days in no list', async (status) => {
+  await work(jose, '2026-01-13');
+  await work(jose, '2026-01-14');
+  await run(sql`update employees set status = ${status} where id = ${miguel}`);
+  const { body: draft } = await open();
+  const refused = await close(draft.id, { net_cents: draft.net_cents });
+  expect([refused.status, refused.body.error.code, Object.keys(refused.body.error.fields)]).toEqual([422, 'ATTENDANCE_INCOMPLETE', [miguel]]);
+  expect((await read(draft.id)).body.status).toBe('draft');
+});
+
 test('it does not close with days in no list, before its last day, or with another total', async () => {
   await work(jose, '2026-01-13');
   await work(jose, '2026-01-14', { fraction: '0' });
