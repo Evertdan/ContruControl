@@ -29,7 +29,7 @@ export default async function setup() {
     const log = openSync(join(dir!, 'app.log'), 'a');
     const app = spawn('node', ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', port!], {
       stdio: ['ignore', log, log],
-      env: { ...process.env, ...files.variables, NODE_ENV: 'production', DATABASE_URL: process.env.INTEGRATION_DATABASE_URL, APP_URL: origin, BETTER_AUTH_SECRET: 'only-for-the-journeys-0123456789abcdef', SMTP_URL: mail.url, MAIL_FROM: 'ContruControl <avisos@ejemplo.test>' },
+      env: { ...process.env, ...files.variables, NODE_ENV: 'production', DEMO_DATA: 'yes', DATABASE_URL: process.env.INTEGRATION_DATABASE_URL, APP_URL: origin, BETTER_AUTH_SECRET: 'only-for-the-journeys-0123456789abcdef', SMTP_URL: mail.url, MAIL_FROM: 'ContruControl <avisos@ejemplo.test>' },
     });
     const ended = new Promise<void>((resolve) => { app.once('exit', () => resolve()); });
     stops.push(() => { app.kill(); return ended; });

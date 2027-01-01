@@ -351,6 +351,13 @@
       "when": 1798391514103,
       "tag": "0049_void_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798391515103,
+      "tag": "0050_terms_acceptance",
+      "breakpoints": true
     }
   ]
 }

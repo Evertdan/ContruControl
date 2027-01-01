@@ -12,6 +12,7 @@ export const signUpFields = z.strictObject({
   phone: parsed(parsePhone, 'Escribe los 10 dígitos del teléfono.'),
   password,
   accept_terms: z.literal(true, 'Acepta los términos y el aviso de privacidad para crear tu cuenta.'),
+  accept_promotions: z.boolean().default(false),
 });
 export const signInFields = z.strictObject({ email, password: z.string('Escribe tu contraseña.').min(1, 'Escribe tu contraseña.').max(128, 'Máximo 128 caracteres.') });
 export const emailFields = z.strictObject({ email });

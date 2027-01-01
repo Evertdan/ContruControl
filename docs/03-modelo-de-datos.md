@@ -129,6 +129,9 @@ CREATE TABLE auth_users (
   phone text NOT NULL,
   terms_version text NOT NULL,
   terms_accepted_at timestamptz NOT NULL,
+  terms_ip text, -- NULL: aceptó antes de guardar la dirección.
+  terms_hash text, -- SHA-256 del texto que se mostró, con sus datos. NULL: aceptó antes de guardarlo.
+  accepts_promotions boolean NOT NULL DEFAULT false,
   two_factor_enabled boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -1470,6 +1473,18 @@ END $$;
 -- Elegir empresa: la persona encuentra sus propias membresías, solo para leerlas.
 CREATE POLICY own_membership ON team_members FOR SELECT USING (user_id = (SELECT nullif(current_setting('app.user_id', true), '')));
 CREATE INDEX team_members_user_idx ON team_members (user_id);
+
+-- La aceptación de los términos no se cambia.
+CREATE TRIGGER keep_acceptance BEFORE UPDATE ON auth_users FOR EACH ROW
+  WHEN ((OLD.id, OLD.terms_version, OLD.terms_accepted_at, OLD.terms_ip, OLD.terms_hash) IS DISTINCT FROM (NEW.id, NEW.terms_version, NEW.terms_accepted_at, NEW.terms_ip, NEW.terms_hash)
+    OR (OLD.email_verified AND NOT NEW.email_verified)) EXECUTE FUNCTION forbid_change();
+-- Una cuenta verificada no se borra, porque otra con el mismo correo reemplazaría su aceptación. Un registro sin verificar sí.
+CREATE FUNCTION keep_verified_account() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF OLD.email_verified THEN RAISE EXCEPTION 'IMMUTABLE_RECORD' USING ERRCODE = 'restrict_violation'; END IF;
+  RETURN OLD;
+END $$;
+CREATE TRIGGER keep_verified_account BEFORE DELETE ON auth_users FOR EACH ROW WHEN (NOT is_erasing()) EXECUTE FUNCTION keep_verified_account();
 
 -- Anotar el último acceso no cuenta como cambio de la persona.
 DROP TRIGGER touch ON team_members;

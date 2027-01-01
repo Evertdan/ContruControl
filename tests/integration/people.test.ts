@@ -23,7 +23,7 @@ afterAll(() => db.$client.end());
 test('our base keeps the person and the session, and neither the password nor the code can be read', async () => {
   const email = `${randomUUID()}@ejemplo.test`;
   const password = 'Obra segura 1';
-  const { user } = await auth().api.signUpEmail({ body: { name: 'Persona de Prueba', email, password, phone: '7715550100', termsVersion: '1', termsAcceptedAt: new Date() } });
+  const { user } = await auth().api.signUpEmail({ body: { name: 'Persona de Prueba', email, password, phone: '7715550100', termsVersion: '1', termsAcceptedAt: new Date(), termsIp: '203.0.113.7', termsHash: 'x', acceptsPromotions: false } });
   await auth().api.sendVerificationOTP({ body: { email, type: 'email-verification' } });
   const code = vi.mocked(sendMail).mock.calls.at(-1)![0].text.match(/\b\d{6}\b/)![0];
   const { rows } = await db.execute<{ kept: string }>(sql`select (select json_agg(a) from auth_accounts a where user_id = ${user.id})::text || (select json_agg(v) from auth_verifications v)::text as kept`);

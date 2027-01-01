@@ -118,13 +118,15 @@ async function register(page, device, take) {
   const closeKeyboard = async () => { await page.evaluate(() => document.activeElement?.blur()); await setTimeout(1000); };
   const photograph = async (step) => { await closeKeyboard(); await take(step); }; // a blinking cursor never leaves the screen still
   const press = async (name) => { await closeKeyboard(); await page.getByRole('button', { name }).click(); };
+  // A phone greets the person; a desktop names the month.
+  const atHome = () => page.getByRole('heading', { name: /^(Hola, Persona de Prueba|Resumen de )/ }).waitFor();
   try {
     await page.getByLabel('Nombre completo').fill('Persona de Prueba');
     await page.getByLabel('Correo').fill(email);
     await page.getByLabel('Teléfono').fill('771 555 0100');
     await page.getByLabel('Contraseña').fill('Obra segura 1');
     await closeKeyboard();
-    await page.getByRole('checkbox').check();
+    await page.getByLabel('Acepto los términos').check();
     await press('Crear cuenta');
     await page.getByLabel('Código de 6 dígitos').fill(await codeFor(email, 'verificar'));
     await photograph('/verificar');
@@ -136,14 +138,16 @@ async function register(page, device, take) {
     await page.locator('input[type=file]').setInputFiles('app/icon.svg');
     await photograph('/crear-empresa');
     await press('Crear empresa');
-    await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
-    await page.getByText('Entraste a Constructora de Prueba.').waitFor();
+    await atHome();
+    await page.getByText('Constructora de Prueba').filter({ visible: true }).first().waitFor();
     await photograph('/inicio con empresa');
+    await press(/^Mi cuenta/);
     await page.getByRole('link', { name: 'Cambiar de empresa' }).click();
     await page.getByText('Admin · 0 obras activas · Abierta').waitFor();
     await photograph('/empresas con una');
     await page.getByRole('button', { name: /Abierta/ }).click();
-    await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
+    await atHome();
+    await press(/^Mi cuenta/);
     await press('Cerrar sesión');
     await page.getByRole('heading', { name: 'Entra a tu cuenta' }).waitFor();
     await setTimeout(60_000); // one code each minute
@@ -160,7 +164,7 @@ async function register(page, device, take) {
     await page.getByLabel('Correo').fill(email);
     await page.getByLabel('Contraseña').fill('Obra segura 2');
     await press('Entrar');
-    await page.getByRole('heading', { name: 'Hola, Persona de Prueba' }).waitFor();
+    await atHome();
     console.log(`ok  ${device} registro completo`);
   } catch (error) {
     failures.push(`${device} registro completo: ${error.message}`);

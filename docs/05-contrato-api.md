@@ -54,7 +54,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | Ruta | Uso |
 | --- | --- |
 | `GET /api/system/status` | Estado del servicio, sin sesión. `state`: `ok`, `slow` o `down` (`503`), y `checked_at` |
-| `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `second-step`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue. Con dos pasos, `sign-in` responde `code` sin abrir la sesión y `second-step` la abre con `code` o `recovery_code`. Solo acepta peticiones de su propio sitio |
+| `POST /api/auth/:action` | Acceso, sin sesión: `sign-up`, `verify`, `resend`, `sign-in`, `second-step`, `recover`, `reset` y `sign-out`. Responde `next`, la pantalla que sigue. Con dos pasos, `sign-in` responde `code` sin abrir la sesión y `second-step` la abre con `code` o `recovery_code`. `sign-up` exige `accept_terms: true`, recibe `accept_promotions` y responde `403` en producción mientras los textos legales sean un borrador, salvo donde existe `DEMO_DATA=yes`. Solo acepta peticiones de su propio sitio |
 | `GET /api/me` | `user_id`, `profile` y `organization`: empresa activa, rol, proyectos, zona horaria, límites y desde cuándo es de solo lectura. Sin empresa elegida, `organization` es nulo |
 | `GET, PATCH /api/settings/profile` | Perfil propio: nombre y teléfono se editan, el correo no |
 | `GET, PUT, DELETE /api/settings/profile/photo` | Foto propia. `PUT` recibe la imagen, PNG, JPG o WebP de hasta 10 MB |

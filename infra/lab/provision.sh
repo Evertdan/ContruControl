@@ -45,7 +45,7 @@ SQL
   cat >"$ENV_FILE" <<ENV
 NODE_ENV=production
 PORT=3000
-APP_URL=https://$IP
+APP_URL=https://contrucontrol.test
 DATABASE_URL=postgresql://cc_app:$app_pw@127.0.0.1:5432/contrucontrol
 DATABASE_ADMIN_URL=postgresql://cc_admin:$admin_pw@127.0.0.1:5432/contrucontrol
 INTEGRATION_DATABASE_URL=postgresql://cc_app:$app_pw@127.0.0.1:5432/contrucontrol_integration
