@@ -9,7 +9,7 @@ export type Company = Awaited<ReturnType<typeof createCompany>>;
 type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
 export type Route = { name: string; method: string; handler: Handler };
 /** They need no place in this company. Who has none can still create or enter another: `create-organization.test.ts` and `own-companies.test.ts` prove it. The sessions of a person are in `accounts.test.ts`, and their data in `profile.test.ts`. */
-export const open = (name: string) => name === 'health' || name.startsWith('organizations') || name.startsWith('settings/security/') || name.startsWith('settings/profile') || name === 'system/status' || name === 'auth/[action]' || name === 'invitations/[token]/accept' || name.startsWith('public/');
+export const open = (name: string) => name === 'health' || name.startsWith('organizations') || name.startsWith('settings/security/') || name.startsWith('settings/profile') || name === 'system/status' || name === 'auth/[action]' || name === 'invitations/[token]/accept' || name.startsWith('webhooks/') || name.startsWith('public/');
 
 /** Every handler of the API, so a new one is walked without adding it to a test. */
 export async function loadRoutes(): Promise<Route[]> {

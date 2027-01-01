@@ -1,0 +1,83 @@
+import { AppError } from '@/core/shared/errors';
+import { splitTaxIncluded } from '@/core/shared/money';
+import { findStanding } from '@/db/access';
+import { recordChange } from '@/db/activity';
+import { addPayment, isNoticeKnown, lockAccount, markRead, nextTurn, saveStanding, takeNotice } from '@/db/billing';
+import { database, type Database } from '@/db/client';
+import { withOrganization } from '@/db/tenant';
+import { billingProvider } from '@/lib/server/billing';
+import type { BillingProvider } from '@/lib/server/billing/provider';
+import { identify } from '@/lib/server/log';
+import { reportError } from '@/lib/server/monitor';
+import { standingOf, taxRate } from '../domain/billing';
+import { plans, type PlanId } from '../domain/plans';
+
+const isPlan = (plan: string | null): plan is PlanId => plan !== null && Object.hasOwn(plans, plan);
+const isId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
+const said = { active: 'quedó activo', cancelled: 'está cancelado', past_due: 'no se pudo cobrar', read_only: 'no se pudo cobrar' };
+
+type Why = { noticeId?: string; userId?: string };
+/**
+ * Asks the provider how a subscription is now and leaves the company the same. A notice only starts it, so it does not matter
+ * whether it is late, repeated or out of order. The company is the one we wrote in the subscription when it was hired, and
+ * it only counts if its customer is the one that we saved for that company. False if the provider does not have it.
+ *
+ * Answers can come in another order than they were asked for. Nothing is locked while the provider answers: if somebody saved
+ * something since this one asked, it asks again. So what is saved was always read after everything saved before.
+ */
+export async function settle(provider: BillingProvider, subscriptionId: string, { noticeId, userId = 'system' }: Why = {}, db: Database = database(), tries = 8): Promise<boolean> {
+  const asked = await nextTurn(db);
+  const found = await provider.read(subscriptionId);
+  const organizationId = found?.organizationId;
+  if (!found) {
+    reportError(new Error('The billing service does not have a subscription'));
+    return false;
+  }
+  if (!organizationId || !isId(organizationId) || !(await findStanding(db, organizationId))) {
+    if (noticeId) await takeNotice(db, noticeId);
+    reportError(new Error('A billing notice is of no company'));
+    return true;
+  }
+  identify({ organization_id: organizationId });
+  const payments = await provider.payments(found.id);
+  const isLate = await withOrganization(db, organizationId, async (tx) => {
+    const account = await lockAccount(tx, organizationId);
+    if (account && asked < account.turn) return true;
+    if (noticeId && !(await takeNotice(tx, noticeId))) return false;
+    if (!account?.customer_id || account.customer_id !== found.customerId) return void reportError(new Error('A billing notice is of another customer'));
+    await markRead(tx, organizationId);
+    for (const { id, totalCents, paidAt, startsAt, endsAt } of payments) {
+      const { subtotal, tax } = splitTaxIncluded(BigInt(totalCents), taxRate);
+      await addPayment(tx, organizationId, { invoice: id, subtotal_cents: Number(subtotal), tax_cents: Number(tax), total_cents: totalCents, paid_at: paidAt, period_starts_at: startsAt, period_ends_at: endsAt });
+    }
+    const { state } = found;
+    if (state === 'pending') return false;
+    const isCurrent = account.subscription_id === found.id;
+    const hasEnded = state === 'over' || found.endedAt !== null;
+    if (!isCurrent && hasEnded) return false;
+    if (!isCurrent && account.subscription_id) return void reportError(new Error('A company has two subscriptions'));
+    if (!isPlan(found.plan)) reportError(new Error('A subscription has a price that is not ours'));
+    const plan = isPlan(found.plan) ? found.plan : isCurrent ? account.plan : 'trial';
+    if (plan === 'trial') return false;
+    const standing = { plan, ...standingOf({ ...found, state }, isCurrent ? account : null, new Date()) };
+    await saveStanding(tx, organizationId, { ...standing, subscription_id: hasEnded ? null : found.id });
+    if (plan !== account.plan || standing.status !== account.status) {
+      await recordChange(tx, { organizationId, userId, action: 'organization.update', entityType: 'organization', entityId: organizationId, summary: `El plan ${plans[plan].name} ${said[standing.status]}.`, before: { plan: account.plan, status: account.status }, after: { plan, status: standing.status } });
+    }
+    return false;
+  });
+  if (!isLate) return true;
+  if (tries === 1) throw new Error('The subscription keeps changing');
+  return settle(provider, subscriptionId, { ...(noticeId && { noticeId }), userId }, db, tries - 1);
+}
+
+/** A notice of the provider. Refused ones leave no trace; if something fails, the provider sends it again. */
+export async function receiveNotice(body: Uint8Array, signature: string | null, db: Database = database()): Promise<void> {
+  const provider = billingProvider();
+  if (!provider) throw new AppError('NOT_FOUND', 'No encontramos lo que buscas.');
+  const notice = provider.readNotice(body, signature, new Date());
+  if (!notice) throw new AppError('UNAUTHENTICATED', 'La firma del aviso no es válida.');
+  if (!notice.subscriptionId || (await isNoticeKnown(db, notice.id))) return;
+  // It may be too soon, or the wrong account: without an answer of success it comes again.
+  if (!(await settle(provider, notice.subscriptionId, { noticeId: notice.id }, db))) throw new Error('A billing notice is of a subscription that is not there');
+}
