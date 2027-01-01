@@ -1,17 +1,21 @@
 *,
 *::before,
 *::after { box-sizing: border-box; }
-body { margin: 0; background: var(--cc-bg); color: var(--cc-text); font: 400 1rem/1.5 var(--cc-font); }
+body { margin: 0; background: var(--cc-bg); color: var(--cc-text); font: 400 1rem/1.5 var(--cc-font); overflow-wrap: break-word; }
 h1, h2, h3, p { margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: 1.5rem; line-height: 1.25; }
 h2 { font-size: 1.25rem; line-height: 1.35; }
 h3 { font-size: 1.125rem; line-height: 1.4; font-weight: 600; }
 a { color: var(--cc-link); }
-:focus-visible { outline: 3px solid var(--cc-focus); outline-offset: 3px; }
+/* The focus of a date is in one of its parts, so the whole field has to ask for its ring. */
+:focus-visible, input:is([type='date'], [type='time'], [type='month']):focus-within { outline: 3px solid var(--cc-focus); outline-offset: 3px; }
+/* What gets the focus stops before the bars that are fixed at the bottom. */
+html { scroll-padding-block: 1rem 6.5rem; }
 svg { flex: none; }
 
-.cc-page { display: grid; gap: var(--cc-space-8); padding: var(--cc-space-4); }
-.cc-section, .cc-stack { display: grid; gap: var(--cc-space-4); }
+.cc-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-8); padding: var(--cc-space-4); }
+/* One column that never grows with what it holds: large text wraps instead of leaving the screen. */
+.cc-section, .cc-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); }
 .cc-grid { display: grid; gap: var(--cc-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .cc-grid--small { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.25rem), 1fr)); }
 .cc-row { display: flex; flex-wrap: wrap; gap: var(--cc-space-5); align-items: end; }
@@ -41,7 +45,7 @@ svg { flex: none; }
 .cc-btn[aria-busy='true'] { background: var(--cc-neutral-bg); color: var(--cc-text); border-color: transparent; cursor: progress; }
 .cc-btn[aria-busy='true'] svg { animation: cc-spin 1.1s linear infinite; }
 
-.cc-field { display: grid; gap: 0.375rem; align-content: start; }
+.cc-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.375rem; align-content: start; }
 .cc-field label { font-size: 0.9375rem; font-weight: 600; }
 .cc-control {
   width: 100%; min-height: 48px; padding: 0.625rem 0.875rem; border: 1px solid var(--cc-control-border);
@@ -114,12 +118,12 @@ svg { flex: none; }
 .cc-alert p { flex: 1 1 12rem; }
 
 .cc-dialog { width: min(30rem, calc(100vw - 2rem)); border: 0; border-radius: var(--cc-radius-panel); padding: var(--cc-space-6); color: var(--cc-text); box-shadow: var(--cc-shadow-overlay); }
-.cc-dialog[open] { display: grid; gap: var(--cc-space-4); }
+.cc-dialog[open] { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); }
 .cc-dialog::backdrop { background: rgb(34 42 50 / 0.5); }
 
 .cc-sheet { width: 100%; max-width: none; margin: auto 0 0; padding: 0; border: 0; border-radius: var(--cc-radius-panel) var(--cc-radius-panel) 0 0; color: var(--cc-text); }
 .cc-sheet::backdrop { background: rgb(34 42 50 / 0.55); }
-.cc-sheet__content { display: grid; gap: 0.875rem; padding: var(--cc-space-5) var(--cc-space-4) calc(var(--cc-space-5) + env(safe-area-inset-bottom)); }
+.cc-sheet__content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.875rem; padding: var(--cc-space-5) var(--cc-space-4) calc(var(--cc-space-5) + env(safe-area-inset-bottom)); }
 .cc-sheet header { display: flex; justify-content: space-between; align-items: center; }
 .cc-sheet .cc-row:last-child:has(> .cc-btn) { gap: var(--cc-space-3); }
 .cc-sheet .cc-row:last-child > .cc-btn { flex: 1 1 8rem; }
@@ -128,12 +132,12 @@ svg { flex: none; }
 
 .cc-links { margin: 0; padding: 0; list-style: none; background: var(--cc-surface); border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); box-shadow: var(--cc-shadow-card); overflow: hidden; }
 .cc-links li + li { border-top: 1px solid var(--cc-border); }
-.cc-links :is(a, button) { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.8125rem var(--cc-space-4); color: var(--cc-text); text-decoration: none; }
+.cc-links :is(a, button) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cc-space-3); padding: 0.8125rem var(--cc-space-4); color: var(--cc-text); text-decoration: none; overflow-wrap: anywhere; }
 .cc-links :is(a, button):focus-visible { outline-offset: -3px; }
-.cc-links :is(a, button) > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
+.cc-links :is(a, button) > span:nth-child(2) { flex: 1 1 3em; min-width: 0; display: grid; }
 .cc-links :is(a, button) > svg { color: var(--cc-text-muted); }
 /* A row of the same list that opens nothing. */
-.cc-links .cc-links__still { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.8125rem var(--cc-space-4); }
+.cc-links .cc-links__still { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.8125rem var(--cc-space-4); overflow-wrap: anywhere; }
 .cc-links__still > span:nth-child(2) { flex: 1; min-width: 0; display: grid; }
 :is(.cc-links :is(a, button), .cc-list li) > svg:first-child { box-sizing: content-box; flex: none; padding: 10px; border-radius: var(--cc-radius-control); background: var(--cc-neutral-bg); color: var(--cc-text-secondary); }
 /* A row that acts instead of opening an address. */
@@ -187,8 +191,9 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-tabs--desktop a[aria-current] { border-color: var(--cc-primary); background: none; color: var(--cc-text); font-weight: 700; }
 .cc-tabs--desktop a:focus-visible { outline-offset: -3px; }
 .cc-pair.cc-pair--short { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cc-pair--short .cc-btn { overflow-wrap: anywhere; }
 /* The logo goes first on a phone and beside the data on a desktop. */
-.cc-company, .cc-company__main { display: grid; gap: var(--cc-space-4); }
+.cc-company, .cc-company__main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); }
 .cc-company > form legend { position: absolute; clip-path: inset(50%); }
 @media (min-width: 1024px) {
   .cc-company { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); grid-template-rows: auto 1fr; align-items: start; }
@@ -202,10 +207,10 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-cards a { display: grid; padding-bottom: var(--cc-space-4); overflow: hidden; border: 1px solid var(--cc-border); border-radius: var(--cc-radius-card); background: var(--cc-surface); box-shadow: var(--cc-shadow-card); color: var(--cc-text); text-decoration: none; }
 .cc-cards a > :not(img) { padding: 0 var(--cc-space-4); }
 .cc-cards .cc-drawing { margin-bottom: var(--cc-space-3); border-radius: 0; }
-.cc-form { display: grid; gap: var(--cc-space-4); max-width: 40rem; }
-.cc-choices { list-style: none; display: grid; gap: var(--cc-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
+.cc-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); max-width: 40rem; }
+.cc-choices { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-2); min-width: 0; margin: 0; padding: 0; border: 0; }
 .cc-choices legend { margin-bottom: var(--cc-space-2); font-size: 0.9375rem; font-weight: 600; }
-.cc-choice { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.75rem 0.875rem; border: 2px solid var(--cc-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); cursor: pointer; }
+.cc-choice { display: flex; align-items: center; gap: var(--cc-space-3); padding: 0.75rem 0.875rem; border: 2px solid var(--cc-border); border-radius: var(--cc-radius-control); background: var(--cc-surface); cursor: pointer; overflow-wrap: anywhere; }
 .cc-choice:has(:checked) { border-color: var(--cc-primary); }
 .cc-choice input { flex: none; width: 22px; height: 22px; accent-color: var(--cc-brand-graphite); }
 /* Three short options in one row, without their circle: the border says which one. */
@@ -224,7 +229,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* The same data as a list for the thumb or as a table. */
-.cc-only-phone, .cc-only-desktop { display: grid; gap: var(--cc-space-4); }
+.cc-only-phone, .cc-only-desktop { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); }
 @media (max-width: 1023px) { .cc-only-desktop { display: none; } }
 @media (min-width: 1024px) { .cc-only-phone { display: none; } }
 .cc-list .cc-links { border: 0; border-top: 1px solid var(--cc-border); border-radius: 0 0 calc(var(--cc-radius-card) - 1px) calc(var(--cc-radius-card) - 1px); box-shadow: none; }
@@ -241,12 +246,13 @@ textarea.cc-control { height: auto; resize: vertical; }
 /* Only for screen readers. */
 .cc-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cc-skip { position: absolute; z-index: 2; left: -999px; padding: var(--cc-space-3); background: var(--cc-surface); }
-.cc-skip:focus { left: var(--cc-space-2); top: var(--cc-space-2); }
+/* Its ring goes inside: what is around it can be dark. */
+.cc-skip:focus { outline-offset: -3px; left: var(--cc-space-2); top: var(--cc-space-2); }
 .cc-shell__body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .cc-shell main:focus { outline: none; }
 .cc-offline { display: flex; align-items: center; justify-content: center; gap: var(--cc-space-2); margin: 0; padding: var(--cc-space-2) var(--cc-space-4); background: var(--cc-nav-bg); color: var(--cc-nav-text); font-size: 0.875rem; }
 .cc-offline svg { flex: none; }
-.cc-appbar { display: flex; align-items: center; gap: 0.375rem; min-height: 66px; padding: var(--cc-space-2) var(--cc-space-3) var(--cc-space-2) var(--cc-space-4); background: var(--cc-surface); border-bottom: 1px solid var(--cc-border); }
+.cc-appbar { display: flex; align-items: center; gap: var(--cc-space-2); min-height: 66px; padding: var(--cc-space-2) var(--cc-space-3) var(--cc-space-2) var(--cc-space-4); background: var(--cc-surface); border-bottom: 1px solid var(--cc-border); }
 /* The title takes what is left, with or without a way back, so the bell ends at the edge. */
 .cc-appbar > div, .cc-appbar > p { flex: 1; min-width: 0; }
 .cc-appbar img { display: block; }
@@ -266,7 +272,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-tabbar a:focus-visible { outline-offset: -3px; }
 .cc-tabbar button { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: var(--cc-radius-panel); background: var(--cc-primary); color: var(--cc-on-primary); cursor: pointer; }
 /* The main action of a screen inside another. A desktop has it next to its content. */
-.cc-footer { position: fixed; z-index: 1; inset: auto 0 0; display: grid; padding: var(--cc-space-3) var(--cc-space-4) calc(var(--cc-space-3) + env(safe-area-inset-bottom)); background: var(--cc-surface); border-top: 1px solid var(--cc-border); }
+.cc-footer { position: fixed; z-index: 1; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-2); padding: var(--cc-space-3) var(--cc-space-4) calc(var(--cc-space-3) + env(safe-area-inset-bottom)); background: var(--cc-surface); border-top: 1px solid var(--cc-border); }
 .cc-footer .cc-row { gap: var(--cc-space-3); }
 .cc-footer .cc-row > .cc-btn--primary { flex: 1; }
 .cc-appbar > .cc-appbar__back { flex: none; margin-left: calc(var(--cc-space-3) * -1); }
@@ -308,6 +314,11 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-table th, .cc-table td, .cc-quote dt, .cc-quote dd { overflow-wrap: anywhere; } /* with large text, a long word is broken and not cut */
 .cc-table td { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--cc-space-4); padding: 0; }
 .cc-table td::before { content: attr(data-label); color: var(--cc-text-secondary); }
+
+/* With large text a table is wider than its card: it moves inside it, and not the whole screen. */
+.cc-table-box { min-width: 0; }
+@media (min-width: 640px) { .cc-table-box { overflow-x: auto; } }
+.cc-quote > .cc-table-box { padding-block: 0; }
 
 @keyframes cc-spin { to { transform: rotate(360deg); } }
 @keyframes cc-pulse { 50% { opacity: 0.5; } }
@@ -407,6 +418,7 @@ textarea.cc-control { height: auto; resize: vertical; }
   .cc-quote-page { padding: var(--cc-space-8) var(--cc-space-5) var(--cc-space-12); }
   .cc-quote__answer { display: flex; justify-content: flex-end; }
   .cc-quote > * { padding: 1.75rem var(--cc-space-8); }
+  .cc-quote > .cc-table-box { padding: 0; }
   .cc-quote .cc-table { display: table; width: calc(100% - 2rem); margin: 0 auto; padding: 0; }
   .cc-quote .cc-table tbody { display: table-row-group; }
   .cc-quote .cc-table thead { background: var(--cc-surface-subtle); }
@@ -449,6 +461,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 }
 .cc-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: var(--cc-space-2); }
 .cc-link { min-height: 48px; padding: 0; border: 0; background: none; color: var(--cc-link); font: inherit; font-weight: 600; text-align: start; text-decoration: underline; cursor: pointer; }
+a.cc-link { display: inline-flex; align-items: center; }
 .cc-drop { display: grid; justify-items: center; gap: var(--cc-space-2); padding: var(--cc-space-4); border: 2px dashed var(--cc-border); border-radius: var(--cc-radius-control); text-align: center; overflow-wrap: anywhere; }
 .cc-drop { position: relative; }
 /* As small as possible: at its own size it passes the edge of a phone. */
@@ -463,16 +476,16 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-waiting > svg { flex: none; color: var(--cc-text-secondary); }
 .cc-waiting > div { display: grid; flex: 1; min-width: 0; gap: var(--cc-space-1); justify-items: start; overflow-wrap: anywhere; }
 .cc-files { width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
-.cc-files li { display: flex; align-items: center; gap: var(--cc-space-2); }
+.cc-files li { display: flex; align-items: center; min-height: 48px; gap: var(--cc-space-2); }
 .cc-scroll { max-height: 40vh; overflow: auto; }
 .cc-steps { display: flex; gap: var(--cc-space-2); margin: 0; padding: 0; list-style: none; }
-.cc-steps li { flex: 1; padding-top: var(--cc-space-2); border-top: 4px solid var(--cc-border); color: var(--cc-text-secondary); font-size: 0.875rem; }
+.cc-steps li { flex: 1; min-width: 0; overflow-wrap: anywhere; padding-top: var(--cc-space-2); border-top: 4px solid var(--cc-border); color: var(--cc-text-secondary); font-size: 0.875rem; }
 .cc-steps li[data-done=true] { border-color: var(--cc-primary); }
 .cc-steps li[aria-current] { color: var(--cc-text); font-weight: 600; }
-.cc-step { display: grid; gap: var(--cc-space-4); align-content: start; }
+.cc-step { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); align-content: start; }
 @media (max-width: 1023px) { .cc-step[data-current=false] { display: none; } }
 @media (min-width: 1024px) { .cc-steps { display: none; } }
-.cc-quoter { display: grid; gap: var(--cc-space-4); }
+.cc-quoter { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); }
 @media (min-width: 1024px) { /* the price stays beside what changes it */
   .cc-quoter { grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); grid-template-rows: auto auto 1fr; align-items: start; }
   .cc-quoter > :last-child { grid-column: 2; grid-row: 1 / span 3; }
@@ -492,22 +505,22 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 .cc-stepper > div { display: flex; align-items: center; gap: var(--cc-space-2); }
 .cc-stepper input { width: 4.5rem; padding-inline: 0.25rem; text-align: center; }
 /* The amount that matters most, as in the mockup: dark, in both sizes. */
-.cc-flow { display: grid; gap: var(--cc-space-1); padding: 2.5rem var(--cc-space-4) var(--cc-space-4); border-radius: var(--cc-radius-card); background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') top left / auto 24px repeat-x; color: var(--cc-nav-text); }
+.cc-flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-1); padding: 2.5rem var(--cc-space-4) var(--cc-space-4); border-radius: var(--cc-radius-card); background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') top left / auto 24px repeat-x; color: var(--cc-nav-text); }
 .cc-flow h2 { font-size: 0.9375rem; font-weight: 400; }
 .cc-flow p { font-size: 0.9375rem; }
 .cc-flow__total { font-size: 2rem; line-height: 1.2; overflow-wrap: anywhere; }
 .cc-amount { font-size: 1.5rem; overflow-wrap: anywhere; }
-.cc-totals { display: grid; grid-template-columns: 1fr auto; gap: var(--cc-space-2) var(--cc-space-4); margin: 0; }
+.cc-totals { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--cc-space-2) var(--cc-space-4); margin: 0; }
 .cc-totals dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
 .cc-range { width: 100%; height: 48px; accent-color: var(--cc-primary); }
-.cc-figures { display: grid; gap: var(--cc-space-4); margin: 0; }
+.cc-figures { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--cc-space-4); margin: 0; }
 .cc-figures dd { margin: 0; font-size: 1.25rem; }
 @media (min-width: 1024px) { .cc-figures { grid-template-columns: repeat(3, 1fr); } }
 .cc-card.cc-hero { padding-top: 2.5rem; border: 0; background: var(--cc-nav-bg) url('/brand/greca-vigas-inversa.svg') top left / auto 24px repeat-x; color: var(--cc-nav-text); }
 .cc-hero .cc-note { color: inherit; }
 .cc-hero .cc-btn--icon { color: inherit; }
 /* Equipment: the states in one row, each cost on one line, and the history of a phone. */
-.cc-pills.cc-pills--scroll { flex-wrap: nowrap; min-width: 0; overflow-x: auto; margin: -3px; padding: 3px; }
+.cc-pills.cc-pills--scroll { flex-wrap: nowrap; min-width: 0; overflow-x: auto; margin: -6px; padding: 6px; }
 .cc-pills--scroll > * { flex: none; white-space: nowrap; }
 .cc-fleet a > span:nth-child(2) { justify-items: start; overflow-wrap: anywhere; }
 .cc-fleet a > :is(strong, svg) { flex: none; white-space: nowrap; }
@@ -582,13 +595,16 @@ button.cc-choice { color: inherit; font: inherit; text-align: start; }
 button.cc-day__mark { min-height: 48px; cursor: pointer; }
 .cc-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: var(--cc-space-2); width: 100%; margin: 0; padding: 0; list-style: none; }
 .cc-photos img { display: block; width: 100%; aspect-ratio: 5 / 4; object-fit: cover; border-radius: var(--cc-radius-control); }
-.cc-month { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; }
+/* Wider than the text around it: seven days of 48 px fit in a phone of 360. */
+.cc-month { width: calc(100% + 12px); margin-inline: -6px; border-collapse: collapse; table-layout: fixed; text-align: center; }
 .cc-month th { padding: var(--cc-space-2) 0; color: var(--cc-text-secondary); font-size: 0.875rem; }
 .cc-month td { padding: 0; }
 .cc-month button { position: relative; width: 100%; min-height: 48px; border: 2px solid transparent; border-radius: var(--cc-radius-control); background: none; color: inherit; font: inherit; cursor: pointer; }
 .cc-month button:disabled { color: var(--cc-text-secondary); cursor: not-allowed; }
-.cc-month button[aria-pressed=true] { border-color: var(--cc-primary); font-weight: 700; }
-.cc-month button[data-marked=true]::after { content: ''; position: absolute; bottom: 5px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--cc-primary); }
+.cc-month button[data-marked=true] { font-weight: 700; }
+.cc-month button[aria-pressed=true] { border-color: var(--cc-link); background: var(--cc-primary); color: var(--cc-on-primary); font-weight: 700; }
+.cc-month button[data-marked=true]::after { content: ''; position: absolute; bottom: 5px; left: calc(50% - 3px); width: 6px; height: 6px; border-radius: 50%; background: var(--cc-link); }
+.cc-month button[aria-pressed=true]::after { background: currentcolor; }
 .cc-photos--large { width: 0; min-width: 100%; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 45%), 1fr)); } /* never widens what holds it */
 .cc-photos button:not(.cc-btn) { display: grid; gap: var(--cc-space-1); width: 100%; padding: 0; border: 0; border-radius: var(--cc-radius-control); background: none; color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 @media (min-width: 1024px) { .cc-photos--large { grid-template-columns: repeat(3, 1fr); gap: var(--cc-space-4); } }
@@ -954,3 +970,24 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 }
 /* Black on white in any theme: a camera reads it. */
 .cc-qr { display: block; width: 12rem; max-width: 100%; margin-block: var(--cc-space-2); }
+
+/* Read in the sun and used with a keyboard. The ring is orange where the surface is dark, and white over the gray of a document; what is light inside goes back to the usual one. */
+.cc-hero, .cc-flow, .cc-inverse, .cc-splash, .cc-offline { --cc-focus: var(--cc-primary); }
+.cc-viewer, .cc-pdf { --cc-focus: var(--cc-surface); }
+.cc-dialog, .cc-sheet, .cc-pdf__state { --cc-focus: var(--cc-link); }
+.cc-pdf:focus-visible, .cc-sources input:focus-visible + label { outline-offset: -3px; }
+@media (max-width: 1023px) { .cc-view__back:focus-visible { outline-offset: -3px; } }
+/* On a desktop its pages touch the edge, so the ring goes around what holds it. */
+@media (min-width: 1024px) { .cc-pdf:focus-visible { outline: none; } .cc-view__body:has(> .cc-pdf:focus-visible) { outline: 3px solid var(--cc-focus); outline-offset: 3px; } }
+@media (max-width: 1023px) { .cc-figures__main { --cc-focus: var(--cc-primary); } }
+@media (min-width: 1024px) { .cc-quoter__price { --cc-focus: var(--cc-primary); } .cc-flow.cc-summary { --cc-focus: var(--cc-link); } }
+/* What is chosen without its circle has a check: an orange border alone is lost in the sun. */
+:is(.cc-options--two, .cc-options--three, .cc-pay__methods) .cc-choice, .cc-choice[aria-pressed], .cc-day__choices button { position: relative; }
+:is(.cc-options--two, .cc-options--three, .cc-pay__methods) .cc-choice:has(:checked)::after, .cc-choice[aria-pressed=true]::after, .cc-day__choices button[aria-pressed=true]::after {
+  content: ''; position: absolute; top: 5px; right: 8px; width: 5px; height: 10px; border: solid currentcolor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+/* With gloves, a link that is only text is pressed in 48 px around it, without moving anything. */
+@media (pointer: coarse) {
+  :where(main, dialog) a:where(:not([class])) { position: relative; }
+  :where(main, dialog) a:where(:not([class]))::after { content: ''; position: absolute; top: 50%; left: 50%; width: 100%; min-width: 48px; height: 100%; min-height: 48px; transform: translate(-50%, -50%); }
+}

@@ -1,5 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { givesFocusBack, legible as violations } from './legible';
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const norte = { ...garcia, id: '30000000-0000-4000-8000-000000000002', name: 'Bodega Norte' };
@@ -7,7 +7,6 @@ const log = (last: number, log_date: string, more = {}) => ({ id: `60000000-0000
 const logs = [log(1, '2026-01-26', { photo_id: '80000000-0000-4000-8000-000000000001' }), log(2, '2026-01-25', { status: 'draft', type: 'visit', activities: [], incidents: [], photos: 0 })];
 /** A phone names a day in its row; a desktop, in the link of its table. */
 const dayOf = (page: Page, isMobile: boolean, date: number) => page.getByRole('link', { name: isMobile ? new RegExp(`^${date} ene · `) : `${date} ene 2026` });
-const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
 
 async function open(page: Page, path = '/bitacoras') {
   const server = { isOffline: false, asked: [] as URLSearchParams[] };
@@ -35,6 +34,7 @@ test('the days of a project are listed, and a date is chosen in the calendar', a
   await expect(page.getByRole('link', { name: 'Escribir la de hoy' })).toHaveCount(1);
   await expect(page.getByText('Visita').filter({ visible: true })).toBeVisible();
   expect(await violations(page)).toEqual([]);
+  await givesFocusBack(page, page.getByRole('button', { name: 'Elegir fecha' }));
   await page.getByRole('button', { name: 'Elegir fecha' }).click();
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByText('enero de 2026')).toBeVisible();
@@ -48,6 +48,11 @@ test('the days of a project are listed, and a date is chosen in the calendar', a
   await sheet.getByRole('button', { name: '25 ene 2026, con bitácora' }).click();
   await expect(dayOf(page, isMobile, 25)).toBeVisible();
   await expect(dayOf(page, isMobile, 26)).toHaveCount(0);
+  // The day that is chosen is seen in the calendar.
+  await page.getByRole('button', { name: '25 ene 2026', exact: true }).click();
+  await expect(sheet.getByRole('button', { name: '25 ene 2026, con bitácora' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Cerrar' }).click();
   await page.getByRole('button', { name: 'Ver todas' }).click();
   await expect(dayOf(page, isMobile, 26)).toBeVisible();
   await page.getByLabel('Obra').selectOption(norte.id);
