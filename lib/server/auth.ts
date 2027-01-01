@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { betterAuth } from 'better-auth';
 import { emailOTP, twoFactor } from 'better-auth/plugins';
@@ -22,6 +23,10 @@ function openPool(): pg.Pool {
   return pool;
 }
 
+const quiet = new AsyncLocalStorage<true>();
+/** Asks the library without reporting its failures: for who is already reporting another one. */
+export const quietly = <T>(work: () => T): T => quiet.run(true, work);
+
 /** The library is not published in the network: only core/access calls it, with our limits and our errors. */
 const create = () =>
   betterAuth({
@@ -31,7 +36,7 @@ const create = () =>
     database: openPool(),
     telemetry: { enabled: false },
     // Its messages may name people, so only the failures that it hides behind a general error are reported.
-    logger: { level: 'error', log: (_level, _message, ...details) => { const failure = details.find((one) => one instanceof Error); if (failure) reportError(failure); } },
+    logger: { level: 'error', log: (_level, _message, ...details) => { const failure = details.find((one) => one instanceof Error); if (failure && !quiet.getStore()) reportError(failure); } },
     advanced: { cookiePrefix: 'cc', useSecureCookies: process.env.APP_URL!.startsWith('https:'), database: { generateId: () => randomUUID() } },
     user: {
       modelName: 'auth_users',
