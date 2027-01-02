@@ -3,7 +3,7 @@ import { backOfGone, takenBack, type Charge, type Cost, type Value } from '@/cor
 import { dec } from '@/core/shared/money';
 import type { Page } from '@/lib/server/page';
 import { plain } from './clients';
-import { charged, isVoided, taxOfLines } from './orders';
+import { charged, isVoided, lineOrder, taxOfLines } from './orders';
 import type { PlaceFields } from './places';
 import type { Transaction } from './tenant';
 
@@ -124,6 +124,7 @@ const transfers = (materialId: string, locationId: string, projectId: string) =>
 /**
  * What a project was charged for a material and what it already got back, as it was saved and in that order. The project and the material are locked.
  * What is used or counted there changes nothing: it was charged when it came. Of a voided delivery only counts what it could not take back.
+ * Older lines may have the same time: they are always read by id, because what already went back was calculated so.
  * `missing` is how far below zero a movement left the stock. A voided delivery was never in it, so neither its arrival nor what took it out counts.
  */
 export async function chargesOf(tx: Transaction, materialId: string, locationId: string, projectId: string): Promise<Charge[]> {
@@ -178,9 +179,9 @@ export async function chargeMovement(tx: Transaction, { organizationId, userId }
 export async function giveBackGone(tx: Transaction, { organizationId, userId }: { organizationId: string; userId: string }, sources: string[]): Promise<void> {
   const { rows } = await tx.execute<{ id: string; movement_id: string; material_id: string; location_id: string; project_id: string; quantity: string; cents: string }>(sql`
     select e.id, s.id as movement_id, s.material_id, s.to_location_id as location_id, e.project_id, e.amount_cents::text as cents, trim_scale(case when i.id is null then s.quantity when e.source_id = i.id then i.ok_quantity - i.excess_quantity else i.excess_quantity end)::text as quantity
-    from cost_entries e left join reception_items i on e.source_type = 'reception_item' and e.source_id in (i.id, i.excess_decision_id)
+    from cost_entries e left join reception_items i on e.source_type = 'reception_item' and e.source_id in (i.id, i.excess_decision_id) left join purchase_order_items o on o.id = i.order_item_id
       join stock_movements s on (e.source_type = 'stock_movement' and s.id = e.source_id) or s.reception_item_id = i.id
-    where e.source_id = any(${sql.param(sources)}::uuid[]) and e.source_type in ('reception_item', 'stock_movement') and e.amount_cents > 0 order by e.id`);
+    where e.source_id = any(${sql.param(sources)}::uuid[]) and e.source_type in ('reception_item', 'stock_movement') and e.amount_cents > 0 order by ${lineOrder('o')}, e.created_at, e.id`);
   const parts: { id: string; cents: string }[] = [];
   for (const material of new Set(rows.map(({ material_id }) => material_id))) {
     const some = rows.filter(({ material_id }) => material_id === material);

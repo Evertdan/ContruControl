@@ -11,6 +11,8 @@ import type { Transaction } from './tenant';
 export const isVoided = (receptionId: ReturnType<typeof sql>) => sql`(exists (select 1 from receptions v where v.id = ${receptionId} and v.voided_at is not null) or exists (select 1 from reception_items v where v.reception_id = ${receptionId} and v.excess_decision = 'duplicate'))`;
 /** What the line `r` of a delivery already charged to the line `i` of its order, also what came over it and is owed. */
 export const charged = sql`(r.total_cents + case when r.excess_decision = 'arrived' then round(r.excess_quantity * i.unit_price_cents) else 0 end)`;
+/** How the lines of an order go when something new is saved and their order changes its money. What is already saved keeps its own order. Without a position, as in the oldest orders, by what they are worth: their id is random. */
+export const lineOrder = (alias: 'i' | 'o') => sql.join(['position', 'unit_price_cents', 'total_cents', 'id'].map((name) => sql`${sql.identifier(alias)}.${sql.identifier(name)}`), sql`, `);
 /** What `tax`, the VAT of the account of a delivery, has of some of its lines `r`. */
 export const taxOfLines = (tax: SQL, receptionId: SQL, some: SQL) => sql`(
   select coalesce(round(${tax}::numeric * sum(${charged}) filter (where ${some}) / nullif(sum(${charged}), 0)), 0) from reception_items r join purchase_order_items i on i.id = r.order_item_id where r.reception_id = ${receptionId})`;

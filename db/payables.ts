@@ -110,7 +110,7 @@ export async function hadInvoice(tx: Transaction, id: string): Promise<boolean> 
  */
 export async function chargePaidVat(tx: Transaction, { organizationId, userId }: Owner, { id, project_id }: Payable, paid: { transaction_id: string; paid_on: string; tax_cents: number; only?: string[] | undefined }): Promise<void> {
   const partOf = (accumulated: SQL) => sql`round(${paid.tax_cents}::numeric * (${accumulated}) / sum(cents) over ())`;
-  const upTo = sql`sum(cents) over (order by position, line)`;
+  const upTo = sql`sum(cents) over (order by position, cents, line)`;
   await tx.execute(sql`
     with lines as (select e.budget_category_id as line, sum(e.amount_cents) as cents, min(o.position) as position
         from payables a join reception_items r on r.reception_id = a.reception_id join purchase_order_items o on o.id = r.order_item_id

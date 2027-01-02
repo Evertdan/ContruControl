@@ -1,6 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { takenBack } from '@/core/shared/material-value';
-import { charged, isExempt, isVoided, type OrderStatus } from './orders';
+import { charged, isExempt, isVoided, lineOrder, type OrderStatus } from './orders';
 import { cancelPayableAccount, updateOwed } from './payables';
 import { changeMaterial, chargesOf, giveBackGone, insertMovement, refreshCosts } from './stock';
 import type { Transaction } from './tenant';
@@ -48,7 +48,7 @@ export async function insertReception(tx: Transaction, { organizationId, userId 
   return true;
 }
 
-/** Only what arrived in good condition counts as received and goes into the stock, at the price of the order. */
+/** Only what arrived in good condition counts as received and goes into the stock, at the price of the order. Its lines enter one microsecond after another, as they are in the order: what leaves later depends on which one came last. */
 export async function stockReception(tx: Transaction, { organizationId, userId }: Owner, id: string): Promise<void> {
   // Always in the same order: two orders with the same materials may arrive at once.
   await tx.execute(sql`select 1 from materials where id in (select p.material_id from reception_items i join purchase_order_items o on o.id = i.order_item_id join products p on p.id = o.product_id where i.reception_id = ${id}) order by id for update`);
@@ -58,7 +58,7 @@ export async function stockReception(tx: Transaction, { organizationId, userId }
     join products p on p.id = o.product_id join organizations c on c.id = r.organization_id where r.id = ${id} and i.ok_quantity > 0 and p.material_id is not null`;
   await tx.execute(sql`
     insert into stock_movements (id, organization_id, created_by, material_id, type, to_location_id, quantity, unit_cost_cents, occurred_on, reception_item_id, created_at)
-    select gen_random_uuid(), ${organizationId}, ${userId}, p.material_id, 'reception', d.location_id, i.ok_quantity, o.unit_price_cents, (r.received_at at time zone c.timezone)::date, i.id, clock_timestamp() from ${received}`);
+    select gen_random_uuid(), ${organizationId}, ${userId}, p.material_id, 'reception', d.location_id, i.ok_quantity, o.unit_price_cents, (r.received_at at time zone c.timezone)::date, i.id, (select clock_timestamp()) + (row_number() over (order by ${lineOrder('o')}) - 1) * interval '1 microsecond' from ${received}`);
   // The phones keep the stock with the material, and the change is logged in the order.
   await tx.execute(sql`insert into change_log (organization_id, entity_type, entity_id, operation) select distinct ${organizationId}::uuid, 'material', p.material_id, 'upsert' from ${received}`);
   // One that arrives late from a phone does not replace a newer cost.
@@ -111,7 +111,7 @@ export async function oweReception(tx: Transaction, { organizationId, userId }: 
 export async function chargeReception(tx: Transaction, { organizationId, userId }: Owner, id: string, money: { subtotal: bigint; tax: bigint }): Promise<void> {
   if (money.subtotal + money.tax === 0n) return;
   await oweReception(tx, { organizationId, userId }, id, money);
-  const upTo = sql`sum(l.total_cents) over (order by i.position, i.id)`;
+  const upTo = sql`sum(l.total_cents) over (order by ${lineOrder('i')})`;
   const taxOf = (accumulated: SQL) => sql`round(${money.tax}::numeric * (${accumulated}) / nullif(sum(l.total_cents) over (), 0))`;
   await tx.execute(sql`
     insert into cost_entries (id, organization_id, created_by, project_id, budget_category_id, category, occurred_on, amount_cents, source_type, source_id)
@@ -137,7 +137,7 @@ export async function findExcess(tx: Transaction, orderId: string, itemId: strin
 
 /** What still waits for an answer in the deliveries of an order, the first to arrive first. */
 export async function waitingExcesses(tx: Transaction, orderId: string): Promise<Excess[]> {
-  return (await tx.execute<Excess>(sql`${excesses} where r.order_id = ${orderId} and i.excess_quantity > 0 and i.excess_decision is null and not ${isVoided(sql`r.id`)} order by r.received_at, r.created_at, r.id, o.position, i.id`)).rows;
+  return (await tx.execute<Excess>(sql`${excesses} where r.order_id = ${orderId} and i.excess_quantity > 0 and i.excess_decision is null and not ${isVoided(sql`r.id`)} order by r.received_at, r.created_at, r.id, ${lineOrder('o')}`)).rows;
 }
 
 /** All the materials that arrived of an order, in the same order as everywhere: another of its deliveries may be charged too. */
@@ -147,7 +147,7 @@ export async function lockMaterials(tx: Transaction, orderId: string): Promise<v
 
 /** Every line of a delivery. */
 export async function linesOfReception(tx: Transaction, id: string): Promise<Excess[]> {
-  return (await tx.execute<Excess>(sql`${excesses} where r.id = ${id} order by o.position, i.id`)).rows;
+  return (await tx.execute<Excess>(sql`${excesses} where r.id = ${id} order by ${lineOrder('o')}`)).rows;
 }
 
 /** Nothing of it waits for an answer any more. */
@@ -195,7 +195,7 @@ export async function reverseReception(tx: Transaction, { organizationId, userId
     select e.id, (e.amount_cents + coalesce(b.amount_cents, 0))::text as cents, e.project_id, s.material_id, s.to_location_id as location_id
     from reception_items i join purchase_order_items o on o.id = i.order_item_id join cost_entries e on e.source_type = 'reception_item' and e.source_id in (i.id, i.excess_decision_id) left join stock_movements s on s.reception_item_id = i.id
       left join cost_entries b on b.source_type = 'reversal' and b.source_id = e.id
-    where i.reception_id = ${id} order by o.position, i.id, e.created_at, e.id`);
+    where i.reception_id = ${id} order by ${lineOrder('o')}, e.created_at, e.id`);
   const parts: { id: string; cents: string }[] = rows.filter((one) => !one.material_id);
   for (const material of new Set(rows.flatMap(({ material_id }) => material_id ?? []))) {
     const some = rows.filter(({ material_id }) => material_id === material);
