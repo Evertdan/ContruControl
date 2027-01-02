@@ -71,7 +71,8 @@ export function TwoSteps() {
           <form method="post" className="cc-form" noValidate onSubmit={submit}>
             {trouble}
             <div className="cc-only-desktop"><p>Escanea este código con tu aplicación de códigos:</p><QrCode text={step.uri} label="Código QR para tu aplicación de códigos" /></div>
-            <p>O agrega una cuenta con esta clave:</p>
+            <p className="cc-only-phone">Agrega una cuenta con esta clave:</p>
+            <p className="cc-only-desktop">O agrega una cuenta con esta clave:</p>
             <p className="cc-secret">{step.key.match(/.{1,4}/g)!.join(' ')}</p>
             <CopyButton text={step.key}>Copiar clave</CopyButton>
             <a className="cc-btn cc-btn--secondary" href={step.uri}>Abrir en mi aplicación</a>

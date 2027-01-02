@@ -66,6 +66,11 @@ test('an Admin is told to turn on the two steps, keeps the codes and turns them 
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByText('ABCD EFGH')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Código QR para tu aplicación de códigos' })).toBeVisible({ visible: !isMobile }); // the phone opens its own application
+  await expect(page.getByText(/grega una cuenta con esta clave:$/).filter({ visible: true })).toHaveText(isMobile ? 'Agrega una cuenta con esta clave:' : 'O agrega una cuenta con esta clave:');
+  if (!isMobile) {
+    const [code, sheet] = [(await page.locator('.cc-qr').boundingBox())!, (await page.getByRole('dialog').boundingBox())!];
+    expect(Math.abs(code.x + code.width / 2 - sheet.x - sheet.width / 2)).toBeLessThan(1);
+  }
   await expect(page.getByRole('link', { name: 'Abrir en mi aplicación' })).toHaveAttribute('href', /^otpauth:/);
   expect(await violations()).toEqual([]);
   const code = page.getByLabel('Código de 6 dígitos');

@@ -15,6 +15,7 @@ async function open(page: Page) {
 test('a person creates the company with its logo and arrives at the start', async ({ page }) => {
   await open(page);
   expect(await legible(page)).toEqual([]);
+  await expect(page.locator('label').filter({ hasText: 'Subir logo' }).locator('path')).toHaveAttribute('d', /^M12 16V4/); // the arrow of the design
   await page.locator('input[type=file]').setInputFiles({ name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>') });
   await expect(page.getByRole('img', { name: 'Logo elegido: logo.svg' })).toBeVisible();
   const [created, uploaded]: [Record<string, string>[], string[]] = [[], []];
@@ -155,4 +156,19 @@ test('it says when a company cannot be opened, and the open one is only shown ag
   await page.route('**/api/me', (route) => route.fulfill({ json: person }));
   await page.getByRole('button', { name: /Abierta/ }).click();
   await expect(page.getByText('Constructora de Prueba', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+});
+
+test('a phone reads the whole name of the tax regime', async ({ page, isMobile }) => {
+  await open(page);
+  if (isMobile) await page.setViewportSize({ width: 360, height: 800 });
+  const regime = page.getByLabel('Régimen fiscal (opcional)');
+  await regime.selectOption('612');
+  const whole = page.locator('.cc-field p').getByText('Personas Físicas con Actividades Empresariales y Profesionales');
+  await expect(whole).toBeVisible({ visible: isMobile }); // a desktop has room for it in the field
+  await expect(regime).toHaveAccessibleDescription(/Está en tu Constancia de Situación Fiscal\.$/);
+  expect(await legible(page)).toEqual([]);
+  // A regime that this RFC cannot have is no longer chosen nor named.
+  await page.getByLabel('RFC (opcional)').fill('COT1503157H9');
+  await expect(regime).toHaveValue('');
+  await expect(whole).toHaveCount(0);
 });

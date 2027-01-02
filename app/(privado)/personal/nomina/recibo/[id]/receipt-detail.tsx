@@ -53,7 +53,7 @@ export function ReceiptDetail({ id }: { id: string }) {
           <State receipt={receipt} />
           <section className="cc-card" aria-labelledby="pay">
             <h2 id="pay">Pago</h2>
-            <dl className="cc-facts">
+            <dl className="cc-facts cc-facts--amounts">
               {receipt.lines.map((line) => <div key={lineName(line)}><dt>{lineName(line)}</dt><dd>{money(line.amount_cents)}</dd></div>)}
               <div><dt>Adelantos</dt><dd>{receipt.deductions_cents > 0 ? `−${money(receipt.deductions_cents)}` : money(0)}</dd></div>
               <div className="cc-facts__total"><dt>Recibe</dt><dd>{money(receipt.net_cents)}</dd></div>

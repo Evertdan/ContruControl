@@ -73,15 +73,15 @@ export function AccountDetail({ id }: { id: string }) {
 
 function Received({ payment: { transaction_id, paid_on, amount_cents, withheld_cents, payment_method, cancelled_at, cancel_reason }, onPrint, onCancel }: { payment: Payment; onPrint: () => void; onCancel?: () => void }) {
   return (
-    <div className="cc-split">
+    <div className="cc-payment">
       <div>
         <Link href={`/finanzas/${transaction_id}`}>{formatDay(paid_on)}</Link>
         <p className="cc-note">{paymentMethods[payment_method]}</p>
         {withheld_cents > 0 && <p className="cc-note">ISR retenido: {money(withheld_cents)}</p>}
         {cancelled_at && <p><Badge tone="neutral" icon="close">Cancelado</Badge> {cancel_reason}</p>}
       </div>
-      <div className="cc-paid__end">
-        <strong>{money(amount_cents)}</strong>
+      <strong>{money(amount_cents)}</strong>
+      <div className="cc-payment__actions">
         <Button variant="tertiary" aria-label={`Recibo del ${formatDay(paid_on)}`} onClick={onPrint}>Recibo</Button>
         {onCancel && <Button variant="tertiary" aria-label={`Cancelar el cobro del ${formatDay(paid_on)}`} onClick={onCancel}>Cancelar</Button>}
       </div>

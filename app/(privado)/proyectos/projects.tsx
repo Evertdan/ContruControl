@@ -41,7 +41,7 @@ export function Projects() {
   const add = canCreate && <Link className="cc-btn cc-btn--primary" href="/proyectos/nuevo"><Icon name="add" />Nueva obra</Link>;
   return (
     <Screen title="Obras" subtitle={first && summary(first.counts)} needs="project.read" action={add}>
-      <div className="cc-row">
+      <div className="cc-row cc-row--search">
         <TextField label="Buscar obra o cliente" type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
         <Filters filter={filter} seesMoney={seesMoney} counts={first?.counts} q={q} onChange={setFilter} />
       </div>

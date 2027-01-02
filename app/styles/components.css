@@ -20,6 +20,12 @@ svg { flex: none; }
 .cc-grid--small { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.25rem), 1fr)); }
 .cc-row { display: flex; flex-wrap: wrap; gap: var(--cc-space-5); align-items: end; }
 .cc-row--fill > * { flex: 1; }
+/* On a phone a search takes what its filter leaves of the row. */
+@media (max-width: 1023px) {
+  .cc-row.cc-row--search { gap: var(--cc-space-3); }
+  .cc-row--search > .cc-field { flex: 1 1 11em; min-width: 0; }
+  .cc-row--search .cc-field__error:empty { position: absolute; }
+}
 .cc-note { color: var(--cc-text-secondary); font-size: 0.875rem; }
 .cc-center { display: flex; justify-content: center; align-items: center; gap: var(--cc-space-6); min-height: 9rem; }
 .cc-center img { max-width: 100%; }
@@ -226,6 +232,8 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-facts { display: grid; gap: var(--cc-space-3); margin: 0; }
 .cc-facts > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--cc-space-2); }
 .cc-facts dt { color: var(--cc-text-secondary); }
+/* A long concept goes in several lines, and its amount stays beside it. */
+.cc-facts--amounts dt { flex: 1 1 8em; min-width: 0; }
 .cc-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* The same data as a list for the thumb or as a table. */
@@ -790,6 +798,15 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
 }
 /* The amount over its action, so the date and the method keep the rest of a narrow row. */
 .cc-paid__end { display: grid; flex: none; justify-items: end; }
+/* A payment that came in: a phone has its actions under it; a desktop, under the amount. */
+.cc-payment { display: flex; flex-wrap: wrap; align-items: start; gap: 0 var(--cc-space-3); }
+.cc-payment > div:first-child { flex: 1 1 9em; min-width: 0; }
+.cc-payment__actions { display: flex; flex: 1 0 100%; flex-wrap: wrap; justify-content: flex-end; gap: var(--cc-space-2); }
+@media (min-width: 1024px) {
+  .cc-payment { display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; justify-items: end; }
+  .cc-payment > div:first-child { grid-row: 1 / span 2; justify-self: start; }
+  .cc-payment__actions { display: grid; gap: 0; justify-items: end; }
+}
 
 /* The inventory: the sections are tabs on a phone, and the search shares its row with the places. */
 @media (max-width: 1023px) {
@@ -973,7 +990,7 @@ button.cc-day__mark { min-height: 48px; cursor: pointer; }
   .cc-home__actions { display: flex; flex-wrap: wrap; gap: var(--cc-space-2); }
 }
 /* Black on white in any theme: a camera reads it. */
-.cc-qr { display: block; width: 12rem; max-width: 100%; margin-block: var(--cc-space-2); }
+.cc-qr { display: block; width: 12rem; max-width: 100%; margin: var(--cc-space-2) auto; }
 
 /* Read in the sun and used with a keyboard. The ring is orange where the surface is dark, and white over the gray of a document; what is light inside goes back to the usual one. */
 .cc-hero, .cc-flow, .cc-inverse, .cc-splash, .cc-offline { --cc-focus: var(--cc-primary); }

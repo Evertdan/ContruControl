@@ -2,7 +2,7 @@
 import { type ComponentProps, type ReactNode, useId } from 'react';
 import { Icon } from './icon';
 
-type Common = { label: string; error?: string; hint?: string };
+type Common = { label: string; error?: string; hint?: ReactNode };
 
 function Frame({ id, label, error, hint, required, children }: Common & { id: string; required?: boolean; children: ReactNode }) {
   return (
