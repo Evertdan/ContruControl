@@ -2308,7 +2308,7 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
 
 - **Pantallas**
   - [Cancelar plan](maquetado/png/app/PlanCancelar.png) `app/PlanCancelar`: Cancelar plan al fin del periodo
-  - [Plan y pago](maquetado/png/web/WebPlan.png) `web/WebPlan`
+  - [Plan y pago](maquetado/png/web/WebPlan.png) `web/WebPlan`: Cobros confirmados, también en el teléfono
   - [Cancelar plan](maquetado/png/web/WebPlanCancelar.png) `web/WebPlanCancelar`: Cancelar plan al fin del periodo
 - **Rutas**
   - `POST, DELETE /api/settings/subscription/cancel`: Cancelar al fin del periodo.

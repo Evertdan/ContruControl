@@ -1,0 +1,24 @@
+import { useMember } from '@/components/navigation/member';
+import { formatDay, todayIn } from '@/core/shared/dates';
+import { formatMxn } from '@/core/shared/money';
+
+export type Limits = { users: number | null; projects: number | null };
+export type Offer = { id: string; name: string; about: string; price_cents: number; tax_cents: number; total_cents: number; /** What is accepted, to show as it is. */ consent_text: string } & Limits;
+/** What the server says of the plan: docs/05. The tests check that it is the same type. */
+export type Subscription = {
+  plan: string; status: 'trialing' | 'active' | 'past_due' | 'read_only' | 'cancelled'; trial_days_left: number | null; read_only_since: string | null; grace_ends_at: string | null; current_period_ends_at: string | null;
+  closes_at: string | null; can_pay: boolean; is_hired: boolean; /** Null is at once. */ first_charge_at: string | null; next_charge_at: string | null;
+  limits: Limits; usage: { users: number; projects: number }; plans: Offer[];
+};
+export const address = '/api/settings/subscription';
+
+/** In the time zone of the company, like the text that is accepted: both must say the same day. */
+export function useDay() {
+  const { timezone } = useMember().organization;
+  return (moment: string) => formatDay(timezone ? todayIn(timezone, new Date(moment)) : new Date(moment).toLocaleDateString('en-CA'));
+}
+export const offerOf = ({ plan, plans }: Subscription) => plans.find(({ id }) => id === plan);
+/** What is charged each month. */
+export const monthly = (offer: Offer) => `${formatMxn(BigInt(offer.total_cents))}, IVA incluido`;
+/** The provider still tries to charge it. */
+export const isOwed = ({ is_hired, status }: Subscription) => is_hired && (status === 'past_due' || status === 'read_only');
