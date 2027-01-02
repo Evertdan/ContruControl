@@ -66,7 +66,7 @@ function Result({ some, isWide, slot, onBack }: Shown) {
   const gain = ({ price_cents, cost_cents }: Listed) => money(Math.abs(price_cents - cost_cents));
   const actions = (
     <>
-      <ExportList type="simulations" title="Comparación de simulaciones" filters={{ ids: some.map(({ id }) => id).join(',') }} />
+      <ExportList type="simulations" title="Comparación de simulaciones" filters={{ ids: some.map(({ id }) => id).join(',') }} summary={`${some.length} simulaciones con costo, precio y margen.`} />
       {winner && <Button busy={busy} onClick={() => void convert(winner.best)}>Cotizar {winner.best.name}</Button>}
     </>
   );

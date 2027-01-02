@@ -91,8 +91,15 @@ export function LogDetail({ id }: { id: string }) {
               {photos.length > 0 && (
                 <section className="cc-card cc-section cc-log__photos" aria-labelledby="log-photos">
                   <h2 id="log-photos">Fotos</h2>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- a private file, already small */}
-                  <ul className="cc-photos">{photos.map((one, place) => <li key={one.id}><a href={`/api/files/${one.id}`} target="_blank" rel="noreferrer"><img src={`/api/files/${one.id}`} alt={`Foto ${place + 1} del día`} loading="lazy" /></a></li>)}</ul>
+                  <ul className="cc-photos">
+                    {photos.map((one, place) => (
+                      <li key={one.id}>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- a private file, already small */}
+                        <a href={`/api/files/${one.id}`} target="_blank" rel="noreferrer"><img src={`/api/files/${one.id}?size=thumbnail`} alt={`Foto ${place + 1} del día`} loading="lazy" /></a>
+                        <a className="cc-btn cc-btn--tertiary" href={`/api/files/${one.id}?download=true`} aria-label={`Descargar foto ${place + 1}`}>Descargar</a>
+                      </li>
+                    ))}
+                  </ul>
                 </section>
               )}
               {sections.map(([kind, title]) => listOf(kind, title, 'cc-log__rest'))}

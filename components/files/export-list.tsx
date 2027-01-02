@@ -6,7 +6,7 @@ import { Alert } from '../ui/alert';
 import { Button } from '../ui/button';
 import { Sheet } from '../ui/sheet';
 
-const formats = [['xlsx', 'Excel', 'Para sumar y ordenar'], ['csv', 'CSV', 'Para otro sistema'], ['pdf', 'PDF', 'Para imprimir o enviar']] as const;
+const formats = [['xlsx', 'Excel'], ['pdf', 'PDF'], ['csv', 'CSV']] as const;
 type Format = (typeof formats)[number][0];
 const failed = 'Algo falló de nuestro lado. Inténtalo de nuevo.';
 
@@ -21,7 +21,7 @@ async function readFile(ask: string, name: string): Promise<File | { problem: st
   }
 }
 
-type Props = { type: string; /** What it is, and the name of the file. */ title: string; /** The same ones of the screen; the empty ones do not travel. */ filters?: Record<string, string>; /** The filters of the complete list, when the screen shows only a part. */ all?: Record<string, string> | undefined };
+type Props = { type: string; /** What it is, and the name of the file. */ title: string; /** The same ones of the screen; the empty ones do not travel. */ filters?: Record<string, string>; /** The filters of the complete list, when the screen shows only a part. */ all?: Record<string, string> | undefined; /** What goes out with the filters of the screen, when it already knows it: how many, and what they add up to. */ summary?: string | undefined };
 const used = (filters: Record<string, string>) => Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
 
 /** The button of a list that takes it out, complete or as it is filtered on the screen. */
@@ -35,7 +35,7 @@ export function ExportList(props: Props) {
   );
 }
 
-function Choose({ type, title, filters = {}, all, onClose }: Props & { onClose: () => void }) {
+function Choose({ type, title, filters = {}, all, summary, onClose }: Props & { onClose: () => void }) {
   const [format, setFormat] = useState<Format>('xlsx');
   const [isAll, setIsAll] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -69,10 +69,11 @@ function Choose({ type, title, filters = {}, all, onClose }: Props & { onClose: 
           </div>
         </>
       ) : (
-        <form className="cc-form" onSubmit={submit}>
+        <form className="cc-form cc-export" onSubmit={submit}>
+          {summary && !isAll && <p className="cc-note">{summary}</p>}
           <fieldset className="cc-choices">
             <legend>Formato</legend>
-            <div className="cc-options">{formats.map(([value, label, detail]) => <label key={value} className="cc-choice"><input type="radio" name="format" checked={format === value} onChange={() => setFormat(value)} /><span>{label}<span className="cc-note cc-block">{detail}</span></span></label>)}</div>
+            <div className="cc-options cc-options--three">{formats.map(([value, label]) => <label key={value} className="cc-choice"><input type="radio" name="format" checked={format === value} onChange={() => setFormat(value)} />{label}</label>)}</div>
           </fieldset>
           {all && (
             <fieldset className="cc-choices">
@@ -80,7 +81,10 @@ function Choose({ type, title, filters = {}, all, onClose }: Props & { onClose: 
               <div className="cc-options">{([[false, 'Solo lo que ves'], [true, 'Todo']] as const).map(([value, label]) => <label key={label} className="cc-choice"><input type="radio" name="rows" checked={isAll === value} onChange={() => setIsAll(value)} />{label}</label>)}</div>
             </fieldset>
           )}
-          <Button type="submit" busy={busy}>Exportar</Button>
+          <div className="cc-row">
+            <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+            <Button type="submit" busy={busy}>Exportar</Button>
+          </div>
         </form>
       )}
     </Sheet>

@@ -47,7 +47,7 @@ test('the photos of a project are filtered by budget line and date', async ({ pa
   await expect(page.getByText('No pudimos cargar las fotos')).toBeVisible();
 });
 
-test('a photo says when, who, where and which log', async ({ page }) => {
+test('a photo says when, who, where and which log', async ({ page, isMobile }) => {
   await page.addInitScript(() => {
     const shared: string[] = [];
     Object.assign(window, { shared });
@@ -61,8 +61,24 @@ test('a photo says when, who, where and which log', async ({ page }) => {
   await expect(sheet.getByRole('link', { name: 'Ver la bitácora de ese día' })).toHaveAttribute('href', `/bitacoras/${losa.daily_log_id}`);
   await expect(sheet.getByRole('link', { name: 'Descargar' })).toHaveAttribute('href', `/api/files/${losa.id}?download=true`);
   expect(await violations(page)).toEqual([]);
-  await sheet.getByRole('button', { name: 'Compartir' }).click();
+  // A phone shares first. A desktop only downloads.
+  const [save, share] = [sheet.getByRole('link', { name: 'Descargar' }), sheet.getByRole('button', { name: 'Compartir' })];
+  await expect(save).toHaveClass(isMobile ? /cc-btn--secondary/ : /cc-btn--primary/);
+  if (!isMobile) return expect(share).toHaveCount(0);
+  await expect(share).toHaveClass(/cc-btn--primary/);
+  const [left, right] = await Promise.all([save.boundingBox(), share.boundingBox()]);
+  expect(right!.y).toBe(left!.y);
+  expect(right!.x).toBeGreaterThan(left!.x);
+  await share.click();
   expect(await page.evaluate(() => (window as unknown as { shared: string[] }).shared)).toEqual(['Cimbra de losa 2026-01-25.jpg']);
+});
+
+test('where nothing can be shared, a photo is downloaded', async ({ page }) => {
+  await page.addInitScript(() => Object.assign(navigator, { share: undefined, canShare: undefined }));
+  await open(page);
+  await page.getByRole('button', { name: 'Cimbra de losa' }).click();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Descargar' })).toHaveClass(/cc-btn--primary/);
+  await expect(page.getByRole('button', { name: 'Compartir' })).toHaveCount(0);
 });
 
 test('photos of the gallery of the phone are uploaded with what they show', async ({ page }) => {

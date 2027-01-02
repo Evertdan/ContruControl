@@ -87,6 +87,27 @@ test('a draft shows what each person is paid and which lists are missing', async
   expect(server.sent[0]).toMatchObject({ method: 'PATCH', body: { version: 1, starts_on: '2026-01-13', ends_on: '2026-01-25', project_id: garcia.id } });
 });
 
+test('only who has a day without a list reads «Falta» in the table', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'the table of a desktop');
+  await open(page, [jose, slip(2, 'Miguel Torres', { pay: null }), pedro]);
+  await expect(page.getByRole('row', { name: 'Pedro Sánchez' })).toBeVisible();
+  const cells = (name: string) => page.getByRole('row', { name }).getByRole('cell').allInnerTexts();
+  expect((await cells('Pedro Sánchez')).slice(1, 6)).toEqual(['Falta', 'Falta', 'Falta', '–', 'Sin calcular']);
+  expect((await cells('Miguel Torres')).slice(1, 6)).toEqual(['–', '–', '–', '–', 'Sin calcular']);
+  expect((await cells('José Martínez')).slice(1, 4)).toEqual(['12', '1', '6']);
+});
+
+test('the export says how many people go out, what they add up to and who goes incomplete', async ({ page }) => {
+  // The file leaves out the amount of whoever has a day without a list.
+  await open(page, [jose, miguel, pedro, slip(4, 'Raúl Gómez', { missing_days: ['2026-01-25'] })]);
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Exportar prenómina' });
+  await expect(sheet.getByText('4 personas, $8,825.00. 2 saldrán como incompletas.', { exact: true })).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  await sheet.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(sheet).toHaveCount(0);
+});
+
 test('a draft says which paid days it corrects', async ({ page }) => {
   const difference = { kind: 'overtime_difference', quantity: '1', rate_cents: 120_00, amount_cents: 120_00 };
   await open(page, [slip(1, 'José Martínez', { differences: [{ ...difference, date: '2027-01-05' }, { ...difference, date: '2027-01-06', is_other_project: true }] }), miguel]);

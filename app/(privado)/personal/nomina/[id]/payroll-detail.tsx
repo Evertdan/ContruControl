@@ -25,6 +25,14 @@ function withAgreed(payroll: Payroll, agreed: Agreed): Payroll {
   return { ...payroll, employees, net_cents: employees.reduce((all, { pay }) => all + (pay?.net_cents ?? 0), 0) };
 }
 
+/** What the file has: as in it, whoever has a day without a list adds nothing yet. */
+function exported({ employees }: Payroll) {
+  const ready = employees.filter(({ missing_days }) => missing_days.length === 0);
+  const late = employees.length - ready.length;
+  const total = money(ready.reduce((all, { pay }) => all + (pay?.net_cents ?? 0), 0));
+  return `${employees.length === 1 ? '1 persona' : `${employees.length} personas`}, ${total}.${late > 0 ? ` ${late === 1 ? '1 saldrá como incompleta' : `${late} saldrán como incompletas`}.` : ''}`;
+}
+
 /** A draft always shows the lists as they are now. Once closed, its amounts stay. */
 export function PayrollDetail({ id }: { id: string }) {
   const { status, data: payroll, reload } = useLoad<Payroll>(`/api/payroll-periods/${id}`);
@@ -40,7 +48,7 @@ export function PayrollDetail({ id }: { id: string }) {
   const hasStarted = payroll?.employees.some(({ signed_at, paid_at }) => signed_at || paid_at);
   const isLate = payroll?.status === 'draft' && payroll.employees.some(({ missing_days }) => missing_days.length > 0);
   const closeButton = (variant: 'primary' | 'secondary' = 'primary') => canClose && <Button variant={variant} onClick={() => { setNotice(undefined); setOpen('close'); }}>Cerrar periodo</Button>;
-  const exporting = payroll && payroll.employees.length > 0 && <ExportList type="payroll" title="Prenómina" filters={{ period_id: id }} />;
+  const exporting = payroll && payroll.employees.length > 0 && <ExportList type="payroll" title="Prenómina" filters={{ period_id: id }} summary={exported(payroll)} />;
   const complete = isLate && <Link className="cc-btn cc-btn--primary" href="/personal/asistencia">Completar asistencia</Link>;
   const done = () => { setOpen(undefined); setAgreed({}); reload(); };
   const unsigned = canWrite && payroll?.status === 'closed' ? payroll.employees.find((one) => one.id && !one.signed_at && !one.paid_at) : undefined;

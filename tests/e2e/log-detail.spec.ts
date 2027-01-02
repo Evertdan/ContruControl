@@ -37,7 +37,11 @@ test('a closed log is read whole, and a note clarifies it', async ({ page, isMob
   const [day, activities] = await Promise.all(['El día', 'Actividades'].map(async (name) => (await page.getByRole('region', { name }).boundingBox())!));
   if (isMobile) expect(day!.y).toBeLessThan(activities!.y);
   else expect(day!.x).toBeGreaterThan(activities!.x + activities!.width);
-  await expect(page.getByRole('img', { name: /del día/ })).toHaveCount(1);
+  const photo = page.getByRole('img', { name: /del día/ });
+  await expect(photo).toHaveCount(1);
+  await expect(photo).toHaveAttribute('src', `/api/files/${closed.photos[0]!.id}?size=thumbnail`);
+  await expect(page.getByRole('link', { name: 'Foto 1 del día' })).toHaveAttribute('href', `/api/files/${closed.photos[0]!.id}`);
+  await expect(page.getByRole('link', { name: 'Descargar foto 1' })).toHaveAttribute('href', `/api/files/${closed.photos[0]!.id}?download=true`);
   await expect(page.getByRole('link', { name: 'Seguir escribiendo' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Agregar nota aclaratoria' }).filter({ visible: true }).click();
   const sheet = page.getByRole('dialog');
