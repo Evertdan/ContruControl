@@ -200,7 +200,7 @@ Los roles se detallan en [07](07-permisos-y-seguridad.md). `CRUD` significa `GET
 | Ruta | Uso |
 | --- | --- |
 | `CRUD /api/suppliers` | Proveedores. Filtros `q`, `category`, `balance` (`all`, `owed`) y `order` (`name`, `balance`); compras y saldo solo para quien ve costos. El detalle trae sus últimos pedidos y el mensaje para pedir precios. `/archive` y `/unarchive`, solo Admin |
-| `CRUD /api/products` | Productos por proveedor, con `supplier_id` y `q`. La lista trae la fecha y la variación del último precio, y el detalle, su historial. `is_fuel`, opcional, marca el combustible: al crear vale `false` y al editar, sin él, no cambia |
+| `CRUD /api/products` | Productos por proveedor, con `supplier_id` y `q`. La lista trae la fecha (`priced_on`) y la variación del último precio; el detalle, la fecha y su historial. `is_fuel`, opcional, marca el combustible: al crear vale `false` y al editar, sin él, no cambia |
 | `POST /api/products/:id/prices` | Nuevo precio. Uno menor que el actual lo guarda solo un gerente o un Admin; a los demás responde `FORBIDDEN` con `fields.price_cents` |
 | `GET /api/materials/:id/prices` | Comparar proveedores, del más barato al más caro. `GET /api/materials?offers=true` trae la misma comparación de cada material de la lista |
 | `CRUD /api/purchase-orders` | Pedidos. Nacen en borrador, sin folio. Cada renglón congela el precio capturado o, si no se manda, el del catálogo; para una obra lleva `budget_category_id`. La lista se filtra con `status` (`all`, `draft`, `pending_approval`, `to_receive`, `received`), `project_id`, `supplier_id` y `q` |

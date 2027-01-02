@@ -74,3 +74,25 @@ test('who lost the access to the company goes to choose another', async ({ page 
   await page.goto('/inicio');
   await expect(page).toHaveURL('/empresas');
 });
+
+for (const [path, role, title, back, place] of [
+  ['/finanzas/cobro', 'accountant', 'Por cobrar', '/finanzas', 'Finanzas'], ['/finanzas/pagar', 'accountant', 'Por pagar', '/finanzas', 'Finanzas'], ['/finanzas/movimientos', 'accountant', 'Movimientos', '/finanzas', 'Finanzas'], ['/finanzas', 'resident', 'Mis gastos', '/inicio', 'Más'],
+] as const) {
+  test(`on a phone, «${title}» keeps the bar and its way back`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a desktop always has its bar');
+    await page.route('**/api/me', (route) => route.fulfill({ json: member(role) }));
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Regresar' })).toHaveAttribute('href', back);
+    await expect(main(page).getByRole('link', { name: place })).toHaveAttribute('aria-current', 'page');
+    await accessible(page);
+  });
+}
+
+test('on a phone, a screen with its own action still has no bar', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'a desktop always has its bar');
+  await page.route('**/api/me', (route) => route.fulfill({ json: member('accountant') }));
+  await page.goto('/finanzas/gasto');
+  await expect(page.getByRole('link', { name: 'Regresar' })).toBeVisible();
+  await expect(main(page)).toHaveCount(0);
+});

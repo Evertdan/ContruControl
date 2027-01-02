@@ -41,7 +41,7 @@ export async function createProduct(person: AuthContext, input: unknown, db: Dat
   return withOrganization(db, person.organizationId, async (tx) => {
     const supplier = await findRecord(tx, suppliers, asked.supplier_id);
     if (asked.material_id) await findRecord(tx, materials, asked.material_id);
-    return createRecord(tx, products, person, id, { ...asked, current_price_cents: price_cents }, `Agregó ${asked.name} de ${supplier.name}.`, {
+    const { created } = await createRecord(tx, products, person, id, { ...asked, current_price_cents: price_cents }, `Agregó ${asked.name} de ${supplier.name}.`, {
       value: String(price_cents),
       read: async () => String(await firstPrice(tx, id)),
       attach: async (record) => record,
@@ -51,6 +51,8 @@ export async function createProduct(person: AuthContext, input: unknown, db: Dat
         await addPrice(tx, person, randomUUID(), id, price_cents);
       },
     });
+    // Again, because its first price is saved after it.
+    return { record: await findRecord(tx, products, id), created };
   });
 }
 

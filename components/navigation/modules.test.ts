@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { roles } from '@/core/shared/permissions';
-import { currentPlace, currentTab, menu, quickActions, sideBar, tabs } from './modules';
+import { currentPlace, currentTab, keepsBar, menu, quickActions, sideBar, tabs } from './modules';
 
 const labels = (list: { label: string }[]) => list.map(({ label }) => label);
 
@@ -43,4 +43,9 @@ test('the phone bar marks "Más" for what is only in the menu', () => {
   expect(currentTab('admin', '/personal/lista')).toBe('/menu');
   expect(currentTab('admin', '/menu')).toBe('/menu');
   expect(currentTab('admin', '/componentes')).toBeUndefined();
+});
+
+test('only the lists of Finanzas keep the phone bar inside another screen', () => {
+  for (const path of ['/finanzas', '/finanzas/cobro', '/finanzas/pagar', '/finanzas/movimientos']) expect(keepsBar(path), path).toBe(true);
+  for (const path of ['/finanzas/gasto', '/finanzas/cobro/123', '/finanzas/cobro/nueva', '/pedidos/nuevo']) expect(keepsBar(path), path).toBe(false);
 });

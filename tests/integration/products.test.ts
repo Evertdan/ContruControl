@@ -49,8 +49,10 @@ const list = async (query = '') => (await answerOf(GET(request('GET', undefined,
 
 test('each price keeps its date, its author and how much it moved', async () => {
   const id = randomUUID();
-  expect((await create({ id })).status).toBe(201);
-  expect((await create({ id })).status).toBe(200);
+  const first = await create({ id });
+  const again = await create({ id });
+  expect([first.status, again.status, again.body]).toEqual([201, 200, first.body]);
+  expect(first.body.priced_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   expect((await create({ id, price_cents: 1_00 })).status).toBe(409);
   expect(await list()).toMatchObject([{ supplier: 'Materiales del Centro', current_price_cents: 170_00, change_cents: null }]);
   const { userId } = await as('resident');

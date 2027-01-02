@@ -63,6 +63,10 @@ export function currentPlace(places: Destination[], pathname: string): string | 
   return inside.toSorted((a, b) => b.href.length - a.href.length)[0]?.href;
 }
 
+/** The lists of Finanzas are inside another screen and keep the phone bar, as in the design. For a resident, `/finanzas` is one of them. */
+const listsWithBar = ['/finanzas', '/finanzas/cobro', '/finanzas/pagar', '/finanzas/movimientos'];
+export const keepsBar = (pathname: string) => listsWithBar.includes(pathname);
+
 /** The place of the phone bar to mark. What is not in the bar was reached from "Más". */
 export function currentTab(role: Role, pathname: string): string | undefined {
   const place = currentPlace([...tabs(role), ...menu(role)], pathname);

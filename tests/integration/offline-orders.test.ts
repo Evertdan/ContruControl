@@ -63,6 +63,16 @@ const synchronize = () => new Promise<void>((resolve, reject) => {
 const draft = (fields: Partial<OrderDraft> = {}): OrderDraft => ({ id: randomUUID(), supplier_id: supplier, location_id: site, required_date: '2026-01-30', notes: null, items: [{ id: randomUUID(), product_id: cement, budget_category_id: part, quantity: '50' }], ...fields });
 const saved = () => run(sql`select id, notes, status, version, subtotal_cents::int as subtotal from purchase_orders order by created_at`);
 
+test('the phone keeps the day of the last price, in the time of the company', async () => {
+  // It has no history yet: the phone gets the product all the same.
+  expect(await listRecords(store, 'product')).toMatchObject([{ id: cement, priced_on: null }]);
+  await run(sql`update organizations set timezone = 'America/Mexico_City' where id = ${company.id}`);
+  for (const [at, cents] of [['2026-01-10T18:00:00Z', 170_00], ['2026-01-19T03:00:00Z', 185_00]] as const) await add('product_prices', { product_id: cement, price_cents: cents, created_at: at });
+  await store.write(['meta'], async (stores) => { stores('meta').delete('cursor'); });
+  await synchronize();
+  expect(await listRecords(store, 'product')).toMatchObject([{ id: cement, current_price_cents: 185_00, priced_on: '2026-01-18' }]);
+});
+
 test('a draft captured without a signal arrives once, with the price of the catalog', async () => {
   expect((await listRecords<{ id: string }>(store, 'product')).map(({ id }) => id)).toEqual([cement]);
   expect([(await listRecords(store, 'supplier')).length, (await listRecords<{ id: string }>(store, 'place')).map(({ id }) => id)]).toEqual([1, [site]]);

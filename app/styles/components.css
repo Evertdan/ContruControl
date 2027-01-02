@@ -284,7 +284,7 @@ textarea.cc-control { height: auto; resize: vertical; }
 .cc-footer .cc-row { gap: var(--cc-space-3); }
 .cc-footer .cc-row > .cc-btn--primary { flex: 1; }
 .cc-appbar > .cc-appbar__back { flex: none; margin-left: calc(var(--cc-space-3) * -1); }
-@media (max-width: 1023px) { .cc-shell--inner :is(.cc-tabbar, .cc-appbar > a, .cc-account) { display: none; } }
+@media (max-width: 1023px) { .cc-shell--inner:not(.cc-shell--list) .cc-tabbar, .cc-shell--inner :is(.cc-appbar > a, .cc-account) { display: none; } }
 .cc-side, .cc-shell__title, .cc-appbar .cc-appbar__desktop { display: none; }
 
 @media (min-width: 1024px) {

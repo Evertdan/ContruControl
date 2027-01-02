@@ -4,7 +4,7 @@ import { legible as violations } from './legible';
 const uuid = (kind: number, last: number) => `${kind}0000000-0000-4000-8000-00000000000${last}`;
 const [garcia, stopped] = [{ id: uuid(3, 1), name: 'Casa García', status: 'active' }, { id: uuid(3, 2), name: 'Local Centro', status: 'suspended' }];
 const place = (last: number, name: string, project_id: string | null) => ({ id: uuid(4, last), name, kind: project_id ? 'project' : 'warehouse', project_id, version: 1, archived_at: null });
-const product = (last: number, name: string, unit: string, current_price_cents: number, supplier = 1) => ({ id: uuid(6, last), supplier_id: uuid(5, supplier), name, unit, current_price_cents, version: 1, archived_at: null });
+const product = (last: number, name: string, unit: string, current_price_cents: number, supplier = 1, more: { priced_on?: string } = {}) => ({ id: uuid(6, last), supplier_id: uuid(5, supplier), name, unit, current_price_cents, version: 1, archived_at: null, ...more });
 const budget = { id: garcia.id, categories: [{ id: uuid(7, 1), name: 'Obra negra' }, { id: uuid(7, 2), name: 'Acabados' }], items: [] };
 const saved = { id: uuid(8, 1), version: 2, status: 'draft', supplier_id: uuid(5, 1), location_id: uuid(4, 2), required_date: '2026-01-30', notes: 'Antes de las 10', items: [{ id: uuid(9, 1), product_id: uuid(6, 1), budget_category_id: null, quantity: '20', unit_price_cents: 180_00 }] };
 type Sent = { id: string; version?: number; items: { quantity: string; unit_price_cents: number; budget_category_id: string | null }[] };
@@ -171,6 +171,20 @@ test('the panel adds a material with its quantity, price and part, and says the 
   await expect(page.getByLabel('Precio', { exact: true })).toHaveValue('95');
   await expect(page.getByLabel('Partida')).toHaveValue(uuid(7, 2));
   await expect(page.getByRole('region', { name: 'Total' }).getByText('$4,408.00')).toBeVisible();
+});
+
+test('the panel says the day of the last price, also without a signal', async ({ page }) => {
+  const phone = await open(page, `/pedidos/nuevo?proveedor=${uuid(5, 1)}`, { extra: [['product', product(4, 'Varilla 3/8', 'pza', 95_00, 1, { priced_on: '2026-01-18' })]] });
+  await expect(page.getByRole('button', { name: 'Agregar material' })).toBeEnabled();
+  phone.isOffline = true;
+  await page.getByRole('button', { name: 'Agregar material' }).click();
+  const material = panel(page).getByLabel('Material', { exact: true });
+  await material.selectOption('Varilla 3/8, pza');
+  await expect(panel(page).getByText('Último precio de Materiales del Centro: $95.00, del 18 ene 2026.')).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // What this phone downloaded before the day came with it.
+  await material.selectOption('Cemento gris, bulto');
+  await expect(panel(page).getByText('Último precio de Materiales del Centro: $185.00.')).toBeVisible();
 });
 
 test('the form follows the design and nothing covers or overflows with long names', async ({ page, isMobile }) => {
