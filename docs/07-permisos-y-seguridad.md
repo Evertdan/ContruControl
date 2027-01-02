@@ -53,6 +53,7 @@ La matriz cambia cuatro permisos frente a los documentos:
 - **Aprobar.** Nadie aprueba lo propio, excepto el Admin. Un gerente corrige y autoriza el pedido de un residente, pero si lo aumenta, lo autoriza un Admin. Tampoco se evita la autorización con un producto recién registrado por quien pide.
 - **Actividad.** Cada quien ve solo eventos de registros que puede consultar.
 - **Pagar el plan.** Contratar, cancelar y ver los pagos es solo del Admin, y funciona también en solo lectura. El gerente ve el plan y su uso.
+- **Capturas que llegan después del plan.** Lo capturado sin señal antes de que terminara el plan se acepta hasta 30 días después. Lo que llega más tarde queda en el teléfono, en Pendientes, y la persona lo envía de nuevo cuando la empresa tiene plan.
 
 ## Implementación
 

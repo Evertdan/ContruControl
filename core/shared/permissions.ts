@@ -127,9 +127,11 @@ export function refuseReadOnly({ readOnlySince, isBeingErased, canHire }: Pick<P
   if (isBeingErased) throw new AppError('SUBSCRIPTION_READ_ONLY', 'El borrado de los datos de esta empresa ya empezó. Ya no se puede agregar ni cambiar nada.');
   if (readOnlySince) throw new AppError('SUBSCRIPTION_READ_ONLY', `Tu plan terminó. Puedes consultar y exportar; para capturar se necesita un plan activo${canHire ? '. Un Admin puede verlo en Ajustes, en Plan y pago.' : ', y todavía no se puede contratar desde la app.'}`);
 }
-/** The person as they were when they captured something: what was captured before the plan ended is accepted. */
-export const asOf = <One extends Person>(person: One, capturedAt: string | null | undefined): One =>
-  person.readOnlySince && !person.isBeingErased && capturedAt && Date.parse(capturedAt) < Date.parse(person.readOnlySince) ? { ...person, readOnlySince: undefined } : person;
+/** The clock of a phone can be wrong, so what it says it captured before is not accepted for ever. */
+const lateDays = 30;
+/** The person as they were when they captured something: what was captured before the plan ended is accepted, if it arrives within those days. */
+export const asOf = <One extends Person>(person: One, capturedAt: string | null | undefined, now: Date): One =>
+  person.readOnlySince && !person.isBeingErased && capturedAt && Date.parse(capturedAt) < Date.parse(person.readOnlySince) && now.getTime() <= Date.parse(person.readOnlySince) + lateDays * 86_400_000 ? { ...person, readOnlySince: undefined } : person;
 
 /** The scope of an action for this person; the query must turn it into a filter. */
 export function authorize(person: Pick<Person, 'role' | 'readOnlySince' | 'isBeingErased' | 'canHire'>, action: Action): Scope {

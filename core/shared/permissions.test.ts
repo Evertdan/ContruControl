@@ -165,9 +165,17 @@ test('without a plan everything can be read and nothing changed', () => {
   expect(() => authorize({ ...ended, canHire: true }, 'project.create')).toThrow(/plan activo\. Un Admin puede verlo en Ajustes, en Plan y pago\.$/);
   expect([reaches(ended, 'expense.read', { projectId: 'p', createdBy: 'u' }), reaches(ended, 'expense.approve', { projectId: 'p', createdBy: 'u' })]).toEqual([true, false]);
   expect(() => authorize({ ...ended, role: 'accountant' }, 'project.create')).toThrow('Tu rol');
-  expect([asOf(ended, '2026-01-30T12:00:00-06:00').readOnlySince, asOf(ended, '2026-01-31T00:00:00Z').readOnlySince, asOf(ended, undefined).readOnlySince]).toEqual([undefined, ended.readOnlySince, ended.readOnlySince]);
+  const now = new Date('2026-02-01T00:00:00Z');
+  expect([asOf(ended, '2026-01-30T12:00:00-06:00', now).readOnlySince, asOf(ended, '2026-01-31T00:00:00Z', now).readOnlySince, asOf(ended, undefined, now).readOnlySince]).toEqual([undefined, ended.readOnlySince, ended.readOnlySince]);
   // Once its data is being erased, not even what was captured before.
   const erased = { ...ended, isBeingErased: true };
-  expect(asOf(erased, '2026-01-30T12:00:00-06:00')).toBe(erased);
+  expect(asOf(erased, '2026-01-30T12:00:00-06:00', now)).toBe(erased);
   expect(() => authorize(erased, 'project.create')).toThrow('El borrado de los datos de esta empresa ya empezó');
+});
+
+test('what was captured without a signal before the plan ended is accepted for 30 days', () => {
+  const ended = { role: 'admin' as const, projectIds: ['p'], userId: 'u', readOnlySince: '2026-01-31T00:00:00Z' };
+  const at = (now: string, captured = '2026-01-30T12:00:00-06:00') => asOf(ended, captured, new Date(now)).readOnlySince;
+  expect([at('2026-01-31T00:00:00Z'), at('2026-03-02T00:00:00Z'), at('2026-03-02T00:00:01Z')]).toEqual([undefined, undefined, ended.readOnlySince]);
+  expect(at('2026-02-01T00:00:00Z', '2026-02-01T00:00:00Z')).toBe(ended.readOnlySince);
 });

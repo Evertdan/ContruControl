@@ -98,7 +98,7 @@ export async function requestUpload({ db, storage }: Services, who: AuthContext,
     // One that was already registered can finish, whatever happened to the plan since. Adding it to a record is a new change.
     const record = movementId ?? logId ?? projectId ?? estimateId ?? materialId ?? assetId ?? equipmentId ?? eventId ?? receptionId;
     const isGoingOn = !who.isBeingErased && !isNew && (!record || (await isLinked(tx, id, record)));
-    const person = isGoingOn ? { ...who, readOnlySince: undefined } : asOf(who, capturedAt);
+    const person = isGoingOn ? { ...who, readOnlySince: undefined } : asOf(who, capturedAt, new Date());
     refuseReadOnly(person);
     if (isNew && recent >= uploadsPerHour) throw new AppError('RATE_LIMITED', 'Subiste muchos archivos en poco tiempo. Continúa en unos minutos.');
     const saved = (await isSameFile(tx, asked)) && (await findFile(tx, id));

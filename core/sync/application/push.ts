@@ -125,7 +125,7 @@ export async function push(person: AuthContext, input: unknown, db: Database = d
     if (!read.success || !Object.hasOwn(operations, read.data.type)) result = { id: one.id, ...refused(new AppError('VALIDATION_FAILED', 'No pudimos leer esta captura. Actualiza la app.')) };
     else {
       try {
-        result = (await isReady(person, read.data.depends_on, results, db)) ? await run(asOf(person, read.data.created_at), device_id, read.data, db) : { id: one.id, status: 'blocked' };
+        result = (await isReady(person, read.data.depends_on, results, db)) ? await run(asOf(person, read.data.created_at, new Date()), device_id, read.data, db) : { id: one.id, status: 'blocked' };
       } catch (error) {
         if (!(error instanceof AppError)) reportError(error);
         result = { id: one.id, status: 'retry' };
