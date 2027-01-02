@@ -60,6 +60,17 @@ export function renewalOf(account: Account & { hired_total_cents: number | null 
   const isAccepted = accepted?.first_charge_at && todayIn(timezone, new Date(accepted.first_charge_at)) === day && (total_cents ?? accepted.total_cents) === accepted.total_cents && daysFrom(new Date(accepted.at)) < promisedDays;
   return { plan: plan as PlanId, total_cents, day, isLate: !isAccepted && daysFrom(now) < promisedDays, ...(isAccepted && { acceptedBy: accepted.user_id }) };
 }
+/**
+ * When the charge must come so that an email sent now gives the promised days: at the same hour, later. Nothing if it is about to come,
+ * because the provider could charge it while it is being moved, and would charge again at `to`; nor if the plan was resumed with less days.
+ */
+export function postponedTo(charge: string, { timezone, resumedAt, now }: { timezone: string; resumedAt?: string; now: Date }): string | undefined {
+  const daysTo = (from: Date, to: number) => daysBetween(todayIn(timezone, from), todayIn(timezone, new Date(to)));
+  let to = Date.parse(charge);
+  if (to - now.getTime() < HOUR / 30 || (resumedAt && daysTo(new Date(resumedAt), to) < promisedDays)) return undefined;
+  while (daysTo(now, to) < promisedDays) to += 24 * HOUR; // a day can have 25 hours
+  return new Date(to).toISOString();
+}
 /** Whether the charge would come before the one that the person read. Later is not a problem. */
 export const isSooner = (charge: string | null, read: string | null): boolean => read !== null && (charge === null || Date.parse(charge) < Date.parse(read));
 export const consentDay = (charge: string | null, timezone: string, now: Date): string => todayIn(timezone, charge ? new Date(charge) : now);

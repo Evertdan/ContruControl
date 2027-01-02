@@ -101,6 +101,12 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
     },
     cancel: async (id, when) => void (await (when === 'now' ? must('DELETE', at('subscriptions', id)) : must('POST', at('subscriptions', id), { cancel_at_period_end: 'true' }))),
     resume: async (id) => void (await must('POST', at('subscriptions', id), { cancel_at_period_end: 'false' })),
+    // https://docs.stripe.com/billing/subscriptions/billing-cycle#changing, read on 1 January 2027: the charge and its cycle move to the end
+    // of this trial, and without prorations the days between are free. Meanwhile it is `trialing`, as when it is hired during the trial.
+    async postpone(id, from, to) {
+      const [before, after] = [from, to].map((moment) => Math.floor(Date.parse(moment) / 1000));
+      await must('POST', at('subscriptions', id), { trial_end: after!, proration_behavior: 'none' }, `postpone:${id}:${before}:${after}`);
+    },
     async payLink(id) {
       const found = await find(id);
       let invoice = found?.latest_invoice;

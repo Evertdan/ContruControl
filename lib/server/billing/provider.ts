@@ -26,6 +26,8 @@ export type BillingProvider = {
   dropCheckout(id: string): Promise<string | null>;
   cancel(subscriptionId: string, when: 'period_end' | 'now'): Promise<void>;
   resume(subscriptionId: string): Promise<void>;
+  /** The next charge comes at `to` and not at `from`, and the later ones follow it. Nothing is charged now, nor for the days between. */
+  postpone(subscriptionId: string, from: string, to: string): Promise<void>;
   /** Where to pay what is owed, or null if nothing is. */
   payLink(subscriptionId: string): Promise<string | null>;
   read(subscriptionId: string): Promise<RemoteSubscription | null>;
