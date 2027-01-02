@@ -1,4 +1,6 @@
 'use client';
+import { useState } from 'react';
+import { useClosing } from '@/components/navigation/closing';
 import { useMember } from '@/components/navigation/member';
 import { Screen } from '@/components/navigation/screen';
 import { Alert } from '@/components/ui/alert';
@@ -9,6 +11,7 @@ import { useLoad } from '@/components/use-load';
 import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { SettingsTabs } from '../tabs';
+import { ChangePlan } from './change-plan';
 import { Payments } from './payments';
 import { address, isOwed, monthly, offerOf, type Subscription, useDay } from './subscription';
 
@@ -49,7 +52,12 @@ const used = (count: number, limit: number | null) => (limit === null ? `${count
 /** What the company has, how much of it is used, and the plans that there are. */
 export function Plan() {
   const isAdmin = Boolean(permissions['organization.close'][useMember().organization.role]);
-  const { status, data: one, reload } = useLoad<Subscription>(address);
+  const { status, data, reload } = useLoad<Subscription>(address);
+  // What a change answered, until something newer is loaded.
+  const [told, setTold] = useState<{ over: Subscription; now: Subscription }>();
+  const one = told && told.over === data ? told.now : data;
+  const isErasing = Boolean(useClosing().closing?.has_started);
+  const change = { onDone: (now: Subscription) => setTold(data && { over: data, now }), onReload: reload };
   return (
     <Screen title="Plan y pago" back="/ajustes" needs="organization.read">
       <SettingsTabs />
@@ -57,7 +65,9 @@ export function Plan() {
       {status !== undefined && !one && <LoadProblem status={status} title="No pudimos cargar tu plan" onRetry={reload} />}
       {one && (
         <>
+          {told?.now === one && one.status === 'active' && <Alert tone="success">Tu plan sigue activo.</Alert>}
           <Situation one={one} />
+          {one.can_pay && isAdmin && !one.closes_at && one.is_hired && one.status === 'cancelled' && !one.read_only_since && <ChangePlan one={one} kind="keep" {...change} />}
           {one.is_hired && <Hired one={one} />}
           <section className="cc-card cc-section" aria-labelledby="usage">
             <h2 id="usage">Lo que usas</h2>
@@ -87,6 +97,8 @@ export function Plan() {
           </ul>
           <p className="cc-note">Todavía no se puede contratar desde la app.</p>
           {isAdmin && <Payments />}
+          {one.can_pay && isAdmin && !isErasing && one.is_hired && one.status !== 'cancelled' && <div className="cc-row"><ChangePlan one={one} kind="cancel" {...change} /></div>}
+          {one.is_hired && !one.can_pay && isAdmin && <p className="cc-note">Por ahora tampoco se puede pagar ni cancelar tu plan desde la app.</p>}
         </>
       )}
     </Screen>

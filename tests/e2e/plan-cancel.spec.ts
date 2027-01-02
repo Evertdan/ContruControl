@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test';
+import { givesFocusBack, legible } from './legible';
+import { active, cancel, cancelled, enter, owed, refusal, stopped } from './plan';
+
+test('cancelling says until when, is asked once and can be taken back', async ({ page }) => {
+  await enter(page, active);
+  const methods: string[] = [];
+  await page.route(cancel, async (route) => { methods.push(route.request().method()); await new Promise((done) => setTimeout(done, 300)); await route.fulfill({ json: route.request().method() === 'POST' ? cancelled : active }); });
+  const opener = page.getByRole('button', { name: 'Cancelar plan' });
+  await givesFocusBack(page, opener);
+  await opener.click();
+  const dialog = page.getByRole('dialog', { name: 'Cancelar plan' });
+  await expect(dialog).toContainText('Ya no habrá más cobros. Conservas el acceso hasta el 19 ene 2030. Después puedes consultar y descargar, pero no capturar.');
+  expect(await legible(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  expect(methods).toEqual([]);
+  await opener.click();
+  await dialog.getByRole('button', { name: 'Cancelar plan' }).dblclick();
+  await expect(page.getByText(/Tu plan está cancelado: ya no habrá más cobros\. Sigue activo hasta el 19 ene 2030/)).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(opener).toHaveCount(0);
+  expect(methods).toEqual(['POST']);
+  expect(await legible(page)).toEqual([]);
+
+  await page.getByRole('button', { name: 'Conservar mi plan' }).click();
+  const keep = page.getByRole('dialog', { name: 'Conservar mi plan' });
+  await expect(keep).toContainText('Tu plan sigue después del 19 ene 2030 y se vuelve a cobrar cada mes: $1,390.84, IVA incluido. El próximo cobro será ese día.');
+  await keep.getByRole('button', { name: 'Conservar mi plan' }).click();
+  await expect(page.getByText('Tu plan sigue activo.')).toBeVisible();
+  expect(methods).toEqual(['POST', 'DELETE']);
+});
+
+test('with a debt it says that the plan ends at once', async ({ page }) => {
+  for (const state of [owed, stopped]) {
+    await enter(page, state);
+    await page.getByRole('button', { name: 'Cancelar plan' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Como hay un cobro pendiente, tu plan termina en este momento y no se intenta cobrar otra vez.');
+    await expect(page.getByRole('dialog')).not.toContainText('hasta el');
+  }
+});
+
+test('a refusal and a lost connection say that nothing changed yet', async ({ page }) => {
+  const server = await enter(page, cancelled);
+  await page.route(cancel, (route) => route.abort());
+  const opener = page.getByRole('button', { name: 'Conservar mi plan' });
+  await opener.click();
+  const dialog = page.getByRole('dialog');
+  const confirm = dialog.getByRole('button', { name: 'Conservar mi plan' });
+  await page.context().setOffline(true);
+  await confirm.click();
+  await expect(dialog.getByText('Sin conexión. Conéctate a internet e intenta de nuevo.')).toBeVisible();
+  await page.context().setOffline(false);
+  await page.route(cancel, (route) => route.fulfill(refusal(409, 'INVALID_TRANSITION', 'Tu plan ya terminó. Puedes contratarlo de nuevo.')));
+  await confirm.click();
+  await expect(dialog.getByText('Tu plan ya terminó. Puedes contratarlo de nuevo.')).toBeVisible();
+  server.now = { ...cancelled, is_hired: false, read_only_since: '2026-12-20T18:00:00Z', first_charge_at: null };
+  await dialog.getByRole('button', { name: 'Ver los datos actuales' }).click();
+  await expect(page.getByText(/Tu plan terminó\. Tu empresa está en solo lectura/)).toBeVisible();
+  await expect(opener).toHaveCount(0);
+});
+
+test('only the cancelling is left while the account closes, and nothing for a manager', async ({ page }) => {
+  const closes_at = '2030-02-01T18:00:00Z';
+  await enter(page, { ...active, closes_at });
+  await expect(page.getByRole('button', { name: 'Cancelar plan' })).toBeVisible();
+  await enter(page, { ...cancelled, closes_at });
+  await expect(page.getByText(/Tu plan está cancelado/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Conservar mi plan' })).toHaveCount(0);
+  await enter(page, active, { role: 'manager' });
+  await expect(page.getByRole('region', { name: 'Plan Constructora' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancelar plan' })).toHaveCount(0);
+});
