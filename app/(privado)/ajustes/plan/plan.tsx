@@ -15,12 +15,12 @@ import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { useIsWide } from '../../inventario/place-picker';
 import { SettingsTabs } from '../tabs';
-import { Ready, Waiting } from './back';
+import { Left, Ready, Waiting } from './back';
 import { ChangePlan } from './change-plan';
 import { Hire, PayOwed, whyNot } from './hire';
 import { forgetPaying, wentToPay } from './leave';
 import { Payments } from './payments';
-import { address, isOwed, monthly, offerOf, type Subscription, useDay } from './subscription';
+import { address, isOwed, monthly, offerOf, sizeOf, type Subscription, useDay } from './subscription';
 
 const days = (left: number) => (left === 0 ? 'Tu prueba termina hoy.' : left === 1 ? 'Te queda 1 día de prueba.' : `Te quedan ${left} días de prueba.`);
 
@@ -57,32 +57,36 @@ function Hired({ one }: { one: Subscription }) {
 
 const used = (count: number, limit: number | null) => (limit === null ? `${count}, sin límite` : `${count} de ${limit}`);
 /** What the company has, how much of it is used, and the plans that there are. */
-export function Plan({ isBack }: { isBack: boolean }) {
+export function Plan({ isBack, hasLeft }: { isBack: boolean; hasLeft: boolean }) {
   const isAdmin = Boolean(permissions['organization.close'][useMember().organization.role]);
   const { status, data, reload } = useLoad<Subscription>(address);
-  // What a change answered, until something newer is loaded.
-  const [told, setTold] = useState<{ over: Subscription; now: Subscription }>();
+  // What a change answered or the provider said, until something newer is loaded.
+  const [told, setTold] = useState<{ over: Subscription; now: Subscription; isChange: boolean }>();
   const one = told && told.over === data ? told.now : data;
   const isErasing = Boolean(useClosing().closing?.has_started);
   const isWide = useIsWide();
   const [chosen, setChosen] = useState<string>();
-  const [wasPaying] = useState(wentToPay);
-  useEffect(forgetPaying, []);
+  const [wasPaying] = useState(() => hasLeft || wentToPay());
+  useEffect(() => {
+    forgetPaying();
+    if (hasLeft) window.history.replaceState(null, '', '/ajustes/plan'); // it is said once
+  }, [hasLeft]);
   const why = one && whyNot(one);
   const canHire = isAdmin && one && !why;
   const offer = canHire ? one.plans.find(({ id }) => id === chosen) : undefined;
-  const change = { onDone: (now: Subscription) => setTold(data && { over: data, now }), onReload: reload };
+  const tell = (isChange: boolean) => (now: Subscription) => setTold(data && { over: data, now, isChange });
+  const change = { onDone: tell(true), onReload: reload };
   const isNews = isBack && isAdmin && one && (one.is_hired ? one.status === 'active' : one.can_pay);
   return (
     <Screen title="Plan y pago" back="/ajustes" needs="organization.read">
       <SettingsTabs />
       {status === undefined && !one && <LoadingList label="Cargando tu plan" />}
       {status !== undefined && !one && <LoadProblem status={status} title="No pudimos cargar tu plan" onRetry={reload} />}
-      {isNews && (one.is_hired ? <Ready one={one} /> : <Waiting one={one} onLook={reload} />)}
+      {isNews && (one.is_hired ? <Ready one={one} /> : <Waiting one={one} onLook={reload} onTold={tell(false)} />)}
       {one && !isNews && (
         <>
-          {wasPaying && (!one.is_hired || isOwed(one)) && <Alert tone="info">Saliste de la página de pago y todavía no hay una confirmación. Si no terminaste, puedes intentarlo de nuevo. Si ya pagaste, espera unos minutos y vuelve a abrir esta pantalla.</Alert>}
-          {told?.now === one && one.status === 'active' && <Alert tone="success">Tu plan sigue activo.</Alert>}
+          {wasPaying && isAdmin && one.can_pay && (!one.is_hired || isOwed(one)) && <Left onTold={tell(false)} />}
+          {told?.now === one && told.isChange && one.status === 'active' && <Alert tone="success">Tu plan sigue activo.</Alert>}
           <Situation one={one} />
           {one.can_pay && isAdmin && !one.closes_at && isOwed(one) && one.first_charge_at && <PayOwed one={one} onReload={reload} />}
           {one.can_pay && isAdmin && !one.closes_at && one.is_hired && one.status === 'cancelled' && !one.read_only_since && <ChangePlan one={one} kind="keep" {...change} />}
@@ -108,7 +112,7 @@ export function Plan({ isBack }: { isBack: boolean }) {
                   </div>
                   <p><strong>{money(price_cents).replace(/\.00$/, '')}</strong> al mes + IVA</p>
                   <p>{about}</p>
-                  <p className="cc-note">Hasta {users} personas y {projects === null ? 'obras sin límite' : `${projects} obras activas`}.</p>
+                  <p className="cc-note">Hasta {sizeOf({ users, projects })}.</p>
                   {canHire && (isWide
                     ? <Button variant={isTrial ? 'primary' : 'secondary'} aria-haspopup="dialog" onClick={() => setChosen(id)}>Elegir {name}</Button>
                     : <Link className={`cc-btn cc-btn--${isTrial ? 'primary' : 'secondary'}`} href={`/ajustes/plan/contratar?plan=${id}`}>Elegir {name}</Link>)}

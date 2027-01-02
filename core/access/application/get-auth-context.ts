@@ -3,6 +3,7 @@ import { AppError } from '@/core/shared/errors';
 import type { Person } from '@/core/shared/permissions';
 import { findMembership, findStanding } from '@/db/access';
 import { database, type Database } from '@/db/client';
+import { billingProvider } from '@/lib/server/billing';
 import { identify } from '@/lib/server/log';
 
 /** What the session says: who is asking and in which company. It never says the role. */
@@ -24,5 +25,6 @@ export async function getAuthContext(identity: Identity | null, db: Database = d
   if (member?.status === 'revoked') throw new AppError('MEMBERSHIP_REVOKED', 'Tu acceso a esta empresa terminó.');
   if (member?.status !== 'active') throw new AppError('FORBIDDEN', 'No tienes acceso a esta empresa.');
   const { erasing_since: erasingSince } = standing;
-  return { userId, organizationId, ...(sessionId && { sessionId }), memberId: member.id, role: member.role, projectIds: member.projectIds, readOnlySince: erasingSince ?? readOnlySince(member.subscription, new Date()), ...(erasingSince && { isBeingErased: true }) };
+  const since = erasingSince ?? readOnlySince(member.subscription, new Date());
+  return { userId, organizationId, ...(sessionId && { sessionId }), memberId: member.id, role: member.role, projectIds: member.projectIds, readOnlySince: since, ...(erasingSince && { isBeingErased: true }), ...(since && billingProvider() && { canHire: true }) };
 }

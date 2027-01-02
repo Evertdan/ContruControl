@@ -8,10 +8,11 @@ import { useSend } from '@/components/use-send';
 import { money } from '../../finanzas/movement-status';
 import { useLeave } from './leave';
 import { isRefused, Refused } from './refused';
-import { address, type Offer, type Subscription, useDay } from './subscription';
+import { address, type Offer, sizeOf, type Subscription, useDay } from './subscription';
 
 const checkout = `${address}/checkout`;
 type Props = { one: Subscription; offer: Offer; /** Where the action goes on a phone. */ footer?: HTMLElement | null; cancel: ReactNode; onReload: () => void };
+const isLess = (next: number | null, now: number | null) => next !== null && (now === null || next < now);
 /** How much, since when and what is accepted. The card is only asked for by the provider, on its own page. */
 export function Hire({ one, offer, footer, cancel, onReload }: Props) {
   const { busy, problem, send, forget } = useSend();
@@ -33,6 +34,7 @@ export function Hire({ one, offer, footer, cancel, onReload }: Props) {
     const answer = await send<{ url: string }>('POST', checkout, { id: next, plan: offer.id, total_cents: offer.total_cents, first_charge_at: one.first_charge_at, accepts_charges: true });
     if (answer) leave(answer.url);
   }
+  const lowers = one.status === 'trialing' && (isLess(offer.users, one.limits.users) || isLess(offer.projects, one.limits.projects));
   const over = [
     offer.users !== null && one.usage.users > offer.users && `${offer.users} personas y tienes ${one.usage.users}`,
     offer.projects !== null && one.usage.projects > offer.projects && `${offer.projects} obras activas y tienes ${one.usage.projects}`,
@@ -47,6 +49,7 @@ export function Hire({ one, offer, footer, cancel, onReload }: Props) {
         <div className="cc-facts__total"><dt>Total al mes</dt><dd>{money(offer.total_cents)}</dd></div>
       </dl>
       <p>{one.first_charge_at ? `Hoy no se cobra nada. El primer cobro se hace el ${dayOf(one.first_charge_at)}. Puedes cancelar antes.` : 'El primer cobro se hace hoy, al terminar el pago.'}</p>
+      {lowers && <Alert tone="warning">Tu prueba incluye {sizeOf(one.limits)}. Al contratar este plan bajan a {sizeOf(offer)} en cuanto se confirme, aunque el primer cobro sea después.</Alert>}
       {over && <Alert tone="warning">Este plan incluye {over}. Lo que ya tienes sigue igual, pero no podrás agregar más.</Alert>}
       <Alert tone="info">Se paga con tarjeta. Sus datos los captura y guarda el procesador de pagos, no ContruControl.</Alert>
       <label className="cc-choice"><input type="checkbox" checked={isAccepted} aria-invalid={isMissing && !isAccepted} aria-describedby={isMissing && !isAccepted ? 'consent-missing' : undefined} onChange={({ target }) => setAccepted(target.checked ? offer.consent_text : undefined)} />{offer.consent_text}</label>

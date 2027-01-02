@@ -67,6 +67,33 @@ test('a full plan refuses another project, and keeps the ones that there are', a
   expect(await move('cancelled')).toBe(200);
 });
 
+test('a full plan says what can be done: with the keys of the provider, hiring one in the trial', async () => {
+  const keys = (key: string) => { vi.stubEnv('BILLING_SECRET_KEY', key); vi.stubEnv('BILLING_WEBHOOK_SECRET', key && 'whsec_x'); vi.stubEnv('DEMO_DATA', key && 'yes'); };
+  const said = async () => (await create()).body.error.message;
+  await add(14);
+  try {
+    expect(await said()).toBe('Tu plan incluye 15 obras activas. Todavía no se puede cambiar de plan desde la app: para agregar otra, termina o suspende una obra.');
+    keys('fake');
+    expect(await said()).toBe('Tu prueba incluye 15 obras activas. Para agregar otra, termina o suspende una obra, o un Admin puede contratar un plan con más en Ajustes, en Plan y pago.');
+    await run(sql`update organizations set closure_requested_at = now() where id = ${company.id}`);
+    expect(await said()).toBe('Tu prueba incluye 15 obras activas. Para agregar otra, termina o suspende una obra. Para contratar un plan con más, primero hay que cancelar el cierre de la cuenta.');
+    await run(sql`update organizations set closure_requested_at = null where id = ${company.id}`);
+    // The plan that is hired still cannot be changed.
+    await run(sql`insert into subscriptions (id, organization_id, created_by, plan, status, provider_subscription_id) values (${randomUUID()}, ${company.id}, 'system', 'builder', 'active', ${`sub_${randomUUID()}`})`);
+    expect(await said()).toBe('Tu plan incluye 15 obras activas. Todavía no se puede cambiar de plan desde la app: para agregar otra, termina o suspende una obra.');
+  } finally { keys(''); }
+});
+
+test('without a plan, what is refused says where to hire one only if it can be done', async () => {
+  const keys = (key: string) => { vi.stubEnv('BILLING_SECRET_KEY', key); vi.stubEnv('BILLING_WEBHOOK_SECRET', key && 'whsec_x'); vi.stubEnv('DEMO_DATA', key && 'yes'); };
+  await run(sql`insert into subscriptions (id, organization_id, created_by, plan, status, trial_ends_at) values (${randomUUID()}, ${company.id}, 'system', 'trial', 'trialing', now() - interval '1 day')`);
+  try {
+    expect(await create()).toMatchObject({ status: 402, body: { error: { message: expect.stringContaining('todavía no se puede contratar desde la app') } } });
+    keys('fake');
+    expect(await create()).toMatchObject({ status: 402, body: { error: { code: 'SUBSCRIPTION_READ_ONLY', message: 'Tu plan terminó. Puedes consultar y exportar; para capturar se necesita un plan activo. Un Admin puede verlo en Ajustes, en Plan y pago.' } } });
+  } finally { keys(''); }
+});
+
 test('two at the same time do not both take the last place', async () => {
   await subscribe('independent');
   await add(2);

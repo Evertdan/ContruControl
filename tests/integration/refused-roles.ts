@@ -221,6 +221,7 @@ export const refused: Record<string, string[]> = {
     'GET settings/subscription/payments',
     'POST settings/subscription/cancel',
     'POST settings/subscription/checkout',
+    'POST settings/subscription/refresh',
     'DELETE settings/subscription/cancel',
     'POST payables/[id]/cancel',
     'POST account/close',

@@ -26,15 +26,17 @@ const refuse = (message: string) => new AppError('INVALID_TRANSITION', message);
 const hired = () => refuse('Ya recibimos tu contratación. Revisa tu plan.');
 const used = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esta solicitud ya se usó. Vuelve a elegir tu plan.');
 const tooMany = createLimit(20, 10 * 60 * 1000);
+/** Apart, so waiting for a confirmation never stops who wants to pay. */
+const tooManyLooks = createLimit(20, 10 * 60 * 1000);
 
 /** Who can end the account can also pay it. That action works without a plan, which is when it is needed most. */
 const allow = (person: AuthContext) => authorize(person, 'organization.close');
-function start(person: AuthContext): BillingProvider {
+function start(person: AuthContext, limit = tooMany): BillingProvider {
   allow(person);
   if (person.isBeingErased) refuseReadOnly(person); // its charges end by themselves
   const provider = billingProvider();
   if (!provider) throw refuse('Todavía no se puede pagar el plan desde la app.');
-  tooMany(person.organizationId);
+  limit(person.organizationId);
   return provider;
 }
 
@@ -110,6 +112,12 @@ const saveCustomerOf = async (provider: BillingProvider, organizationId: string,
   const made = await provider.createCustomer(organizationId);
   return withOrganization(db, organizationId, (tx) => saveCustomer(tx, organizationId, made));
 };
+
+/** Asks the provider for the plan of the company, or for the page that it opened. Only what is saved here says which. */
+export async function refreshPlan(person: AuthContext, db: Database = database()) {
+  await refresh(start(person, tooManyLooks), person.organizationId, person.userId, db);
+  return getSubscription(person, db);
+}
 
 /**
  * Nothing else is charged. What was paid lasts until its end; what is owed ends now, or the provider would keep trying to charge it.

@@ -37,11 +37,13 @@ export const paid: Payments = { items: [{ id: '0c6f2a0e-5f0b-4a53-9a39-0f8d1f6d2
 export const refusal = (status: number, code: string, message: string, fields: Record<string, string> = {}) => ({ status, json: { error: { code, message, fields } } });
 export const checkout = '**/api/settings/subscription/checkout';
 export const cancel = '**/api/settings/subscription/cancel';
-/** `now` can be changed later: it is what the next answer says. */
+export const refresh = '**/api/settings/subscription/refresh';
+/** `now` can be changed later: it is what the next answer says. `asked` counts when the provider was asked. */
 export async function enter(page: Page, first: Subscription, { role = 'admin', path = '/ajustes/plan', payments = { items: [] } as Payments } = {}) {
-  const server = { now: first, looks: 0 };
+  const server = { now: first, looks: 0, asked: 0 };
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], read_only_since: null, timezone: 'America/Mexico_City', limits: {} } } }));
   await page.route('**/api/settings/subscription', (route) => { server.looks += 1; return route.fulfill({ json: server.now }); });
+  await page.route(refresh, (route) => { server.asked += 1; return route.fulfill({ json: server.now }); });
   await page.route('**/api/settings/subscription/payments', (route) => (role === 'admin' ? route.fulfill({ json: payments }) : route.fulfill(refusal(403, 'FORBIDDEN', 'No tienes permiso.'))));
   await page.goto(path);
   return server;

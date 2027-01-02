@@ -31,6 +31,40 @@ test('without a plan everything keeps working, and it says so', async ({ page })
   await expect(page.locator('main')).not.toContainText(/tu plan/i);
 });
 
+test('in the trial it says when it ends, if that comes before the closing', async ({ page }) => {
+  const now = '2030-01-07T18:00:00Z';
+  const said = 'Tu prueba termina el 19 ene 2030. Hasta entonces todo sigue funcionando; después puedes consultar y descargar, pero no capturar.';
+  await page.clock.setFixedTime(new Date(now));
+  await visit(page, trial);
+  await expect(page.getByText(said)).toBeVisible();
+  await expect(page.getByText('La cuenta queda en proceso de cierre.', { exact: true })).toBeVisible();
+  for (const path of ['/ajustes/cuenta/cerrar', '/ajustes/cuenta']) {
+    await visit(page, { ...trial, closes_at: later }, path, asked);
+    await expect(page.getByText(said)).toBeVisible();
+    // It is erased before the trial ends.
+    await visit(page, { ...trial, closes_at: '2030-01-18T18:00:00Z' }, path, { ...asked, closes_at: '2030-01-18T18:00:00Z' });
+    await expect(page.getByText(/Mientras tanto todo sigue funcionando\./)).toBeVisible();
+  }
+  await visit(page, trial, '/ajustes/cuenta', asked);
+  await page.route('**/api/account/close/cancel', (route) => route.fulfill({ json: closing }));
+  await page.getByRole('button', { name: 'Cancelar el cierre' }).click();
+  await expect(page.getByText('Cancelaste el cierre. La cuenta y sus datos siguen igual.')).toBeVisible();
+});
+
+test('a plan that ended without being paid lasts until its days of grace, and no date is of the past', async ({ page }) => {
+  for (const path of ['/ajustes/cuenta/cerrar', '/ajustes/cuenta']) {
+    const isAsked = path === '/ajustes/cuenta';
+    await visit(page, { ...owed, is_hired: false, hired_price: null, closes_at: isAsked ? later : null }, path, isAsked ? asked : closing);
+    await expect(page.getByText('Tu plan Constructora terminó por falta de pago: ya no habrá más cobros. Puedes capturar hasta el 12 ene 2030; después, solo consultar y descargar.')).toBeVisible();
+    await expect(page.locator('main')).not.toContainText('29 dic 2026');
+  }
+  // It was renewed and its notice did not arrive yet.
+  await visit(page, { ...active, current_period_ends_at: '2026-12-29T18:00:00Z', next_charge_at: '2026-12-29T18:00:00Z' });
+  await expect(page.getByText('Tu plan Constructora se cancela: ya no habrá más cobros. Puedes capturar hasta el fin de lo pagado; después, solo consultar y descargar.')).toBeVisible();
+  await visit(page, { ...active, closes_at: later, next_charge_at: '2026-12-29T18:00:00Z' }, '/ajustes/cuenta', asked);
+  await expect(page.getByText(/sigue activo\. Lo intentamos cada hora/)).toBeVisible();
+});
+
 test('the charge that could not be stopped is of the price that was hired', async ({ page }) => {
   await visit(page, { ...older, closes_at: later }, '/ajustes/cuenta', asked);
   await expect(page.getByText(/se cobra el 19 ene 2030: \$1,160\.00, IVA incluido\./)).toBeVisible();

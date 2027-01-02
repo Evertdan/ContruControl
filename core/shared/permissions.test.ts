@@ -162,6 +162,7 @@ test('without a plan everything can be read and nothing changed', () => {
   expect(open.filter((action) => !/\.read(_|$)/.test(action)).sort()).toEqual(['organization.close', 'organization.export', 'profile.update', 'simulator.use']);
   expect(open).toContain('expense.read');
   expect(() => authorize(ended, 'project.create')).toThrow('todavía no se puede contratar desde la app');
+  expect(() => authorize({ ...ended, canHire: true }, 'project.create')).toThrow(/plan activo\. Un Admin puede verlo en Ajustes, en Plan y pago\.$/);
   expect([reaches(ended, 'expense.read', { projectId: 'p', createdBy: 'u' }), reaches(ended, 'expense.approve', { projectId: 'p', createdBy: 'u' })]).toEqual([true, false]);
   expect(() => authorize({ ...ended, role: 'accountant' }, 'project.create')).toThrow('Tu rol');
   expect([asOf(ended, '2026-01-30T12:00:00-06:00').readOnlySince, asOf(ended, '2026-01-31T00:00:00Z').readOnlySince, asOf(ended, undefined).readOnlySince]).toEqual([undefined, ended.readOnlySince, ended.readOnlySince]);

@@ -57,7 +57,7 @@ test('a checkout is of our customer and our price, and the card is asked for out
   expect(await stripe().startCheckout(order)).toEqual({ id: 'cs_1', url: 'https://checkout.stripe.com/c/1', subscriptionId: null });
   expect(calls.map(({ method, path }) => `${method} ${path}`)).toEqual(['GET /v1/prices', 'POST /v1/prices', 'POST /v1/checkout/sessions']);
   expect(calls[1]!.fields).toMatchObject({ currency: 'mxn', unit_amount: '139084', 'recurring[interval]': 'month', lookup_key: price.lookup_key });
-  expect(calls[2]!.fields).toMatchObject({ mode: 'subscription', customer: 'cus_1', 'line_items[0][price]': 'price_1', 'line_items[0][quantity]': '1', 'subscription_data[metadata][organization_id]': 'org', 'subscription_data[trial_end]': String(end), 'allowed_payment_method_types[0]': 'card' });
+  expect(calls[2]!.fields).toMatchObject({ mode: 'subscription', customer: 'cus_1', 'line_items[0][price]': 'price_1', 'line_items[0][quantity]': '1', 'subscription_data[metadata][organization_id]': 'org', 'subscription_data[trial_end]': String(end), 'allowed_payment_method_types[0]': 'card', success_url: 'https://app.test/ajustes/plan?pago=listo', cancel_url: 'https://app.test/ajustes/plan?pago=sin-terminar' });
   expect(calls[2]!.headers).toMatchObject({ authorization: 'Bearer sk_test_x', 'idempotency-key': 'checkout:consent', 'stripe-version': '2026-12-16.endive' });
   // The same request twice at once: the provider refuses one while it attends the other.
   const again = network({ data: [{ id: 'price_1', ...price }] }, [409, {}], { id: 'cs_1', url: 'https://checkout.stripe.com/c/1' });

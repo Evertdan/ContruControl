@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { legible } from './legible';
-import { active, checkout, ended, enter, open, owed, refusal, trial } from './plan';
+import { active, checkout, ended, enter, older, open, owed, refresh, refusal, trial } from './plan';
 
 const pay = 'https://checkout.example.test/cs_1';
 const consent = open.plans[1]!.consent_text;
@@ -29,7 +29,7 @@ test('hiring says how much, since when and what is accepted, and goes once to th
   await expect(page).toHaveURL(pay);
   expect(sent).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), plan: 'builder', total_cents: 1_390_84, first_charge_at: open.first_charge_at, accepts_charges: true }]);
 
-  // Giving up: the provider sends back to the plan, and nothing says that it was paid.
+  // Coming back without an answer: nothing says that it was paid.
   await page.goto('/ajustes/plan');
   await expect(page.getByText(/Saliste de la página de pago y todavía no hay una confirmación/)).toBeVisible();
   await page.reload();
@@ -37,10 +37,45 @@ test('hiring says how much, since when and what is accepted, and goes once to th
   await expect(page.getByText(/Saliste de la página de pago/)).toHaveCount(0);
 });
 
+test('giving up is known in any tab, is said once and can be checked', async ({ page }) => {
+  const server = await enter(page, open, { path: '/ajustes/plan?pago=sin-terminar' });
+  const notice = page.getByText(/Saliste de la página de pago y todavía no hay una confirmación/);
+  await expect(notice).toBeVisible();
+  await expect(page).toHaveURL(/\/ajustes\/plan$/);
+  await expect(page.getByText(/^Elegir Constructora$/)).toBeVisible();
+  expect(await legible(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Revisar ahora' }).click();
+  await expect.poll(() => server.asked).toBe(1);
+  await expect(notice).toBeVisible();
+  // It had been paid, and only the notice was lost.
+  server.now = active;
+  await page.getByRole('button', { name: 'Revisar ahora' }).click();
+  await expect(page.getByRole('region', { name: 'Plan Constructora' })).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  server.now = open;
+  await page.reload();
+  await expect(page.getByText('3 de 10')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
+test('a smaller plan says before paying that the limits of the trial go down at once', async ({ page, isMobile }) => {
+  await enter(page, { ...open, usage: { users: 1, projects: 1 } });
+  await choose(page, isMobile, 'Independiente');
+  await expect(page.getByText('Tu prueba incluye 10 personas y 15 obras activas. Al contratar este plan bajan a 2 personas y 4 obras activas en cuanto se confirme, aunque el primer cobro sea después.')).toBeVisible();
+  expect(await legible(page)).toEqual([]);
+  for (const name of ['Constructora', 'Empresa']) {
+    await enter(page, open);
+    await choose(page, isMobile, name);
+    await expect(page.getByText('Total al mes')).toBeVisible();
+    await expect(page.getByText(/Al contratar este plan bajan/)).toHaveCount(0);
+  }
+});
+
 test('after the trial it is charged at once, and a smaller plan says what does not fit', async ({ page, isMobile }) => {
   await enter(page, ended);
   await choose(page, isMobile, 'Independiente');
   await expect(page.getByText('El primer cobro se hace hoy, al terminar el pago.')).toBeVisible();
+  await expect(page.getByText(/Al contratar este plan bajan/)).toHaveCount(0);
   await expect(page.getByText('Este plan incluye 2 personas y tienes 3. Lo que ya tienes sigue igual, pero no podrás agregar más.')).toBeVisible();
 });
 
@@ -106,6 +141,24 @@ test('coming back waits for the server, and only then says that there is a plan'
   expect(await legible(page)).toEqual([]);
   await page.getByRole('link', { name: 'Ver mi plan' }).click();
   await expect(page.getByRole('region', { name: 'Plan Constructora' })).toBeVisible();
+});
+
+test('while it waits, the provider is asked, so a lost notice does not matter', async ({ page }) => {
+  const server = await enter(page, open, { path: '/ajustes/plan?pago=listo' });
+  await expect(page.getByRole('heading', { name: 'Estamos esperando la confirmación' })).toBeVisible();
+  await expect.poll(() => server.asked).toBe(1); // by itself
+  await page.route(refresh, (route) => route.fulfill(refusal(429, 'RATE_LIMITED', 'Hiciste muchos intentos en poco tiempo. Continúa en unos minutos.')));
+  const button = page.getByRole('button', { name: 'Revisar ahora' });
+  await button.click();
+  await expect(page.getByText('Hiciste muchos intentos en poco tiempo. Continúa en unos minutos.')).toBeVisible();
+  expect(await legible(page)).toEqual([]);
+  // Only the provider knows: what is saved here still has no plan.
+  let asked = 0;
+  await page.route(refresh, async (route) => { asked += 1; expect(route.request().postData()).toBeNull(); await new Promise((done) => setTimeout(done, 300)); await route.fulfill({ json: older }); });
+  await button.dblclick();
+  await expect(page.getByRole('heading', { name: 'Ya tienes el plan Constructora' })).toBeVisible();
+  await expect(page.getByText('El próximo cobro será el 19 ene 2030: $1,160.00, IVA incluido.')).toBeVisible();
+  expect(asked).toBe(1);
 });
 
 test('what is owed is paid on the page of the provider', async ({ page }) => {
