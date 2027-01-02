@@ -60,20 +60,24 @@ test('on a log of the server, only what this person changed is sent', async ({ p
 test('only what two people changed is asked, and the choice is sent with the rest', async ({ page }) => {
   await withLog(page);
   await save(page, { weather: 'rainy', workers_present: 4, entries: [activity('b', 'Cimbra lista'), activity('c', 'Varilla')], removed: ['a'] });
-  const current = { ...saved, version: 5, weather: 'cloudy', entries: [{ ...activity('a', 'Colado de losa'), version: 2, author: 'Eva' }, { ...activity('b', 'Cimbra a medias'), version: 4, author: 'Eva' }] };
-  const { differences, refused, payload } = await page.evaluate(async ([account, theirs]) => {
+  const current = { ...saved, version: 5, weather: 'cloudy', authors: { a: { name: 'Eva', at: '2026-01-27T18:40:00Z' } }, entries: [{ ...activity('a', 'Colado de losa'), version: 2, author: 'Eva' }, { ...activity('b', 'Cimbra a medias'), version: 4, author: 'Eva' }] };
+  const { differences, older, refused, payload } = await page.evaluate(async ([account, theirs]) => {
     const store = await offline.LocalStore.open(account);
     const id = (await offline.listQueue(store))[0]!.id;
     await offline.saveResults(store, [{ id, status: 'conflict', current: theirs, message: 'x' }]);
     const found = offline.compareLogs(await offline.listQueue(store), id);
+    const { authors: _, ...older } = theirs;
+    const unnamed = offline.compareLogs((await offline.listQueue(store)).map((one) => ({ ...one, current: older })), id);
     const without = await offline.decideLog(store, id, { weather: 'mine' }).then(() => 'sent', (error) => error.message);
     await offline.decideLog(store, id, { weather: 'theirs', a: 'theirs', b: 'mine' });
     const [sent] = await offline.listQueue(store);
     store.close();
-    return { differences: found, refused: without, payload: sent!.payload };
+    return { differences: found, older: unnamed, refused: without, payload: sent!.payload };
   }, [who, current] as const);
   expect(differences.map(({ key }) => key)).toEqual(['weather', 'b', 'a']);
-  expect(differences[2]).toMatchObject({ mine: null, theirs: { description: 'Colado de losa', author: 'Eva' } });
+  expect(differences[2]).toMatchObject({ mine: null, theirs: { description: 'Colado de losa' }, author: { name: 'Eva', at: '2026-01-27T18:40:00Z' } });
+  expect(older.map(({ key, author }) => [key, author])).toEqual([['weather', undefined], ['b', undefined], ['a', undefined]]);
+  expect(differences.slice(0, 2).map(({ author }) => author)).toEqual([undefined, undefined]);
   expect(refused).toBe('Each difference needs a choice');
   expect(payload).toMatchObject({ version: 5, weather: null, workers_present: 4, removed: [], entries: [{ id: 'b', description: 'Cimbra lista', version: 4 }, { id: 'c', version: null }] });
 });

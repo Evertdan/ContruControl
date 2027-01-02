@@ -1,4 +1,4 @@
-import { isSameEntry, maxPhotos, type Entry, type LogType, type Weather } from '@/core/daily-logs/domain/daily-log';
+import { isSameEntry, maxPhotos, type Entry, type LastChange, type LogType, type Weather } from '@/core/daily-logs/domain/daily-log';
 import { readList } from './attendance.ts';
 import { addPhotos, FileProblem, type Photo, type Prepared } from './photos.ts';
 import { closing, correct, type Queued } from './queue.ts';
@@ -76,9 +76,9 @@ export const captureLog = (store: LocalStore, log: LogOf, change: LogChange): Pr
     return id;
   });
 
-/** `key` is `weather`, `workers_present` or the id of an entry. Without `mine`, this person removed it. */
-export type LogDifference = { key: string; mine: string | number | Entry | null; theirs: string | number | SavedEntry };
-const isConflict = (one: Queued): one is Captured & { current: SavedLog } => one.type === type && one.state === 'conflict' && one.current !== undefined;
+/** `key` is `weather`, `workers_present` or the id of an entry. Without `mine`, this person removed it, and without `author` nobody knows who changed it. */
+export type LogDifference = { key: string; mine: string | number | Entry | null; theirs: string | number | SavedEntry; author?: LastChange };
+const isConflict = (one: Queued): one is Captured & { current: SavedLog & { /** Missing in what older servers answered. */ authors?: Record<string, LastChange> } } => one.type === type && one.state === 'conflict' && one.current !== undefined;
 function clashOf(queue: Queued[], id: string) {
   const clash = queue.find((one) => one.id === id);
   if (!clash || !isConflict(clash)) throw new Error('This log has no conflict');
@@ -95,7 +95,7 @@ export function compareLogs(queue: Queued[], id: string): LogDifference[] {
     return other && other.version !== version && !isSameEntry(mine, other) ? [{ key: mine.id, mine, theirs: other }] : [];
   });
   const removed = payload.removed.flatMap((one) => { const other = theirs.get(one.id); return other && other.version !== one.version ? [{ key: one.id, mine: null, theirs: other }] : []; });
-  return [...general, ...changed, ...removed];
+  return [...general, ...changed, ...removed].map((one) => ({ ...one, author: current.authors?.[one.key] }));
 }
 
 /** Sends the log again with the choice for each difference. If somebody changes it once more, it asks again. */

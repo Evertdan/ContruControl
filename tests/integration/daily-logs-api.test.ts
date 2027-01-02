@@ -110,6 +110,41 @@ test('the same data changed by two people asks which one stays, and saves nothin
   expect(JSON.stringify(await run(sql`select changes from audit_log where entity_type = 'daily_log' order by created_at desc limit 1`))).toContain('Colado terminado');
 });
 
+test('a conflict says who changed each thing last and when, and only what is known', async () => {
+  const named = async (role: Role, name: string) => { await as(role); await run(sql`update team_members set name = ${name} where user_id = (select user_id from team_members order by created_at desc limit 1)`); };
+  const at = async (table: string) => (await run(sql`select to_char(updated_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at from ${sql.identifier(table)}`))[0]!.at;
+  const list = async (day_fraction: string, version: number | null) => expect((await SAVE_LIST(new Request('https://app.test/', json({ project_id: company.project, date: '2026-01-27', reason: 'Llegó tarde', entries: [{ employee_id: ana, version, day_fraction }] })))).status).toBe(200);
+  await run(sql`insert into employee_projects (id, organization_id, created_by, employee_id, project_id, created_at) values (${randomUUID()}, ${company.id}, 'user', ${ana}, ${company.project}, '2026-01-05')`);
+  await named('resident', 'Luis');
+  const { body: log } = await save(capture({ workers_present: 7 }));
+  const { version: _, created_by: __, author: ___, ...one } = log.entries[0];
+  const entry = (description: string, version: number) => ({ ...one, description, version });
+  const clash = async () => { const { status, body } = await edit(log.id, { version: null, weather: 'extreme', workers_present: 9, entries: [entry('Otra', 99)] }); expect([status, body.error.code]).toEqual([409, 'VERSION_CONFLICT']); return body.error.current.authors; };
+  const wrote = { weather: { name: 'Luis', at: await at('daily_logs') }, workers_present: { name: 'Luis', at: await at('daily_logs') }, [one.id]: { name: 'Luis', at: await at('daily_log_entries') } };
+  await named('manager', 'María');
+  expect(await clash()).toEqual(wrote);
+  expect((await edit(log.id, { entries: [entry('Colado listo', 1)] })).status).toBe(200);
+  const entryBy = { [one.id]: { name: 'María', at: await at('daily_log_entries') } };
+  expect(await clash()).toEqual({ ...wrote, ...entryBy });
+  expect((await edit(log.id, { version: 1, weather: 'rainy', workers_present: 0 })).status).toBe(200);
+  const general = { name: 'María', at: await at('daily_logs') };
+  await named('admin', 'Eva');
+  expect(await clash()).toEqual({ weather: general, workers_present: general, ...entryBy });
+  // The list of the day moved the number: nobody wrote it, also when it comes back to what María wrote.
+  await list('1', null);
+  expect(await clash()).toEqual({ weather: general, ...entryBy });
+  await list('0', 1);
+  expect(await clash()).toEqual({ weather: general, ...entryBy });
+  // What changed without leaving a trace has no author.
+  await run(sql`update daily_log_entries set description = 'Sin rastro'`);
+  expect(await clash()).toEqual({ weather: general });
+  const stranger = async () => { const { status, body } = await edit(log.id, { version: null, weather: 'extreme' }); expect([status, JSON.stringify(body).includes('María')]).toEqual([404, false]); };
+  await as('resident', []);
+  await stranger();
+  vi.mocked(currentIdentity).mockResolvedValue(await signIn(await createCompany(db), 'admin'));
+  await stranger();
+});
+
 test('a closed log answers with what it has, and the same capture again is not an error', async () => {
   const asked = capture();
   const { body } = await save(asked);

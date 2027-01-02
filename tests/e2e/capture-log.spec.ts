@@ -9,7 +9,7 @@ const saved = { id: '60000000-0000-4000-8000-000000000001', version: 3, project_
 const save = (page: Page) => page.getByRole('button', { name: 'Guardar', exact: true }).filter({ visible: true }).click();
 type Sent = { version: number | null; weather: string | null; workers_present: number | null; type: string; entries: { description: string; version: number | null; payload: object }[]; removed: object[] };
 
-async function open(page: Page, logs: object[] = []) {
+async function open(page: Page, logs: object[] = [], timezone?: string) {
   await page.clock.setFixedTime(new Date(`${today}T18:00:00Z`));
   const phone = { isOffline: false, sent: [] as Sent[], conflict: undefined as object | undefined, isClosed: false };
   const records = [['project', garcia], ['attendance', attendance(1, '1')], ['attendance', attendance(2, '0.5')], ['attendance', attendance(3, '0')], ...logs.map((one) => ['daily_log', one])] as [string, { id: string }][];
@@ -23,7 +23,7 @@ async function open(page: Page, logs: object[] = []) {
     const next = { status: 'draft', ...log, ...rest, version: 1, weather: weather ?? log?.weather, workers_present: workers_present ?? log?.workers_present ?? 0, entries: [...(log?.entries ?? []).filter(({ id }) => !gone.has(id)), ...entries.map((one) => ({ ...one, version: 1 }))] };
     if (found) found[1] = next; else records.push(['daily_log', next]);
   };
-  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], limits: {} } } }));
+  await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'luis', profile: { name: 'Luis' }, organization: { id: 'a', name: 'Constructora de Prueba', role: 'resident', project_ids: [garcia.id], timezone, limits: {} } } }));
   await page.route('**/api/sync/pull**', (route) => (phone.isOffline ? route.abort() : route.fulfill({ json: { changes: records.map(([type, record]) => ({ type, id: record.id, operation: 'upsert', record })), next_cursor: 'c1', has_more: false, project_ids: [garcia.id], is_first: true } })));
   await page.route('**/api/sync/push', (route) => {
     if (phone.isOffline) return route.abort();
@@ -152,8 +152,10 @@ test('photos are chosen together and go up after the log, also when nothing else
 });
 
 test('the same data changed by two people has a choice, and the rest stays', async ({ page }) => {
-  const phone = await open(page, [saved]);
-  phone.conflict = { ...saved, version: 4, weather: 'rainy', entries: [{ ...saved.entries[0], description: 'Colado de trabes', version: 3 }] };
+  const phone = await open(page, [saved], 'America/Tijuana');
+  const authors = { weather: { name: 'Eva Soto', at: '2026-01-27T16:05:00Z' }, [saved.entries[0]!.id]: { name: 'José Díaz', at: '2026-01-27T02:30:00Z' } };
+  phone.conflict = { ...saved, version: 4, weather: 'rainy', workers_present: 5, authors, entries: [{ ...saved.entries[0], description: 'Colado de trabes', version: 3 }] };
+  await page.getByLabel('Personas en obra').fill('6');
   await page.getByLabel('Soleado').check();
   await page.getByRole('button', { name: 'Cambiar Colado de zapatas' }).click();
   await page.getByRole('dialog').getByLabel('Avance %').fill('80');
@@ -161,18 +163,23 @@ test('the same data changed by two people has a choice, and the rest stays', asy
   await save(page);
   await page.getByRole('link', { name: 'Comparar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Clima' })).toBeVisible();
-  await expect(page.getByText('María Ruiz')).toBeVisible();
+  // Each one who changed it last, with the clock of the company. Who created the entry did not change it.
+  await expect(page.getByRole('radio', { name: 'Lluvia Eva Soto · hoy 08:05' })).toBeVisible();
+  await expect(page.getByRole('radio', { name: /Colado de trabes.* José Díaz · ayer 18:30$/ })).toBeVisible();
+  await expect(page.getByRole('radio', { name: '5 Otra persona', exact: true })).toBeVisible();
+  await expect(page.getByText('María Ruiz')).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
   const decide = page.getByRole('button', { name: 'Guardar decisión' }).filter({ visible: true });
   await decide.click();
   await expect(page.getByText('Elige cuál vale para cada diferencia.', { exact: true })).toBeVisible();
   await page.getByRole('radio', { name: /Lluvia/ }).check();
   await page.getByRole('radio', { name: /80 %/ }).check();
+  await page.getByRole('radio', { name: '6 Tú' }).check();
   phone.conflict = undefined;
   await decide.click();
   await page.waitForURL('**/pendientes');
   await expect(page.getByText('Todo está al día')).toBeVisible();
-  expect(phone.sent.at(-1)).toMatchObject({ version: 4, weather: null, entries: [{ version: 3, payload: { progress: '0.8' } }] });
+  expect(phone.sent.at(-1)).toMatchObject({ version: 4, weather: null, workers_present: 6, entries: [{ version: 3, payload: { progress: '0.8' } }] });
 });
 
 test('a day is closed without a signal, clarified, opened again and closed for good', async ({ page }) => {

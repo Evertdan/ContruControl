@@ -1,3 +1,5 @@
+import { daysBetween, formatDay, todayIn } from '@/core/shared/dates';
+
 export const logTypes = { daily: 'Diaria', weekly: 'Semanal', milestone: 'Hito', incident: 'Incidente', visit: 'Visita' };
 export type LogType = keyof typeof logTypes;
 export const weathers = { sunny: 'Soleado', cloudy: 'Nublado', rainy: 'Lluvia', extreme: 'Clima extremo' };
@@ -16,6 +18,19 @@ export type Entry = { id: string; kind: string; description: string; payload: Pa
 export function isSameEntry(one: Entry, other: Entry): boolean {
   const names = [...new Set([...Object.keys(one.payload), ...Object.keys(other.payload)])];
   return one.kind === other.kind && (one.kind === 'person' || one.description === other.description) && names.every((name) => (one.payload[name] ?? null) === (other.payload[name] ?? null));
+}
+
+/** Who changed something last, and when. */
+export type LastChange = { name: string | null; at: string };
+/** `María Ruiz · hoy 13:40`, with the clock of the company. Nobody is named when it is not known who it was. */
+export function changedBy(change: LastChange | undefined, { now, timezone }: { now: Date; timezone: string }): string {
+  const name = change?.name ?? 'Otra persona';
+  if (!change) return name;
+  const moment = new Date(change.at);
+  const day = todayIn(timezone, moment);
+  const ago = daysBetween(day, todayIn(timezone, now));
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit' }).format(moment);
+  return `${name} · ${ago === 0 ? 'hoy' : ago === 1 ? 'ayer' : formatDay(day)} ${time}`;
 }
 
 /** Why a log cannot be closed yet. Its weather is always there. */

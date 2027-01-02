@@ -91,6 +91,29 @@ export async function changedByPhone(tx: Transaction, logId: string, names: stri
   return rows[0]!.count === names.length;
 }
 
+/**
+ * Who changed each of these data last, by `weather`, `workers_present` or the id of the entry. It leaves out what the
+ * history does not explain: the list of the day also moves the number of people, and nobody wrote that number.
+ */
+export async function lastChanges(tx: Transaction, logId: string, names: string[]): Promise<Record<string, { name: string | null; at: string }>> {
+  const { rows } = await tx.execute<{ key: string; name: string | null; at: string }>(sql`
+    with history as materialized (select h.created_by, h.created_at, h.changes from audit_log h join daily_logs l on l.project_id = h.project_id and l.id = h.entity_id where h.entity_type = 'daily_log' and l.id = ${logId})
+    select replace(n.name, 'entry ', '') as key, m.name, to_char(a.created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at
+    from daily_logs l cross join unnest(${sql.param(names)}::text[]) n(name)
+      cross join lateral (select * from history where jsonb_exists(changes, n.name) order by created_at desc limit 1) a
+      left join daily_log_entries e on e.daily_log_id = l.id and 'entry ' || e.id = n.name
+      left join team_members m on m.organization_id = l.organization_id and m.user_id = a.created_by
+    where l.id = ${logId} and case n.name
+      when 'weather' then a.changes -> n.name ->> 'to' = l.weather
+      -- Once the list moves the number, the two stay equal. It takes two lists to come back to what the person wrote.
+      when 'workers_present' then a.changes -> n.name ->> 'to' = l.workers_present::text and not (
+        l.workers_present = (select count(*) from attendance t where t.project_id = l.project_id and t.work_date = l.log_date and t.day_fraction > 0)
+        and 2 <= (select count(distinct h.created_at) from attendance t join audit_log h on h.entity_id = t.id and h.project_id = t.project_id and h.entity_type = 'attendance'
+          where t.project_id = l.project_id and t.work_date = l.log_date and h.created_at > a.created_at))
+      else a.created_at = e.updated_at end`);
+  return Object.fromEntries(rows.map(({ key, ...change }) => [key, change]));
+}
+
 export async function markClosed(tx: Transaction, id: string, userId: string, folio: string): Promise<void> {
   await tx.execute(sql`update daily_logs set status = 'closed', folio = ${folio}, closed_at = now(), closed_by = ${userId} where id = ${id}`);
 }
