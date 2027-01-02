@@ -57,8 +57,7 @@ export async function hirePlan(person: AuthContext, asked: unknown, ip: string, 
   await withOrganization(db, organizationId, (tx) => stayOpen(tx, organizationId));
   const account = await current(provider, person, db);
   if (account.subscription_id) {
-    // How the difference is charged is not decided: a bigger plan could be used without paying it.
-    if (plan !== account.plan) throw refuse('Todavía no se puede cambiar de plan. Puedes cancelar el que tienes y, cuando termine, contratar otro.');
+    if (plan !== account.plan) throw refuse('Ya tienes un plan contratado. Cámbialo en Ajustes, en Plan y pago.');
     if (!isOwed(account)) throw refuse(account.status === 'cancelled' ? 'Tu plan está por terminar. Para conservarlo, quita la cancelación.' : 'Ya tienes ese plan.');
     const url = await provider.payLink(account.subscription_id);
     if (!url) throw refuse('Todavía no hay un recibo para pagar. Inténtalo en una hora; si sigue igual, cancela tu plan y contrátalo otra vez.');

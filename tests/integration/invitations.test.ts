@@ -113,7 +113,7 @@ test('refuses who already is in the team, projects of others and one more than t
   expect(await send({ project_ids: [randomUUID()] })).toMatchObject({ status: 422, body: { error: { fields: { project_ids: expect.any(String) } } } });
   expect(await send({ email: 'x', role: 'owner' })).toMatchObject({ status: 422, body: { error: { fields: { email: expect.any(String), role: 'Elige un rol.' } } } });
   await run(sql`insert into team_members (id, organization_id, created_by, email, role) select gen_random_uuid(), ${company.id}, 'user', n || '@lleno.test', 'resident' from generate_series(1, 10) n`);
-  expect(await send()).toMatchObject({ status: 402, body: { error: { code: 'PLAN_LIMIT_REACHED', message: expect.stringContaining('todavía no se puede cambiar de plan desde la app') } } });
+  expect(await send()).toMatchObject({ status: 402, body: { error: { code: 'PLAN_LIMIT_REACHED', message: 'Tu plan incluye 10 usuarios. Para agregar a alguien, quita un acceso o cancela una invitación.' } } });
   expect([vi.mocked(sendMail).mock.calls.length, await saved()]).toEqual([0, undefined]);
 });
 

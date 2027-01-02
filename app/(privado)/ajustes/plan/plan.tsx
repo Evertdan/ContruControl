@@ -15,12 +15,13 @@ import { permissions } from '@/core/shared/permissions';
 import { money } from '../../finanzas/movement-status';
 import { useIsWide } from '../../inventario/place-picker';
 import { SettingsTabs } from '../tabs';
-import { Left, Ready, Waiting } from './back';
+import { Left, newsOf, Ready, Waiting } from './back';
 import { ChangePlan } from './change-plan';
 import { Hire, PayOwed, whyNot } from './hire';
 import { forgetPaying, wentToPay } from './leave';
 import { Payments } from './payments';
-import { address, isOwed, monthly, offerOf, sizeOf, type Subscription, useDay } from './subscription';
+import { address, canSwitch, isOwed, monthly, nextOf, offerOf, sizeOf, type Subscription, useDay } from './subscription';
+import { Switch } from './switch';
 
 const days = (left: number) => (left === 0 ? 'Tu prueba termina hoy.' : left === 1 ? 'Te queda 1 día de prueba.' : `Te quedan ${left} días de prueba.`);
 
@@ -51,6 +52,7 @@ function Hired({ one }: { one: Subscription }) {
           {one.hired_price && <div><dt>Total</dt><dd>{monthly(one.hired_price)}</dd></div>}
         </dl>
       )}
+      {one.next_plan && one.next_charge_at && <p className="cc-note">Ese día tu plan cambia a {nextOf(one)?.name}. Hasta entonces sigues con {offer?.name}.</p>}
     </section>
   );
 }
@@ -61,7 +63,7 @@ export function Plan({ isBack, hasLeft }: { isBack: boolean; hasLeft: boolean })
   const isAdmin = Boolean(permissions['organization.close'][useMember().organization.role]);
   const { status, data, reload } = useLoad<Subscription>(address);
   // What a change answered or the provider said, until something newer is loaded.
-  const [told, setTold] = useState<{ over: Subscription; now: Subscription; isChange: boolean }>();
+  const [told, setTold] = useState<{ over: Subscription; now: Subscription; /** What to say of a change. */ news?: string }>();
   const one = told && told.over === data ? told.now : data;
   const isErasing = Boolean(useClosing().closing?.has_started);
   const isWide = useIsWide();
@@ -74,19 +76,20 @@ export function Plan({ isBack, hasLeft }: { isBack: boolean; hasLeft: boolean })
   const why = one && whyNot(one);
   const canHire = isAdmin && one && !why;
   const offer = canHire ? one.plans.find(({ id }) => id === chosen) : undefined;
-  const tell = (isChange: boolean) => (now: Subscription) => setTold(data && { over: data, now, isChange });
-  const change = { onDone: tell(true), onReload: reload };
+  const tell = (now: Subscription, news?: string) => setTold(data && { over: data, now, news });
+  const change = { onDone: (now: Subscription) => tell(now, now.status === 'active' ? 'Tu plan sigue activo.' : undefined), onReload: reload };
+  const isSwitch = one && canSwitch(one);
   const isNews = isBack && isAdmin && one && (one.is_hired ? one.status === 'active' : one.can_pay);
   return (
     <Screen title="Plan y pago" back="/ajustes" needs="organization.read">
       <SettingsTabs />
       {status === undefined && !one && <LoadingList label="Cargando tu plan" />}
       {status !== undefined && !one && <LoadProblem status={status} title="No pudimos cargar tu plan" onRetry={reload} />}
-      {isNews && (one.is_hired ? <Ready one={one} /> : <Waiting one={one} onLook={reload} onTold={tell(false)} />)}
+      {isNews && (one.is_hired ? <Ready one={one} /> : <Waiting one={one} onLook={reload} onTold={tell} />)}
       {one && !isNews && (
         <>
-          {wasPaying && isAdmin && one.can_pay && (!one.is_hired || isOwed(one)) && <Left onTold={tell(false)} />}
-          {told?.now === one && told.isChange && one.status === 'active' && <Alert tone="success">Tu plan sigue activo.</Alert>}
+          {wasPaying && isAdmin && one.can_pay && (!one.is_hired || isOwed(one)) && <Left onTold={tell} />}
+          {told?.now === one && told.news && <Alert tone="success">{told.news}</Alert>}
           <Situation one={one} />
           {one.can_pay && isAdmin && !one.closes_at && isOwed(one) && one.first_charge_at && <PayOwed one={one} onReload={reload} />}
           {one.can_pay && isAdmin && !one.closes_at && one.is_hired && one.status === 'cancelled' && !one.read_only_since && <ChangePlan one={one} kind="keep" {...change} />}
@@ -102,20 +105,24 @@ export function Plan({ isBack, hasLeft }: { isBack: boolean; hasLeft: boolean })
           <h2>Planes</h2>
           <ul className="cc-grid cc-plans">
             {one.plans.map(({ id, name, about, price_cents, users, projects }) => {
+              const isNext = id === one.next_plan;
+              const verb = !isSwitch ? 'Elegir' : id === one.plan ? 'Seguir con' : 'Cambiar a';
+              const canChoose = canHire && !isNext && (!isSwitch || id !== one.plan || one.next_plan);
               const isTrial = one.plan === 'trial' && users === one.limits.users;
               return (
                 <li key={id} className="cc-card cc-section" data-current={isTrial || id === one.plan}>
                   <div className="cc-split">
                     <h3>{name}</h3>
                     {id === one.plan && <Badge tone="success" icon="check">Tu plan</Badge>}
+                    {isNext && <Badge tone="info" icon="clock">Siguiente cobro</Badge>}
                     {isTrial && <Badge tone="info" icon="clock">Tu prueba</Badge>}
                   </div>
                   <p><strong>{money(price_cents).replace(/\.00$/, '')}</strong> al mes + IVA</p>
                   <p>{about}</p>
                   <p className="cc-note">Hasta {sizeOf({ users, projects })}.</p>
-                  {canHire && (isWide
-                    ? <Button variant={isTrial ? 'primary' : 'secondary'} aria-haspopup="dialog" onClick={() => setChosen(id)}>Elegir {name}</Button>
-                    : <Link className={`cc-btn cc-btn--${isTrial ? 'primary' : 'secondary'}`} href={`/ajustes/plan/contratar?plan=${id}`}>Elegir {name}</Link>)}
+                  {canChoose && (isWide
+                    ? <Button variant={isTrial ? 'primary' : 'secondary'} aria-haspopup="dialog" onClick={() => setChosen(id)}>{verb} {name}</Button>
+                    : <Link className={`cc-btn cc-btn--${isTrial ? 'primary' : 'secondary'}`} href={`/ajustes/plan/contratar?plan=${id}`}>{verb} {name}</Link>)}
                 </li>
               );
             })}
@@ -124,7 +131,8 @@ export function Plan({ isBack, hasLeft }: { isBack: boolean; hasLeft: boolean })
           {isAdmin && <Payments />}
           {one.can_pay && isAdmin && !isErasing && one.is_hired && one.status !== 'cancelled' && <div className="cc-row"><ChangePlan one={one} kind="cancel" {...change} /></div>}
           {one.is_hired && !one.can_pay && isAdmin && <p className="cc-note">Por ahora tampoco se puede pagar ni cancelar tu plan desde la app.</p>}
-          {isWide && offer && <Sheet open title={`Contratar ${offer.name}`} onClose={() => setChosen(undefined)}><Hire one={one} offer={offer} onReload={reload} cancel={<Button variant="secondary" onClick={() => setChosen(undefined)}>Cancelar</Button>} /></Sheet>}
+          {isWide && offer && isSwitch && <Sheet open title={`${offer.id === one.plan ? 'Seguir con' : 'Cambiar a'} ${offer.name}`} onClose={() => setChosen(undefined)}><Switch one={one} offer={offer} cancel={<Button variant="secondary" onClick={() => setChosen(undefined)}>Volver</Button>} onDone={(now) => { setChosen(undefined); tell(now, newsOf(now)); }} /></Sheet>}
+          {isWide && offer && !isSwitch && <Sheet open title={`Contratar ${offer.name}`} onClose={() => setChosen(undefined)}><Hire one={one} offer={offer} onReload={reload} cancel={<Button variant="secondary" onClick={() => setChosen(undefined)}>Cancelar</Button>} /></Sheet>}
         </>
       )}
     </Screen>
