@@ -23,7 +23,7 @@ type EventType = 'usage' | 'fuel' | 'failure' | 'maintenance' | 'assignment';
 type Line = {
   id: string; type: EventType; occurred_on: string; until_on: string | null; author: string | null; project: string | null; is_elsewhere: boolean; hours: string | null; liters: string | null; meter_value: string | null; description: string | null;
   resolution: string | null; photo_count: number; cost_cents?: number; expense?: { id: string; folio: string; status: string } | null;
-  voided_at: string | null; voider: string | null; void_reason: string | null; is_last_use: boolean;
+  voided_at: string | null; voider: string | null; void_reason: string | null; is_last_use: boolean; is_superseded?: boolean;
 };
 const types: Record<EventType, string> = { usage: 'Uso', fuel: 'Combustible', failure: 'Falla', maintenance: 'Servicio', assignment: 'Asignación' };
 const icons: Record<EventType, IconName> = { usage: 'clock', fuel: 'machine', failure: 'warning', maintenance: 'machine', assignment: 'building' };
@@ -43,7 +43,7 @@ export function History({ equipment, onChange }: { equipment: Equipment; onChang
   const { status, rows, first, reload, next } = useList<Line, undefined, { spent_this_month_cents?: number }>(`/api/equipment/${equipment.id}/events`, { type });
   const spent = first?.spent_this_month_cents;
   const noteOf = (one: Line) => [one.meter_value && meterOf(one.meter_value, equipment), one.author, one.photo_count > 0 && (one.photo_count === 1 ? '1 foto' : `${one.photo_count} fotos`)].filter(Boolean).join(' · ');
-  const more = (one: Line) => <><Voided line={one} />{canVoid && one.is_last_use && <span className="cc-block"><Button variant="tertiary" aria-label={`Anular el uso del ${formatDay(one.occurred_on)}`} onClick={() => setVoiding(one)}>Anular uso</Button></span>}</>;
+  const more = (one: Line) => <><Voided line={one} />{one.is_superseded && <span className="cc-block"><Badge tone="neutral" icon="close">Sustituida</Badge><span className="cc-note cc-block">Después se registró otra asignación desde un día anterior.</span></span>}{canVoid && one.is_last_use && <span className="cc-block"><Button variant="tertiary" aria-label={`Anular el uso del ${formatDay(one.occurred_on)}`} onClick={() => setVoiding(one)}>Anular uso</Button></span>}</>;
   return (
     <section className="cc-card cc-section" aria-labelledby="history">
       <h2 id="history">Historial</h2>

@@ -96,3 +96,15 @@ test('only the office registers it, within the limits of approval', async () => 
   await as('manager');
   expect((await serve(id, paid)).body.expense.status).toBe('pending');
 });
+
+test('a stopped project refuses the cost and names the field, and another project takes it', async () => {
+  const { body: { id } } = await create();
+  const other = randomUUID();
+  await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${other}, organization_id, 'user', client_id, 'Otra', location, contract_cents, tax_rate, start_date, execution_days from projects where id = ${company.project}`);
+  await run(sql`update projects set status = 'suspended', status_changed_at = '2026-01-21T18:00:00Z', status_reason = 'Lluvia' where id = ${company.project}`);
+  const { status, body } = await serve(id, paid);
+  expect([status, body.error.code, body.error.fields]).toEqual([409, 'INVALID_TRANSITION', { project_id: 'Elige otra obra.' }]);
+  expect(await spending()).toEqual([]);
+  expect((await serve(id, { ...paid, project_id: other })).status).toBe(201);
+  expect(await spending()).toMatchObject([{ project_id: other }]);
+});

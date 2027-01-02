@@ -174,3 +174,13 @@ test('the service is announced by hours or by kilometers, and never before', asy
   await watchAll(db, [company.id]);
   expect((await told()).map(({ ended }) => ended)).toEqual([true, true, true, true]);
 });
+
+test('a stopped project refuses the cost of a repair and names the field, unlike one that is already repaired', async () => {
+  const { body: { id } } = await create();
+  const event = randomUUID();
+  await report(id, { id: event });
+  await run(sql`update projects set status = 'suspended', status_changed_at = '2026-01-21T18:00:00Z', status_reason = 'Lluvia' where id = ${company.project}`);
+  expect((await resolve(id, event, paid)).body.error).toMatchObject({ code: 'INVALID_TRANSITION', fields: { project_id: 'Elige otra obra.' } });
+  expect((await resolve(id, event)).status).toBe(200);
+  expect((await resolve(id, event, paid)).body.error.fields).toBeUndefined();
+});

@@ -1,5 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
+import type * as Queue from '@/lib/offline/queue';
+import type * as Store from '@/lib/offline/store';
 import { legible as violations } from './legible';
+import { loadOffline } from './offline';
+
+declare const offline: typeof Queue & typeof Store;
 
 const garcia = { id: '30000000-0000-4000-8000-000000000001', name: 'Casa García', status: 'active' };
 const company = { id: 'a', tax_rate: '0.16', auto_approve_limit_cents: 2_000_00, manager_approve_limit_cents: 20_000_00 };
@@ -127,6 +132,30 @@ test('a refused expense is corrected without a signal, or discarded', async ({ p
   await expect(page.getByRole('dialog')).toContainText('Este gasto solo existe en este dispositivo.');
   await page.getByRole('dialog').getByRole('button', { name: 'Descartar', exact: true }).click();
   await expect(page.getByText('No tienes registros por subir.')).toBeVisible();
+});
+
+test('one that is too big says what can be done with it, and what is lost when nothing can', async ({ page }) => {
+  const phone = await open(page);
+  await loadOffline(page);
+  await page.evaluate(async (project_id) => {
+    const store = await offline.LocalStore.open({ userId: 'luis', organizationId: 'a' });
+    const log = { project_id, log_date: '2026-01-26' };
+    for (const [type, payload] of Object.entries({
+      'transaction.create': { total_cents: 900_00, project_id }, 'purchase_order.upsert': { items: [] }, 'daily_log.upsert': { ...log, type: 'daily' }, 'attendance.upsert': { project_id, date: '2026-01-26', entries: [] },
+    })) await offline.capture(store, type, { id: crypto.randomUUID(), ...payload, bulk: 'ñ'.repeat(2_700_000) });
+    store.close();
+  }, garcia.id);
+  phone.isOffline = false;
+  await page.goto('/pendientes');
+  const card = (title: string) => page.getByRole('listitem').filter({ hasText: title });
+  await expect(card('Gasto · $900.00')).toContainText('Este gasto es demasiado grande para subirlo. Toca «Corregir gasto» y acorta la descripción.');
+  await expect(card('Gasto · $900.00').getByRole('link')).toHaveText('Corregir gasto');
+  await expect(card('Pedido')).toContainText('Este pedido es demasiado grande para subirlo. Toca «Revisar pedido» y quita materiales o acorta las notas.');
+  await expect(card('Pedido').getByRole('link')).toHaveText('Revisar pedido');
+  await expect(card('Bitácora del')).toContainText('Esta bitácora es demasiado grande para subirla. Para acortarla, entra a Bitácoras, toca «Escribir la de hoy» y elige su obra y su fecha.');
+  await expect(card('Lista del')).toContainText('Esta captura es demasiado grande para subirla y aquí no se puede corregir. Si la descartas, se pierde lo que capturaste.');
+  await expect(page.getByText('Divídela en varias')).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
 });
 
 test('closing the session with something to upload asks first, and then erases it', async ({ page }) => {

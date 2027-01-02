@@ -230,6 +230,33 @@ test('the movements go by day, and are searched and filtered', async ({ page, is
   await expect(page.getByText('Ningún movimiento coincide')).toBeVisible();
 });
 
+test('the lines of a project that is not in this device are asked for, and without a signal it says so', async ({ page }) => {
+  const asked: URLSearchParams[] = [];
+  let hasSignal = true;
+  await page.route('**/api/projects?**', (route) => route.fulfill({ json: { data: [{ id: 'p', name: 'Casa García' }, { id: 'q', name: 'Nave Sur' }], next_cursor: null } }));
+  await page.route('**/api/projects/*/budget-categories', (route) => (hasSignal ? route.fulfill({ json: { data: route.request().url().includes('/p/') ? [{ id: 'l', name: 'Estructura' }] : [{ id: 'm', name: 'Techos' }] } }) : route.abort()));
+  await page.route('**/api/transactions?**', (route) => { asked.push(new URL(route.request().url()).searchParams); return route.fulfill({ json: { data: [], next_cursor: null } }); });
+  await open(page, 'admin', { movement: {} });
+  await page.goto('/finanzas/movimientos');
+  await page.getByRole('button', { name: 'Filtrar' }).click();
+  const line = page.getByLabel('Partida', { exact: true });
+  await expect(line).toHaveCount(0);
+  await page.getByLabel('Obra', { exact: true }).selectOption('Casa García');
+  await line.selectOption('Estructura');
+  await page.getByRole('button', { name: 'Aplicar' }).click();
+  await expect.poll(() => asked.at(-1)!.toString()).toBe('project_id=p&budget_category_id=l');
+  await page.getByRole('button', { name: 'Filtrar (2)' }).click();
+  await expect(line).toHaveValue('l');
+  hasSignal = false;
+  await page.getByLabel('Obra', { exact: true }).selectOption('Nave Sur');
+  await expect(page.getByText('Las partidas de esta obra no están guardadas en este dispositivo. Conéctate a internet para verlas.')).toBeVisible();
+  await expect(line).toHaveCount(0);
+  expect(await violations(page)).toEqual([]);
+  hasSignal = true;
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(line.getByRole('option')).toHaveText(['Todas', 'Techos']);
+});
+
 test('a receipt is seen, downloaded and shared', async ({ page, isMobile }) => {
   await page.addInitScript(() => {
     const shared: string[] = [];

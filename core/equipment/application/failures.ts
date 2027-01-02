@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
-import { addExpense, authorizeExpense, expenseFields, lockExpenses } from '@/core/finance/application/expenses';
+import { authorizeExpense, expenseFields, lockExpenses } from '@/core/finance/application/expenses';
 import { AppError } from '@/core/shared/errors';
 import { meterOf } from '@/core/shared/measure';
 import { dec } from '@/core/shared/money';
@@ -14,6 +14,7 @@ import { findRecord } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
+import { addCost } from './add-cost';
 import { amount, detailOf } from './equipment';
 
 const uuid = z.uuid().toLowerCase();
@@ -110,7 +111,7 @@ export async function resolveFailure(person: AuthContext, equipmentId: string, f
     await endFailure(tx, event.id, { resolution, cost_cents: total_cents, meter_value });
     if (meter_value) await setMeter(tx, one.id, meter_value);
     if (one.status === 'failure' && !(await hasCriticalFailure(tx, one.id))) await setStatus(tx, one.id, 'active');
-    if (total_cents > 0) await addExpense(tx, person, {
+    if (total_cents > 0) await addCost(tx, person, {
       id: crypto.randomUUID(), type: 'expense', total_cents, has_invoice: asked.has_invoice, category: 'tools', payment_method: payment_method!, description: `Reparación de ${one.name}: ${resolution}`.slice(0, 500),
       occurred_on: asked.occurred_on ?? (await companyDays(tx, organizationId, null)).today, project_id: projectId, budget_category_id: asked.budget_category_id,
     }, project, { source_type: 'equipment_event', source_id: event.id });

@@ -121,3 +121,15 @@ test('when it can no longer be voided it says why, and only an admin is offered 
   await expect(page.getByText('8 h · Casa García').filter({ visible: true })).toBeVisible();
   await expect(voidButton(page)).toHaveCount(0);
 });
+
+test('a place that another one replaced says so with words', async ({ page }) => {
+  await open(page);
+  const history = page.getByRole('region', { name: 'Historial' });
+  await expect(history.getByText('Otra obra').filter({ visible: true })).toBeVisible();
+  await expect(history.getByText('Sustituida')).toHaveCount(0);
+  await page.route(/\/api\/equipment\/q1\/events/, (route) => route.fulfill({ json: { data: [{ ...lines[3], is_superseded: true }, lines[4]], next_cursor: null } }));
+  await page.reload();
+  await expect(history.getByText('Sustituida', { exact: true }).filter({ visible: true })).toHaveCount(1);
+  await expect(history.getByText('Después se registró otra asignación desde un día anterior.').filter({ visible: true })).toBeVisible();
+  expect(await legible(page)).toEqual([]);
+});

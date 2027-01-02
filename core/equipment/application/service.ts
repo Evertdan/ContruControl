@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
-import { addExpense, authorizeExpense, expenseFields, lockExpenses } from '@/core/finance/application/expenses';
+import { authorizeExpense, expenseFields, lockExpenses } from '@/core/finance/application/expenses';
 import { AppError } from '@/core/shared/errors';
 import { meterOf } from '@/core/shared/measure';
 import { dec, decimalText } from '@/core/shared/money';
@@ -11,6 +11,7 @@ import { addService, expenseOf, findEvent, hasCriticalFailure, isSamePayment, se
 import { withOrganization } from '@/db/tenant';
 import { companyDays } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
+import { addCost } from './add-cost';
 import { amount, detailOf } from './equipment';
 import { placeOn, reachEquipment } from './failures';
 
@@ -51,7 +52,7 @@ export async function registerService(person: AuthContext, equipmentId: string, 
     const interval = next_meter ? decimalText(dec(next_meter) - dec(asked.meter_value)) : one.maintenance_interval;
     if (!(await addService(tx, person, { ...asked, next_meter, cost_cents: total_cents, equipment_id: one.id, project_id: projectId }, interval))) throw taken();
     if (one.status === 'maintenance' && !(await hasCriticalFailure(tx, one.id))) await setStatus(tx, one.id, 'active');
-    if (total_cents > 0) await addExpense(tx, person, {
+    if (total_cents > 0) await addCost(tx, person, {
       id: crypto.randomUUID(), type: 'expense', category: 'tools', description: `Servicio de ${one.name}: ${asked.description}`.slice(0, 500), occurred_on: asked.occurred_on, total_cents, has_invoice, payment_method: payment_method!, project_id: projectId, budget_category_id,
     }, project, { source_type: 'equipment_event', source_id: asked.id });
     await recordChange(tx, { organizationId, userId, projectId: one.project_id ?? undefined, action: 'equipment.write', entityType: 'equipment', entityId: one.id, summary: `Registró un servicio de ${one.name}: ${asked.description}` });

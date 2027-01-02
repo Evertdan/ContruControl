@@ -16,12 +16,12 @@ const pesos = (cents: number | undefined) => (cents === undefined ? '' : (cents 
 /** What is written as a number. Empty when it is not one. */
 const plainNumber = (text: string) => { const clean = numberText(text).trim(); return /^\d+(\.\d{1,6})?$/.test(clean) ? clean : ''; };
 
-/** The projects that are active. */
-export function ProjectField(props: Omit<ComponentProps<typeof SelectField>, 'children'>) {
+/** The projects that are active. `empty` is what it says without one. */
+export function ProjectField({ empty = 'Sin obra', ...props }: Omit<ComponentProps<typeof SelectField>, 'children'> & { empty?: string }) {
   const projects = useLoad<{ data: { id: string; name: string }[] }>('/api/projects?status=active&limit=100').data?.data ?? [];
   return (
     <SelectField {...props}>
-      <option value="">Sin obra</option>
+      <option value="">{empty}</option>
       {projects.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
     </SelectField>
   );
