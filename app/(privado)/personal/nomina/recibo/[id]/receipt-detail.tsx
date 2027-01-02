@@ -11,7 +11,7 @@ import { DataTable } from '@/components/ui/table';
 import { useLoad } from '@/components/use-load';
 import { paymentMethods } from '@/core/finance/domain/expense';
 import type { Pay } from '@/core/people/domain/payroll';
-import { holidays } from '@/core/people/domain/attendance';
+import { holidays, workedHolidays } from '@/core/people/domain/attendance';
 import { differenceName, type ReceiptDay, type ReceiptLine } from '@/core/people/domain/receipt';
 import { formatDay } from '@/core/shared/dates';
 import { beforeTaxes } from '@/core/shared/legends';
@@ -32,7 +32,7 @@ const lineName = (line: ReceiptLine) => {
   if (kind === 'overtime_double') return `${quantity} h extra al doble × ${rate}`;
   if (kind === 'overtime_triple') return `${quantity} h extra al triple × ${rate}`;
   if (kind === 'holiday') return `${quantity === '1' ? '1 festivo' : `${quantity} festivos`} × ${rate}`;
-  if (kind === 'holiday_worked') return `${quantity === '1' ? '1 festivo trabajado' : `${quantity} festivos trabajados`}, el doble × ${rate}`;
+  if (kind === 'holiday_worked') return `${workedHolidays(quantity)}, el doble × ${rate}`;
   if (kind === 'half') return `${quantity === '1' ? '1 medio día' : `${quantity} medios días`} de ${rate}`;
   return `${quantity === '1' ? '1 día' : `${quantity} días`} × ${rate}`;
 };
