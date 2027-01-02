@@ -1,8 +1,9 @@
 import { AppError } from '@/core/shared/errors';
-import { findStanding } from '@/db/access';
+import { activeMembers, findStanding } from '@/db/access';
 import { recordChange } from '@/db/activity';
 import { addPayment, findAccount, isNoticeKnown, keepLatePayments, lockAccount, markRead, nextTurn, saveStanding, takeNotice, type BillingAccount, type PaymentRow } from '@/db/billing';
 import { database, type Database } from '@/db/client';
+import { addTask } from '@/db/tasks';
 import { withOrganization } from '@/db/tenant';
 import { billingProvider } from '@/lib/server/billing';
 import type { BillingProvider, RemotePayment } from '@/lib/server/billing/provider';
@@ -62,6 +63,8 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
     if (plan === 'trial') return false;
     const standing = { plan, ...standingOf({ ...found, state }, isCurrent ? account : null, new Date()) };
     await saveStanding(tx, organizationId, { ...standing, subscription_id: hasEnded ? null : found.id, hired_total_cents: hasEnded ? null : found.totalCents });
+    // The first charge may be too close to wait for the hourly review. The task knows who must be told, if anybody.
+    if (!isCurrent) for (const one of await activeMembers(tx)) if (one.role === 'admin') await addTask(tx, 'renewal.mail', { organizationId, userId: one.userId });
     if (plan !== account.plan || standing.status !== account.status) {
       await recordChange(tx, { organizationId, userId, action: 'organization.update', entityType: 'organization', entityId: organizationId, summary: `El plan ${plans[plan].name} ${said[standing.status]}.`, before: { plan: account.plan, status: account.status }, after: { plan, status: standing.status } });
     }

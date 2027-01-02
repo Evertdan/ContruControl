@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { makeAccountPart } from '@/core/account/application/export-account';
 import { eraseClosedAccounts } from '@/core/account/application/close-account';
+import { announceRenewals, sendRenewalMail } from '@/core/billing/application/announce-renewals';
 import { reconcilePlans } from '@/core/billing/application/stop-and-review';
 import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeEstimatePdf } from '@/core/estimates/application/estimate-pdf';
@@ -31,6 +32,7 @@ const handlers: TaskHandlers = {
   'order.pdf': (data) => makeOrderPdf(data),
   'notification.push': (data) => sendPush(data),
   'notification.mail': (data) => sendNoticeMail(data),
+  'renewal.mail': (data) => sendRenewalMail(data),
   'report.pdf': (data) => makeReport(data),
   'export.pdf': (data) => makeExport(data),
   'account.export': (data, save) => makeAccountPart(data, save),
@@ -55,6 +57,7 @@ export async function reviewPlansEveryDay() {
 async function expire() {
   await expireAllQuotes(database()).catch(reportError);
   await forgetOldChanges(database()).catch(reportError);
+  await announceRenewals(database()).catch(reportError);
   await eraseClosedAccounts().catch(reportError);
 }
 

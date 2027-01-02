@@ -13,6 +13,8 @@ export type Tasks = {
   'order.pdf': { organizationId: string; orderId: string };
   'notification.push': { organizationId: string; userId: string; deviceId: string; noticeIds: string[] };
   'notification.mail': { organizationId: string; userId: string; noticeIds: string[] };
+  /** Tells an Admin what the plan charges next. */
+  'renewal.mail': { organizationId: string; userId: string };
   /** `ask` is what the person asked for and may see, already checked. `person` is who asked, with the access they had. */
   'report.pdf': { organizationId: string; ask: object };
   'export.pdf': { organizationId: string; person: object; ask: object };
@@ -23,7 +25,7 @@ export type TaskName = keyof Tasks;
 
 // Waits 30 s, 1, 2, 4 and 8 min, more or less, before each of the 5 retries.
 const retries = { retryLimit: 5, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 };
-const names: Record<TaskName, true> = { 'file.thumbnail': true, 'quote.pdf': true, 'daily_log.pdf': true, 'receipt.pdf': true, 'estimate.pdf': true, 'collection.pdf': true, 'order.pdf': true, 'notification.push': true, 'notification.mail': true, 'report.pdf': true, 'account.export': true, 'export.pdf': true };
+const names: Record<TaskName, true> = { 'file.thumbnail': true, 'quote.pdf': true, 'daily_log.pdf': true, 'receipt.pdf': true, 'estimate.pdf': true, 'collection.pdf': true, 'order.pdf': true, 'notification.push': true, 'notification.mail': true, 'renewal.mail': true, 'report.pdf': true, 'account.export': true, 'export.pdf': true };
 
 /** Saves a task in the transaction of the data that needs it: both are saved or neither is. */
 export async function addTask<Name extends TaskName>(tx: Transaction, name: Name, data: Tasks[Name]): Promise<string> {

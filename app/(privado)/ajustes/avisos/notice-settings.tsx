@@ -63,6 +63,7 @@ function Choices({ saved }: { saved: Preferences }) {
 
 function ThisDevice({ saved: { push, push_key, email } }: { saved: Preferences }) {
   const { busy, problem, send } = useSend();
+  const isAdmin = Boolean(permissions['organization.close'][useMember().organization.role]);
   const [state, setState] = useState<'loading' | 'missing' | 'off' | 'on' | 'busy'>('loading');
   const [isWritten, setIsWritten] = useState(email);
   const [trouble, setTrouble] = useState<string>();
@@ -104,6 +105,7 @@ function ThisDevice({ saved: { push, push_key, email } }: { saved: Preferences }
       {(state === 'off' || state === 'busy') && <Button busy={state === 'busy'} onClick={() => void start()}>Avisarme en este dispositivo</Button>}
       {state === 'on' && <Button variant="secondary" onClick={() => void stop()}>Dejar de avisar aquí</Button>}
       <label className="cc-check"><input type="checkbox" checked={isWritten} disabled={busy} onChange={() => void write()} />Por correo</label>
+      {isAdmin && <p className="cc-note">El aviso antes de cada cobro de tu plan y los del cierre de la cuenta llegan siempre por correo: no se pueden apagar.</p>}
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { announceRenewals } from '@/core/billing/application/announce-renewals';
 import { reconcilePlans } from '@/core/billing/application/stop-and-review';
 import { watchAll } from '@/core/notifications/application/watch';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
@@ -11,6 +12,7 @@ vi.mock('./run-tasks', () => ({ runTasks: vi.fn(async () => {}) }));
 vi.mock('@/core/notifications/application/watch', () => ({ watchAll: vi.fn(async () => {}) }));
 vi.mock('@/core/quotes/application/expire', () => ({ expireAllQuotes: vi.fn(async () => {}) }));
 vi.mock('@/core/sync/application/pull', () => ({ forgetOldChanges: vi.fn(async () => {}) }));
+vi.mock('@/core/billing/application/announce-renewals', () => ({ announceRenewals: vi.fn(async () => {}), sendRenewalMail: vi.fn() }));
 vi.mock('@/core/billing/application/stop-and-review', () => ({ reconcilePlans: vi.fn(async () => {}) }));
 vi.mock('@/core/account/application/close-account', () => ({ eraseClosedAccounts: vi.fn(async () => {}) }));
 
@@ -31,6 +33,9 @@ test('the first work of the day waits for the base to answer, and the queue does
   expect(expireAllQuotes).toHaveBeenCalledTimes(1);
   expect(watchAll).toHaveBeenCalledTimes(1);
   expect(reconcilePlans).toHaveBeenCalledTimes(1);
+  expect(announceRenewals).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(announceRenewals).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(86_400_000); // and again the next day
   expect(reconcilePlans).toHaveBeenCalledTimes(2);
 });

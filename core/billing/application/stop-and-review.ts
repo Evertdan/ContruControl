@@ -51,7 +51,7 @@ export async function findLatePayments(organizationId: string, db: Database = da
   for (const id of (await provider?.madeFor(organizationId)) ?? []) await settle(provider!, id, {}, db);
 }
 
-async function eachOf(companies: string[], route: string, work: (organizationId: string) => Promise<unknown>): Promise<void> {
+export async function eachOf(companies: string[], route: string, work: (organizationId: string) => Promise<unknown>): Promise<void> {
   for (const organizationId of companies) {
     await withContext({ request_id: crypto.randomUUID(), route, organization_id: organizationId }, () => work(organizationId).catch(reportError)); // one company must not stop the others
   }
