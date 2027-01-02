@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { makeAccountPart } from '@/core/account/application/export-account';
 import { eraseClosedAccounts } from '@/core/account/application/close-account';
+import { reconcilePlans } from '@/core/billing/application/stop-and-review';
 import { makeLogPdf } from '@/core/daily-logs/application/log-pdf';
 import { makeEstimatePdf } from '@/core/estimates/application/estimate-pdf';
 import { makeCollectionPdf } from '@/core/finance/application/collection-pdf';
@@ -35,7 +36,7 @@ const handlers: TaskHandlers = {
   'account.export': (data, save) => makeAccountPart(data, save),
 };
 
-const [HOUR, QUARTER] = [3_600_000, 900_000];
+const [DAY, HOUR, QUARTER] = [86_400_000, 3_600_000, 900_000];
 /** Every hour and not once a day, because midnight arrives at a different time in each company. */
 export async function expireEveryHour() {
   setInterval(() => void expire(), HOUR).unref();
@@ -46,6 +47,11 @@ export async function watchEveryQuarter() {
   await watchAll(database()).catch(reportError);
   setTimeout(() => void watchEveryQuarter(), QUARTER).unref(); // after the previous one ends, so two never overlap
 }
+/** Finds the payments and the ended plans whose notice from the billing service was lost. */
+export async function reviewPlansEveryDay() {
+  await reconcilePlans(database()).catch(reportError);
+  setTimeout(() => void reviewPlansEveryDay(), DAY).unref();
+}
 async function expire() {
   await expireAllQuotes(database()).catch(reportError);
   await forgetOldChanges(database()).catch(reportError);
@@ -55,7 +61,7 @@ async function expire() {
 /** The server is busy when it starts, and a connection can run out of time. Opens one for each work, so neither loses its first turn. */
 async function baseAnswers() {
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const opened = await Promise.allSettled([1, 2].map(() => database().execute(sql`select 1`)));
+    const opened = await Promise.allSettled([1, 2, 3].map(() => database().execute(sql`select 1`)));
     if (opened.every(({ status }) => status === 'fulfilled')) return;
     await new Promise((done) => setTimeout(done, 1000));
   }
@@ -69,6 +75,7 @@ export async function startTasks() {
   void baseAnswers().then(() => {
     void expireEveryHour();
     void watchEveryQuarter();
+    void reviewPlansEveryDay();
   });
   try {
     await runTasks(database(), process.env.DATABASE_URL!, handlers);

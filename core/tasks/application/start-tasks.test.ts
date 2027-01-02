@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { reconcilePlans } from '@/core/billing/application/stop-and-review';
 import { watchAll } from '@/core/notifications/application/watch';
 import { expireAllQuotes } from '@/core/quotes/application/expire';
 import { runTasks } from './run-tasks';
@@ -10,6 +11,7 @@ vi.mock('./run-tasks', () => ({ runTasks: vi.fn(async () => {}) }));
 vi.mock('@/core/notifications/application/watch', () => ({ watchAll: vi.fn(async () => {}) }));
 vi.mock('@/core/quotes/application/expire', () => ({ expireAllQuotes: vi.fn(async () => {}) }));
 vi.mock('@/core/sync/application/pull', () => ({ forgetOldChanges: vi.fn(async () => {}) }));
+vi.mock('@/core/billing/application/stop-and-review', () => ({ reconcilePlans: vi.fn(async () => {}) }));
 vi.mock('@/core/account/application/close-account', () => ({ eraseClosedAccounts: vi.fn(async () => {}) }));
 
 beforeEach(() => void vi.useFakeTimers());
@@ -28,6 +30,9 @@ test('the first work of the day waits for the base to answer, and the queue does
   await vi.advanceTimersByTimeAsync(1000);
   expect(expireAllQuotes).toHaveBeenCalledTimes(1);
   expect(watchAll).toHaveBeenCalledTimes(1);
+  expect(reconcilePlans).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(86_400_000); // and again the next day
+  expect(reconcilePlans).toHaveBeenCalledTimes(2);
 });
 
 test('a base that never answers does not hide it: the work starts and reports its own failure', async () => {

@@ -84,6 +84,10 @@ export async function abandonCheckout(tx: Transaction, organizationId: string, c
   if (account?.checkout_consent_id === consentId) await tx.execute(sql`update subscriptions set checkout_consent_id = null where organization_id = ${organizationId}`);
   return true;
 }
+/** It cannot be paid any more, and its consent does not open another one. */
+export const forgetCheckout = async (tx: Transaction, organizationId: string, one: Pick<BillingAccount, 'checkout_id' | 'checkout_consent_id'>): Promise<void> => void (await tx.execute(sql`
+  update subscriptions set provider_checkout_id = null, provider_checkout_url = null, checkout_consent_id = null
+  where organization_id = ${organizationId} and (provider_checkout_id = ${one.checkout_id} or checkout_consent_id = ${one.checkout_consent_id})`));
 
 /** `is_recent` is of this hour. */
 type Consent = { plan: string; total_cents: number; first_charge_at: string | null; is_recent: boolean };
