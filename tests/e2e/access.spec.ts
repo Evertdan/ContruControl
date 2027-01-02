@@ -193,7 +193,10 @@ test('who has the two steps on enters with a code, or with a recovery code', asy
   await expect(code).toHaveAccessibleDescription('El código no es correcto.');
   await expect(page).toHaveURL('/entrar');
   expect(await legible(page)).toEqual([]);
-  await page.getByRole('button', { name: 'No tengo mi teléfono' }).click();
+  await page.getByRole('button', { name: '¿Perdiste tu teléfono?' }).click();
+  // Whoever has neither the phone nor a code reads the other way out.
+  await expect(page.getByText('¿Tampoco tienes un código? Pide a otro Admin de tu empresa que quite tus dos pasos en «Equipo y permisos».')).toBeVisible();
+  expect(await legible(page)).toEqual([]);
   await page.getByLabel('Código de recuperación').fill('abcde-23456');
   await page.unroute('**/api/auth/second-step');
   const last = await answer(page, 'second-step', 200, { next: 'home' });

@@ -21,7 +21,8 @@ export function SecondStep({ onDone, onBack }: { onDone: () => void; onBack: () 
       <p className="cc-access__sent">{isLost ? 'Escribe uno de los códigos que guardaste. Cada uno funciona una vez.' : 'Escribe el código que muestra tu aplicación de códigos.'}</p>
       {isLost ? <TextField label="Código de recuperación" name="recovery_code" autoComplete="off" autoCapitalize="none" spellCheck={false} error={fields.recovery_code} /> : <CodeField error={fields.code} />}
       <Button type="submit" busy={busy}>Entrar</Button>
-      <Button variant="tertiary" onClick={() => { forget(); setIsLost(!isLost); }}>{isLost ? 'Usar mi aplicación de códigos' : 'No tengo mi teléfono'}</Button>
+      {isLost && <p className="cc-access__sent">¿Tampoco tienes un código? Pide a otro Admin de tu empresa que quite tus dos pasos en «Equipo y permisos».</p>}
+      <Button variant="tertiary" onClick={() => { forget(); setIsLost(!isLost); }}>{isLost ? 'Usar mi aplicación de códigos' : '¿Perdiste tu teléfono?'}</Button>
       <Button variant="tertiary" onClick={onBack}>Volver a la contraseña</Button>
     </form>
   );
