@@ -1,8 +1,8 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { plurals } from '@/core/shared/measure';
-import { listDay } from './attendance';
+import { countDays } from './attendance';
 import { committed, isCommitted } from './orders';
-import { collectedOfContract, outOfStep, progressText } from './progress';
+import { collectedOfContract, outOfStep, progressText, shares } from './progress';
 import type { Transaction } from './tenant';
 import { ownSources } from './transactions';
 
@@ -97,8 +97,8 @@ export async function needsAttention(tx: Transaction, { organizationId, userId, 
     // One that is already being serviced, or that nobody uses, does not ask for it.
     maintenance && sql`select 'maintenance', 'info', e.id, e.project_id, e.name || ' · marca ' || trim_scale(e.meter_value) || case e.meter_unit when 'km' then ' km' else ' horas' end || ' y le toca a ' || trim_scale(e.last_maintenance_meter + e.maintenance_interval), null::bigint, null::date
       from equipment e where e.archived_at is null and e.status not in ('maintenance', 'inactive') and e.maintenance_interval > 0 and e.meter_value >= e.last_maintenance_meter + e.maintenance_interval ${within(sql`e.project_id`, maintenance)}`,
-    progress && sql`select 'progress', 'warning', p.id, p.id, ${progressText(sql`p`)}, null::bigint, null::date
-      from projects p where ${outOfStep(sql`p`)} ${within(sql`p.id`, progress)}`,
+    progress && sql`select 'progress', 'warning', p.id, p.id, ${progressText}, null::bigint, null::date
+      from projects p cross join lateral ${shares(sql`p`)} s where ${outOfStep(sql`p`)} ${within(sql`p.id`, progress)}`,
   ].filter((part) => part !== undefined);
   if (parts.length === 0) return { count: 0, items: [] };
   const { rows } = await tx.execute<Attention & { count: number }>(sql`
@@ -115,16 +115,12 @@ export async function siteDays(tx: Transaction, today: string, reach: Reach): Pr
   const { rows } = await tx.execute<Pick<SiteDay, 'id' | 'name' | 'log'>>(sql`
     select p.id, p.name, (select json_build_object('id', l.id, 'status', l.status) from daily_logs l where l.project_id = p.id and l.log_date = ${today} and l.type = 'daily' order by l.created_at limit 1) as log
     from projects p where p.status = 'active' ${within(sql`p.id`, reach)} order by lower(p.name), p.id`);
-  const days: SiteDay[] = [];
-  for (const { id, name, log } of rows) {
-    const list = await listDay(tx, { projectId: id, date: today });
-    const saved = list.filter((one) => one.saved);
-    const [off, present] = [saved.filter((one) => one.saved!.day_fraction === '0'), saved.filter((one) => one.saved!.day_fraction !== '0').length];
-    const absent = off.filter((one) => !one.saved!.is_holiday).map((one) => one.name);
-    const on_holiday = off.length - absent.length;
-    days.push({ id, name, expected: list.length, present, absent: saved.length > 0 ? absent : null, ...(on_holiday > 0 && { on_holiday }), log });
-  }
-  return days;
+  const days = await countDays(tx, rows.map(({ id }) => id), today);
+  return rows.map(({ id, name, log }) => {
+    // Nobody is expected where nobody works.
+    const { on_holiday, ...day } = days.get(id) ?? { expected: 0, present: 0, absent: null, on_holiday: 0 };
+    return { id, name, ...day, ...(on_holiday > 0 && { on_holiday }), log };
+  });
 }
 
 export type OwnExpense = { id: string; project_id: string | null; description: string; total_cents: number; status: string; occurred_on: string };
