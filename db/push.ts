@@ -6,6 +6,8 @@ import type { Transaction } from './tenant';
 // The table is of the person and not of a company, so every query here names the person.
 
 const maxDevices = 10;
+/** Nobody entered in it for 30 days: it may be lost. A session is never extended, so it says when the person entered. Entering again makes it ring. */
+export const isInUse = sql`coalesce((select s.created_at from auth_sessions s where s.id = push_subscriptions.session_id), push_subscriptions.created_at) > now() - interval '30 days'`;
 /** A browser belongs to the last person who accepted the notices in it, and rings until the session where they did is closed. The oldest ones make room for the new one. */
 export async function saveDevice(tx: Transaction, userId: string, sessionId: string | undefined, { endpoint, p256dh, auth }: Device): Promise<string> {
   const { rows } = await tx.execute<{ id: string }>(sql`
@@ -34,6 +36,6 @@ export async function forgetDevice(tx: Transaction, userId: string, id: string):
 /** The phone of somebody who still works in this company. */
 export async function activeDevice(tx: Transaction, userId: string, id: string): Promise<Device | undefined> {
   const { rows } = await tx.execute<Device>(sql`
-    select endpoint, p256dh, auth from push_subscriptions where id = ${id} and user_id = ${userId} and exists (select 1 from team_members where user_id = ${userId} and status = 'active')`);
+    select endpoint, p256dh, auth from push_subscriptions where id = ${id} and user_id = ${userId} and ${isInUse} and exists (select 1 from team_members where user_id = ${userId} and status = 'active')`);
   return rows[0];
 }
