@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
@@ -6,14 +7,16 @@ import { POST } from '@/app/api/auth/[action]/route';
 import { POST as startSteps, PUT as confirmSteps } from '@/app/api/settings/security/two-steps/route';
 import { DELETE as removeSteps } from '@/app/api/settings/team/members/[id]/two-steps/route';
 import { GET as readTeam } from '@/app/api/settings/team/route';
+import { applyOften, applyRemovals, cancelRemoval, listRemovals, requestRemoval } from '@/core/access/application/lost-two-steps';
 import { sendTwoStepsMail } from '@/core/access/application/remove-two-steps';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { addTask } from '@/db/tasks';
+import { cancellingRemovals } from '@/db/two-steps';
 import { auth } from '@/lib/server/auth';
 import { sendMail } from '@/lib/server/mail';
-import { createCompany } from './fixtures';
+import { createCompany, reason } from './fixtures';
 
 vi.mock('@/lib/server/mail', () => ({ sendMail: vi.fn(async () => {}) }));
 vi.mock('@/db/tasks', async (original) => { const all = await original<typeof import('@/db/tasks')>(); return { ...all, addTask: vi.fn(all.addTask) }; });
@@ -22,6 +25,7 @@ vi.mock('next/headers', () => ({ headers: async () => seen.headers }));
 
 const url = process.env.INTEGRATION_DATABASE_URL!;
 const db = createDatabase(url);
+const owner = createDatabase(process.env.INTEGRATION_DATABASE_ADMIN_URL!);
 const password = 'Obra segura 1';
 type Jar = Map<string, string>;
 type Company = Awaited<ReturnType<typeof createCompany>>;
@@ -42,7 +46,7 @@ beforeEach(async () => {
   codes = await protect(luis);
   vi.mocked(sendMail).mockClear();
 });
-afterAll(() => db.$client.end());
+afterAll(() => Promise.all([db.$client.end(), owner.$client.end()]));
 
 const headersOf = (jar: Jar) => new Headers({ origin: 'https://app.test', cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '), 'x-forwarded-for': randomUUID() });
 async function enter(action: string, body: object, jar: Jar = new Map()) {
@@ -170,4 +174,139 @@ test('only an Admin learns who has them on', async () => {
   const team = async (who: Person) => (await ask(readTeam, who)).body.items as { id: string; has_two_steps?: boolean }[];
   expect((await team(admin!)).filter((one) => one.has_two_steps).map(({ id }) => id)).toEqual([memberId]);
   expect(JSON.stringify(await team(await hire('manager')))).not.toContain('two_steps');
+});
+
+/** Only the owner of the base can move the clock, without its rules. */
+const ends = (moved = '72 hours') => owner.transaction(async (tx) => {
+  await tx.execute(sql`alter table auth_two_step_removals disable trigger user`);
+  await tx.execute(sql`update auth_two_step_removals set requested_at = now() - ${moved}::interval where user_id = ${luis!.userId}`);
+  await tx.execute(sql`alter table auth_two_step_removals enable trigger user`);
+});
+const requestAndWait = () => requestRemoval(luis!.email).then(() => ends());
+const removals = async () => (await db.execute(sql`select cancelled_at is not null as cancelled, applied_at is not null as applied, told_at is not null as told from auth_two_step_removals where user_id = ${luis!.userId} order by requested_at`)).rows;
+const sent = () => vi.mocked(sendMail).mock.calls.map(([mail]) => mail).filter(({ to }) => to === luis!.email);
+const waiting = { cancelled: false, applied: false, told: false };
+
+test('support removes them 72 hours after asking, once, and writes at both moments', async () => {
+  const before = Date.now();
+  const asked = await requestRemoval(` ${luis!.email.toUpperCase()} `);
+  expect(asked.is_new).toBe(true);
+  expect(Math.abs(Date.parse(asked.due_at) - before - 72 * 3_600_000)).toBeLessThan(60_000);
+  expect(sent()).toMatchObject([{ subject: 'Soporte va a quitar los dos pasos de tu cuenta', text: expect.stringMatching(/a las \d\d:\d\d[^]*código de recuperación[^]*soporte/) }]);
+  expect([await requestRemoval(luis!.email), sent().length]).toEqual([{ is_new: false, due_at: asked.due_at }, 1]); // neither another email nor another wait
+  expect((await listRemovals()).filter(({ email }) => email === luis!.email)).toEqual([{ email: luis!.email, due_at: asked.due_at }]);
+  await ends('71 hours 59 minutes');
+  vi.useFakeTimers({ now: Date.now() + 90 * 3_600_000, toFake: ['Date'] }); // the clock of the base decides
+  await applyRemovals();
+  vi.useRealTimers();
+  expect([await isOn(luis!), await removals()]).toEqual([true, [waiting]]);
+  await ends();
+  await Promise.all([applyRemovals(), applyRemovals()]);
+  await applyRemovals();
+  expect([await isOn(luis!), await removals()]).toEqual([false, [{ cancelled: false, applied: true, told: true }]]);
+  expect(sent().map(({ subject }) => subject)).toEqual(['Soporte va a quitar los dos pasos de tu cuenta', 'Soporte quitó los dos pasos de tu cuenta']);
+  expect((await signIn(luis!)).next).toBe('home');
+});
+
+test('a request needs its email, and the last email is tried again', async () => {
+  vi.mocked(sendMail).mockRejectedValueOnce(new Error('no answer'));
+  await expect(requestRemoval(luis!.email)).rejects.toThrow('no answer');
+  expect(await removals()).toEqual([]);
+  await requestAndWait();
+  vi.mocked(sendMail).mockRejectedValueOnce(new Error('no answer'));
+  await applyRemovals();
+  expect([await isOn(luis!), await removals()]).toEqual([false, [{ cancelled: false, applied: true, told: false }]]);
+  await applyRemovals();
+  expect([await removals(), sent().length]).toEqual([[{ cancelled: false, applied: true, told: true }], 4]); // two of them did not leave
+});
+
+test('entering with the second step cancels it, and only that', async () => {
+  await requestAndWait();
+  const jar: Jar = new Map();
+  await signIn(luis!, jar);
+  await db.execute(sql`update auth_verifications set expires_at = now() + interval '30 days' where value = ${luis!.userId}`); // other tests move their clock days ahead, and the library deletes what expired
+  expect((await enter('second-step', { recovery_code: 'aaaaa-aaaaa' }, jar)).status).toBe(422);
+  expect(await removals()).toEqual([waiting]); // neither the password alone nor a wrong code
+  const verify = auth().api.verifyBackupCode;
+  let job: Promise<void> | undefined;
+  // The job arrives while the code is being checked: it waits, and finds the request cancelled.
+  const spy = vi.spyOn(auth().api, 'verifyBackupCode').mockImplementationOnce((async (input: Parameters<typeof verify>[0]) => {
+    job = applyRemovals();
+    await Promise.race([job, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    return verify(input);
+  }) as never);
+  expect((await enter('second-step', { recovery_code: codes[0] }, jar)).status).toBe(200);
+  await job?.finally(() => spy.mockRestore());
+  expect([await isOn(luis!), await removals(), sent().length]).toEqual([true, [{ ...waiting, cancelled: true }], 1]);
+});
+
+test('many second steps at once do not use up the connections', async () => {
+  const check = () => cancellingRemovals(db, luis!.userId, async () => (await db.execute(sql`select 1`)).rows.length);
+  const together = async () => (await Promise.allSettled(Array.from({ length: 12 }, check))).map((one) => (one.status === 'fulfilled' ? one.value : one.reason.code));
+  expect(await together()).toEqual(Array(12).fill(1));
+  await requestRemoval(luis!.email);
+  expect(new Set(await together())).toEqual(new Set([1, 'RATE_LIMITED'])); // one at a time, and the rest without waiting
+});
+
+test('support cancels it, and it never reaches the two steps turned on later', async () => {
+  await requestRemoval(luis!.email);
+  await cancelRemoval(luis!.email);
+  await expect(cancelRemoval(luis!.email)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  await ends();
+  await applyRemovals();
+  expect(await isOn(luis!)).toBe(true);
+  await requestRemoval(luis!.email);
+  expect((await remove()).status).toBe(204); // another Admin was faster
+  await protect(luis!);
+  await ends();
+  await applyRemovals();
+  expect([await isOn(luis!), (await listRemovals()).some(({ email }) => email === luis!.email)]).toEqual([true, false]);
+});
+
+test('the command tells the operator what happened, without secrets', async () => {
+  const run = (action = '', written = '', ...more: string[]) => new Promise<{ code: number; text: string }>((resolve) => {
+    const child = execFile(process.execPath, ['scripts/two-steps.mjs', action, ...more], { env: { ...process.env, SMTP_URL: 'smtp://127.0.0.1:1' } }, (error, out, problems) => resolve({ code: Number(error?.code ?? 0), text: out + problems }));
+    child.stdin!.on('error', () => {}).end(`${written}\n`);
+  });
+  for (const wrong of [await run(), await run('request'), await run('request', '', luis!.email)]) expect(wrong).toEqual({ code: 1, text: expect.stringMatching(/^Uso:[^@]*$/) }); // the email is never in the arguments
+  expect(await run('request', 'nadie@ejemplo.test')).toEqual({ code: 1, text: 'No hay ninguna cuenta con ese correo.\n' });
+  expect(await run('request', admin!.email)).toEqual({ code: 1, text: 'Esa cuenta no tiene activa la verificación en dos pasos.\n' });
+  expect([await run('request', luis!.email), await removals()]).toEqual([{ code: 1, text: expect.stringMatching(/^No se pudo terminar[^@]*$/) }, []]);
+  await requestRemoval(luis!.email);
+  const list = await run('list');
+  expect(list).toEqual({ code: 0, text: expect.stringContaining(luis!.email) });
+  for (const hidden of [(await db.execute<{ secret: string }>(sql`select secret from auth_two_factors where user_id = ${luis!.userId}`)).rows[0]!.secret, ...codes]) expect(list.text).not.toContain(hidden);
+  expect(await run('cancel', luis!.email)).toEqual({ code: 0, text: expect.stringContaining('cancelada') });
+  expect(await removals()).toEqual([{ ...waiting, cancelled: true }]);
+});
+
+test('without a safe address for the links nothing is written nor sent', async () => {
+  await requestAndWait();
+  for (const wrong of ['', 'app.test', 'http://app.test', 'ftp://localhost']) {
+    vi.stubEnv('APP_URL', wrong);
+    await expect(requestRemoval(admin!.email), wrong).rejects.toThrow('APP_URL');
+    await expect(applyRemovals(), wrong).rejects.toThrow('APP_URL');
+  }
+  vi.stubEnv('APP_URL', 'https://app.test');
+  expect([await isOn(luis!), await removals(), sent().length]).toEqual([true, [waiting], 1]);
+});
+
+test('the app can neither move the clock nor open again what ended', async () => {
+  await requestRemoval(luis!.email);
+  const change = (set: ReturnType<typeof sql>, which = sql`true`) => reason(db.execute(sql`update auth_two_step_removals set ${set} where user_id = ${luis!.userId} and ${which}`));
+  expect([await reason(db.execute(sql`insert into auth_two_step_removals (user_id, two_factor_id, requested_at) values (${luis!.userId}, 'another', now() - interval '72 hours')`)), await change(sql`requested_at = now() - interval '72 hours'`), await change(sql`applied_at = now() + interval '73 hours'`), await change(sql`two_factor_id = 'another'`)]).toEqual(Array(4).fill('IMMUTABLE_RECORD'));
+  await cancelRemoval(luis!.email);
+  expect(await change(sql`cancelled_at = null`)).toBe('IMMUTABLE_RECORD');
+  await requestAndWait();
+  await applyRemovals();
+  for (const reset of [sql`applied_at = null`, sql`told_at = null`]) expect(await change(reset, sql`applied_at is not null`)).toBe('IMMUTABLE_RECORD');
+});
+
+test('the server looks for them every quarter of an hour', async () => {
+  await requestAndWait();
+  vi.useFakeTimers({ toFake: ['setInterval'] });
+  applyOften();
+  vi.advanceTimersByTime(900_000);
+  vi.useRealTimers();
+  await vi.waitFor(async () => expect(await isOn(luis!)).toBe(false), { timeout: 10_000 });
 });

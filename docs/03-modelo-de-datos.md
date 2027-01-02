@@ -191,6 +191,18 @@ CREATE TABLE auth_two_factors (
   locked_until timestamptz,
   last_step bigint
 );
+-- Solicitudes a soporte para quitar los dos pasos. Con `two_factor_id`, una solicitud no alcanza a los que la persona active después.
+CREATE TABLE auth_two_step_removals (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id text NOT NULL REFERENCES auth_users ON DELETE CASCADE,
+  two_factor_id text NOT NULL,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  cancelled_at timestamptz,
+  applied_at timestamptz CHECK (applied_at >= requested_at + interval '72 hours'),
+  told_at timestamptz,
+  CHECK (cancelled_at IS NULL OR applied_at IS NULL)
+);
+CREATE UNIQUE INDEX auth_two_step_removals_open_idx ON auth_two_step_removals (two_factor_id) WHERE cancelled_at IS NULL;
 
 -- Preferencias personales: no pertenecen a una empresa.
 CREATE TABLE user_settings (
@@ -1598,6 +1610,11 @@ CREATE INDEX team_members_user_idx ON team_members (user_id);
 CREATE TRIGGER keep_acceptance BEFORE UPDATE ON auth_users FOR EACH ROW
   WHEN ((OLD.id, OLD.terms_version, OLD.terms_accepted_at, OLD.terms_ip, OLD.terms_hash) IS DISTINCT FROM (NEW.id, NEW.terms_version, NEW.terms_accepted_at, NEW.terms_ip, NEW.terms_hash)
     OR (OLD.email_verified AND NOT NEW.email_verified)) EXECUTE FUNCTION forbid_change();
+-- La app no adelanta la espera ni vuelve a abrir una solicitud que terminó.
+CREATE TRIGGER starts_now BEFORE INSERT ON auth_two_step_removals FOR EACH ROW WHEN (NEW.requested_at <> now() OR num_nonnulls(NEW.cancelled_at, NEW.applied_at, NEW.told_at) > 0) EXECUTE FUNCTION forbid_change();
+CREATE TRIGGER keep_removal BEFORE UPDATE ON auth_two_step_removals FOR EACH ROW
+  WHEN ((OLD.id, OLD.user_id, OLD.two_factor_id, OLD.requested_at) IS DISTINCT FROM (NEW.id, NEW.user_id, NEW.two_factor_id, NEW.requested_at)
+    OR NEW.applied_at > now() OR OLD.cancelled_at IS NOT NULL OR OLD.told_at IS NOT NULL OR (OLD.applied_at IS NOT NULL AND NEW.applied_at IS DISTINCT FROM OLD.applied_at)) EXECUTE FUNCTION forbid_change();
 -- Una cuenta verificada no se borra, porque otra con el mismo correo reemplazaría su aceptación. Un registro sin verificar sí.
 CREATE FUNCTION keep_verified_account() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

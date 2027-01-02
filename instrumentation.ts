@@ -6,6 +6,8 @@ export async function register() {
   await import('./lib/server/start.ts');
   const { startTasks } = await import('./core/tasks/application/start-tasks.ts');
   void startTasks();
+  const { applyOften } = await import('./core/access/application/lost-two-steps.ts');
+  applyOften();
 }
 
 // API routes report their own errors; this one receives those of the screens.
