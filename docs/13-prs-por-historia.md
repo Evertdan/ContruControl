@@ -525,6 +525,10 @@ Depende de: CC-103. **Riesgo alto.**
 
 - **Tabla y función:** `auth_two_step_removals`. Comando de soporte con 72 horas de espera, dos correos y cancelación al entrar con el segundo paso.
 
+**PR 5. Actividad cuando soporte quita los dos pasos**
+
+- **Función:** al aplicarse la solicitud, una entrada en la actividad de cada empresa donde la persona trabaja.
+
 ### CC-108 · Archivos privados y tareas en segundo plano confiables
 
 Depende de: CC-003. **Riesgo alto.**

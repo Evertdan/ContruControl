@@ -10,6 +10,7 @@ import { GET as readTeam } from '@/app/api/settings/team/route';
 import { applyOften, applyRemovals, cancelRemoval, listRemovals, requestRemoval } from '@/core/access/application/lost-two-steps';
 import { sendTwoStepsMail } from '@/core/access/application/remove-two-steps';
 import type { Role } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { addTask } from '@/db/tasks';
@@ -20,6 +21,7 @@ import { createCompany, reason } from './fixtures';
 
 vi.mock('@/lib/server/mail', () => ({ sendMail: vi.fn(async () => {}) }));
 vi.mock('@/db/tasks', async (original) => { const all = await original<typeof import('@/db/tasks')>(); return { ...all, addTask: vi.fn(all.addTask) }; });
+vi.mock('@/db/activity', async (original) => { const all = await original<typeof import('@/db/activity')>(); return { ...all, recordChange: vi.fn(all.recordChange) }; });
 const seen = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock('next/headers', () => ({ headers: async () => seen.headers }));
 
@@ -278,6 +280,53 @@ test('the command tells the operator what happened, without secrets', async () =
   for (const hidden of [(await db.execute<{ secret: string }>(sql`select secret from auth_two_factors where user_id = ${luis!.userId}`)).rows[0]!.secret, ...codes]) expect(list.text).not.toContain(hidden);
   expect(await run('cancel', luis!.email)).toEqual({ code: 0, text: expect.stringContaining('cancelada') });
   expect(await removals()).toEqual([{ ...waiting, cancelled: true }]);
+});
+
+const activity = (where = company) => rowsOf(sql`select created_by, summary from audit_log where action = 'team.manage'`, where);
+const told = { created_by: 'system', summary: 'Soporte quitó los dos pasos de Luis Prueba.' };
+const rename = (name: string, where = company) => rowsOf(sql`update team_members set name = ${name} where user_id = ${luis!.userId}`, where);
+
+test('each company where the person works learns it once, and nothing of the others', async () => {
+  const [other, former] = [await createCompany(db), await createCompany(db)];
+  for (const place of [other, former]) await join(place, luis!, 'admin');
+  await rowsOf(sql`update team_members set status = 'revoked' where user_id = ${luis!.userId}`, former);
+  await rename('Luis Prueba');
+  await rename('Luis de la otra', other);
+  await requestAndWait();
+  expect([await activity(), await activity(other)]).toEqual([[], []]); // asking writes nothing
+  await Promise.all([applyRemovals(), applyRemovals()]);
+  await applyRemovals();
+  expect([await activity(), await activity(other), await activity(former)]).toEqual([[told], [{ ...told, summary: 'Soporte quitó los dos pasos de Luis de la otra.' }], []]);
+  const whole = JSON.stringify(await rowsOf(sql`select * from audit_log where action = 'team.manage'`));
+  for (const hidden of [other.id, former.id, 'Luis de la otra', luis!.email]) expect(whole).not.toContain(hidden);
+});
+
+test('a request that was cancelled writes nothing in the activity', async () => {
+  await requestAndWait();
+  await cancelRemoval(luis!.email);
+  await applyRemovals();
+  expect(await activity()).toEqual([]);
+});
+
+test('neither a company that is being erased nor one without a plan stops it', async () => {
+  const leaving = await createCompany(db);
+  await join(leaving, luis!, 'admin');
+  await rename('Luis Prueba');
+  await rowsOf(sql`update organizations set closure_requested_at = now(), closure_requested_by = 'x', erasure_started_at = now() where id = ${leaving.id}`, leaving);
+  await rowsOf(sql`insert into subscriptions (id, organization_id, created_by, plan, status, trial_ends_at) values (${randomUUID()}, ${company.id}, 'system', 'trial', 'trialing', now() - interval '1 day')`);
+  await requestAndWait();
+  await applyRemovals();
+  expect([await isOn(luis!), await activity(), await activity(leaving)]).toEqual([false, [told], []]);
+});
+
+test('if the activity cannot be written nothing is removed, and the next turn does both', async () => {
+  await rename('Luis Prueba');
+  await requestAndWait();
+  vi.mocked(recordChange).mockRejectedValueOnce(new Error('no room'));
+  await applyRemovals();
+  expect([await isOn(luis!), await removals(), await activity()]).toEqual([true, [waiting], []]);
+  await applyRemovals();
+  expect([await isOn(luis!), await activity()]).toEqual([false, [told]]);
 });
 
 test('without a safe address for the links nothing is written nor sent', async () => {

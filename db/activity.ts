@@ -1,10 +1,10 @@
 import { sql } from 'drizzle-orm';
 import type { Action, EntityType } from '@/core/shared/permissions';
-import { AppError } from '@/core/shared/errors';
+import { AppError } from '../core/shared/errors.ts';
 import type { Page } from '@/lib/server/page';
 import type { Database } from './client';
-import { ownMemberships } from './own-companies';
-import { withOrganization, type Transaction } from './tenant';
+import { ownMemberships } from './own-companies.ts';
+import { withOrganization, type Transaction } from './tenant.ts';
 
 type Fields = Record<string, string | number | boolean | null | undefined>;
 export type Change = {
