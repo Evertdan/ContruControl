@@ -1,12 +1,12 @@
 import { sql } from 'drizzle-orm';
 import type { Role } from '@/core/shared/permissions';
 import type { Database } from './client';
-import { withOrganization } from './tenant';
+import { withOrganization } from './tenant.ts';
 
 export type OwnCompany = { id: string; name: string; role: Role; active_projects: number };
 
 /** Where a person is an active member. It sees only their own memberships, by the policy `own_membership`. */
-export const ownMemberships = (db: Database, userId: string) =>
+export const ownMemberships = (db: Pick<Database, 'transaction'>, userId: string) =>
   db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
     return (await tx.execute<{ id: string; member_id: string; role: Role }>(sql`select organization_id as id, id as member_id, role from team_members where user_id = ${userId} and status = 'active'`)).rows;

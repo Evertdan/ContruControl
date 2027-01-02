@@ -1,6 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { AppError } from '../core/shared/errors.ts';
+import { recordChange } from './activity.ts';
 import type { Database } from './client';
+import { ownMemberships } from './own-companies.ts';
+import type { Transaction } from './tenant';
 
 type Queries = Pick<Database, 'execute'>;
 
@@ -87,10 +90,21 @@ const idsOf = async (db: Queries, query: ReturnType<typeof sql>) => (await db.ex
 export const dueRemovals = (db: Queries) => idsOf(db, sql`select r.id from auth_two_step_removals r where ${isWaiting} and ${isDue} order by r.requested_at`);
 export const untoldRemovals = (db: Queries) => idsOf(db, sql`select r.id from auth_two_step_removals r where r.applied_at is not null and r.told_at is null order by r.applied_at`);
 
-/** Takes the two steps away if it still waits. Who asks at the same time finds it applied. */
-export async function applyRemoval(db: Queries, id: string): Promise<void> {
+/** Each company where the person works now learns it from its own data: no entry says that there are others. One that is being erased keeps nothing new. */
+async function tellCompanies(tx: Transaction, userId: string): Promise<void> {
+  for (const { id, member_id } of await ownMemberships(tx, userId)) {
+    await tx.execute(sql`select set_config('app.organization_id', ${id}, true)`);
+    const { rows } = await tx.execute<{ name: string }>(sql`select coalesce(m.name, m.email) as name from team_members m join organizations o on o.id = m.organization_id where m.id = ${member_id} and o.erasure_started_at is null`);
+    if (rows[0]) await recordChange(tx, { organizationId: id, userId: 'system', action: 'team.manage', entityType: 'organization', entityId: id, summary: `Soporte quitó los dos pasos de ${rows[0].name}.`, before: { two_steps: true }, after: { two_steps: false, person: member_id } });
+  }
+}
+
+/** Takes the two steps away if it still waits, and writes it in the activity: both or neither. Who asks at the same time finds it applied. */
+export async function applyRemoval(db: Transaction, id: string): Promise<void> {
   const { rows } = await db.execute<{ user_id: string }>(sql`update auth_two_step_removals r set applied_at = now() where r.id = ${id} and ${isWaiting} and ${isDue} returning r.user_id`);
-  if (rows[0]) await turnOff(db, rows[0].user_id);
+  if (!rows[0]) return;
+  await turnOff(db, rows[0].user_id);
+  await tellCompanies(db, rows[0].user_id);
 }
 
 /** The email of who must be told, for one turn at a time. */

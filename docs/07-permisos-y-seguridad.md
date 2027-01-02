@@ -107,6 +107,7 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
   - El único Admin, o quien trabaja en varias empresas, lo pide a soporte, que comprueba su identidad y registra la solicitud con un [comando del servidor](12-entorno-y-despliegue.md#quitar-los-dos-pasos-desde-soporte). Ninguna ruta de la app lo hace.
     - Sale un correo en ese momento y los dos pasos se quitan 72 horas después, con otro correo. La espera la cuenta la base, que no acepta aplicarla antes, cambiar su fecha ni abrir otra vez una que terminó.
     - Se cancela sola si la persona entra con el código de su aplicación o uno de recuperación; también la cancela soporte. Escribir solo la contraseña o usar una sesión que ya estaba abierta no la cancela.
+    - Al aplicarse queda en la actividad de cada empresa donde la persona trabaja, sin decir que hay otras. Pedirla o cancelarla no se escribe ahí.
     - Soporte no ve claves ni códigos.
   - Una forma nueva de abrir sesión, como Google, debe pedir el segundo paso por su cuenta: la librería solo lo hace con la contraseña.
 - Sesión de 7 días en el teléfono. La vigencia no concede acceso: la membresía se revisa en cada petición.
