@@ -69,9 +69,9 @@ test('a checkout is of our customer and our price, and the card is asked for out
 
 test('a subscription is read with what it means for the company', async () => {
   const read = async (more: object, thePrice?: object) => { network(remote(more, thePrice)); return stripe().read('sub_1'); };
-  const paid = { id: 'sub_1', customerId: 'cus_1', organizationId: 'org', plan: 'builder', totalCents: 139084, state: 'paid', startsAt: iso(start), endsAt: iso(end), cancelsAt: null, failedAt: null, endedAt: null };
+  const paid = { id: 'sub_1', customerId: 'cus_1', organizationId: 'org', plan: 'builder', totalCents: 139084, state: 'paid', startsAt: iso(start), endsAt: iso(end), cancelsAt: null, failedAt: null, endedAt: null, isTrial: false };
   expect(await read({})).toEqual(paid);
-  expect(await read({ status: 'trialing' })).toEqual(paid);
+  expect(await read({ status: 'trialing', metadata: { organization_id: 'org', upgrade: 'one' } })).toEqual({ ...paid, isTrial: true, upgradeId: 'one' });
   expect(await read({ cancel_at_period_end: true })).toEqual({ ...paid, cancelsAt: iso(end) });
   expect(await read({ cancel_at: end - 60 })).toEqual({ ...paid, cancelsAt: iso(end - 60) });
   const unpaid = { ...paid, state: 'unpaid', failedAt: iso(start + 3600) };
@@ -125,6 +125,54 @@ test('moving a charge neither charges now nor credits anything, and the same mov
   await expect(stripe().postpone('sub_1', iso(end), iso(end + 86_400))).rejects.toThrow('The billing service answered 400');
 });
 
+const upgrade = { plan: 'company', name: 'Empresa', totalCents: 347884, id: 'one', customerId: 'cus_1', dueCents: 104400, startsAt: iso(start), endsAt: iso(end) };
+const bigger = { id: 'price_2', ...price, lookup_key: 'contrucontrol_company_347884', unit_amount: 347884 };
+const none = { data: [] };
+/** What the provider answers until it is asked to pay. */
+const untilPaid = [{ data: [bigger] }, remote({ default_payment_method: 'pm_1' }), none, none, { id: 'in_9' }, { id: 'ii_1' }, {}];
+const bill = (status: string) => ({ status, metadata: { upgrade: 'one', price: 'price_2', subscription: 'sub_1' } });
+const asked = (calls: Call[]) => calls.map(({ method, path }) => `${method} ${path.replace('/v1/', '')}`);
+
+test('the difference is an invoice apart, of what was accepted, and the plan is given after it is paid', async () => {
+  const calls = network(...untilPaid, {}, bill('paid'), {});
+  expect(await stripe().upgrade('sub_1', upgrade)).toBe(true);
+  expect(asked(calls.slice(4))).toEqual(['POST invoices', 'POST invoiceitems', 'POST invoices/in_9/finalize', 'POST invoices/in_9/pay', 'GET invoices/in_9', 'POST subscriptions/sub_1']);
+  const [made, item, closed, paid, , given] = calls.slice(4) as [Call, Call, Call, Call, Call, Call];
+  expect(made.fields).toEqual({ customer: 'cus_1', currency: 'mxn', collection_method: 'charge_automatically', auto_advance: 'false', pending_invoice_items_behavior: 'exclude', default_payment_method: 'pm_1', 'metadata[upgrade]': 'one', 'metadata[subscription]': 'sub_1', 'metadata[price]': 'price_2' });
+  expect(item.fields).toMatchObject({ invoice: 'in_9', amount: '104400', currency: 'mxn', 'period[start]': String(start), 'period[end]': String(end) });
+  expect(closed.fields).toEqual({ auto_advance: 'false' });
+  expect([made, item, closed, paid].map(({ headers }) => headers['idempotency-key'])).toEqual(['upgrade:one', 'upgrade-item:one', 'upgrade-close:one', 'upgrade-pay:one']);
+  expect(given.fields).toEqual({ 'items[0][id]': 'si_1', 'items[0][price]': 'price_2', proration_behavior: 'none', 'metadata[upgrade]': 'one' });
+});
+
+test('an upgrade that is not paid is closed and changes nothing, and nobody guesses whether it was', async () => {
+  let calls = network(...untilPaid, [402, { error: { code: 'card_declined' } }], bill('open'), {}, bill('void'));
+  expect(await stripe().upgrade('sub_1', upgrade)).toBe(false);
+  expect(asked(calls).slice(-2)).toEqual(['POST invoices/in_9/void', 'GET invoices/in_9']);
+  // It was paid while it was being closed.
+  calls = network(...untilPaid, [500, {}], bill('open'), [400, {}], bill('paid'), {});
+  expect([await stripe().upgrade('sub_1', upgrade), asked(calls).at(-1)]).toEqual([true, 'POST subscriptions/sub_1']);
+  calls = network(...untilPaid, [500, {}], bill('open'), [500, {}], bill('open'));
+  await expect(stripe().upgrade('sub_1', upgrade)).rejects.toThrow('not known');
+  calls = network({ data: [bigger] }, remote());
+  await expect(stripe().upgrade('sub_1', { ...upgrade, dueCents: 999 })).rejects.toThrow('less than');
+  expect(asked(calls)).toEqual(['GET prices', 'GET subscriptions/sub_1']);
+});
+
+test('without a difference there is no invoice, and a paid upgrade is finished with what its invoice says', async () => {
+  let calls = network({ data: [bigger] }, remote(), {});
+  expect([await stripe().upgrade('sub_1', { ...upgrade, dueCents: 0 }), asked(calls)]).toEqual([true, ['GET prices', 'GET subscriptions/sub_1', 'POST subscriptions/sub_1']]);
+  calls = network(remote(), bill('paid'), {});
+  await stripe().finishUpgrade('sub_1', 'in_9');
+  expect(calls[2]!.fields).toMatchObject({ 'items[0][price]': 'price_2', 'metadata[upgrade]': 'one' });
+  for (const wrong of [bill('void'), { ...bill('paid'), metadata: { ...bill('paid').metadata, subscription: 'sub_2' } }]) { network(remote(), wrong); await expect(stripe().finishUpgrade('sub_1', 'in_9')).rejects.toThrow('not a paid upgrade'); }
+  // Those that were left halfway, and not the one that is going on nor the invoices of a month.
+  const halfway = [{ id: 'in_1', metadata: { upgrade: 'old' } }, { id: 'in_2', metadata: { upgrade: 'one' } }, { id: 'in_3', metadata: {} }];
+  calls = network({ data: halfway }, {}, { data: halfway }, {});
+  await stripe().dropUpgrades('cus_1', 'one');
+  expect(asked(calls)).toEqual(['GET invoices', 'POST invoices/in_1/void', 'GET invoices', 'DELETE invoices/in_1']);
+});
+
 test('the subscriptions of a customer are those that did not end, and those of a company are all', async () => {
   const data = ['active', 'trialing', 'past_due', 'unpaid', 'paused', 'incomplete', 'incomplete_expired'].map((status) => ({ id: `sub_${status}`, status }));
   let calls = network({ data, has_more: false });
@@ -138,10 +186,12 @@ test('the subscriptions of a customer are those that did not end, and those of a
 });
 
 test('only what was charged is a payment', async () => {
-  const invoice = { id: 'in_1', amount_paid: 139084, currency: 'mxn', status_transitions: { paid_at: start + 60 }, lines: { data: [{ period: { start, end } }] } };
-  const calls = network({ data: [invoice, { ...invoice, id: 'in_0', amount_paid: 0 }] });
-  expect(await stripe().payments('sub_1')).toEqual([{ id: 'in_1', totalCents: 139084, paidAt: iso(start + 60), startsAt: iso(start), endsAt: iso(end) }]);
-  expect(calls[0]!.fields).toMatchObject({ subscription: 'sub_1', status: 'paid' });
+  const invoice = { id: 'in_1', amount_paid: 139084, currency: 'mxn', parent: { subscription_details: { subscription: 'sub_1' } }, status_transitions: { paid_at: start + 60 }, lines: { data: [{ period: { start, end } }] } };
+  const upgrade = { ...invoice, id: 'in_2', amount_paid: 50000, parent: null, metadata: { upgrade: 'one', subscription: 'sub_1' } };
+  const calls = network({ data: [upgrade, { ...upgrade, id: 'in_3', metadata: { upgrade: 'two', subscription: 'sub_2' } }, { ...invoice, id: 'in_4', parent: { subscription_details: { subscription: 'sub_2' } } }, { ...upgrade, id: 'in_5', metadata: {} }, invoice, { ...invoice, id: 'in_0', amount_paid: 0 }] });
+  const common = { paidAt: iso(start + 60), startsAt: iso(start), endsAt: iso(end) };
+  expect(await stripe().payments({ id: 'sub_1', customerId: 'cus_1' })).toEqual([{ id: 'in_2', totalCents: 50000, ...common, upgradeId: 'one' }, { id: 'in_1', totalCents: 139084, paidAt: iso(start + 60), startsAt: iso(start), endsAt: iso(end) }]);
+  expect(calls[0]!.fields).toMatchObject({ customer: 'cus_1', status: 'paid' });
 });
 
 test('a notice only says which subscription to look at', () => {
@@ -150,6 +200,7 @@ test('a notice only says which subscription to look at', () => {
   expect(read(event({ object: 'subscription', id: 'sub_1' }))).toEqual({ id: 'evt_1', subscriptionId: 'sub_1' });
   expect(read(event({ object: 'checkout.session', subscription: 'sub_1' }))).toEqual({ id: 'evt_1', subscriptionId: 'sub_1' });
   expect(read(event({ object: 'invoice', parent: { subscription_details: { subscription: 'sub_1' } } }))).toEqual({ id: 'evt_1', subscriptionId: 'sub_1' });
+  expect(read(event({ object: 'invoice', parent: null, metadata: { upgrade: 'one', subscription: 'sub_1' } }))).toEqual({ id: 'evt_1', subscriptionId: 'sub_1' });
   for (const object of [{ object: 'invoice', parent: null }, { object: 'customer', id: 'cus_1' }, { object: 'subscription', id: '../x' }]) expect(read(event(object))).toEqual({ id: 'evt_1', subscriptionId: null });
   for (const wrong of [null, 'x', { id: 'evt_1' }, { ...event({}), id: 'x' }]) expect(read(wrong)).toBeUndefined();
   expect(stripe().readNotice(bytes('{}'), 't=1,v1=00', now)).toBeUndefined();

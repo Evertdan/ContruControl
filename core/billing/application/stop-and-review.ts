@@ -1,5 +1,5 @@
 import { closingCompanies } from '@/db/account';
-import { findAccount, forgetCheckout } from '@/db/billing';
+import { findAccount, forgetCheckout, tryCharges } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { organizationIds } from '@/db/organizations';
 import { withOrganization } from '@/db/tenant';
@@ -71,7 +71,10 @@ export async function reconcilePlans(db: Database = database()): Promise<void> {
   if (!provider) return;
   await eachOf(await organizationIds(db), 'billing.review', async (id) => {
     const account = await withOrganization(db, id, (tx) => findAccount(tx, id));
-    if (account?.subscription_id) await settle(provider, account.subscription_id, {}, db);
-    else if (account?.checkout_id) await reviewPage(provider, id, account.checkout_id, db);
+    if (account?.subscription_id) {
+      await settle(provider, account.subscription_id, {}, db);
+      // Only while nobody is upgrading: an invoice that was left halfway is not owed.
+      await db.transaction(async (lock) => { if (await tryCharges(lock, id)) await provider.dropUpgrades(account.customer_id!); });
+    } else if (account?.checkout_id) await reviewPage(provider, id, account.checkout_id, db);
   });
 }

@@ -36,14 +36,20 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
     return false;
   }
   if (!organizationId || !isId(organizationId) || !(await findStanding(db, organizationId))) {
-    const isErased = organizationId && isId(organizationId) && (await keepLatePayments(db, organizationId, found.customerId, (await provider.payments(found.id)).map(rowOf)));
+    const isErased = organizationId && isId(organizationId) && (await keepLatePayments(db, organizationId, found.customerId, (await provider.payments(found)).map(rowOf)));
     if (isErased && found.state !== 'over' && !found.endedAt) await provider.cancel(found.id, 'now');
     if (noticeId) await takeNotice(db, noticeId);
     if (!isErased) reportError(new Error('A billing notice is of no company'));
     return true;
   }
   identify({ organization_id: organizationId });
-  const payments = await provider.payments(found.id);
+  const payments = await provider.payments(found);
+  // Somebody paid for a bigger plan, and whoever had to give it did not finish.
+  const upgrade = payments.find(({ upgradeId }) => upgradeId);
+  if (upgrade && upgrade.upgradeId !== found.upgradeId && !found.endedAt && tries > 1) {
+    await provider.finishUpgrade(found.id, upgrade.id);
+    return settle(provider, subscriptionId, { ...(noticeId && { noticeId }), userId }, db, tries - 1);
+  }
   const isLate = await withOrganization(db, organizationId, async (tx) => {
     const account = await lockAccount(tx, organizationId);
     // Without an account, it may have been erased while this one waited: then it starts again and finds no company.

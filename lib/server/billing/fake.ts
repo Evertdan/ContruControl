@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readNotice } from './notice';
-import type { BillingProvider, CheckoutOrder, RemotePayment, RemoteSubscription } from './provider';
+import type { BillingProvider, CheckoutOrder, RemotePayment, RemoteSubscription, Upgrade } from './provider';
 
 const MONTH = 30 * 24 * 60 * 60 * 1000;
 const newId = (kind: string) => `${kind}_${randomUUID().replaceAll('-', '')}`;
@@ -12,19 +12,22 @@ type FakeCheckout = { id: string; order: CheckoutOrder; status: 'open' | 'expire
  */
 export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: string; appUrl: string; isInstant?: boolean }) {
   const [customers, checkouts, subscriptions, paid] = [new Map<string, string>(), new Map<string, FakeCheckout>(), new Map<string, RemoteSubscription>(), new Map<string, RemotePayment[]>()];
+  const upgrades = new Map<string, Upgrade>();
+  /** What the tests change: a card that is refused, or a process that dies between the charge and the plan. */
+  const fails = { card: false, afterPaying: false };
   const must = (id: string) => subscriptions.get(id) ?? (() => { throw new Error('The billing service does not have this subscription'); })();
   const change = (id: string, more: Partial<RemoteSubscription>) => void subscriptions.set(id, { ...must(id), ...more });
   /** One more charge, of the period that is open. */
-  function charge(id: string, totalCents: number) {
+  function charge(id: string, totalCents: number, upgradeId?: string) {
     const { startsAt, endsAt } = must(id);
-    paid.set(id, [{ id: newId('in'), totalCents, paidAt: new Date().toISOString(), startsAt, endsAt }, ...(paid.get(id) ?? [])]);
+    paid.set(id, [{ id: newId('in'), totalCents, paidAt: new Date().toISOString(), startsAt, endsAt, upgradeId }, ...(paid.get(id) ?? [])]);
   }
   function pay(checkoutId: string): string {
     const checkout = checkouts.get(checkoutId)!;
     if (checkout.status !== 'open') throw new Error('The checkout is not open');
     const { customerId, organizationId, plan, firstChargeAt, totalCents } = checkout.order;
     const id = newId('sub');
-    subscriptions.set(id, { id, customerId, organizationId, plan, totalCents, state: 'paid', startsAt: new Date().toISOString(), endsAt: firstChargeAt ?? new Date(Date.now() + MONTH).toISOString(), cancelsAt: null, failedAt: null, endedAt: null });
+    subscriptions.set(id, { id, customerId, organizationId, plan, totalCents, state: 'paid', startsAt: new Date().toISOString(), endsAt: firstChargeAt ?? new Date(Date.now() + MONTH).toISOString(), cancelsAt: null, failedAt: null, endedAt: null, isTrial: firstChargeAt !== null });
     if (!firstChargeAt) charge(id, totalCents);
     Object.assign(checkout, { status: 'complete', subscriptionId: id });
     return id;
@@ -48,14 +51,29 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
     },
     cancel: async (id, when) => change(id, when === 'now' ? { state: 'over', endedAt: new Date().toISOString() } : { cancelsAt: must(id).endsAt }),
     resume: async (id) => change(id, { cancelsAt: null }),
-    postpone: async (id, _from, to) => change(id, { endsAt: to }),
+    postpone: async (id, _from, to) => change(id, { startsAt: new Date().toISOString(), endsAt: to, isTrial: true }),
+    async upgrade(id, order) {
+      upgrades.set(order.id, order);
+      if (order.dueCents > 0 && !paid.get(id)?.some(({ upgradeId }) => upgradeId === order.id)) {
+        if (fails.card) return false;
+        charge(id, order.dueCents, order.id);
+      }
+      if (fails.afterPaying) throw new Error('down');
+      change(id, { plan: order.plan, totalCents: order.totalCents, upgradeId: order.id });
+      return true;
+    },
+    async finishUpgrade(id, paymentId) {
+      const { plan, totalCents, id: upgradeId } = upgrades.get(paid.get(id)!.find((one) => one.id === paymentId)!.upgradeId!)!;
+      change(id, { plan, totalCents, upgradeId });
+    },
+    dropUpgrades: async () => undefined,
     payLink: async (id) => (must(id).state === 'unpaid' ? `https://invoice.example.test/${id}` : null),
     read: async (id) => subscriptions.get(id) ?? null,
     aliveOf: async (customerId) => [...subscriptions.values()].filter((one) => one.customerId === customerId && !one.endedAt).map(({ id }) => id),
     madeFor: async (organizationId) => [...subscriptions.values()].filter((one) => one.organizationId === organizationId).map(({ id }) => id),
-    payments: async (id) => paid.get(id) ?? [],
+    payments: async ({ id }) => paid.get(id) ?? [],
     readNotice: (body, signature, now) => readNotice(body, signature, secret, now),
   };
-  return { ...provider, checkouts, subscriptions, change, charge, pay };
+  return { ...provider, checkouts, subscriptions, upgrades, fails, change, charge, pay };
 }
 export type FakeBilling = ReturnType<typeof fakeBilling>;

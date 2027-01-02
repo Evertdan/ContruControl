@@ -1,7 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 import { z } from 'zod';
 import { readNotice } from './notice';
-import type { BillingProvider, Offer, RemoteSubscription } from './provider';
+import type { BillingProvider, Offer, RemoteSubscription, Upgrade } from './provider';
 
 // https://docs.stripe.com/api: read on 31 December 2026. The version is fixed, so an update of the account changes nothing here.
 const version = '2026-12-16.endive';
@@ -12,9 +12,16 @@ const subscription = z.object({
   id: z.string(), customer: z.string(), status: z.string(), metadata: z.record(z.string(), z.string()), cancel_at_period_end: z.boolean(), cancel_at: moment.nullable(), ended_at: moment.nullable(),
   cancellation_details: z.object({ reason: z.string().nullable() }).nullable(),
   items: z.object({ data: z.array(z.object({ id: z.string(), current_period_start: moment, current_period_end: moment, price })).min(1) }),
-  latest_invoice: latestInvoice.nullable(),
+  latest_invoice: latestInvoice.nullable(), default_payment_method: z.string().nullish(),
 });
-const invoices = z.object({ data: z.array(z.object({ id: z.string(), amount_paid: z.number(), currency: z.string(), status_transitions: z.object({ paid_at: moment.nullable() }), lines: z.object({ data: z.array(z.object({ period: z.object({ start: moment, end: moment }) })) }) })) });
+const invoices = z.object({ data: z.array(z.object({
+  id: z.string(), amount_paid: z.number(), currency: z.string(), metadata: z.record(z.string(), z.string()).nullish(), parent: z.object({ subscription_details: z.object({ subscription: z.string() }).nullish() }).nullish(),
+  status_transitions: z.object({ paid_at: moment.nullable() }), lines: z.object({ data: z.array(z.object({ period: z.object({ start: moment, end: moment }) })) }),
+})) });
+const upgradeInvoice = z.object({ status: z.string(), metadata: z.object({ upgrade: z.string(), price: z.string(), subscription: z.string() }) });
+
+/** Less than 10 pesos cannot be charged, and would be left as owed: https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts. */
+const leastCents = 1000;
 
 type Price = z.infer<typeof price>;
 /** It says the plan and the amount: another amount is another price, and who already pays keeps theirs. */
@@ -81,6 +88,44 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
     return z.object({ id: z.string() }).parse(made).id;
   }
 
+  const seconds = (moment: string) => Math.floor(Date.parse(moment) / 1000);
+
+  /** The price changes now without charging nor crediting anything, and the next invoices are of it: https://docs.stripe.com/api/subscriptions/update. */
+  const give = async ({ id, items }: z.infer<typeof subscription>, price: string, upgradeId: string) => void (await must('POST', at('subscriptions', id), {
+    'items[0][id]': items.data[0]!.id, 'items[0][price]': price, proration_behavior: 'none', 'metadata[upgrade]': upgradeId,
+  }));
+  const readUpgrade = async (id: string) => upgradeInvoice.parse(await must('GET', at('invoices', id)));
+  async function dropUpgrades(customer: string, except?: string) {
+    for (const status of ['open', 'draft']) {
+      const { data } = z.object({ data: z.array(z.object({ id: z.string(), metadata: z.record(z.string(), z.string()).nullish() })) }).parse(await must('GET', 'invoices', { customer, status, limit: 100 }));
+      for (const { id, metadata } of data) if (metadata?.upgrade && metadata.upgrade !== except) await (status === 'open' ? must('POST', `${at('invoices', id)}/void`) : must('DELETE', at('invoices', id)));
+    }
+  }
+  /**
+   * An invoice apart, read on 1 January 2027. The prorations of Stripe (https://docs.stripe.com/billing/subscriptions/prorations) are zero while it is
+   * `trialing`, as after postponing a charge, and its pending updates (https://docs.stripe.com/billing/subscriptions/pending-updates) depend on them. An
+   * invoice of the subscription that is not paid could leave it `past_due` (https://docs.stripe.com/billing/subscriptions/webhooks). This one does not
+   * touch it, charges exactly what was accepted and is never tried again: without `auto_advance`, only we ask for it to be paid.
+   */
+  async function takeDifference({ id: subscriptionId, default_payment_method }: z.infer<typeof subscription>, price: string, { id, customerId, name, dueCents, startsAt, endsAt }: Upgrade): Promise<boolean> {
+    if (dueCents < leastCents) throw new Error('The difference is less than what can be charged');
+    await dropUpgrades(customerId, id);
+    const made = await must('POST', 'invoices', {
+      customer: customerId, currency: 'mxn', collection_method: 'charge_automatically', auto_advance: 'false', pending_invoice_items_behavior: 'exclude', ...(default_payment_method && { default_payment_method }),
+      'metadata[upgrade]': id, 'metadata[subscription]': subscriptionId, 'metadata[price]': price,
+    }, `upgrade:${id}`);
+    const { id: invoiceId } = z.object({ id: z.string() }).parse(made);
+    const invoice = at('invoices', invoiceId);
+    await must('POST', 'invoiceitems', { customer: customerId, invoice: invoiceId, amount: dueCents, currency: 'mxn', description: `Cambio al plan ${name} por los días que faltan, IVA incluido`, 'period[start]': seconds(startsAt), 'period[end]': seconds(endsAt) }, `upgrade-item:${id}`);
+    await must('POST', `${invoice}/finalize`, { auto_advance: 'false' }, `upgrade-close:${id}`);
+    await ask('POST', `${invoice}/pay`, {}, `upgrade-pay:${id}`).catch(() => undefined); // whatever it answers, the invoice says it
+    if ((await readUpgrade(invoiceId)).status === 'paid') return true;
+    await ask('POST', `${invoice}/void`); // a refused card, or a bank that wants to ask: neither is waited for
+    const { status } = await readUpgrade(invoiceId);
+    if (status !== 'paid' && status !== 'void') throw new Error('It is not known whether an upgrade was paid');
+    return status === 'paid';
+  }
+
   return {
     createCustomer: async (organizationId) => z.object({ id: z.string() }).parse(await must('POST', 'customers', { 'metadata[organization_id]': organizationId }, `customer:${organizationId}`)).id,
     async startCheckout({ id, customerId, organizationId, firstChargeAt, ...offer }) {
@@ -107,6 +152,20 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
       const [before, after] = [from, to].map((moment) => Math.floor(Date.parse(moment) / 1000));
       await must('POST', at('subscriptions', id), { trial_end: after!, proration_behavior: 'none' }, `postpone:${id}:${before}:${after}`);
     },
+    async upgrade(id, order) {
+      const price = await priceId(order);
+      const found = await find(id);
+      if (!found) throw new Error('The billing service does not have this subscription');
+      if (order.dueCents > 0 && !(await takeDifference(found, price, order))) return false;
+      await give(found, price, order.id);
+      return true;
+    },
+    async finishUpgrade(id, paymentId) {
+      const [found, { status, metadata }] = [await find(id), await readUpgrade(paymentId)];
+      if (!found || status !== 'paid' || metadata.subscription !== id) throw new Error('This is not a paid upgrade of this subscription');
+      await give(found, metadata.price, metadata.upgrade);
+    },
+    dropUpgrades,
     async payLink(id) {
       const found = await find(id);
       let invoice = found?.latest_invoice;
@@ -126,15 +185,17 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
         cancelsAt: found.cancel_at ?? (found.cancel_at_period_end && status !== 'canceled' ? endsAt : null), endedAt: found.ended_at,
         // The first attempt to charge is made when the invoice is closed.
         failedAt: state === 'unpaid' ? (latest_invoice?.status_transitions.finalized_at ?? startsAt) : null,
+        isTrial: status === 'trialing', upgradeId: found.metadata.upgrade,
       };
     },
     // The list has all that were not cancelled. One whose first payment expired is over too.
     aliveOf: async (customer) => (await list('subscriptions', { customer })).filter(({ status }) => status !== 'canceled' && status !== 'incomplete_expired').map(({ id }) => id),
     madeFor: async (organizationId) => (await list('subscriptions/search', { query: `metadata['organization_id']:'${organizationId}'` })).map(({ id }) => id),
-    async payments(id) {
-      const { data } = invoices.parse(await must('GET', 'invoices', { subscription: id, status: 'paid', limit: 24 }));
-      return data.flatMap(({ id: invoice, amount_paid, currency, status_transitions: { paid_at }, lines: { data: [line] } }) =>
-        amount_paid > 0 && currency === 'mxn' && paid_at && line ? [{ id: invoice, totalCents: amount_paid, paidAt: paid_at, startsAt: line.period.start, endsAt: line.period.end }] : []);
+    // Of the customer, because the one of an upgrade is not of the subscription.
+    async payments({ id, customerId }) {
+      const { data } = invoices.parse(await must('GET', 'invoices', { customer: customerId, status: 'paid', limit: 50 }));
+      return data.flatMap(({ id: invoice, amount_paid, currency, status_transitions: { paid_at }, lines: { data: [line] }, metadata, parent }) =>
+        (parent?.subscription_details?.subscription ?? (metadata?.upgrade && metadata.subscription)) === id && amount_paid > 0 && currency === 'mxn' && paid_at && line ? [{ id: invoice, totalCents: amount_paid, paidAt: paid_at, startsAt: line.period.start, endsAt: line.period.end, upgradeId: metadata?.upgrade }] : []);
     },
     readNotice: (body, signature, now) => readNotice(body, signature, secret, now),
   };
