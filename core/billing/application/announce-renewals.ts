@@ -1,9 +1,11 @@
+import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { formatDay, todayIn } from '@/core/shared/dates';
 import { formatMxn } from '@/core/shared/money';
+import { permissions } from '@/core/shared/permissions';
 import { activeMembers } from '@/db/access';
 import { findClosing } from '@/db/account';
 import { recordChange } from '@/db/activity';
-import { findAccount, hasRenewalMark, lastConsent, lastResumption, lockAccount, lockRenewal, wasAnnounced, type RenewalMark } from '@/db/billing';
+import { findAccount, firstChargeAt, hasRenewalMark, lastConsent, lastResumption, lockAccount, lockRenewal, wasAnnounced, type RenewalMark } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { mailboxOf } from '@/db/notifications';
 import { organizationIds } from '@/db/organizations';
@@ -13,12 +15,12 @@ import { billingProvider } from '@/lib/server/billing';
 import type { BillingProvider } from '@/lib/server/billing/provider';
 import { sendMail } from '@/lib/server/mail';
 import { reportError } from '@/lib/server/monitor';
-import { postponedTo, renewalOf, type Renewal } from '../domain/billing';
+import { canWait, postponedTo, renewalOf, type Renewal } from '../domain/billing';
 import { plans } from '../domain/plans';
 import { settle } from './settle';
 import { eachOf } from './stop-and-review';
 
-type Pending = { renewal: Renewal; /** The Admins who were not told of it: each total and each day is another one. */ untold: string[]; /** Nobody was told in time, so it has to wait. */ move?: { from: string; to: string } };
+type Pending = { renewal: Renewal; /** The Admins who were not told of it: each total and each day is another one. */ untold: string[]; /** Nobody was told in time, so it has to wait. */ move?: { from: string; to: string }; /** It cannot wait any more, and that was not said yet. */ isLast: boolean };
 /** The charge that must be announced now. */
 async function pendingOf(tx: Transaction, organizationId: string, now: Date): Promise<Pending | undefined> {
   const account = await findAccount(tx, organizationId);
@@ -30,17 +32,33 @@ async function pendingOf(tx: Transaction, organizationId: string, now: Date): Pr
   for (const { userId } of admins) if (userId !== renewal.acceptedBy && !(await hasRenewalMark(tx, organizationId, markOf('sent', userId, renewal)))) untold.push(userId);
   const from = account!.current_period_ends_at!;
   const mustWait = renewal.isLate && admins.length > 0 && !(await wasAnnounced(tx, organizationId, markOf('sent', '', renewal)));
-  const to = mustWait ? postponedTo(from, { timezone, resumedAt: await lastResumption(tx, organizationId), now }) : undefined;
-  return { renewal, untold, ...(to && { move: { from, to } }) };
+  const firstAt = mustWait ? await firstChargeAt(tx, organizationId, from) : undefined;
+  const to = mustWait ? postponedTo(from, { timezone, resumedAt: await lastResumption(tx, organizationId), firstAt, now }) : undefined;
+  const isLast = firstAt !== undefined && !canWait(from, { timezone, firstAt }) && !(await hasRenewalMark(tx, organizationId, limitOf(renewal)));
+  return { renewal, untold, ...(to && { move: { from, to } }), isLast };
+}
+/** The charge that waits because no email of it left, for who can do something about it. */
+export async function postponedCharge(tx: Transaction, { role, organizationId }: Pick<AuthContext, 'role' | 'organizationId'>, now = new Date()): Promise<{ day: string; total_cents: number | null } | null> {
+  const account = permissions['organization.close'][role] ? await findAccount(tx, organizationId) : undefined;
+  const charge = account?.subscription_id ? account.current_period_ends_at : null;
+  if (!charge || !(await firstChargeAt(tx, organizationId, charge))) return null;
+  const { closes_at, timezone } = await findClosing(tx, organizationId);
+  const renewal = closes_at ? undefined : renewalOf(account!, { timezone, now });
+  // An email of that day left, so they arrive, also if the total changed later.
+  if (!renewal || (await wasAnnounced(tx, organizationId, { charge_day: renewal.day, total_cents: null }, true))) return null;
+  return { day: renewal.day, total_cents: renewal.total_cents };
 }
 /** The time goes on while others answer: an email can leave on the next day. */
 const clockFrom = (now: Date) => { const started = performance.now(); return () => new Date(now.getTime() + performance.now() - started); };
 const markOf = (renewal_mail: RenewalMark['renewal_mail'], user_id: string, { day, total_cents }: Renewal): RenewalMark => ({ renewal_mail, user_id, charge_day: day, total_cents });
+/** Said once, also if the amount changes later. */
+const limitOf = (renewal: Renewal) => markOf('limit', 'system', { ...renewal, total_cents: null });
 
 const sentences: Record<RenewalMark['renewal_mail'], (day: string, to: string) => string> = {
   sent: (day) => `Se avisó por correo a un Admin del cobro del plan del ${day}.`,
   late: (day) => `No se avisó por correo con cinco días de anticipación a un Admin del cobro del plan del ${day}.`,
   moved: (day, to) => `Se pidió posponer el cobro del plan del ${day} al ${to} para avisar por correo con cinco días de anticipación.`,
+  limit: (day) => `El cobro del plan del ${day} ya no se pospone: esperó 15 días sin que se pudiera avisar por correo.`,
 };
 /** The proof of what was told, and when. The amount is not in the sentence: others read the activity. */
 const record = (tx: Transaction, organizationId: string, mark: RenewalMark) =>
@@ -66,21 +84,24 @@ async function settleInTime(provider: BillingProvider, organizationId: string, s
   const ask = (isAlone = false) => settle(provider, subscriptionId, { isAlone }, db);
   const look = () => withOrganization(db, organizationId, (tx) => pendingOf(tx, organizationId, clock()));
   if (!(await ask())) return false;
-  if (!(await look())?.move) return true;
+  const first = await look();
+  if (!first?.move && !first?.isLast) return true;
   return db.transaction(async (lock) => { // only for the lock: what is saved must stay whatever happens later
     await lockRenewal(lock, organizationId, 'charge');
     if (!(await ask(true))) return false;
-    const { move, isLate } = await withOrganization(db, organizationId, async (tx) => {
+    const { move, isLate, isLast } = await withOrganization(db, organizationId, async (tx) => {
       const pending = await pendingOf(tx, organizationId, clock());
-      if (!pending?.move) return { isLate: false };
+      if (pending?.isLast) await record(tx, organizationId, limitOf(pending.renewal));
+      if (!pending?.move) return { isLate: false, isLast: pending?.isLast };
       const { renewal, untold, move } = pending;
       let isLate = false;
       for (const userId of untold) if (await recordLate(tx, organizationId, userId, renewal)) isLate = true;
-      const mark = { ...markOf('moved', 'system', renewal), moved_to: todayIn((await findClosing(tx, organizationId)).timezone, new Date(move.to)) };
+      const mark = { ...markOf('moved', 'system', renewal), charge_at: move.from, moved_to: todayIn((await findClosing(tx, organizationId)).timezone, new Date(move.to)) };
       if (!(await hasRenewalMark(tx, organizationId, mark))) await record(tx, organizationId, mark);
       return { move, isLate };
     });
     if (isLate) reportLate();
+    if (isLast) reportError(new Error('A charge that could not be announced reached the last day that it can wait'));
     if (!move) return true;
     await provider.postpone(subscriptionId, move.from, move.to).catch(reportError); // it may have done it without answering
     if (!(await ask(true))) return false;
@@ -97,7 +118,7 @@ export async function announceRenewals(db: Database = database(), now = new Date
   await eachOf(await organizationIds(db), 'billing.renewal', async (id) => {
     const account = await withOrganization(db, id, async (tx) => {
       const pending = await pendingOf(tx, id, clock());
-      return pending?.untold.length || pending?.move ? findAccount(tx, id) : undefined;
+      return pending?.untold.length || pending?.move || pending?.isLast ? findAccount(tx, id) : undefined;
     });
     if (!account?.subscription_id) return;
     await settleInTime(provider, id, account.subscription_id, clock, db).catch(reportError); // the email asks again before it leaves

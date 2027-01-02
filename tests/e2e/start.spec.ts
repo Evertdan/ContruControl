@@ -134,6 +134,26 @@ test('without a signal it shows the last data and says of when it is', async ({ 
   await expect(page.getByText(/^Estos datos son de/)).toHaveCount(0);
 });
 
+test('an Admin sees that the charge waits because its email did not leave, also without a signal and until its day', async ({ page, isMobile }) => {
+  let answer: object | null = { ...home, postponed_charge: { day: '2026-01-29', total_cents: 139_084 } };
+  await open(page, () => answer);
+  const notice = page.getByText('No pudimos entregar el correo que avisa del cobro de tu plan, así que lo pospusimos. La nueva fecha es el 29 ene 2026: $1,390.84, IVA incluido.');
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Revisar mi correo' })).toHaveAttribute('href', '/ajustes/perfil');
+  expect(await violations(page)).toEqual([]);
+  if (isMobile) expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  answer = null;
+  await page.reload();
+  await expect(page.getByText(/^Estos datos son de/)).toBeVisible();
+  await expect(notice).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+  // What was kept is from before the charge.
+  await page.clock.setFixedTime(new Date('2026-01-30T18:00:00Z'));
+  await page.reload();
+  await expect(page.getByText(/^Estos datos son de/)).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});
+
 test('the first time on a phone, the download does not leave it without the last data', async ({ page }) => {
   // The first download erases what was kept before, and here it arrives after the start.
   let arrive = () => {};

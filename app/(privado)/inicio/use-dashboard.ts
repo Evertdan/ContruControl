@@ -4,6 +4,7 @@ import { takeStart } from '@/components/navigation/ahead';
 import { useMember } from '@/components/navigation/member';
 import { useOffline } from '@/components/offline/sync';
 import type { Matter } from '@/core/notifications/domain/attention';
+import type { Postponed } from '../ajustes/plan/subscription';
 import { type Dashboard, isStartKept, loadDashboard, type Shown } from '@/lib/offline/dashboard';
 
 export type Span = 'month' | 'quarter' | 'year';
@@ -14,7 +15,7 @@ export type ActiveProject = { id: string; name: string; client_name: string; mon
 export type Home = Dashboard & {
   today: string; money: { current: Flow; previous: Flow; receivable: Owed; payable: Owed } | null; projects: { count: number; latest: ActiveProject[] };
   people: { site: number; office: number; payroll_to_pay_cents: number | null } | null; equipment: Record<'available' | 'in_use' | 'in_transit' | 'rented' | 'in_repair', number> | null;
-  attention: { count: number; items: Matter[] };
+  attention: { count: number; items: Matter[] }; postponed_charge?: Postponed | null;
 };
 
 async function ask(query: Record<string, string>): Promise<Shown<Home> | undefined> {

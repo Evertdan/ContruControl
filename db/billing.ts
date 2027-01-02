@@ -133,7 +133,7 @@ export async function lastResumption(tx: Transaction, organizationId: string): P
       and changes @> '{"status":{"from":"cancelled","to":"active"}}'::jsonb order by created_at desc limit 1`)).rows[0]?.at;
 }
 /** What the activity keeps of the email before a charge: that it left, that it did not in time, or that the charge was asked to wait for it. */
-export type RenewalMark = { renewal_mail: 'sent' | 'late' | 'moved'; user_id: string; charge_day: string; total_cents: number | null; /** Of one that was sent. */ on_time?: boolean; moved_to?: string };
+export type RenewalMark = { renewal_mail: 'sent' | 'late' | 'moved' | /** It waited all that it could. */ 'limit'; user_id: string; charge_day: string; total_cents: number | null; /** Of one that was sent. */ on_time?: boolean; /** Of one that was moved. */ charge_at?: string; moved_to?: string };
 /** Whether it is the last one of its kind for this person: a charge that changes and comes back is news again. */
 export async function hasRenewalMark(tx: Transaction, organizationId: string, mark: RenewalMark): Promise<boolean> {
   const changes = Object.fromEntries(Object.entries(mark).filter(([, to]) => to !== null).map(([name, to]) => [name, { to }]));
@@ -142,12 +142,24 @@ export async function hasRenewalMark(tx: Transaction, organizationId: string, ma
       and changes @> ${JSON.stringify({ renewal_mail: changes.renewal_mail, user_id: changes.user_id })}::jsonb order by created_at desc limit 1`);
   return rows[0]?.is_same ?? false;
 }
-/** Whether anybody was told of this charge in time, also if they left. If another one was told later, this one is news again. */
-export async function wasAnnounced(tx: Transaction, organizationId: string, { charge_day, total_cents }: Pick<RenewalMark, 'charge_day' | 'total_cents'>): Promise<boolean> {
+/**
+ * When this charge was going to come before it was moved for the first time, if it was. Of the same charge are the moves of the last 20 days:
+ * it waits 15, and the one of another month is at least 28 away. The first ones were saved without their hour.
+ */
+export async function firstChargeAt(tx: Transaction, organizationId: string, charge: string): Promise<string | undefined> {
+  const { rows } = await tx.execute<{ at: string | null }>(sql`
+    select to_json(min(at)) #>> '{}' as at from (
+      select coalesce(changes #>> '{charge_at,to}', changes #>> '{charge_day,to}')::timestamptz as at from audit_log
+      where organization_id = ${organizationId} and entity_type = 'organization' and entity_id = ${organizationId} and changes @> '{"renewal_mail":{"to":"moved"}}'::jsonb) moved
+    where at < ${charge}::timestamptz and at > ${charge}::timestamptz - interval '20 days'`);
+  return rows[0]!.at ?? undefined;
+}
+/** Whether anybody was told of this charge in time or, with `orLate`, at all, also if they left. If another one was told later, this one is news again. */
+export async function wasAnnounced(tx: Transaction, organizationId: string, { charge_day, total_cents }: Pick<RenewalMark, 'charge_day' | 'total_cents'>, orLate = false): Promise<boolean> {
   const same = { charge_day: { to: charge_day }, ...(total_cents !== null && { total_cents: { to: total_cents } }) };
   const { rows } = await tx.execute<{ is_told: boolean }>(sql`
     with sent as (select created_at, changes from audit_log where organization_id = ${organizationId} and entity_type = 'organization' and entity_id = ${organizationId} and changes @> '{"renewal_mail":{"to":"sent"}}'::jsonb)
-    select exists (select 1 from sent where changes @> ${JSON.stringify({ ...same, on_time: { to: true } })}::jsonb
+    select exists (select 1 from sent where changes @> ${JSON.stringify({ ...same, ...(!orLate && { on_time: { to: true } }) })}::jsonb
       and created_at > coalesce((select max(created_at) from sent where not changes @> ${JSON.stringify(same)}::jsonb), '-infinity')) as is_told`);
   return rows[0]!.is_told;
 }

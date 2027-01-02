@@ -5,10 +5,11 @@ import { formatMxn } from '@/core/shared/money';
 export type Limits = { users: number | null; projects: number | null };
 export type Offer = { id: string; name: string; about: string; price_cents: number; tax_cents: number; total_cents: number; /** What is accepted, to show as it is. */ consent_text: string } & Limits;
 export type Price = { subtotal_cents: number; tax_cents: number; total_cents: number };
+export type Postponed = { /** In the time zone of the company. */ day: string; /** Null is not known. */ total_cents: number | null };
 /** What the server says of the plan: docs/05. The tests check that it is the same type. */
 export type Subscription = {
   plan: string; status: 'trialing' | 'active' | 'past_due' | 'read_only' | 'cancelled'; trial_ends_at: string; trial_days_left: number | null; read_only_since: string | null; grace_ends_at: string | null; current_period_ends_at: string | null;
-  closes_at: string | null; can_pay: boolean; is_hired: boolean; /** Null is not known. */ hired_price: Price | null; /** Null is at once. */ first_charge_at: string | null; /** A smaller one, that starts with the next charge. */ next_plan: string | null; /** What the charge will be if a cancelled one goes on. */ keep: (Price & { plan: string; next_charge_at: string; consent_text: string }) | null; next_charge_at: string | null;
+  closes_at: string | null; can_pay: boolean; is_hired: boolean; /** Null is not known. */ hired_price: Price | null; /** Null is at once. */ first_charge_at: string | null; /** A smaller one, that starts with the next charge. */ next_plan: string | null; /** What the charge will be if a cancelled one goes on. */ keep: (Price & { plan: string; next_charge_at: string; consent_text: string }) | null; next_charge_at: string | null; /** It waits because the email that tells of it did not leave. */ postponed_charge: Postponed | null;
   limits: Limits; usage: { users: number; projects: number }; plans: Offer[];
 };
 export const address = '/api/settings/subscription';

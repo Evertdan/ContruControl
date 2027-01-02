@@ -80,6 +80,8 @@ export const nextChargeAt = (account: Account, now: Date): string | null =>
 
 /** The terms promise an email at least five calendar days before each charge. It is asked for two days earlier, so a day without tasks or mail is not late. */
 const [promisedDays, askedDays] = [5, 7];
+/** Calendar days that a charge waits at most, in all, for an email that leaves. */
+const waitingDays = 15;
 type Accepted = { user_id: string; plan: string; at: string; total_cents: number; first_charge_at: string | null };
 export type Renewal = { plan: PlanId; /** The one that it replaces. */ from?: PlanId; total_cents: number | null; /** In the time zone of the company, as `isLate`. */ day: string; isLate: boolean; /** Who hired so close to this charge that they just read it. */ acceptedBy?: string };
 /** The smaller plan that starts with the next charge. Only who accepted that total says of which plan it is. */
@@ -99,14 +101,18 @@ export function renewalOf(account: Account & { hired_total_cents: number | null 
 /**
  * When the charge must come so that an email sent now gives the promised days: at the same hour, later. Nothing if it is about to come,
  * because the provider could charge it while it is being moved, and would charge again at `to`; nor if the plan was resumed with less days.
+ * Nor after the last day that it can wait, counted from `firstAt`, when it was going to be charged before it was ever moved.
  */
-export function postponedTo(charge: string, { timezone, resumedAt, now }: { timezone: string; resumedAt?: string; now: Date }): string | undefined {
+export function postponedTo(charge: string, { timezone, resumedAt, firstAt = charge, now }: { timezone: string; resumedAt?: string; firstAt?: string; now: Date }): string | undefined {
   const daysTo = (from: Date, to: number) => daysBetween(todayIn(timezone, from), todayIn(timezone, new Date(to)));
   let to = Date.parse(charge);
   if (to - now.getTime() < HOUR / 30 || (resumedAt && daysTo(new Date(resumedAt), to) < promisedDays)) return undefined;
-  while (daysTo(now, to) < promisedDays) to += 24 * HOUR; // a day can have 25 hours
-  return new Date(to).toISOString();
+  while (daysTo(now, to) < promisedDays && canWait(new Date(to).toISOString(), { timezone, firstAt })) to += 24 * HOUR; // a day can have 25 hours
+  return to === Date.parse(charge) ? undefined : new Date(to).toISOString();
 }
+/** Whether one day more is still within the days that a charge can wait. */
+export const canWait = (charge: string, { timezone, firstAt }: { timezone: string; firstAt: string }): boolean =>
+  daysBetween(todayIn(timezone, new Date(firstAt)), todayIn(timezone, new Date(Date.parse(charge) + 24 * HOUR))) <= waitingDays;
 /** Whether the charge would come before the one that the person read. Later is not a problem. */
 export const isSooner = (charge: string | null, read: string | null): boolean => read !== null && (charge === null || Date.parse(charge) < Date.parse(read));
 export const consentDay = (charge: string | null, timezone: string, now: Date): string => todayIn(timezone, charge ? new Date(charge) : now);

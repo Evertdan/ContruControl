@@ -67,3 +67,16 @@ test('a charge is moved to the same hour of the first day that leaves five, unle
   expect([to('2027-01-10T12:01:59Z', '2027-01-10T12:00:00Z'), to('2027-01-13T12:00:00Z', '2027-01-10T12:00:00Z', '2027-01-09T12:00:00Z')]).toEqual([undefined, undefined]);
   expect(to('2027-01-13T12:00:00Z', '2027-01-10T12:00:00Z', '2027-01-08T12:00:00Z')).toBe('2027-01-15T12:00:00.000Z');
 });
+
+test('a charge waits 15 calendar days of the company since its first date, and not 16', () => {
+  const to = (charge: string, when: string, timezone = 'America/Mexico_City') => postponedTo(charge, { timezone, firstAt: '2027-01-10T05:00:00Z', now: new Date(when) });
+  expect(to('2027-01-24T05:00:00Z', '2027-01-20T12:00:00Z')).toBe('2027-01-25T05:00:00.000Z');
+  expect(to('2027-01-25T05:00:00Z', '2027-01-21T12:00:00Z')).toBeUndefined();
+  // Without tasks for days, it goes as far as it can and no more.
+  expect(to('2027-01-22T05:00:00Z', '2027-01-21T12:00:00Z')).toBe('2027-01-25T05:00:00.000Z');
+  // The clocks go forward on March 14th: with 15 days of 24 hours the first one would already be the 16th.
+  const spring = (charge: string) => postponedTo(charge, { timezone: 'America/Tijuana', firstAt: '2027-03-06T07:30:00Z', now: new Date('2027-03-17T12:00:00Z') });
+  expect([spring('2027-03-20T07:30:00Z'), spring('2027-03-20T06:30:00Z')]).toEqual([undefined, '2027-03-21T06:30:00.000Z']);
+  // And a day of 23 hours would go from the 14th to the 16th.
+  expect(postponedTo('2027-03-14T07:30:00Z', { timezone: 'America/Tijuana', firstAt: '2027-02-28T07:30:00Z', now: new Date('2027-03-12T12:00:00Z') })).toBeUndefined();
+});

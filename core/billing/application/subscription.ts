@@ -9,6 +9,7 @@ import { findSubscription, lockPlan, planUsage } from '@/db/subscriptions';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { billingProvider } from '@/lib/server/billing';
 import { consentDay, consentText, keepingOf, nextChargeAt, nextPlanOf, partsOf, withTax } from '../domain/billing';
+import { postponedCharge } from './announce-renewals';
 import { daysLeft, isOver, limitsOf, plans, readOnlySince, type Limits } from '../domain/plans';
 
 /** The plan of the company, how much of it is used and the ones that there are. */
@@ -31,7 +32,7 @@ export async function getSubscription(person: AuthContext, db: Database = databa
         const amounts = withTax(plan.price_cents);
         return { id, ...plan, ...amounts, consent_text: consentText({ name: plan.name, total_cents: amounts.total_cents }, day) };
       }),
-      can_pay: billingProvider() !== undefined, is_hired: Boolean(account?.subscription_id), hired_price: account?.subscription_id && account.hired_total_cents ? partsOf(account.hired_total_cents) : null, first_charge_at, next_plan, /** What to accept to go on with a cancelled one. */ keep: account && !closes_at ? keepingOf(account, accepted, timezone, now) : null, next_charge_at: account?.subscription_id && status === 'active' ? subscription.current_period_ends_at : null,
+      can_pay: billingProvider() !== undefined, is_hired: Boolean(account?.subscription_id), hired_price: account?.subscription_id && account.hired_total_cents ? partsOf(account.hired_total_cents) : null, first_charge_at, next_plan, /** What to accept to go on with a cancelled one. */ keep: account && !closes_at ? keepingOf(account, accepted, timezone, now) : null, next_charge_at: account?.subscription_id && status === 'active' ? subscription.current_period_ends_at : null, postponed_charge: await postponedCharge(tx, person, now),
     };
   });
 }

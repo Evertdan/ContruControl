@@ -20,6 +20,7 @@ import { ChangePlan } from './change-plan';
 import { Hire, PayOwed, whyNot } from './hire';
 import { forgetPaying, wentToPay } from './leave';
 import { Payments } from './payments';
+import { PostponedCharge } from './postponed-charge';
 import { address, canSwitch, isOwed, monthly, nextOf, offerOf, sizeOf, type Subscription, useDay } from './subscription';
 import { Switch } from './switch';
 
@@ -91,6 +92,7 @@ export function Plan({ isBack, hasLeft }: { isBack: boolean; hasLeft: boolean })
           {wasPaying && isAdmin && one.can_pay && (!one.is_hired || isOwed(one)) && <Left onTold={tell} />}
           {told?.now === one && told.news && <Alert tone="success">{told.news}</Alert>}
           <Situation one={one} />
+          <PostponedCharge charge={one.postponed_charge} />
           {one.can_pay && isAdmin && !one.closes_at && isOwed(one) && one.first_charge_at && <PayOwed one={one} onReload={reload} />}
           {one.can_pay && isAdmin && !one.closes_at && one.keep && !one.read_only_since && <ChangePlan one={one} kind="keep" {...change} />}
           {one.is_hired && <Hired one={one} />}
