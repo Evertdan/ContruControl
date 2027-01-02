@@ -11,6 +11,7 @@ import { LoadingList, LoadProblem } from '@/components/ui/states';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useSend } from '@/components/use-send';
 import { missingFromCopy } from '@/core/account/domain/copy-content';
+import { usePlanInClosing } from '../plan-in-closing';
 import { DataCopy } from '../data-copy';
 
 type Rule = { what: string; time: string; who: 'Nosotros' | 'Tu empresa' };
@@ -29,8 +30,10 @@ const columns: Column<Rule>[] = [
   { key: 'who', header: 'Quién lo conserva', cell: ({ who }) => who },
 ];
 
-const erased = [
-  'Durante 30 días todo sigue funcionando y puedes cancelar el cierre.',
+/** `plan` says what happens with the plan. Without one, everything keeps working. */
+const erased = (plan?: string) => [
+  plan ? 'Durante 30 días puedes cancelar el cierre.' : 'Durante 30 días todo sigue funcionando y puedes cancelar el cierre.',
+  ...(plan ? [plan] : []),
   'Después se borra todo lo que capturó la empresa: clientes, cotizaciones, obras, dinero, personal, inventario, fotos y documentos. Nadie lo puede recuperar.',
   'También se borran las cuentas de las personas que no estén en otra empresa.',
   'Las copias de seguridad desaparecen en otros 30 días como máximo.',
@@ -38,8 +41,9 @@ const erased = [
   'Avisamos a los Admin al cerrar, 7 días antes y 1 día antes del borrado.',
 ];
 /** With the erasing off: nothing here may promise a date. */
-const kept = [
-  'La cuenta queda en proceso de cierre y todo sigue funcionando.',
+const kept = (plan?: string) => [
+  plan ? 'La cuenta queda en proceso de cierre.' : 'La cuenta queda en proceso de cierre y todo sigue funcionando.',
+  ...(plan ? [plan] : []),
   'Por ahora no se borra nada: conservamos los datos.',
   'Solo se borrarán después de un nuevo aviso a los Admin.',
   'Puedes cancelar el cierre cuando quieras.',
@@ -52,22 +56,10 @@ export function CloseAccount() {
       {!closing ? (
         status === undefined ? <LoadingList label="Cargando el cierre" /> : <LoadProblem status={status} title="No pudimos cargar el cierre" onRetry={reload} />
       ) : closing.closes_at && !closing.must_ask_again ? (
-        <section className="cc-card cc-section">
-          <h2>El cierre está pedido</h2>
-          <p>
-            {closing.has_started ? hasStarted : closing.erases_at
-              ? `Desde el ${closingDay(closing.erases_at)} se borran los datos. Hasta entonces todo sigue funcionando. Avisamos a los Admin ahora, 7 días antes y 1 día antes.`
-              : 'Todo sigue funcionando. Los datos solo se borrarán después de un nuevo aviso a los Admin.'}
-          </p>
-          <Link className="cc-btn cc-btn--secondary" href="/ajustes/cuenta">{closing.can_cancel ? 'Descargar la copia o cancelar el cierre' : 'Ver el cierre'}</Link>
-        </section>
+        <Asked closing={closing} />
       ) : (
         <>
-          <section className="cc-card cc-section" aria-labelledby="erased">
-            <h2 id="erased">Qué pasa al cerrar</h2>
-            <ul>{(closing.is_erasing ? erased : kept).map((one) => <li key={one}>{one}</li>)}</ul>
-            <p>Antes de cerrar, sincroniza los teléfonos de tu equipo. Lo capturado que no se haya enviado se pierde.</p>
-          </section>
+          <What isErasing={closing.is_erasing} />
           <section className="cc-card cc-section" aria-labelledby="kept">
             <h2 id="kept">Qué se debe conservar</h2>
             <p>La ley pide guardar estos documentos. Lo que dice «Tu empresa» lo guardas tú: descárgalo antes de cerrar.</p>
@@ -78,6 +70,35 @@ export function CloseAccount() {
         </>
       )}
     </Screen>
+  );
+}
+
+function What({ isErasing }: { isErasing: boolean }) {
+  const { before, isLoading } = usePlanInClosing();
+  return (
+    <section className="cc-card cc-section" aria-labelledby="erased">
+      <h2 id="erased">Qué pasa al cerrar</h2>
+      {isLoading ? <LoadingList label="Revisando tu plan" /> : <ul>{(isErasing ? erased : kept)(before).map((one) => <li key={one}>{one}</li>)}</ul>}
+      <p>Antes de cerrar, sincroniza los teléfonos de tu equipo. Lo capturado que no se haya enviado se pierde.</p>
+    </section>
+  );
+}
+
+/** It loads the plan again: asking for the closing just changed it. */
+function Asked({ closing }: { closing: Closing }) {
+  const { after, isLoading } = usePlanInClosing();
+  const works = isLoading ? '' : (after ?? 'Mientras tanto todo sigue funcionando.');
+  return (
+    <section className="cc-card cc-section">
+      <h2>El cierre está pedido</h2>
+      <p>
+        {closing.has_started ? hasStarted : closing.erases_at
+          ? `Desde el ${closingDay(closing.erases_at)} se borran los datos. Avisamos a los Admin ahora, 7 días antes y 1 día antes.`
+          : 'Los datos solo se borrarán después de un nuevo aviso a los Admin.'}
+      </p>
+      {!closing.has_started && works && <p>{works}</p>}
+      <Link className="cc-btn cc-btn--secondary" href="/ajustes/cuenta">{closing.can_cancel ? 'Descargar la copia o cancelar el cierre' : 'Ver el cierre'}</Link>
+    </section>
   );
 }
 

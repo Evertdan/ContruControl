@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { trial } from './plan';
 
 const later = new Date(Date.now() + 30 * 86_400_000).toISOString();
 /** What the server says with the erasing on; `off` is how it comes. */
@@ -10,6 +11,7 @@ async function open(page: Page, { state = on, role = 'admin', path = '/ajustes/c
   await page.route('**/api/me', (route) => route.fulfill({ json: { user_id: 'ana', profile: { name: 'Ana' }, organization: { id: 'a', name: 'Constructora de Prueba', role, project_ids: [], limits: {} } } }));
   await page.route('**/api/account/close', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: state }) : route.continue()));
   await page.route('**/api/account/export', (route) => route.fulfill({ json: { copy: null, left_today: 3 } }));
+  await page.route('**/api/settings/subscription', (route) => route.fulfill({ json: trial }));
   await page.goto(path);
 }
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map(({ id }) => id);
