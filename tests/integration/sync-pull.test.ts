@@ -85,7 +85,7 @@ test('the first download brings everything in pages, and then only what changed'
   await expect.poll(async () => (await run(sql`select bool_and(xid < pg_snapshot_xmin(pg_current_snapshot())) as ended from change_log`)).rows[0]!.ended, { timeout: 15_000 }).toBe(true);
   const first = await sync(undefined, '2');
   const types = first.changes.map(({ type }) => type);
-  expect(first.changes[0]).toEqual({ type: 'company', id: company.id, operation: 'upsert', record: { id: company.id, name: 'Constructora ficticia', tax_rate: '0.16', auto_approve_limit_cents: 200_000, manager_approve_limit_cents: 2_000_000,
+  expect(first.changes[0]).toEqual({ type: 'company', id: company.id, operation: 'upsert', record: { id: company.id, name: 'Constructora ficticia', timezone: 'America/Mexico_City', tax_rate: '0.16', auto_approve_limit_cents: 200_000, manager_approve_limit_cents: 2_000_000,
     // What the list needs to warn without a signal: no wage goes with it.
     schedule: { monday_hours: '8', tuesday_hours: '8', wednesday_hours: '8', thursday_hours: '8', friday_hours: '8', saturday_hours: '6', sunday_hours: '0' },
     overtime_limits: [['2027', 9], ['2028', 10], ['2029', 11], ['2030', 12]].map(([year, double_hours]) => ({ starts_on: `${year}-01-01`, double_hours, triple_hours: 4 })) } });
@@ -162,6 +162,12 @@ test('each person downloads the expenses that they can see', async () => {
   const seen = (changes: SyncChange[]) => changes.filter(({ type }) => type === 'expense').map(({ id }) => id).sort();
   const { changes, cursor } = await sync();
   expect(seen(changes)).toEqual([mine]);
+  // The phone adds up what the server saved on the same day, which starts at midnight in the company.
+  const captured = async () => (await sync()).changes.flatMap((one) => (one.id === mine && one.operation === 'upsert' ? [(one.record as { captured_on?: string }).captured_on] : []));
+  await run(sql`update transactions set created_at = '2026-01-20T05:59:59Z' where id = ${mine}`);
+  expect(await captured()).toEqual(['2026-01-19']);
+  await run(sql`update transactions set created_at = '2026-01-20T06:00:00Z' where id = ${mine}`);
+  expect(await captured()).toEqual(['2026-01-20']);
   // New limits reach the phone, so it warns with the current ones.
   await run(sql`update organizations set auto_approve_limit_cents = 5 where id = ${company.id}`);
   await company.run((tx) => recordChange(tx, { organizationId: company.id, userId: 'user', action: 'organization.update', entityType: 'organization', entityId: company.id, summary: 'Cambió.' }));

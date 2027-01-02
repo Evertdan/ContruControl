@@ -36,12 +36,28 @@ export const incomes: Kind<ExpenseFields> = {
   messages: { missing: 'No encontramos este ingreso.', duplicate: 'Ese ingreso ya existe con otros datos.', changed: 'Alguien cambió este ingreso. Revisa los datos actuales.' },
 };
 
-/** What this person already spent on that date in the same project, without what was refused nor the one `except`. */
-export async function spentOn(tx: Transaction, { userId, projectId, day, except }: { userId: string; projectId: string | null; day: string; except?: string }): Promise<number> {
+/** The day on which the server saved it, in the zone of the company. The clock of a phone is not trusted. */
+const capturedOn = (at: SQL, organizationId: SQL) => sql`(${at} at time zone (select timezone from organizations where id = ${organizationId}))::date`;
+
+type Spending = { organizationId: string; userId: string; projectId: string | null; day: string; except?: string };
+/**
+ * What this person already spent in the same project on that date, or captured on the same day as the one that is
+ * decided: today or, in a correction, when `except` was captured. Without it nor what was refused. The index by author bounds it.
+ */
+export async function spentOn(tx: Transaction, { organizationId, userId, projectId, day, except }: Spending): Promise<number> {
+  const decided = except ? sql`(select created_at from transactions where id = ${except})` : sql`now()`;
   const { rows } = await tx.execute<{ total: number }>(sql`
     select coalesce(sum(total_cents), 0)::float8 as total from transactions
-    where type = 'expense' and source_type = any(${sql.param(ownSources)}) and created_by = ${userId} and occurred_on = ${day} and project_id is not distinct from ${projectId}::uuid and status in ('pending', 'approved') ${except ? sql`and id <> ${except}` : sql``}`);
+    where organization_id = ${organizationId} and type = 'expense' and source_type = any(${sql.param(ownSources)}) and created_by = ${userId} and project_id is not distinct from ${projectId}::uuid and status in ('pending', 'approved')
+      and (occurred_on = ${day} or ${capturedOn(sql`created_at`, sql`${organizationId}::uuid`)} = (select ${capturedOn(decided, sql`${organizationId}::uuid`)})) ${except ? sql`and id <> ${except}` : sql``}`);
   return rows[0]!.total;
+}
+
+/** The day on which each one was captured, by its id. */
+export async function captureDays(tx: Transaction, ids: string[]): Promise<Map<string, string>> {
+  const { rows } = await tx.execute<{ id: string; day: string }>(sql`
+    select t.id, (t.created_at at time zone o.timezone)::date::text as day from transactions t join organizations o on o.id = t.organization_id where t.id = any(${sql.param(ids)}::uuid[])`);
+  return new Map(rows.map(({ id, day }) => [id, day]));
 }
 
 /** Today for the company and, for a project that is stopped, the day it stopped. */
@@ -94,13 +110,13 @@ export async function replacementOf(tx: Transaction, id: string): Promise<string
   return rows[0]?.id;
 }
 
-/** A rejected copy, of the same author and with the same receipts. Answers its id. */
+/** A rejected copy, of the same author, moment of capture and receipts. Answers its id. */
 export async function copyToCorrect(tx: Transaction, { organizationId, userId }: Owner, id: string, folio: string, reason: string): Promise<string> {
   const copy = crypto.randomUUID();
   await tx.execute(sql`
-    insert into transactions (id, organization_id, created_by, folio, project_id, budget_category_id, supplier_id, replaces_id, type, category, description, occurred_on,
+    insert into transactions (id, organization_id, created_by, created_at, folio, project_id, budget_category_id, supplier_id, replaces_id, type, category, description, occurred_on,
       subtotal_cents, tax_cents, total_cents, payment_method, has_invoice, status, decided_by, decided_at, decision_reason)
-    select ${copy}, organization_id, created_by, ${folio}, project_id, budget_category_id, supplier_id, id, type, category, description, occurred_on,
+    select ${copy}, organization_id, created_by, created_at, ${folio}, project_id, budget_category_id, supplier_id, id, type, category, description, occurred_on,
       subtotal_cents, tax_cents, total_cents, payment_method, has_invoice, 'rejected', ${userId}, now(), ${reason} from transactions where id = ${id}`);
   await tx.execute(sql`
     insert into file_links (id, organization_id, created_by, file_id, entity_type, entity_id, position)

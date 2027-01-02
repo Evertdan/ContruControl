@@ -21,7 +21,7 @@ test('it says who will approve it, also for what adds up in a day', () => {
   const notice = (role: 'admin' | 'manager' | 'resident', total: number, before = 0, hasProject = true) => approvalNotice({ role, total, before, hasProject, limits });
   expect(notice('resident', 2_000_00)).toBeUndefined();
   expect(notice('resident', 3_480_00)).toBe('Pasa de $2,000. Lo autoriza tu gerente.');
-  expect(notice('resident', 500_00, 1_800_00)).toBe('Con lo que ya registraste ese día, pasa de $2,000. Lo autoriza tu gerente.');
+  expect(notice('resident', 500_00, 1_800_00)).toBe('Con lo que ya registraste hoy o con esa fecha, pasa de $2,000. Lo autoriza tu gerente.');
   expect(notice('resident', 24_350_00)).toBe('Pasa de $20,000. Lo autoriza un administrador.');
   expect(notice('manager', 3_480_00)).toBe('Pasa de $2,000. Lo autoriza un administrador.');
   expect(notice('resident', 3_480_00, 0, false)).toBe('Pasa de $2,000. Lo autoriza un administrador.');

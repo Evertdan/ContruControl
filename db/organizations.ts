@@ -28,6 +28,10 @@ export type WorkWeekFields = Record<`${(typeof weekDays)[number]}_hours`, string
 export type WorkWeek = WorkWeekFields & { version: number };
 type Row = Organization & Record<'auto_approve_limit_cents' | 'manager_approve_limit_cents', string>;
 
+/** In whose zone each day of the company begins. */
+export const companyZone = async (tx: Transaction, id: string): Promise<string> =>
+  (await tx.execute<{ timezone: string }>(sql`select timezone from organizations where id = ${id}`)).rows[0]!.timezone;
+
 /** This table has no row security: the sign-in looks up the company here. Every query needs its id. */
 export async function findOrganization(tx: Transaction, id: string, lock = false): Promise<Organization> {
   const { rows } = await tx.execute<Row>(sql`

@@ -7,6 +7,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { applyMigrations } from '@/db/apply-migrations';
 import { listMovements, listStock } from '@/db/stock';
+import { spentOn } from '@/db/transactions';
 import { currentIdentity } from '@/lib/server/session';
 import { createCompany, signIn } from './fixtures';
 
@@ -140,4 +141,18 @@ test('the history of the inventory is quick also when the database chooses a bad
     return performance.now() - start;
   });
   expect(time).toBeLessThan(goal);
+});
+
+test('the limit of a day is added up quickly, even if one person captured every expense', async () => {
+  const time = await company.run(async (tx) => {
+    const { rows } = await tx.execute<{ id: string }>(sql`select project_id as id from transactions where type = 'expense' limit 1`);
+    const asked = { organizationId: company.id, userId: 'user', projectId: rows[0]!.id, day: '2026-12-24' };
+    const start = performance.now();
+    // Everything was captured today here.
+    expect(await spentOn(tx, asked)).toBeGreaterThan(0);
+    await spentOn(tx, { ...asked, projectId: null });
+    return performance.now() - start;
+  });
+  // It runs inside the saving of each expense, so it has much less than a screen.
+  expect(time).toBeLessThan(goal / 5);
 });

@@ -24,12 +24,12 @@ export const expenseOf = (id: string, { total, description, project_id, budget_c
   ...draft, id, type: 'expense', total_cents: centsOf(total)!, description: description.trim(), project_id: project_id || null, budget_category_id: budget_category_id || null,
 });
 
-type Asked = { role: Role; total: number; /** What this person already spent that day in that project. */ before: number; hasProject: boolean; limits: Limits };
+type Asked = { role: Role; total: number; /** What this person already spent in that project with that date, or captured today. */ before: number; hasProject: boolean; limits: Limits };
 /** Who will have to approve it, in words, or nothing. An Admin approves by saving. */
 export function approvalNotice({ role, total, before, hasProject, limits }: Asked): string | undefined {
   const needed = approverOf(role, total, before, limits);
   if (!needed) return undefined;
   const limit = needed === 'admin' && role !== 'manager' ? limits.manager_approve_limit_cents : limits.auto_approve_limit_cents;
   const who = needed === 'admin' || !hasProject ? 'un administrador' : 'tu gerente';
-  return `${total > limit ? 'Pasa' : 'Con lo que ya registraste ese día, pasa'} de ${formatMxn(BigInt(limit)).replace('.00', '')}. Lo autoriza ${who}.`;
+  return `${total > limit ? 'Pasa' : 'Con lo que ya registraste hoy o con esa fecha, pasa'} de ${formatMxn(BigInt(limit)).replace('.00', '')}. Lo autoriza ${who}.`;
 }

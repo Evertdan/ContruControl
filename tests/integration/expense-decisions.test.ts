@@ -179,6 +179,37 @@ test('the limits of a correction are those of who captured it, with the current 
   expect(await run(sql`select project_id from change_log order by seq desc limit 1`)).toEqual([{ project_id: company.project }]);
 });
 
+test('a correction counts what was captured the same day as that expense, and never itself', async () => {
+  const old = await spend(3_000_00);
+  const sameDay = await spend(4_000_00, { occurred_on: '2026-01-11' });
+  await run(sql`update transactions set created_at = created_at - interval '5 days'`);
+  const today = await spend(9_000_00, { occurred_on: '2026-01-12' });
+  await as('accountant');
+  const version = async (id: string) => (await open(id)).version;
+  // 4,000 of that day and not the 9,000 of today.
+  expect((await edit(old.id, await version(old.id), 16_000_00)).body.required_approver).toBe('manager');
+  expect((await edit(old.id, await version(old.id), 16_000_01)).body.required_approver).toBe('admin');
+  // The one of today only has itself, until it takes the date of another.
+  expect((await edit(today.id, await version(today.id), 20_000_00, { occurred_on: '2026-01-12' })).body.required_approver).toBe('manager');
+  expect((await edit(today.id, await version(today.id), 16_000_01, { occurred_on: '2026-01-11' })).body.required_approver).toBe('admin');
+  // One that was rejected and is sent again days later follows the same rule.
+  vi.mocked(currentIdentity).mockResolvedValue({ userId: author, organizationId: company.id });
+  await run(sql`update transactions set status = 'rejected', decision_reason = 'Repetido' where id = ${old.id}`);
+  expect((await resubmit(old.id, await version(old.id), 16_000_00)).body).toMatchObject({ status: 'pending', required_approver: 'manager' });
+  expect(sameDay.status).toBe('pending');
+});
+
+test('the copy that corrects an expense counts on the day when that expense was captured', async () => {
+  const { id } = await spend(1_000_00);
+  await as('manager');
+  await decide(id);
+  await run(sql`update transactions set created_at = created_at - interval '5 days'`);
+  const copy = (await read(await requestPost(post({ version: (await open(id)).version, wrong: 'amount', note: null }), on(id)))).body;
+  vi.mocked(currentIdentity).mockResolvedValue({ userId: author, organizationId: company.id });
+  expect((await resubmit(copy.id, copy.version, 2_000_00)).body.status).toBe('pending');
+  expect((await spend(100, { occurred_on: '2026-01-12' })).status).toBe('approved'); // the 2,000 are not of today
+});
+
 test('asking to correct an approved expense cancels it, returns its cost and leaves a copy with its receipts', async () => {
   const request = async (id: string, version: number, body: object = {}) => read(await requestPost(post({ version, wrong: 'receipt', note: 'No se alcanza a leer', ...body }), on(id)));
   const { id, folio } = await spend(1_160_00);

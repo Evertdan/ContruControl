@@ -9,7 +9,7 @@ import { createDatabase } from '@/db/client';
 import { captureList, decideList, readList } from '@/lib/offline/attendance';
 import { captureClosing, captureNote, readClosing } from '@/lib/offline/close-log';
 import { captureLog, decideLog, readLog, type LogChange, type SavedLog } from '@/lib/offline/daily-logs';
-import { listOwnExpenses } from '@/lib/offline/expenses';
+import { listOwnExpenses, spentThatDay } from '@/lib/offline/expenses';
 import { captureOrder, readOrder } from '@/lib/offline/orders';
 import { capture, listQueue } from '@/lib/offline/queue';
 import { listRecords } from '@/lib/offline/records';
@@ -147,10 +147,34 @@ test('expenses stay in the list of who captured them, and say if they wait for a
     await capture(store, 'transaction.create', { id: randomUUID(), type: 'expense', total_cents, has_invoice: false, category: 'materials', payment_method: 'cash', description, occurred_on: date, project_id: company.project });
   }
   await sendOnly();
+  // Accepted a moment ago: they count as captured today, before and after the download.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format();
+  const counted = async () => spentThatDay(await listOwnExpenses(store), company.project, '2026-01-02', today);
+  expect(await counted()).toBe(90_100_00);
   const own = async () => (await listOwnExpenses(store)).map(({ description, status }) => [description, status]).sort();
   const expected = [['Clavos', 'approved'], ['Varilla', 'pending']];
   expect(await own()).toEqual(expected);
   await download(own, expected);
+  expect(await counted()).toBe(90_100_00);
+});
+
+test('the expenses of today add up whatever their dates: the one that passes the limit waits, before and after the download', async () => {
+  await synchronize();
+  const spend = (description: string, total_cents: number, occurred_on: string) =>
+    capture(store, 'transaction.create', { id: randomUUID(), type: 'expense', total_cents, has_invoice: false, category: 'materials', payment_method: 'cash', description, occurred_on, project_id: company.project });
+  await spend('Arena', 1_500_00, '2026-01-11');
+  await spend('Grava', 600_00, '2026-01-12');
+  await sendOnly();
+  const own = async () => (await listOwnExpenses(store)).map(({ description, status }) => [description, status]).sort();
+  const two = [['Arena', 'approved'], ['Grava', 'pending']];
+  expect(await own()).toEqual(two);
+  await download(own, two);
+  // What was downloaded counts on the day of the company, in whatever zone this runs.
+  await spend('Piedra', 100_00, '2026-01-13');
+  await sendOnly();
+  const three = [...two, ['Piedra', 'pending']];
+  expect(await own()).toEqual(three);
+  await download(own, three);
 });
 
 test('a draft order stays as it was saved, and its next change goes with the version of the server', async () => {
