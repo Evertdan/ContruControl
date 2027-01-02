@@ -238,5 +238,6 @@ export const refused: Record<string, string[]> = {
     'PATCH settings/work-week',
     'DELETE settings/organization/logo',
     'DELETE settings/team/invitations/[id]',
+    'DELETE settings/team/members/[id]/two-steps',
   ],
 };

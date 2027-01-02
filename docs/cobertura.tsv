@@ -728,6 +728,7 @@ ruta	POST /api/organizations/:id/enter	CC-102	2	planeado	Entrar a una empresa.
 ruta	GET, POST /api/settings/team	CC-104	1	planeado	Listar e invitar.
 ruta	PATCH /api/settings/team/members/:id	CC-104	3	planeado	
 ruta	POST /api/settings/team/members/:id/revoke	CC-105	1	planeado	Revocar con transferencia.
+ruta	DELETE /api/settings/team/members/:id/two-steps	CC-107	3	planeado	Quitar los dos pasos a quien los perdió.
 ruta	POST, DELETE /api/settings/team/invitations/:id	CC-104	1	planeado	Reenviar y cancelar.
 ruta	GET /api/settings/subscription	CC-1004	1	planeado	Plan, uso y vencimiento.
 ruta	POST /api/settings/subscription/checkout	CC-1004	2	planeado	Contratar o cambiar plan.

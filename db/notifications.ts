@@ -38,14 +38,15 @@ export type Notice = {
   entityId: string;
   /** What makes this notice unique for the record: the same one is never sent twice. */
   period: string;
+  hasOwnMail?: true; // whoever leaves it also asks for another email
 };
 
 /** Asks for the sound in their phones, if they have any, and for the email. */
-async function ring(tx: Transaction, organizationId: string, userId: string, noticeIds: string[], isOfAccount = false): Promise<void> {
+async function ring(tx: Transaction, organizationId: string, userId: string, noticeIds: string[], isOfAccount = false, hasOwnMail = false): Promise<void> {
   if (noticeIds.length === 0) return;
   const { rows } = await tx.execute<{ id: string }>(sql`select id from push_subscriptions where user_id = ${userId} and ${isInUse}`);
   for (const { id } of rows) await addTask(tx, 'notification.push', { organizationId, userId, deviceId: id, noticeIds });
-  if (isOfAccount || (await preferencesOf(tx, userId)).email) await addTask(tx, 'notification.mail', { organizationId, userId, noticeIds });
+  if (!hasOwnMail && (isOfAccount || (await preferencesOf(tx, userId)).email)) await addTask(tx, 'notification.mail', { organizationId, userId, noticeIds });
 }
 
 /** Where to write to somebody who still works here and wants the emails, or must receive them. */
@@ -62,13 +63,13 @@ export async function unreadAmong(tx: Transaction, userId: string, ids: string[]
 }
 
 /** Leaves a notice for one person, unless they silenced its type, in the transaction of what caused it. */
-export async function notify(tx: Transaction, { organizationId, userId, type, severity, title, body, entityType, entityId, period }: Notice): Promise<void> {
+export async function notify(tx: Transaction, { organizationId, userId, type, severity, title, body, entityType, entityId, period, hasOwnMail }: Notice): Promise<void> {
   if (type !== ofAccount && !(await preferencesOf(tx, userId)).types.includes(type)) return;
   const { rows } = await tx.execute<{ id: string }>(sql`
     insert into notifications (id, organization_id, created_by, user_id, type, severity, title, body, entity_type, entity_id, dedupe_key)
     values (${crypto.randomUUID()}, ${organizationId}, 'system', ${userId}, ${type}, ${severity}, ${title}, ${body}, ${entityType}, ${entityId}, ${`${type}:${entityType}:${entityId}:${period}`})
     on conflict (organization_id, user_id, dedupe_key) do nothing returning id`);
-  await ring(tx, organizationId, userId, rows.map(({ id }) => id), type === ofAccount);
+  await ring(tx, organizationId, userId, rows.map(({ id }) => id), type === ofAccount, hasOwnMail);
 }
 
 export type Watch = Omit<Notice, 'organizationId' | 'userId'>;

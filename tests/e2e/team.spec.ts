@@ -174,6 +174,38 @@ test('taking an access away asks who receives the projects', async ({ page }, { 
   expect(sent).toEqual([{ transfer_to: null }, { transfer_to: 'p1' }]);
 });
 
+test('an Admin removes the two steps of who lost them, with their own password', async ({ page }, { project }) => {
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));
+  const see = async (items: object[]) => {
+    await open(page, [...people, ...items]);
+    if (project.name === 'desktop') await page.getByRole('button', { name: 'Editar a Luis Hernández' }).click();
+    else await page.getByRole('link', { name: /Luis Hernández/ }).click();
+    await expect(page.getByRole('button', { name: 'Quitar acceso' })).toBeVisible();
+  };
+  const start = page.getByRole('button', { name: 'Quitar los dos pasos' });
+  await see([{ ...luis, has_two_steps: false }]);
+  await expect(start).toHaveCount(0);
+  await see([{ ...luis, has_two_steps: true }]);
+  await start.click();
+  const sheet = page.getByRole('dialog', { name: 'Quitar los dos pasos' });
+  await expect(sheet).toContainText('Luis Hernández entrará solo con su contraseña');
+  const sent: object[] = [];
+  let answer: { status: number; json?: object } = { status: 422, json: { error: { code: 'VALIDATION_FAILED', message: 'Revisa los datos marcados.', fields: { password: 'Esta no es tu contraseña.' } } } };
+  await page.route('**/api/settings/team/members/luis/two-steps', (route) => { sent.push([route.request().method(), route.request().postDataJSON()]); return route.fulfill(answer); });
+  const [password, remove] = [sheet.getByLabel('Tu contraseña'), sheet.getByRole('button', { name: 'Quitar los dos pasos' })];
+  await password.fill('Obra segura 1');
+  await remove.click();
+  await expect(password).toHaveAccessibleDescription(/Esta no es tu contraseña/);
+  expect(await legible(page)).toEqual([]);
+  answer = { status: 403, json: { error: { code: 'FORBIDDEN', message: 'La persona debe pedirlo a soporte.' } } };
+  await remove.click();
+  await expect(sheet.getByRole('alert')).toContainText('soporte');
+  answer = { status: 204 };
+  await remove.click();
+  await expect(seen(page, 'Luis Hernández ya puede entrar solo con su contraseña. Le avisamos por correo.')).toBeVisible();
+  expect(sent.at(-1)).toEqual(['DELETE', { password: 'Obra segura 1' }]);
+});
+
 test('on a desktop, a person is edited in a panel that fills the right side', async ({ page }, { project }) => {
   test.skip(project.name !== 'desktop', 'A phone opens the page of the person');
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: { data: [], next_cursor: null } }));

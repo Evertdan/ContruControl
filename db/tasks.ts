@@ -15,6 +15,8 @@ export type Tasks = {
   'notification.mail': { organizationId: string; userId: string; noticeIds: string[] };
   /** Tells an Admin what the plan charges next. */
   'renewal.mail': { organizationId: string; userId: string };
+  /** Somebody else took the two steps away. It is of the account and not of a company, so leaving one or erasing it does not stop the email. */
+  'two-steps.mail': { organizationId?: undefined; userId: string };
   /** `ask` is what the person asked for and may see, already checked. `person` is who asked, with the access they had. */
   'report.pdf': { organizationId: string; ask: object };
   'export.pdf': { organizationId: string; person: object; ask: object };
@@ -25,7 +27,8 @@ export type TaskName = keyof Tasks;
 
 // Waits 30 s, 1, 2, 4 and 8 min, more or less, before each of the 5 retries.
 const retries = { retryLimit: 5, retryDelay: 30, retryBackoff: true, expireInSeconds: 300 };
-const names: Record<TaskName, true> = { 'file.thumbnail': true, 'quote.pdf': true, 'daily_log.pdf': true, 'receipt.pdf': true, 'estimate.pdf': true, 'collection.pdf': true, 'order.pdf': true, 'notification.push': true, 'notification.mail': true, 'renewal.mail': true, 'report.pdf': true, 'account.export': true, 'export.pdf': true };
+const patient = { ...retries, retryLimit: 100, retryDelayMax: 1800 }; // two days: each half an hour after the first ones
+const names: Record<TaskName, typeof retries> = { 'file.thumbnail': retries, 'quote.pdf': retries, 'daily_log.pdf': retries, 'receipt.pdf': retries, 'estimate.pdf': retries, 'collection.pdf': retries, 'order.pdf': retries, 'notification.push': retries, 'notification.mail': retries, 'renewal.mail': retries, 'two-steps.mail': patient, 'report.pdf': retries, 'account.export': retries, 'export.pdf': retries };
 
 /** Saves a task in the transaction of the data that needs it: both are saved or neither is. */
 export async function addTask<Name extends TaskName>(tx: Transaction, name: Name, data: Tasks[Name]): Promise<string> {
@@ -54,9 +57,9 @@ export async function installTasks(connectionString: string) {
   boss.on('error', () => {});
   await boss.start();
   try {
-    for (const name of Object.keys(names)) {
-      await boss.createQueue(name, retries);
-      await boss.updateQueue(name, retries);
+    for (const [name, options] of Object.entries(names)) {
+      await boss.createQueue(name, options);
+      await boss.updateQueue(name, options);
     }
   } finally {
     await boss.stop({ graceful: false });

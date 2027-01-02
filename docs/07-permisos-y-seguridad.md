@@ -100,7 +100,10 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
   - Con ella activa, la contraseña sola no abre ninguna sesión. Cambiarla por correo tampoco: al entrar se pide el código.
   - Cada código funciona una vez. Cinco equivocados piden otra vez la contraseña y diez seguidos bloquean el segundo paso 15 minutos.
   - Encenderla o apagarla no cierra sesiones. Apagarla y crear códigos nuevos piden la contraseña.
-  - Quien pierde el teléfono y sus códigos no puede entrar: falta decidir cómo se le ayuda.
+  - A quien pierde el teléfono y sus códigos, otro Admin de la empresa le quita los dos pasos desde «Equipo y permisos», con su propia contraseña y los mismos límites de intentos. Nadie lo usa en su propia cuenta.
+    - Queda en la actividad de la empresa y la persona recibe un aviso y un correo propio, que no depende de sus preferencias, de leer el aviso ni de seguir en la empresa. Si el correo falla, se intenta durante unos dos días. Sus sesiones abiertas siguen.
+    - La cuenta es la misma en todas las empresas. Si la persona también trabaja en otra, un Admin no puede quitarlos, porque debilitaría a las demás: lo pide a soporte. La respuesta no dice cuál es la otra.
+    - Solo un Admin ve quién los tiene activos. Falta construir la solicitud a soporte, para el único Admin y para quien trabaja en varias empresas.
   - Una forma nueva de abrir sesión, como Google, debe pedir el segundo paso por su cuenta: la librería solo lo hace con la contraseña.
 - Sesión de 7 días en el teléfono. La vigencia no concede acceso: la membresía se revisa en cada petición.
 - Cambiar contraseña o revocar cierra las demás sesiones. Recuperarla por correo las cierra todas.
