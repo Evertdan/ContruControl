@@ -50,10 +50,10 @@ export async function addPayment(tx: Transaction, organizationId: string, one: P
     on conflict (provider_invoice_id) do nothing`);
 }
 
-/** What was charged to a company that is already erased goes with what was kept of it, once. False if we erased no such company. */
-export async function keepLatePayments(db: Database, organizationId: string, payments: PaymentRow[]): Promise<boolean> {
+/** What was charged to a company that is already erased goes with what was kept of it, once. False if we erased no such company, or its customer was another. */
+export async function keepLatePayments(db: Database, organizationId: string, customerId: string, payments: PaymentRow[]): Promise<boolean> {
   const list = JSON.stringify(payments.map(({ invoice, ...one }) => ({ provider_invoice_id: invoice, ...one })));
-  return (await db.execute<{ is_erased: boolean }>(sql`select keep_late_payments(${organizationId}, ${list}::jsonb) as is_erased`)).rows[0]!.is_erased;
+  return (await db.execute<{ is_erased: boolean }>(sql`select keep_late_payments(${organizationId}, ${customerId}, ${list}::jsonb) as is_erased`)).rows[0]!.is_erased;
 }
 
 /** The subscription of the company, which it did not need during its trial. */
@@ -84,9 +84,10 @@ export async function abandonCheckout(tx: Transaction, organizationId: string, c
   if (account?.checkout_consent_id === consentId) await tx.execute(sql`update subscriptions set checkout_consent_id = null where organization_id = ${organizationId}`);
   return true;
 }
-/** It cannot be paid any more, and its consent does not open another one. */
+/** It cannot be paid any more, and its consent does not open another one. Without an address, another consent is replacing it: that one stays, unless it is `one`'s. */
 export const forgetCheckout = async (tx: Transaction, organizationId: string, one: Pick<BillingAccount, 'checkout_id' | 'checkout_consent_id'>): Promise<void> => void (await tx.execute(sql`
-  update subscriptions set provider_checkout_id = null, provider_checkout_url = null, checkout_consent_id = null
+  update subscriptions set provider_checkout_id = null, provider_checkout_url = null,
+    checkout_consent_id = case when provider_checkout_url is null and checkout_consent_id is distinct from ${one.checkout_consent_id}::uuid then checkout_consent_id end
   where organization_id = ${organizationId} and (provider_checkout_id = ${one.checkout_id} or checkout_consent_id = ${one.checkout_consent_id})`));
 
 /** `is_recent` is of this hour. */

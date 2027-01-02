@@ -116,6 +116,18 @@ test('cancelling, going on and paying what is owed', async () => {
   expect(await stripe().dropCheckout('cs_1')).toBeNull();
 });
 
+test('the subscriptions of a customer are those that did not end, and those of a company are all', async () => {
+  const data = ['active', 'trialing', 'past_due', 'unpaid', 'paused', 'incomplete', 'incomplete_expired'].map((status) => ({ id: `sub_${status}`, status }));
+  let calls = network({ data, has_more: false });
+  expect(await stripe().aliveOf('cus_1')).toEqual(data.slice(0, -1).map(({ id }) => id));
+  expect(calls[0]).toMatchObject({ method: 'GET', path: '/v1/subscriptions', fields: { customer: 'cus_1', limit: '100' } });
+  calls = network({ data: [{ id: 'sub_1', status: 'canceled' }], has_more: false });
+  expect(await stripe().madeFor('org')).toEqual(['sub_1']);
+  expect(calls[0]).toMatchObject({ method: 'GET', path: '/v1/subscriptions/search', fields: { query: "metadata['organization_id']:'org'" } });
+  network({ data, has_more: true });
+  await expect(stripe().aliveOf('cus_1')).rejects.toThrow('too many');
+});
+
 test('only what was charged is a payment', async () => {
   const invoice = { id: 'in_1', amount_paid: 139084, currency: 'mxn', status_transitions: { paid_at: start + 60 }, lines: { data: [{ period: { start, end } }] } };
   const calls = network({ data: [invoice, { ...invoice, id: 'in_0', amount_paid: 0 }] });

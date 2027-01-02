@@ -50,6 +50,8 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
     resume: async (id) => change(id, { cancelsAt: null }),
     payLink: async (id) => (must(id).state === 'unpaid' ? `https://invoice.example.test/${id}` : null),
     read: async (id) => subscriptions.get(id) ?? null,
+    aliveOf: async (customerId) => [...subscriptions.values()].filter((one) => one.customerId === customerId && !one.endedAt).map(({ id }) => id),
+    madeFor: async (organizationId) => [...subscriptions.values()].filter((one) => one.organizationId === organizationId).map(({ id }) => id),
     payments: async (id) => paid.get(id) ?? [],
     readNotice: (body, signature, now) => readNotice(body, signature, secret, now),
   };

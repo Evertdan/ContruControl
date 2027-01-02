@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { fileServices } from '@/core/files/application/files';
-import { stopCharges, stopClosingCharges } from '@/core/billing/application/stop-and-review';
+import { findLatePayments, stopCharges, stopClosingCharges } from '@/core/billing/application/stop-and-review';
 import { watchAll } from '@/core/notifications/application/watch';
 import { AppError } from '@/core/shared/errors';
 import { authorize } from '@/core/shared/permissions';
@@ -99,6 +99,7 @@ export async function eraseClosedAccounts({ db, storage } = fileServices()): Pro
   // It belongs to an erasing that already happened, so it does not depend on the switch.
   await each(await filesToErase(db), async (id) => {
     await storage.eraseAll(id);
+    await findLatePayments(id, db); // if it fails, this company is not done and the next hour asks again
     await markFilesErased(db, id);
   });
 }

@@ -367,7 +367,7 @@ CREATE TABLE kept_billing (
   id uuid PRIMARY KEY,
   company_id uuid NOT NULL,
   company_name text NOT NULL,
-  kind text NOT NULL CHECK (kind IN ('consent','payment')),
+  kind text NOT NULL CHECK (kind IN ('consent','payment','customer')),
   record jsonb NOT NULL,
   kept_at timestamptz NOT NULL DEFAULT now()
 );
@@ -1618,22 +1618,40 @@ BEGIN
 END $$;
 CREATE TRIGGER keep_billing BEFORE DELETE ON subscription_consents FOR EACH ROW WHEN (is_erasing()) EXECUTE FUNCTION keep_billing('consent');
 CREATE TRIGGER keep_billing BEFORE DELETE ON subscription_payments FOR EACH ROW WHEN (is_erasing()) EXECUTE FUNCTION keep_billing('payment');
+-- Y su cliente en el proveedor: solo los cobros de ese cliente se pueden agregar después.
+CREATE FUNCTION keep_customer() RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  INSERT INTO kept_billing (id, company_id, company_name, kind, record)
+  SELECT OLD.id, o.id, o.name, 'customer', jsonb_build_object('provider_customer_id', OLD.provider_customer_id) FROM organizations o WHERE o.id = OLD.organization_id;
+  RETURN OLD;
+END $$;
+CREATE TRIGGER keep_billing BEFORE DELETE ON subscriptions FOR EACH ROW WHEN (is_erasing() AND OLD.provider_customer_id IS NOT NULL) EXECUTE FUNCTION keep_customer();
 -- Una empresa con un plan vivo en el proveedor no se borra: se le seguiría cobrando.
 CREATE FUNCTION forbid_alive_plan() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   RAISE EXCEPTION 'PLAN_STILL_ALIVE' USING ERRCODE = 'restrict_violation';
 END $$;
 CREATE TRIGGER alive_plan BEFORE DELETE ON subscriptions FOR EACH ROW WHEN (OLD.provider_subscription_id IS NOT NULL) EXECUTE FUNCTION forbid_alive_plan();
--- Un cobro que el proveedor confirma cuando la empresa ya no existe también se conserva, una sola vez. Falso si no es una que borramos.
+-- Un cobro que el proveedor confirma cuando la empresa ya no existe también se conserva, una sola vez.
 CREATE UNIQUE INDEX kept_payments ON kept_billing ((record ->> 'provider_invoice_id')) WHERE kind = 'payment';
-CREATE FUNCTION keep_late_payments(erased uuid, payments jsonb) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+-- La app la usa con lo que dice el proveedor. Solo agrega cobros completos, una vez, a una empresa que borramos y nombrando a su cliente. Falso si no lo es.
+CREATE FUNCTION keep_late_payments(erased uuid, customer text, payments jsonb) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  company text;
+  p record;
 BEGIN
-  INSERT INTO kept_billing (id, company_id, company_name, kind, record)
-  SELECT gen_random_uuid(), c.id, c.name, 'payment', to_jsonb(p) || jsonb_build_object('created_by', 'system', 'created_at', now())
-  FROM closed_accounts c, jsonb_to_recordset(payments) AS p(provider_invoice_id text, subtotal_cents bigint, tax_cents bigint, total_cents bigint, paid_at timestamptz, period_starts_at timestamptz, period_ends_at timestamptz)
-  WHERE c.id = erased AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = c.id)
-  ON CONFLICT ((record ->> 'provider_invoice_id')) WHERE kind = 'payment' DO NOTHING;
-  RETURN EXISTS (SELECT 1 FROM closed_accounts c WHERE c.id = erased AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = c.id));
+  SELECT c.name INTO company FROM closed_accounts c JOIN kept_billing k ON k.company_id = c.id AND k.kind = 'customer' AND k.record ->> 'provider_customer_id' = customer
+  WHERE c.id = erased AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = c.id);
+  IF NOT FOUND THEN RETURN false; END IF;
+  FOR p IN SELECT * FROM jsonb_to_recordset(payments) AS x(provider_invoice_id text, subtotal_cents bigint, tax_cents bigint, total_cents bigint, paid_at timestamptz, period_starts_at timestamptz, period_ends_at timestamptz) LOOP
+    IF (p.provider_invoice_id <> '' AND p.subtotal_cents >= 0 AND p.tax_cents >= 0 AND p.total_cents > 0 AND p.total_cents = p.subtotal_cents + p.tax_cents AND num_nulls(p.paid_at, p.period_starts_at, p.period_ends_at) = 0) IS NOT TRUE THEN
+      RAISE EXCEPTION 'INVALID_PAYMENT' USING ERRCODE = 'check_violation';
+    END IF;
+    INSERT INTO kept_billing (id, company_id, company_name, kind, record)
+    VALUES (gen_random_uuid(), erased, company, 'payment', to_jsonb(p) || jsonb_build_object('created_by', 'system', 'created_at', now()))
+    ON CONFLICT ((record ->> 'provider_invoice_id')) WHERE kind = 'payment' DO NOTHING;
+  END LOOP;
+  RETURN true;
 END $$;
 ```
 

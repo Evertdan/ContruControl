@@ -11,28 +11,44 @@ import { hasEnded, isOwed, settle } from './settle';
 
 type Why = { userId?: string; isErasing?: boolean };
 /**
- * Nothing else is charged to a company that is closing: neither its plan nor a page that could still be paid. What was paid lasts
- * until its end, unless the company is being erased. It fails if it cannot be sure, so whoever calls it tries again.
+ * Nothing else is charged to a company that is closing: no plan of its customer, also one that we did not save, nor a page that could
+ * still be paid. What was paid for its plan lasts until its end, unless the company is being erased. It fails if it cannot be sure, so
+ * whoever calls it tries again.
  */
 export async function stopCharges(organizationId: string, { userId = 'system', isErasing = false }: Why = {}, db: Database = database()): Promise<void> {
   const read = () => withOrganization(db, organizationId, (tx) => findAccount(tx, organizationId));
   const account = await read();
-  if (!account?.subscription_id && !account?.checkout_id) return;
+  if (!account?.customer_id) return; // nobody can be charged without one
   const provider = billingProvider();
-  if (!provider) throw new Error('A company that is closing has a plan, and there is no billing service');
-  // What is saved here may be old: if the plan is cancelled, the provider says so.
-  const isAlive = async (id: string) => !(await hasEnded(provider, id, userId, db));
+  if (!provider) throw new Error('A company that is closing may have a plan, and there is no billing service');
   const paid = account.checkout_id && (await provider.dropCheckout(account.checkout_id));
-  const isPaidAlive = paid && (await isAlive(paid));
-  const id = (await read())?.subscription_id;
-  // It was paid but gives no plan, so nothing would be left to end it later.
-  if (isPaidAlive && paid !== id) await provider.cancel(paid, 'now');
-  if (account.checkout_id) await withOrganization(db, organizationId, (tx) => forgetCheckout(tx, organizationId, account));
-  if (!id || !(await isAlive(id))) return;
+  // What is saved here may be old: if the plan is cancelled, the provider says so. The one that was saved goes first, so it stays.
+  const alive: string[] = [];
+  const failures: unknown[] = [];
+  /** One that fails does not keep the others charging. */
+  const each = async (ids: Iterable<string | null | undefined | false>, work: (id: string) => Promise<void>) => {
+    for (const id of ids) if (id) await work(id).catch((error) => failures.push(error));
+  };
+  await each(new Set([account.subscription_id, paid, ...(await provider.aliveOf(account.customer_id))]), async (id) => {
+    if (!(await hasEnded(provider, id, userId, db))) alive.push(id);
+  });
   const now = await read();
-  if (!now?.subscription_id || (now.status === 'cancelled' && !isErasing)) return;
-  await provider.cancel(id, isErasing || isOwed(now) ? 'now' : 'period_end');
-  await isAlive(id);
+  await each(alive, async (id) => {
+    const isPlan = id === now?.subscription_id && !isErasing;
+    if (isPlan && now.status === 'cancelled') return;
+    const isAtOnce = !isPlan || isOwed(now); // another one gives no plan, so nothing of it is left to last
+    await provider.cancel(id, isAtOnce ? 'now' : 'period_end');
+    if (!(await hasEnded(provider, id, userId, db)) && isAtOnce) throw new Error('A plan is still alive after it was cancelled');
+  });
+  if (failures.length > 0) throw failures[0];
+  if (account.checkout_id) await withOrganization(db, organizationId, (tx) => forgetCheckout(tx, organizationId, account));
+  if (isErasing && (await provider.aliveOf(account.customer_id)).length > 0) throw new Error('A customer still has a plan');
+}
+
+/** The payments of an erased company whose notice was lost. The notices of the provider only come again for three days. */
+export async function findLatePayments(organizationId: string, db: Database = database()): Promise<void> {
+  const provider = billingProvider();
+  for (const id of (await provider?.madeFor(organizationId)) ?? []) await settle(provider!, id, {}, db);
 }
 
 async function eachOf(companies: string[], route: string, work: (organizationId: string) => Promise<unknown>): Promise<void> {

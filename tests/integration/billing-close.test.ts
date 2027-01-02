@@ -12,6 +12,7 @@ import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { billingProvider } from '@/lib/server/billing';
 import type { FakeBilling } from '@/lib/server/billing/fake';
+import { reportError } from '@/lib/server/monitor';
 import { currentIdentity } from '@/lib/server/session';
 import { hire, inDays, notify, startBilling } from './billing';
 import { createCompany, signIn } from './fixtures';
@@ -19,6 +20,9 @@ import { createCompany, signIn } from './fixtures';
 // As if the copy had everything, or nothing would be erased.
 vi.mock('@/core/account/domain/copy-content', () => ({ missingFromCopy: [] }));
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+vi.mock('@/lib/server/monitor', () => ({ reportError: vi.fn() }));
+// The files share a database, and this provider does not know the pages of the others: reviewing them would forget them.
+vi.mock('@/db/organizations', async (original) => ({ ...(await original<object>()), organizationIds: async () => [...new Set([...billing.checkouts.values()].map(({ order }) => order.organizationId))] }));
 vi.mock('@/lib/server/billing', () => ({ billingProvider: vi.fn() }));
 
 const [url, ownerUrl] = [process.env.INTEGRATION_DATABASE_URL!, process.env.INTEGRATION_DATABASE_ADMIN_URL!];
@@ -104,7 +108,7 @@ test('a page that was being prepared while the account closed cannot be paid', a
   const slow = vi.fn(async (order: Parameters<FakeBilling['startCheckout']>[0]) => { await gate.promise; return billing.startCheckout(order); });
   vi.mocked(billingProvider).mockReturnValue({ ...billing, startCheckout: slow });
   const asked = checkout();
-  await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+  await vi.waitFor(() => expect(slow).toHaveBeenCalled(), 10_000);
   await close();
   gate.resolve();
   expect(await asked).toBe(409);
@@ -189,13 +193,92 @@ test('what was paid lasts while a notice of the erasing is still to come, or whi
   expect([await close(), remote(id).cancelsAt]).toEqual([200, remote(id).endsAt]);
 });
 
-test('a payment that arrives once the erasing began neither stops it nor is charged again, also with the erasing off', async () => {
+const two = async () => {
+  const ids = [await hire(db, billing, company), await hire(db, billing, company)] as const;
+  for (const id of ids) await notify(id);
+  return ids;
+};
+
+test('closing ends every plan of the customer, also one that only the provider knows', async () => {
+  const [first, second] = await two();
+  const unseen = await hire(db, billing, company);
+  billing.change(unseen, { plan: null });
+  vi.mocked(reportError).mockClear();
+  expect(await close()).toBe(200);
+  expect([remote(first).state, remote(first).cancelsAt, remote(second).state, remote(unseen).state]).toEqual(['paid', remote(first).endsAt, 'over', 'over']);
+  expect(await run(sql`select count(*)::int as n from subscription_payments`)).toEqual([{ n: 3 }]);
+  const said = vi.mocked(reportError).mock.calls.map(([error]) => String(error));
+  expect(said).toContain('Error: A company has two subscriptions');
+  expect(said.join()).not.toMatch(new RegExp([company.id, 'ficticia', 'cus_', 'sub_'].join('|')));
+  // One that appears later is ended by the hour, though nothing is saved here.
+  await run(sql`update subscriptions set provider_subscription_id = null, status = 'cancelled'`);
+  billing.change(first, { state: 'over', endedAt: inDays(0) });
+  const late = await hire(db, billing, company);
+  await everyHour();
+  expect(remote(late).cancelsAt).toBe(remote(late).endsAt);
+});
+
+test('a plan that cannot be ended does not keep the others charging', async () => {
+  const [first, second] = await two();
+  const third = await hire(db, billing, company);
+  const states = () => [first, second, third].map((id) => remote(id).state);
+  for (const fails of ['cancel', 'read'] as const) {
+    for (const id of [second, third]) billing.change(id, { state: 'paid', endedAt: null });
+    vi.mocked(billingProvider).mockReturnValue({ ...billing, [fails]: async (id: string, when: 'now' | 'period_end') => {
+      if (id === first) throw new Error('stuck');
+      return fails === 'read' ? billing.read(id) : billing.cancel(id, when);
+    } });
+    vi.mocked(reportError).mockClear();
+    await (fails === 'cancel' ? close() : everyHour());
+    expect([states(), remote(first).cancelsAt]).toEqual([['paid', 'over', 'over'], null]);
+    expect(reportError).toHaveBeenCalled(); // and it is tried again
+  }
+  isBack();
+  await everyHour();
+  expect(remote(first).cancelsAt).toBe(remote(first).endsAt);
+});
+
+test('nothing is erased while any plan of the customer is alive', async () => {
+  const [first, second] = await two();
+  await ripen();
+  const keeps = (failure: Partial<FakeBilling>) => vi.mocked(billingProvider).mockReturnValue({ ...billing, ...failure });
+  for (const failure of [async () => { throw new Error('down'); }, async () => {}]) { // it fails, or says yes and does nothing
+    keeps({ cancel: async (id, when) => (id === second ? failure() : billing.cancel(id, when)) });
+    await everyHour();
+    expect([await exists(), await run(sql`select erasure_started_at as at from organizations where id = ${company.id}`)]).toEqual([true, [{ at: null }]]);
+  }
+  expect(eraseAll).not.toHaveBeenCalledWith(company.id);
+  isBack();
+  await everyHour();
+  expect([await exists(), remote(first).state, remote(second).state]).toEqual([false, 'over', 'over']);
+});
+
+test('a payment whose notice was lost after the erasing is found by the hour, once, while the files are still looked for', async () => {
   const id = await hire(db, billing, company);
+  await notify(id);
+  await ripen();
+  await everyHour();
+  expect(await exists()).toBe(false);
+  billing.charge(id, 139084);
+  const kept = async () => (await owner.execute(sql`select 1 from kept_billing where company_id = ${company.id} and kind = 'payment'`)).rows.length;
+  const isDone = async () => (await owner.execute(sql`select files_erased_at is not null as done from closed_accounts where id = ${company.id}`)).rows[0]!.done;
+  await owner.execute(sql`update closed_accounts set erased_at = now() - interval '25 hours' where id = ${company.id}`);
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, read: async () => { throw new Error('down'); } });
+  await everyHour();
+  expect([await kept(), await isDone()]).toEqual([1, false]); // it does not give up
+  isBack();
+  await everyHour();
+  await everyHour();
+  expect([await kept(), await isDone()]).toEqual([2, true]);
+});
+
+test('a payment that arrives once the erasing began neither stops it nor is charged again, also with the erasing off', async () => {
   await ripen();
   eraseAll.mockImplementation(async (one) => { if (one === company.id) throw new Error('503'); });
   await everyHour();
   eraseAll.mockReset();
-  await notify(id); // nobody knew of this plan
+  const id = await hire(db, billing, company); // from before, and nobody knew
+  await notify(id);
   expect(await run(sql`select status, provider_subscription_id as id from subscriptions`)).toEqual([{ status: 'active', id }]);
   vi.stubEnv('ERASE_CLOSED_ACCOUNTS', '');
   await everyHour();

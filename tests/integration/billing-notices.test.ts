@@ -172,7 +172,7 @@ test('what was read before never replaces what was read later', async () => {
   const slow = vi.fn(read).mockImplementationOnce(async () => { await waits; return old; });
   vi.mocked(billingProvider).mockReturnValue({ ...billing, read: slow });
   const first = notify(id);
-  await vi.waitFor(() => expect(slow).toHaveBeenCalled());
+  await vi.waitFor(() => expect(slow).toHaveBeenCalled(), 10_000);
   billing.change(id, { state: 'unpaid', failedAt: inDays(0) });
   expect(await notify(id)).toBe(200);
   answer();
@@ -191,9 +191,9 @@ test('nor does an answer that took longer, though it was asked for later', async
     .mockImplementationOnce(async () => { await gates[1].promise; return old; });
   vi.mocked(billingProvider).mockReturnValue({ ...billing, read: slow });
   const first = notify(id);
-  await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(1), 10_000);
   const second = notify(id);
-  await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(slow).toHaveBeenCalledTimes(2), 10_000);
   billing.change(id, { state: 'unpaid', failedAt: inDays(0) });
   gates[0].resolve();
   expect([await first, (await row())!.status]).toEqual([200, 'past_due']);

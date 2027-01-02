@@ -83,9 +83,32 @@ test('a payment that is known after the company was erased is kept once, ends it
   billing.change(hired, { organizationId: nobody, state: 'paid', endedAt: null });
   expect([await notify(hired), billing.subscriptions.get(hired)!.state]).toEqual([200, 'paid']);
   expect(await rows(sql`select 1 from kept_billing where company_id = ${nobody}`)).toEqual([]);
-  // Nor does one that is still here.
+});
+
+/** As the app, with any text it may send. */
+const late = (id: string, customer: string, more: object = {}) => db.execute(sql`select keep_late_payments(${id}, ${customer}, ${JSON.stringify([{ provider_invoice_id: 'in_late', subtotal_cents: 100, tax_cents: 16, total_cents: 116, paid_at: '2027-01-02T00:00:00Z', period_starts_at: '2027-01-02T00:00:00Z', period_ends_at: '2027-02-02T00:00:00Z', ...more }])}::jsonb) as kept`).then(({ rows: [one] }) => one!.kept, (error) => error.cause?.message);
+
+test('the app can only add a payment to an erased company, naming its customer, whole and once', async () => {
+  const customer = billing.subscriptions.get(hired)!.customerId;
+  const invoice = `in_${randomUUID()}`;
+  expect(await late(company.id, customer, { provider_invoice_id: invoice })).toBe(false); // it is still here
+  await end();
+  await erase();
   const other = await createCompany(db);
-  expect((await db.execute(sql`select keep_late_payments(${other.id}, '[{"provider_invoice_id": "in_x"}]') as is_erased`)).rows).toEqual([{ is_erased: false }]);
+  expect([await late(other.id, customer, { provider_invoice_id: invoice }), await late(randomUUID(), customer, { provider_invoice_id: invoice }), await late(company.id, 'cus_other', { provider_invoice_id: invoice })]).toEqual([false, false, false]);
+  for (const wrong of [{ provider_invoice_id: null }, { total_cents: 117 }, { total_cents: null }, { subtotal_cents: 0, tax_cents: 0, total_cents: 0 }, { paid_at: null }]) expect(await late(company.id, customer, { provider_invoice_id: invoice, ...wrong })).toBe('INVALID_PAYMENT');
+  expect(await kept('payment')).toHaveLength(1);
+  for (let i = 0; i < 2; i += 1) expect(await late(company.id, customer, { provider_invoice_id: invoice, total_cents: 116, company_name: 'x', kind: 'consent' })).toBe(true);
+  expect((await kept('payment')).slice(1)).toEqual([{ company_name: 'Constructora ficticia', record: { ...payment, provider_invoice_id: invoice, subtotal_cents: 100, tax_cents: 16, total_cents: 116 } }]);
+});
+
+test('a notice of an erased company with another customer keeps and ends nothing', async () => {
+  await end();
+  await erase();
+  billing.change(hired, { customerId: 'cus_other', state: 'paid', endedAt: null });
+  billing.charge(hired, 139084);
+  expect([await notify(hired), billing.subscriptions.get(hired)!.state]).toEqual([200, 'paid']);
+  expect(await kept('payment')).toHaveLength(1);
 });
 
 test('a payment that arrives while the company is being erased is not lost', async () => {
