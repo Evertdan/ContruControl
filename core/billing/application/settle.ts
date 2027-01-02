@@ -68,7 +68,7 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
     const plan = isPlan(found.plan) ? found.plan : isCurrent ? account.plan : 'trial';
     if (plan === 'trial') return false;
     const standing = { plan, ...standingOf({ ...found, state }, isCurrent ? account : null, new Date()) };
-    await saveStanding(tx, organizationId, { ...standing, subscription_id: hasEnded ? null : found.id, hired_total_cents: hasEnded ? null : found.totalCents });
+    await saveStanding(tx, organizationId, { ...standing, subscription_id: hasEnded ? null : found.id, hired_total_cents: hasEnded ? null : (found.next ?? found).totalCents });
     // The first charge may be too close to wait for the hourly review. The task knows who must be told, if anybody.
     if (!isCurrent) for (const one of await activeMembers(tx)) if (one.role === 'admin') await addTask(tx, 'renewal.mail', { organizationId, userId: one.userId });
     if (plan !== account.plan || standing.status !== account.status) {

@@ -241,6 +241,7 @@ stateDiagram-v2
 | --- | --- |
 | A `active` | `POST /api/settings/subscription/checkout`; cuenta cuando el proveedor confirma por `POST /api/webhooks/billing` |
 | De un plan a uno mayor | `POST /api/settings/subscription/change`, cuando se confirma el pago de la diferencia. Si la respuesta se perdió, lo termina el aviso de ese pago o la revisión diaria |
+| De un plan a uno menor | El siguiente cobro, si se pidió con `POST /api/settings/subscription/change`. Hasta ese día siguen el plan y sus límites. Si el plan se cancela, ese cobro no llega y no cambia |
 | `cancelled` a `active` antes de terminar | `DELETE /api/settings/subscription/cancel` |
 | A `cancelled` | `POST /api/settings/subscription/cancel` o `POST /api/account/close`. Con un cobro pendiente termina en ese momento, sin mover la fecha desde la que ya estaba en solo lectura. Si la pantalla anunciaba otra cosa, se rechaza y la persona decide de nuevo |
 | Cualquiera, si se perdió el aviso | `POST /api/settings/subscription/refresh`, que pide la pantalla mientras espera la confirmación. Además, una tarea diaria consulta al proveedor cada plan contratado y cada página de pago que se pudo haber pagado |

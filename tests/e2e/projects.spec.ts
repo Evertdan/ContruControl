@@ -432,10 +432,12 @@ test('on a phone the search takes its row, with the filter beside it', async ({ 
   await page.getByRole('button', { name: 'Suspendidas' }).click();
   for (const width of [412, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    const [search, filter] = [await box(''), await box('Filtrar (1)')];
-    expect(Math.abs(search.y + search.height - filter.y - filter.height)).toBeLessThan(1);
-    expect([search.x, filter.x + filter.width].map(Math.round)).toEqual([16, width - 16]);
-    expect(filter.x - search.x - search.width).toBeLessThan(20);
+    await expect(async () => { // the row may still be moving between the two measures
+      const [search, filter] = [await box(''), await box('Filtrar (1)')];
+      expect(Math.abs(search.y + search.height - filter.y - filter.height)).toBeLessThan(1);
+      expect([search.x, filter.x + filter.width].map(Math.round)).toEqual([16, width - 16]);
+      expect(filter.x - search.x - search.width).toBeLessThan(20);
+    }).toPass({ timeout: 20_000 });
   }
 });
 
@@ -449,9 +451,11 @@ for (const [path, api] of [['/clientes', 'clients'], ['/proveedores', 'suppliers
     await expect(filter).toBeVisible();
     for (const width of [412, 360]) {
       await page.setViewportSize({ width, height: 800 });
-      const [one, other] = [(await search.boundingBox())!, (await filter.boundingBox())!];
-      expect(Math.abs(one.y + one.height - other.y - other.height)).toBeLessThan(1);
-      expect([one.x, other.x + other.width].map(Math.round)).toEqual([16, width - 16]);
+      await expect(async () => {
+        const [one, other] = [(await search.boundingBox())!, (await filter.boundingBox())!];
+        expect(Math.abs(one.y + one.height - other.y - other.height)).toBeLessThan(1);
+        expect([one.x, other.x + other.width].map(Math.round)).toEqual([16, width - 16]);
+      }).toPass({ timeout: 20_000 });
     }
   });
 }

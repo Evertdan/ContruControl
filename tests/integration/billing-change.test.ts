@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { POST as CANCEL } from '@/app/api/settings/subscription/cancel/route';
 import { GET as PREVIEW, POST as CHANGE } from '@/app/api/settings/subscription/change/route';
 import { GET as PLAN } from '@/app/api/settings/subscription/route';
-import { announceRenewals } from '@/core/billing/application/announce-renewals';
+import { announceRenewals, sendRenewalMail } from '@/core/billing/application/announce-renewals';
 import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { billingProvider } from '@/lib/server/billing';
@@ -107,7 +107,6 @@ test('before the first charge it costs nothing today, and after a charge was pos
 test('without a plan that is paid and going on, it says why not', async () => {
   const both = async (message: string, to?: string) => { expect(await preview(to)).toMatchObject(refused(message)); expect(await change({}, to)).toMatchObject(refused(message)); };
   await both('Ya tienes ese plan', 'builder');
-  await both('bajar de plan', 'independent');
   await now({ endsAt: inDays(0.001) });
   await both('renovando');
   await now({ endsAt: inDays(15), plan: null, totalCents: null });
@@ -167,4 +166,60 @@ test('close to the charge, who upgrades already read it: it is not moved, and th
   await announceRenewals(db);
   expect(postpone).not.toHaveBeenCalled();
   expect(await run(sql`select data ->> 'userId' as id from pgboss.job where name = 'renewal.mail' and data ->> 'organizationId' = ${company.id} and state = 'created'`)).toEqual([{ id: other }]);
+});
+
+const lower = async () => { const answer = await change({}, 'independent'); expect(answer.status).toBe(200); return answer.body; };
+
+test('a smaller plan starts with the next charge, and until then nothing changes nor is charged', async () => {
+  const { body } = await preview('independent');
+  const next = second(billing.subscriptions.get(id)!.endsAt);
+  expect(body).toMatchObject({ plan: 'independent', starts_at: next, due: { total_cents: 0 }, total_cents: 46284, next_charge_at: next });
+  for (const part of ['Mi plan Constructora sigue hasta el', 'sin devolución', '$462.84, IVA incluido, por el plan Independiente']) expect(body.consent_text).toContain(part);
+  expect(await lower()).toMatchObject({ plan: 'builder', limits: { projects: 15 }, next_plan: 'independent', hired_price: { total_cents: 46284 }, next_charge_at: next });
+  expect(await consents()).toMatchObject([{ plan: 'independent', total_cents: '46284', accepted_text: body.consent_text }]);
+  expect(await preview('independent')).toMatchObject(refused('ya cambia a Independiente'));
+  expect(await run(sql`select summary from audit_log where created_by = ${admin}`)).toMatchObject([{ summary: 'El plan cambiará a Independiente en el siguiente cobro.' }]);
+  billing.renew(id);
+  await notify(id);
+  expect(await plan()).toMatchObject({ plan: 'independent', status: 'active', limits: { projects: 4 }, next_plan: null, hired_price: { total_cents: 46284 } });
+  expect(await charged()).toEqual([139084, 46284]);
+});
+
+test('before that day it can be taken back, at the price that was hired', async () => {
+  await now({ totalCents: 116000 });
+  const asked = await asking({}, 'independent');
+  for (let time = 0; time < 2; time += 1) expect(await send(asked)).toMatchObject({ status: 200, body: { next_plan: 'independent' } });
+  const { body } = await preview('builder');
+  expect(body).toMatchObject({ starts_at: null, due: { total_cents: 0 }, total_cents: 116000, consent_text: expect.stringContaining('Mi plan sigue siendo Constructora') });
+  expect(await change({}, 'builder')).toMatchObject({ status: 200, body: { plan: 'builder', next_plan: null, hired_price: { total_cents: 116000 } } });
+  expect(await preview('builder')).toMatchObject(refused('Ya tienes ese plan'));
+  expect(await send(asked)).toMatchObject({ status: 409 }); // it does not lower it again
+  billing.renew(id);
+  await notify(id);
+  expect([(await plan()).plan, await charged()]).toEqual(['builder', [139084, 116000]]);
+});
+
+test('an upgrade replaces it and pays the difference with the plan that was paid, and cancelling wins over it', async () => {
+  await lower();
+  expect((await preview()).body.due.total_cents).toBe(104400);
+  expect(await change()).toMatchObject({ status: 200, body: { plan: 'company', next_plan: null, hired_price: { total_cents: 347884 } } });
+  await newCompany();
+  await lower();
+  expect(await read(await CANCEL(post({ ends: 'period_end' })))).toMatchObject({ status: 200, body: { plan: 'builder', status: 'cancelled', next_plan: null, next_charge_at: null } });
+  expect(await preview('builder')).toMatchObject(refused('quita la cancelación'));
+  await now({ state: 'over', endedAt: inDays(-1) });
+  expect([await plan(), await charged()]).toMatchObject([{ plan: 'builder', status: 'cancelled' }, [139084]]);
+});
+
+test('the email says the new total and the change, also if the charge was moved', async () => {
+  const other = (await signIn(company, 'admin')).userId;
+  await lower();
+  await now({ endsAt: inDays(6) });
+  const mails: { subject: string; text: string }[] = [];
+  await sendRenewalMail({ organizationId: company.id, userId: other }, db, async (mail) => void mails.push(mail));
+  expect(mails).toMatchObject([{ subject: expect.stringMatching(/^Tu plan cambia a Independiente el /), text: expect.stringContaining('$462.84, IVA incluido, por el plan Independiente') }]);
+  expect(mails[0]!.text).toContain('Ese día tu plan cambia de Constructora a Independiente.');
+  await billing.postpone(id, inDays(6), inDays(8));
+  await notify(id);
+  expect(await plan()).toMatchObject({ plan: 'builder', next_plan: 'independent' });
 });

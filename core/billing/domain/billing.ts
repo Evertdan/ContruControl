@@ -44,6 +44,10 @@ export function differenceOf(from_total: number, to_price: number, running: Runn
 export const upgradeText = (plan: { name: string; total_cents: number }, today: { total_cents: number; days: number }, day: string): string =>
   `${today.total_cents > 0 ? `Autorizo que hoy se cobren a mi tarjeta ${formatMxn(BigInt(today.total_cents))}, IVA incluido, por la diferencia con el plan ${plan.name} durante los ${today.days} días que faltan para el siguiente cobro. El plan cambia cuando se confirma ese pago` : `Hoy no se cobra nada por cambiar al plan ${plan.name}`}. ${consentText(plan, day)}`;
 
+/** What the person accepts to change to a smaller plan or, without `from`, to keep the one that they have. */
+export const lowerText = (plan: { name: string; total_cents: number }, from: string | undefined, day: string): string =>
+  `${from ? `Mi plan ${from} sigue hasta el ${formatDay(day)} y ese día cambia al plan ${plan.name}, sin devolución` : `Mi plan sigue siendo ${plan.name}`}. ${consentText(plan, day)}`;
+
 type Remote = { state: 'paid' | 'unpaid' | 'over'; startsAt: string; endsAt: string; cancelsAt: string | null; failedAt: string | null; endedAt: string | null };
 type Dates = { current_period_ends_at: string | null; grace_ends_at: string | null };
 /** The state of the company with this subscription. `saved` are the dates it already had: another failure does not give more days. */
@@ -66,8 +70,11 @@ export const nextChargeAt = (account: Account, now: Date): string | null =>
 
 /** The terms promise an email at least five calendar days before each charge. It is asked for two days earlier, so a day without tasks or mail is not late. */
 const [promisedDays, askedDays] = [5, 7];
-type Accepted = { user_id: string; at: string; total_cents: number; first_charge_at: string | null };
-export type Renewal = { plan: PlanId; total_cents: number | null; /** In the time zone of the company, as `isLate`. */ day: string; isLate: boolean; /** Who hired so close to this charge that they just read it. */ acceptedBy?: string };
+type Accepted = { user_id: string; plan: string; at: string; total_cents: number; first_charge_at: string | null };
+export type Renewal = { plan: PlanId; /** The one that it replaces. */ from?: PlanId; total_cents: number | null; /** In the time zone of the company, as `isLate`. */ day: string; isLate: boolean; /** Who hired so close to this charge that they just read it. */ acceptedBy?: string };
+/** The smaller plan that starts with the next charge. Only who accepted that total says of which plan it is. */
+export const nextPlanOf = ({ plan, status, hired_total_cents }: { plan: string; status: string; hired_total_cents: number | null }, accepted: { plan: string; total_cents: number } | undefined): PlanId | null =>
+  status === 'active' && accepted && accepted.total_cents === hired_total_cents && accepted.plan !== plan ? (accepted.plan as PlanId) : null;
 /** The charge to announce now. If it was hired with less than those days, it is not late while it is the one that was accepted. */
 export function renewalOf(account: Account & { hired_total_cents: number | null }, { timezone, accepted, now }: { timezone: string; accepted?: Accepted; now: Date }): Renewal | undefined {
   const { plan, status, subscription_id, current_period_ends_at: charge, hired_total_cents: total_cents } = account;
@@ -76,7 +83,8 @@ export function renewalOf(account: Account & { hired_total_cents: number | null 
   const daysFrom = (moment: Date) => daysBetween(todayIn(timezone, moment), day);
   if (daysFrom(now) > askedDays) return undefined;
   const isAccepted = accepted?.first_charge_at && todayIn(timezone, new Date(accepted.first_charge_at)) === day && (total_cents ?? accepted.total_cents) === accepted.total_cents && daysFrom(new Date(accepted.at)) < promisedDays;
-  return { plan: plan as PlanId, total_cents, day, isLate: !isAccepted && daysFrom(now) < promisedDays, ...(isAccepted && { acceptedBy: accepted.user_id }) };
+  const next = nextPlanOf(account, accepted);
+  return { plan: next ?? (plan as PlanId), ...(next && { from: plan as PlanId }), total_cents, day, isLate: !isAccepted && daysFrom(now) < promisedDays, ...(isAccepted && { acceptedBy: accepted.user_id }) };
 }
 /**
  * When the charge must come so that an email sent now gives the promised days: at the same hour, later. Nothing if it is about to come,

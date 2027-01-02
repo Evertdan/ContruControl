@@ -7,7 +7,7 @@ const instant = (value: SQL) => sql`to_char(${value} at time zone 'UTC', 'YYYY-M
 /** The subscription with what ties it to the provider. None of this leaves the server. */
 export type BillingAccount = {
   plan: 'trial' | 'independent' | 'builder' | 'company'; status: SubscriptionStatus; trial_ends_at: string | null; current_period_ends_at: string | null; grace_ends_at: string | null;
-  customer_id: string | null; subscription_id: string | null; checkout_id: string | null; checkout_url: string | null; checkout_consent_id: string | null; turn: number; /** What the plan that is hired charges each month, with VAT. */ hired_total_cents: number | null;
+  customer_id: string | null; subscription_id: string | null; checkout_id: string | null; checkout_url: string | null; checkout_consent_id: string | null; turn: number; /** What the next charge of the plan is, with VAT. */ hired_total_cents: number | null;
 };
 export async function findAccount(tx: Transaction, organizationId: string, lock = false): Promise<BillingAccount | undefined> {
   const { rows } = await tx.execute<BillingAccount>(sql`
@@ -119,11 +119,11 @@ export async function findConsent(tx: Transaction, organizationId: string, id: s
     from subscription_consents one where id = ${id} and organization_id = ${organizationId}`)).rows[0];
 }
 
-export type Accepted = { user_id: string; at: string; total_cents: number; first_charge_at: string | null };
+export type Accepted = { user_id: string; plan: string; at: string; total_cents: number; first_charge_at: string | null };
 /** Of this total, if it is known: one that was accepted later may have never been charged. */
 export async function lastConsent(tx: Transaction, organizationId: string, totalCents: number | null): Promise<Accepted | undefined> {
   return (await tx.execute<Accepted>(sql`
-    select created_by as user_id, ${instant(sql`created_at`)} as at, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at
+    select created_by as user_id, plan, ${instant(sql`created_at`)} as at, total_cents::float8 as total_cents, ${instant(sql`first_charge_at`)} as first_charge_at
     from subscription_consents where organization_id = ${organizationId} and (${totalCents}::bigint is null or total_cents = ${totalCents}) order by subscription_consents.created_at desc limit 1`)).rows[0];
 }
 /** When the plan last stopped being cancelled. */

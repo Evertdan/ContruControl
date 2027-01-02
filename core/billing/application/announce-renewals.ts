@@ -131,12 +131,13 @@ export async function sendRenewalMail({ organizationId, userId }: Tasks['renewal
     if (renewal.total_cents === null) reportError(new Error('The total of a renewal is not known'));
     const day = formatDay(renewal.day);
     const { name } = plans[renewal.plan];
+    const from = renewal.from && plans[renewal.from].name;
     await send({
-      to: mailbox.email, subject: `Tu plan ${name} se renueva el ${day} · ${mailbox.company}`,
+      to: mailbox.email, subject: `Tu plan ${from ? `cambia a ${name}` : `${name} se renueva`} el ${day} · ${mailbox.company}`,
       text: [
-        renewal.total_cents === null
+        `${renewal.total_cents === null
           ? `El ${day} se renueva el plan ${name} de ${mailbox.company} y se hará el cobro. Todavía no podemos confirmar el total.`
-          : `El ${day} se cobrarán ${formatMxn(BigInt(renewal.total_cents))}, IVA incluido, por el plan ${name} de ${mailbox.company}.`,
+          : `El ${day} se cobrarán ${formatMxn(BigInt(renewal.total_cents))}, IVA incluido, por el plan ${name} de ${mailbox.company}.`}${from ? ` Ese día tu plan cambia de ${from} a ${name}.` : ''}`,
         `Si no quieres que se cobre, cancela antes de ese día en «Plan y pago»: ${process.env.APP_URL}/ajustes/plan\nNo hay penalización y el plan sigue activo hasta esa fecha.`,
         'Este aviso llega a cada Admin antes de cada cobro, aunque apagues los avisos por correo.',
       ].join('\n\n'),
