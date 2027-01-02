@@ -83,7 +83,8 @@ test('no list has anything of another company', async () => {
     // The first asks well; the second, for the project of the other company.
     for (const project of [mine.project, theirs.project]) {
       const { status, text } = await call(route, '', `project_id=${project}&user_id=${person.userId}&organization_id=${mine.id}&${queries[route.name] ?? ''}`);
-      if (project === mine.project) expect(status, `${label(route)} ${text}`).toBe(200);
+      // What changing the plan would cost: this company has none.
+      if (project === mine.project) expect(status, `${label(route)} ${text}`).toBe(route.name === 'settings/subscription/change' ? 409 : 200);
       expect(text, label(route)).not.toMatch(/secret/);
       expect(ids.filter((id) => text.includes(id)), label(route)).toEqual([]);
     }

@@ -16,22 +16,22 @@ import { plans, type PlanId } from '../domain/plans';
 import { hasEnded, isOwed, refresh, settle } from './settle';
 import { getSubscription } from './subscription';
 
-const problem = 'Revisa los datos de tu plan.';
+export const problem = 'Revisa los datos de tu plan.';
 const input = z.strictObject({
   id: z.uuid(), plan: z.enum(Object.keys(plans) as [PlanId, ...PlanId[]], 'Elige un plan.'), total_cents: z.int(), first_charge_at: z.iso.datetime().nullable(),
   accepts_charges: z.literal(true, 'Para contratar, autoriza el cobro de cada mes.'),
 });
 const ending = z.strictObject({ ends: z.enum(['period_end', 'now'], 'Di cuándo termina el plan.') });
-const refuse = (message: string) => new AppError('INVALID_TRANSITION', message);
+export const refuse = (message: string) => new AppError('INVALID_TRANSITION', message);
 const hired = () => refuse('Ya recibimos tu contratación. Revisa tu plan.');
-const used = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esta solicitud ya se usó. Vuelve a elegir tu plan.');
+export const used = () => new AppError('IDEMPOTENCY_CONFLICT', 'Esta solicitud ya se usó. Vuelve a elegir tu plan.');
 const tooMany = createLimit(20, 10 * 60 * 1000);
 /** Apart, so waiting for a confirmation never stops who wants to pay. */
 const tooManyLooks = createLimit(20, 10 * 60 * 1000);
 
 /** Who can end the account can also pay it. That action works without a plan, which is when it is needed most. */
 const allow = (person: AuthContext) => authorize(person, 'organization.close');
-function start(person: AuthContext, limit = tooMany): BillingProvider {
+export function start(person: AuthContext, limit = tooMany): BillingProvider {
   allow(person);
   if (person.isBeingErased) refuseReadOnly(person); // its charges end by themselves
   const provider = billingProvider();
@@ -40,12 +40,12 @@ function start(person: AuthContext, limit = tooMany): BillingProvider {
   return provider;
 }
 
-async function current(provider: BillingProvider, { organizationId, userId }: AuthContext, db: Database): Promise<BillingAccount> {
+export async function current(provider: BillingProvider, { organizationId, userId }: AuthContext, db: Database): Promise<BillingAccount> {
   await withOrganization(db, organizationId, (tx) => openAccount(tx, organizationId, userId));
   return (await refresh(provider, organizationId, userId, db))!;
 }
 /** Nothing starts to be charged to a company that is closing. With `lock`, nobody can ask to close it until this ends. */
-async function stayOpen(tx: Transaction, organizationId: string, lock = false): Promise<void> {
+export async function stayOpen(tx: Transaction, organizationId: string, lock = false): Promise<void> {
   if ((await findClosing(tx, organizationId, lock)).closes_at) throw refuse('Pediste cerrar la cuenta. Para tener un plan, primero cancela el cierre.');
 }
 

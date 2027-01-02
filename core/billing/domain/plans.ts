@@ -5,6 +5,9 @@ export const plans = {
   company: { name: 'Empresa', about: 'Para constructoras con más personal.', price_cents: 2_999_00, users: 30, projects: null },
 } as const;
 export type PlanId = keyof typeof plans;
+const order = Object.keys(plans);
+/** They go from the smallest to the biggest. */
+export const isBigger = (plan: PlanId, than: string): boolean => order.indexOf(plan) > order.indexOf(than);
 
 export type Limits = { users: number | null; projects: number | null };
 /** The trial is of the middle plan, as the screen says. */
