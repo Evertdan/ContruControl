@@ -14,7 +14,7 @@ export type HourlyCost = { base_cents: number | null; operator_cents: number | n
 /** What it costs only comes for who sees costs. */
 export type Equipment = {
   id: string; version: number; archived_at: string | null; name: string; kind: 'machinery' | 'vehicle'; ownership: 'owned' | 'rented'; status: Status; meter_unit: 'hours' | 'km'; meter_value: string; next_maintenance_meter: string;
-  monthly_hours: string; maintenance_interval: string; fuel_liters_per_hour: string; operator_employee_id: string | null; operator: string | null; project_id: string | null; project: string | null; failures: Failure[];
+  monthly_hours: string; maintenance_interval: string; fuel_liters_per_hour: string; operator_employee_id: string | null; operator: string | null; project_id: string | null; project: string | null; failures: Failure[]; /** Only its detail has them. */ photos?: Photo[];
   monthly_cost_cents?: number; fuel_price_cents?: number; hourly_cost?: HourlyCost;
 };
 

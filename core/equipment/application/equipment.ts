@@ -3,10 +3,11 @@ import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { hourlyCost } from '@/core/shared/money';
 import { authorize, permissions } from '@/core/shared/permissions';
+import { recordChange } from '@/db/activity';
 import { database, type Database } from '@/db/client';
 import { employees } from '@/db/employees';
-import { addAssignment, countFleet, equipment, listEquipment, newEquipment, type ListedEquipment } from '@/db/equipment';
-import { filesOf } from '@/db/files';
+import { addAssignment, countFleet, equipment, listEquipment, newEquipment, type Equipment, type ListedEquipment } from '@/db/equipment';
+import { filesOf, linkPhoto, unlinkPhoto } from '@/db/files';
 import { findProject } from '@/db/projects';
 import { archiveRecord, createRecord, editRecord, findRecord, findRecords } from '@/db/records';
 import { withOrganization, type Transaction } from '@/db/tenant';
@@ -29,6 +30,7 @@ const fields = {
 const kind = z.enum(['machinery', 'vehicle'], 'Elige si es maquinaria o vehículo.');
 const first = z.strictObject({ id: uuid, ...fields, kind: kind.optional(), meter_unit: z.enum(['hours', 'km'], 'Elige si se mide en horas o kilómetros.'), meter_value: amount(2, 100_000_000, 'Escribe lo que marca el contador.'), project_id: uuid.nullable().default(null) });
 const changes = z.strictObject({ version: z.int().positive(), ...fields, kind });
+const removal = z.strictObject({ removed_photo_id: uuid });
 const filters = z.object({ q: text(100).default(''), status: z.enum(['active', 'failure', 'maintenance', 'inactive', 'in_transit']).optional(), project_id: uuid.optional(), archived: z.stringbool().default(false) });
 
 const reachOf = (person: AuthContext) => (authorize(person, 'equipment.read') === 'organization' ? undefined : person.projectIds);
@@ -46,7 +48,7 @@ export async function detailOf(tx: Transaction, person: AuthContext, id: string)
   if (!one) throw new AppError('NOT_FOUND', equipment.messages.missing);
   const failures = [];
   for (const failure of one.failures) failures.push({ ...failure, photos: await filesOf(tx, 'equipment_event', failure.id) });
-  return { ...shown(person, one), failures };
+  return { ...shown(person, one), photos: await filesOf(tx, 'equipment', one.id), failures };
 }
 
 /** The ones of these projects among these, for the phone: a manager sees every machine, but captures only in their projects. */
@@ -92,9 +94,27 @@ export async function getEquipment(person: AuthContext, id: string, db: Database
   return withOrganization(db, person.organizationId, async (tx) => detailOf(tx, person, (await findRecord(tx, equipment, id)).id));
 }
 
-/** Its meter, its place and its state are not edited: each one changes with what happens to it. */
+const photoChanged = (tx: Transaction, { organizationId, userId }: AuthContext, { id, name, project_id, archived_at }: Equipment, photoId: string, isNew: boolean) => {
+  if (archived_at) throw new AppError('INVALID_TRANSITION', 'Este equipo está archivado.');
+  return recordChange(tx, { organizationId, userId, projectId: project_id ?? undefined, action: 'equipment.write', entityType: 'equipment', entityId: id, summary: `${isNew ? 'Agregó' : 'Quitó'} una foto de ${name}.`, [isNew ? 'after' : 'before']: { photo_id: photoId } });
+};
+
+/** Links a photo that is being uploaded. */
+export async function addEquipmentPhoto(tx: Transaction, person: AuthContext, fileId: string, equipmentId: string): Promise<void> {
+  authorize(person, 'equipment.write');
+  const one = (await findRecord(tx, newEquipment, equipmentId, true)) as Equipment; // locked: it may be being archived
+  if (await linkPhoto(tx, { id: fileId, organizationId: person.organizationId, createdBy: person.userId }, { type: 'equipment', id: one.id }, {})) await photoChanged(tx, person, one, fileId, true);
+}
+
+/** Its meter, its place and its state are not edited: each one changes with what happens to it. Its photos are removed one by one; once removed, asking again changes nothing. */
 export async function editEquipment(person: AuthContext, id: string, input: unknown, db: Database = database()) {
   authorize(person, 'equipment.write');
+  const { data: photo } = removal.safeParse(input);
+  if (photo) return withOrganization(db, person.organizationId, async (tx) => {
+    const one = (await findRecord(tx, newEquipment, id, true)) as Equipment;
+    if (await unlinkPhoto(tx, photo.removed_photo_id, { type: 'equipment', id: one.id })) await photoChanged(tx, person, one, photo.removed_photo_id, false);
+    return detailOf(tx, person, one.id);
+  });
   const { version, ...asked } = readFields(changes, input, invalid);
   return withOrganization(db, person.organizationId, async (tx) => {
     const before = await findRecord(tx, newEquipment, id, true);

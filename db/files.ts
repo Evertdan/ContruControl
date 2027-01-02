@@ -65,7 +65,7 @@ export async function saveThumbnail(tx: Transaction, id: string, key: string) {
 
 export type LinkedFile = Pick<StoredFile, 'id' | 'name' | 'type' | 'size' | 'status'> & { width: number | null; height: number | null; created_by: string; captured_at: string | null; latitude: number | null; longitude: number | null };
 /** The receipts of a movement or the photos of a log. One that is still arriving from a phone is `pending`. */
-export async function filesOf(tx: Transaction, entityType: 'transaction' | 'daily_log' | 'estimate' | 'material' | 'asset' | 'equipment_event', id: string): Promise<LinkedFile[]> {
+export async function filesOf(tx: Transaction, entityType: 'transaction' | 'daily_log' | 'estimate' | 'material' | 'asset' | 'equipment' | 'equipment_event', id: string): Promise<LinkedFile[]> {
   const { rows } = await tx.execute<LinkedFile>(sql`
     select f.id, f.original_name as name, f.mime_type as type, f.size_bytes::int as size, f.status, f.width, f.height, f.created_by, to_char(f.captured_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as captured_at, f.latitude::float8 as latitude, f.longitude::float8 as longitude
     from file_links l join files f on f.id = l.file_id where l.entity_type = ${entityType} and l.entity_id = ${id} order by f.created_at, f.id`);
@@ -82,7 +82,7 @@ export async function linkToMovement(tx: Transaction, file: Pick<NewFile, 'id' |
 }
 
 /** Whether the file already is of another record. The copy that corrects a movement shares its receipts. */
-export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, id }: { type: 'transaction' | 'daily_log' | 'project' | 'estimate' | 'material' | 'asset' | 'equipment_event' | 'reception' | 'estimate_document' | 'estimate_signature' | 'payroll_item'; id: string }): Promise<boolean> {
+export async function isUsedElsewhere(tx: Transaction, fileId: string, { type, id }: { type: 'transaction' | 'daily_log' | 'project' | 'estimate' | 'material' | 'asset' | 'equipment' | 'equipment_event' | 'reception' | 'estimate_document' | 'estimate_signature' | 'payroll_item'; id: string }): Promise<boolean> {
   const { rows } = await tx.execute<{ used: boolean }>(sql`
     select exists (select 1 from file_links where file_id = ${fileId} and entity_type <> ${type})
       or (exists (select 1 from file_links where file_id = ${fileId}) and not exists (select 1 from file_links where file_id = ${fileId} and entity_id = ${id}))
@@ -100,7 +100,7 @@ export const isLinked = async (tx: Transaction, fileId: string, recordId: string
 /** What a photo shows, as the person tells it. */
 export type PhotoDetails = { description?: string | null | undefined; place?: string | null | undefined; budget_category_id?: string | null | undefined };
 /** Links a photo to a log or straight to a project. Answers whether it is new; if it was there with other details, that is a different request. */
-export async function linkPhoto(tx: Transaction, file: Pick<NewFile, 'id' | 'organizationId' | 'createdBy'>, to: { type: 'daily_log' | 'project' | 'estimate' | 'material' | 'asset' | 'equipment_event' | 'reception'; id: string }, { description, place, budget_category_id }: PhotoDetails): Promise<boolean> {
+export async function linkPhoto(tx: Transaction, file: Pick<NewFile, 'id' | 'organizationId' | 'createdBy'>, to: { type: 'daily_log' | 'project' | 'estimate' | 'material' | 'asset' | 'equipment' | 'equipment_event' | 'reception'; id: string }, { description, place, budget_category_id }: PhotoDetails): Promise<boolean> {
   const { rows } = await tx.execute<{ same: boolean }>(sql`
     select description is not distinct from ${description ?? null}::text and place is not distinct from ${place ?? null}::text and budget_category_id is not distinct from ${budget_category_id ?? null}::uuid as same
     from file_links where file_id = ${file.id} and entity_type = ${to.type} and entity_id = ${to.id}`);
@@ -111,6 +111,10 @@ export async function linkPhoto(tx: Transaction, file: Pick<NewFile, 'id' | 'org
     values (gen_random_uuid(), ${file.organizationId}, ${file.createdBy}, ${file.id}, ${to.type}, ${to.id}, ${description ?? null}, ${place ?? null}, ${budget_category_id ?? null})`);
   return true;
 }
+
+/** Takes a photo off its record. The file stays saved: the activity still points to it. Answers whether it was there. */
+export const unlinkPhoto = async (tx: Transaction, fileId: string, from: { type: 'equipment'; id: string }): Promise<boolean> =>
+  (await tx.execute(sql`delete from file_links where file_id = ${fileId} and entity_type = ${from.type} and entity_id = ${from.id}`)).rowCount === 1;
 
 export type FileRecord = { action: Action; projectId: string | null; createdBy: string };
 /** The records that have this file, with the action that lets a person see each one. Each story adds its own. */
@@ -132,6 +136,8 @@ export async function findFileRecords(tx: Transaction, id: string): Promise<{ li
       union all
       -- One in a warehouse, rented or retired is of the whole company.
       select 'asset', a.id, l.project_id, a.created_by, 'inventory.read' from assets a left join inventory_locations l on l.id = a.location_id
+      union all
+      select 'equipment', id, project_id, created_by, 'equipment.read' from equipment
       union all
       select 'equipment_event', f.id, e.project_id, f.created_by, 'equipment.read' from equipment_events f join equipment e on e.id = f.equipment_id
       union all
