@@ -70,7 +70,7 @@ test('an expense is saved without a signal, says who approves it and leaves when
   await expect(page.getByLabel('¿Cuánto pagaste?')).toHaveValue('');
   // What waits in the phone also counts for the limit of the day.
   await page.getByLabel('¿Cuánto pagaste?').fill('100');
-  await expect(page.getByText('Con lo que ya registraste ese día, pasa de $2,000. Lo autoriza tu gerente.')).toBeVisible();
+  await expect(page.getByText('Con lo que ya registraste hoy o con esa fecha, pasa de $2,000. Lo autoriza tu gerente.')).toBeVisible();
 
   phone.isOffline = false;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));

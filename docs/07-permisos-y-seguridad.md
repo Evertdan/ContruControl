@@ -44,6 +44,7 @@ La matriz cambia cuatro permisos frente a los documentos:
 - **Cotizaciones del gerente.** Ve todas las de la empresa y edita solo las propias.
 - **Mano de obra y uso de equipo.** Se pueden ligar a una partida; el residente elige la partida por nombre, sin ver su importe.
 - **Pedir corrección de un gasto aprobado.** Admin, o el gerente si el importe está dentro de su límite.
+- **Límite del día en gastos.** Cuenta una vez cada gasto de la misma persona y obra, por autorizar o autorizado, que tenga la misma fecha o que el servidor haya guardado el mismo día de la empresa. Repartir las fechas no evita la autorización.
 - **Proyecto nuevo.** Quien lo crea queda asignado.
 - **Material de más.** Lo decide un gerente de la obra o un Admin. Si el nuevo total del pedido pasa del límite del gerente, solo un Admin confirma que sí llegó. También si el gerente hizo el pedido y ese total necesita autorización.
 - **Anular una entrega.** Un gerente de la obra o un Admin, siempre con motivo. En un pedido para bodega, cualquier gerente. Queda en la actividad.

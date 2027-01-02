@@ -68,7 +68,8 @@ stateDiagram-v2
 - Solo `approved` afecta flujo y costo.
 - Aprobar crea el `cost_entries` si el gasto es directo. Cancelar crea su reverso.
 - Un ingreso no requiere aprobación.
-- Se edita solo `pending` o `rejected`. Corregir uno rechazado siempre lo regresa a `pending`.
+- El límite suma los gastos con la misma fecha y los capturados el mismo día, cada uno una vez.
+- Se edita solo `pending` o `rejected`. Corregir uno rechazado siempre lo regresa a `pending`. Para decidir quién lo autoriza cuenta el día en que se capturó ese gasto, no el de la corrección.
 - **Pedir corrección** de un gasto aprobado, en una transacción: lo cancela con el motivo y crea una copia en `rejected`, ligada por `replaces_id` y con los mismos comprobantes, para que quien lo capturó la corrija. El original no se altera.
 - Un movimiento generado por un cobro o pago se cancela desde ese cobro o pago. Si el pago a un proveedor le sumó IVA a la obra, cancelarlo se lo devuelve.
 

@@ -15,7 +15,7 @@ import { lockOperation } from '@/db/sync';
 import { filesOf } from '@/db/files';
 import { hasOpenAccount, waitsForApproval } from '@/db/receivables';
 import { withOrganization, type Transaction } from '@/db/tenant';
-import { chargeProject, companyDays, type Expense, type ExpenseFields, expenses, incomes, isFuelExpense, listMovements, movementNames, spentOn } from '@/db/transactions';
+import { captureDays, chargeProject, companyDays, type Expense, type ExpenseFields, expenses, incomes, isFuelExpense, listMovements, movementNames, spentOn } from '@/db/transactions';
 import { optional, readFields, text } from '@/lib/server/fields';
 import { readPage, toPage } from '@/lib/server/page';
 import { approverOf, expenseCategories, incomeCategories, paymentMethods, type ExpenseCategory, type IncomeCategory, type PaymentMethod } from '../domain/expense';
@@ -93,7 +93,7 @@ export async function settle(tx: Transaction, organizationId: string, author: Au
   // The capture keeps the day and not the hour, so the day of the change still counts.
   if (project && project.status !== 'active' && (!stopped || asked.occurred_on > stopped)) throw new AppError('INVALID_TRANSITION', 'Esta obra está detenida. Solo acepta gastos hasta el día en que se detuvo.');
   await checkBudgetCategory(tx, asked);
-  const spent = await spentOn(tx, { userId: author.userId, projectId: asked.project_id, day: asked.occurred_on, except });
+  const spent = await spentOn(tx, { organizationId, userId: author.userId, projectId: asked.project_id, day: asked.occurred_on, except });
   const needed = approverOf(author.role, money.total_cents, spent, company);
   // A manager only reaches what belongs to a project.
   return { today, fields: { ...asked, ...money, required_approver: needed && !asked.project_id ? ('admin' as const) : needed } };
@@ -170,9 +170,12 @@ export function visibleExpenses(person: AuthContext) {
   return { projectIds: scope === 'organization' ? undefined : person.projectIds, userId: scope === 'own' ? person.userId : undefined };
 }
 
-/** The ones that this person can see among these, for the phone. */
-export const readExpenses = async (tx: Transaction, person: AuthContext, ids: string[]): Promise<Expense[]> =>
-  ((await findRecords(tx, expenses, ids)) as unknown as Expense[]).filter((one) => isVisible(person, one));
+/** The ones that this person can see among these, for the phone, which needs the day of the capture to add up the limit. */
+export async function readExpenses(tx: Transaction, person: AuthContext, ids: string[]): Promise<(Expense & { captured_on?: string })[]> {
+  const seen = ((await findRecords(tx, expenses, ids)) as unknown as Expense[]).filter((one) => isVisible(person, one));
+  const days = await captureDays(tx, seen.map(({ id }) => id));
+  return seen.map((one) => ({ ...one, captured_on: days.get(one.id) }));
+}
 
 /** An expense that this person cannot see answers the same as one that does not exist. */
 export async function findExpense(tx: Transaction, person: AuthContext, id: string, lock = false): Promise<Expense> {

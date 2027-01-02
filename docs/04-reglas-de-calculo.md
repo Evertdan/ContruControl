@@ -308,7 +308,8 @@ Un avance que se estima y rechaza el cliente no cuenta. Los gastos pendientes de
 ### Aprobaciones
 
 - El monto se compara con IVA contra el acumulado del día por persona, obra y tipo (gasto o pedido), sin contar rechazados ni cancelados.
-- Un gasto capturado sin red se evalúa al sincronizar, con su fecha de gasto.
+- En gastos, el acumulado suma los de la misma fecha y los capturados el mismo día, cada uno una vez. La copia que corrige un gasto conserva el día en que se capturó el original.
+- Un gasto capturado sin red se evalúa al sincronizar, con su fecha de gasto y el día en que llega.
 - Nadie aprueba lo que creó, salvo el Admin. Lo que crea un Admin queda aprobado.
 - Lo que crea un gerente y supera el límite directo lo aprueba el Admin.
 - Confirmar material de más compara el nuevo total del pedido, con IVA y con lo ya confirmado, contra el límite del gerente. Si lo pasa, decide un Admin. En un pedido para bodega decide un Admin desde el límite directo.

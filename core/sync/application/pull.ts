@@ -17,7 +17,7 @@ import { concepts } from '@/db/concepts';
 import { logsAfter } from '@/db/daily-logs';
 import { equipmentAfter, equipmentOfProjects } from '@/db/equipment';
 import { readLaborRules } from '@/db/labor';
-import { findOrganization, findWorkWeek, organizationIds } from '@/db/organizations';
+import { companyZone, findOrganization, findWorkWeek, organizationIds } from '@/db/organizations';
 import { ordersAfter } from '@/db/orders';
 import { placesAfter, placesOfProjects, readPlaces } from '@/db/places';
 import { products } from '@/db/products';
@@ -63,7 +63,7 @@ const sources = {
       const { name, tax_rate, auto_approve_limit_cents, manager_approve_limit_cents } = await findOrganization(tx, organizationId);
       const { monday_hours, tuesday_hours, wednesday_hours, thursday_hours, friday_hours, saturday_hours, sunday_hours } = await findWorkWeek(tx, organizationId);
       const overtime_limits = (await readLaborRules(tx)).map(({ starts_on, double_hours, triple_hours }) => ({ starts_on, double_hours, triple_hours }));
-      return [{ id: organizationId, name, tax_rate, auto_approve_limit_cents, manager_approve_limit_cents, schedule: { monday_hours, tuesday_hours, wednesday_hours, thursday_hours, friday_hours, saturday_hours, sunday_hours }, overtime_limits }];
+      return [{ id: organizationId, name, timezone: await companyZone(tx, organizationId), tax_rate, auto_approve_limit_cents, manager_approve_limit_cents, schedule: { monday_hours, tuesday_hours, wednesday_hours, thursday_hours, friday_hours, saturday_hours, sunday_hours }, overtime_limits }];
     },
   },
   client: { action: 'client.read', table: 'clients', read: (tx, _, ids) => findRecords(tx, clients, ids) },

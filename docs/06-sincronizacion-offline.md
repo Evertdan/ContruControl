@@ -91,7 +91,9 @@ En `daily_log.upsert` va solo lo que la persona agregó, cambió o quitó. Si la
 
 En `attendance.upsert` va la lista de una obra y fecha. Una lista nueva sustituye en la cola a la anterior del mismo día. Si lo guardado cambió después de lo que se vio, responde `conflict`; salvo que ese cambio haya salido de la misma cola, donde vale lo último que se capturó.
 
-El registro `company` trae `schedule`, las horas de cada día, y `overtime_limits`, las horas extra de cada año. Con ellos y las listas que tiene, el teléfono avisa sin señal si alguien pasa de un límite. No conoce las obras que la persona no ve: cuando la lista llega, el servidor confirma los avisos con todas.
+El registro `company` trae `timezone`, la zona que dice qué día es en la empresa, `schedule`, las horas de cada día, y `overtime_limits`, las horas extra de cada año. Con ellos y las listas que tiene, el teléfono avisa sin señal si alguien pasa de un límite. No conoce las obras que la persona no ve: cuando la lista llega, el servidor confirma los avisos con todas.
+
+Un gasto se captura cuando el servidor lo guarda; la hora del teléfono no cuenta. Por eso, los gastos de varios días sin señal que llegan juntos suman juntos para el límite del día, aunque tengan fechas distintas: lo que pasa del límite espera autorización y nada se pierde. El registro `expense` trae `captured_on`, ese día en la zona de la empresa, y con él el teléfono avisa antes de enviar. Lo que espera en la cola cuenta como de hoy. Un registro descargado antes de que existiera el campo cuenta solo por su fecha.
 
 `reception.create` lleva `order_id` y lo que llegó. Si excede lo pedido se guarda con `needs_review`; si el pedido se canceló, responde `rejected` con el motivo. Sus fotos se envían después.
 

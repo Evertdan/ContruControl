@@ -55,7 +55,7 @@ export function Help() {
       {permissions['team.manage'][role] && <Link className="cc-btn cc-btn--secondary" href="/ajustes/equipo">Ir a mi equipo</Link>}
     </Guide>,
     <Guide key="expenses" icon="wallet" title="Autorizar gastos" detail="Límites por persona">
-      <p>Un gasto queda autorizado al guardarlo si lo que registraste ese día en la obra suma hasta {money(limits.auto_approve_limit_cents)}, con IVA. Si lo rebasa, queda pendiente y se avisa a quien puede autorizarlo.</p>
+      <p>Un gasto queda autorizado al guardarlo si suma hasta {money(limits.auto_approve_limit_cents)}, con IVA, junto con lo que registraste en la obra ese mismo día o con esa misma fecha. Lo que guardas sin señal cuenta el día en que llega. Si rebasa el límite, queda pendiente y se avisa a quien puede autorizarlo.</p>
       <ul>
         <li>El Gerente autoriza lo de otras personas en sus obras, hasta {money(limits.manager_approve_limit_cents)}.</li>
         <li>El Admin autoriza lo demás, y lo que él registra queda autorizado.</li>

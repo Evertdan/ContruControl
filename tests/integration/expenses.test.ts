@@ -66,6 +66,8 @@ test('the limits count what the same person spent that day in that project', asy
   expect(await saved(2_001_00, { occurred_on: '2026-01-19' })).toEqual(['pending', 'manager']);
   expect(await saved(20_001_00, { occurred_on: '2026-01-20' })).toEqual(['pending', 'admin']);
   await run(sql`update transactions set status = 'rejected', decision_reason = 'Repetido' where occurred_on = '2026-01-20'`);
+  // The ones of other dates were captured another day.
+  await daysAgo(1);
   expect(await saved(2_000_00, { occurred_on: '2026-01-20' })).toEqual(['approved', null]);
   await run(sql`update transactions set status = 'cancelled', decision_reason = 'Repetido' where occurred_on = '2026-01-20'`);
   expect(await saved(2_000_00, { occurred_on: '2026-01-20' })).toEqual(['approved', null]);
@@ -74,6 +76,66 @@ test('the limits count what the same person spent that day in that project', asy
   expect(await saved(2_001_00)).toEqual(['pending', 'admin']);
   await as('admin');
   expect(await saved(50_000_00)).toEqual(['approved', null]);
+});
+
+/** The server saved these days ago, so they only count for the date that they have. */
+const daysAgo = (days: number, id?: string) => run(sql`update transactions set created_at = created_at - ${days}::int * interval '1 day' ${id ? sql`where id = ${id}` : sql``}`);
+const answerOf = async (total_cents: number, changes = {}) => { const { body } = await save(expense({ total_cents, ...changes })); return [body.status, body.required_approver]; };
+
+test('five expenses captured today with five dates add up, also without a project', async () => {
+  const five = async (changes = {}) => { const all = []; for (const day of [11, 12, 13, 14, 15]) all.push(await answerOf(2_000_00, { occurred_on: `2026-01-${day}`, ...changes })); return all; };
+  const waits = (who: string) => [['approved', null], ...Array(4).fill(['pending', who])];
+  expect(await five()).toEqual(waits('manager'));
+  // The limit of the manager uses the same sum: 10,000 before this one.
+  expect(await answerOf(10_000_00, { occurred_on: '2026-01-16' })).toEqual(['pending', 'manager']);
+  expect(await answerOf(1, { occurred_on: '2026-01-17' })).toEqual(['pending', 'admin']);
+  // Another project and another person have their own sum.
+  const other = await addProject();
+  await as('resident', [company.project, other]);
+  expect(await answerOf(2_000_00)).toEqual(['approved', null]);
+  expect(await answerOf(2_000_00, { project_id: other })).toEqual(['approved', null]);
+  await as('accountant');
+  expect(await five({ project_id: null })).toEqual(waits('admin'));
+});
+
+test('each expense counts once, for its date or for the day it was captured', async () => {
+  // With the same date, captured days ago.
+  await answerOf(700_00);
+  await daysAgo(3);
+  // With the same date, captured today; and with another date, captured today.
+  await answerOf(500_00);
+  await answerOf(300_00, { occurred_on: '2026-01-11' });
+  expect(await answerOf(500_00)).toEqual(['approved', null]);
+  expect(await answerOf(1)).toEqual(['pending', 'manager']);
+  // With another date and captured another day, none of them counts.
+  await daysAgo(1);
+  expect(await answerOf(2_000_00, { occurred_on: '2026-01-12' })).toEqual(['approved', null]);
+});
+
+test('what was refused or cancelled, and what pays an account, does not count for the day it was captured', async () => {
+  for (const change of [sql`status = 'rejected', decision_reason = 'Repetido'`, sql`status = 'cancelled', decision_reason = 'Repetido'`, sql`source_type = 'payable_payment', source_id = gen_random_uuid()`]) {
+    expect(await answerOf(2_000_00, { occurred_on: '2026-01-11' })).toEqual(['approved', null]);
+    await run(sql`update transactions set ${change} where source_type = 'direct' and status = 'approved'`);
+  }
+  expect(await answerOf(2_000_00)).toEqual(['approved', null]);
+});
+
+test('the day of the capture starts at midnight in the zone of the company', async () => {
+  // It is never midnight there and in the server at the same time.
+  await run(sql`update organizations set timezone = 'Pacific/Kiritimati' where id = ${company.id}`);
+  const midnight = sql`date_trunc('day', now() at time zone 'Pacific/Kiritimati') at time zone 'Pacific/Kiritimati'`;
+  await answerOf(1_500_00, { occurred_on: '2026-01-11' });
+  await run(sql`update transactions set created_at = ${midnight} - interval '1 second'`);
+  expect(await answerOf(1_500_00, { occurred_on: '2026-01-12' })).toEqual(['approved', null]);
+  await run(sql`update transactions set created_at = ${midnight} where occurred_on = '2026-01-12'`);
+  expect(await answerOf(1_500_00, { occurred_on: '2026-01-13' })).toEqual(['pending', 'manager']);
+});
+
+test('two at the same time with different dates are not both under the limit', async () => {
+  const both = (changes = {}) => Promise.all(['2026-01-11', '2026-01-12'].map((occurred_on) => answerOf(1_500_00, { occurred_on, ...changes })));
+  expect((await both()).map(([status]) => status).sort()).toEqual(['approved', 'pending']);
+  await as('accountant');
+  expect((await both({ project_id: null })).map(([status]) => status).sort()).toEqual(['approved', 'pending']);
 });
 
 test('two expenses at the same time are not both under the limit', async () => {

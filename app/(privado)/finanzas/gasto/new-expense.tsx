@@ -62,7 +62,7 @@ function ExpenseForm({ projects, onSaved }: { projects: Project[]; onSaved: (id:
   const needsProject = permissions['expense.create'][role] !== 'organization';
   const change = (part: Partial<ExpenseDraft>) => { setDraft((one) => ({ ...one, ...part })); setErrors((one) => Object.fromEntries(Object.entries(one).filter(([name]) => !(name in part)))); };
   const total = centsOf(draft.total) ?? 0;
-  const notice = total > 0 && approvalNotice({ role, total, before: spentThatDay(own ?? [], draft.project_id || null, draft.occurred_on), hasProject: Boolean(draft.project_id), limits: company ?? known });
+  const notice = total > 0 && approvalNotice({ role, total, before: spentThatDay(own ?? [], draft.project_id || null, draft.occurred_on, thisDay()), hasProject: Boolean(draft.project_id), limits: company ?? known });
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || !store) return;

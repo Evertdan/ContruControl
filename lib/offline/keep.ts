@@ -6,7 +6,9 @@ import { isSameEntry, isSamePerson } from '@/core/daily-logs/domain/daily-log';
 import type { Entry as Mark } from '@/core/people/domain/attendance';
 import type { Result } from '@/core/sync/domain/protocol';
 import { approverOf, type Limits } from '../../core/shared/approval.ts';
+import { todayIn } from '../../core/shared/dates.ts';
 import type { SavedLog } from './daily-logs.ts';
+import { type OwnExpense, spentThatDay } from './expenses.ts';
 import type { Queued } from './queue.ts';
 import { request, type Stores } from './store.ts';
 
@@ -78,9 +80,11 @@ type Spent = { id: string; occurred_on: string; total_cents: number; project_id:
 /** The phone does not know the role: over the limit it says that it waits, until the download says who approved it. */
 export async function keepExpense(stores: Stores, { payload }: Queued, userId: string): Promise<void> {
   const expense = payload as unknown as Spent;
-  const company = ((await request(stores('records').getAll(IDBKeyRange.bound(['company', ''], ['company', '\uffff'])))) as Kept<Limits>[])[0]?.record;
-  const sameDay = (await inProject<Spent>(stores, 'expense', expense.project_id ?? '')).filter((one) => one.id !== expense.id && one.created_by === userId && one.project_id === expense.project_id && one.occurred_on === expense.occurred_on && !['rejected', 'cancelled'].includes(one.status));
-  const approver = company ? approverOf(undefined, expense.total_cents, sameDay.reduce((sum, one) => sum + one.total_cents, 0), company) : 'manager';
+  const company = ((await request(stores('records').getAll(IDBKeyRange.bound(['company', ''], ['company', '\uffff'])))) as Kept<Limits & { timezone?: string }>[])[0]?.record;
+  const own = (await inProject<OwnExpense & { created_by: string }>(stores, 'expense', expense.project_id ?? '')).filter((one) => one.id !== expense.id && one.created_by === userId);
+  // What was downloaded before the zone was sent does not have it.
+  const today = todayIn(company?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, new Date());
+  const approver = company ? approverOf(undefined, expense.total_cents, spentThatDay(own, expense.project_id, expense.occurred_on, today), company) : 'manager';
   await put(stores, 'expense', expense.id, expense.project_id ?? '', { ...expense, created_by: userId, status: approver ? 'pending' : 'approved', required_approver: approver, decision_reason: null });
 }
 
