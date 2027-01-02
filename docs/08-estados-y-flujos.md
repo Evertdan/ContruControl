@@ -177,7 +177,7 @@ stateDiagram-v2
 4. El trabajador firma en pantalla. Desde ahí el recibo no cambia.
 5. **Pagar** genera la salida de dinero por el neto.
 
-No se puede cerrar si falta la lista de un trabajador activo en algún día laborable (lunes a sábado) desde su asignación a una obra activa del periodo hasta su retiro. Una falta sí cuenta como lista: se registra con fracción 0. Un festivo también se marca en la lista. La respuesta enumera persona y día.
+No se puede cerrar si falta la lista de un trabajador, también «En descanso» o «No disponible», en algún día laborable (lunes a sábado) desde su asignación a una obra activa del periodo hasta su retiro. Una falta sí cuenta como lista: se registra con fracción 0. Un festivo también se marca en la lista. La respuesta enumera persona y día.
 
 Tampoco se puede cerrar con días desde 2027 si falta decir si el sueldo de algún trabajador ya incluye el descanso. El borrador se muestra sin sumarlo, y un Admin lo contesta en Ajustes, «Jornada y descanso».
 
