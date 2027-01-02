@@ -49,12 +49,12 @@ export async function unpaidDays(tx: Transaction, { projectId, projectIds, emplo
     select ${worked}, e.name, e.category, coalesce(e.wage_includes_rest, o.wage_includes_rest) as includes_rest, o.wage_zone as zone, e.trade
     from attendance a join employees e on e.id = a.employee_id join organizations o on o.id = a.organization_id
     where a.payroll_item_id is null ${projectIds ? sql`and a.project_id = any(${sql.param(projectIds)}::uuid[])` : sql``} ${projectId ? sql`and a.project_id = ${projectId}` : sql``} ${employeeId ? sql`and a.employee_id = ${employeeId}` : sql``} ${from ? sql`and a.work_date >= ${from}` : sql``} ${to ? sql`and a.work_date <= ${to}` : sql``}
-    order by lower(e.name), e.id, a.work_date, a.id`);
+    order by lower(e.name), e.id, a.work_date, a.created_at, a.id`);
   return rows;
 }
 
 export type WeekDay = Omit<Unpaid, 'name' | 'category' | 'includes_rest' | 'zone' | 'trade'> & { is_paid: boolean; /** What its extra hours and its worked holiday got by law, or null if no receipt says it. */ paid_overtime_cents: number | null; /** What it got as a day. */ paid_day_cents: number | null };
-/** Every day of these weeks, by date, whoever paid it. Those of one date come in the order in which they were paid. */
+/** Every day of these weeks, by date, whoever paid it. Those of one date come in the order in which they were paid, and then in the one in which their lists were saved. */
 export async function weekDays(tx: Transaction, weeks: { employee_id: string; monday: string }[]): Promise<WeekDay[]> {
   if (weeks.length === 0) return [];
   const { rows } = await tx.execute<WeekDay>(sql`
@@ -64,7 +64,7 @@ export async function weekDays(tx: Transaction, weeks: { employee_id: string; mo
     cross join lateral (
       select sum(d.holiday_cents + d.double_cents + d.triple_cents + d.difference_cents) as cents, sum(d.day_cents) as day_cents, min(d.created_at) as since
       from payroll_item_days d join payroll_items i on i.id = d.payroll_item_id join payroll_periods p on p.id = i.period_id where d.attendance_id = a.id and p.status <> 'cancelled') paid
-    order by a.work_date, paid.since nulls first, a.id`);
+    order by a.work_date, paid.since nulls first, a.created_at, a.id`);
   return rows;
 }
 
