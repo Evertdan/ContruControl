@@ -6,10 +6,11 @@ export type CheckoutOrder = Offer & { id: string; customerId: string; organizati
 export type Checkout = { id: string; url: string; subscriptionId: string | null };
 /**
  * A subscription as it is now at the provider. `pending` was never paid. With `unpaid`, the period that started was not paid.
- * `over` ended because somebody asked; `unpaid` with `endedAt`, because it was never paid. `plan` is null if we did not make its price.
+ * `over` ended because somebody asked; `unpaid` with `endedAt`, because it was never paid. `plan` and `totalCents`, what it charges each
+ * month with VAT, are null if we did not make its price.
  */
 export type RemoteSubscription = {
-  id: string; customerId: string; organizationId: string | null; plan: string | null; state: 'pending' | 'paid' | 'unpaid' | 'over';
+  id: string; customerId: string; organizationId: string | null; plan: string | null; totalCents: number | null; state: 'pending' | 'paid' | 'unpaid' | 'over';
   startsAt: string; endsAt: string; cancelsAt: string | null; failedAt: string | null; endedAt: string | null;
 };
 export type RemotePayment = { id: string; totalCents: number; paidAt: string; startsAt: string; endsAt: string };

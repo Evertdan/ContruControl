@@ -329,6 +329,7 @@ CREATE TABLE subscriptions (LIKE _base INCLUDING ALL,
   provider_checkout_url text,
   checkout_consent_id uuid, -- el permiso que abrió esa página, o que la está abriendo
   provider_turn bigint NOT NULL DEFAULT 0,
+  hired_total_cents bigint CHECK (hired_total_cents > 0), -- lo que cobra cada mes el plan contratado, con IVA; lo dice el proveedor
   UNIQUE (organization_id)
 );
 

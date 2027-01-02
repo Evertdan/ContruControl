@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { legible } from './legible';
-import { active, cancelled, ended, enter, owed, type Subscription, trial } from './plan';
+import { active, cancelled, ended, enter, older, owed, type Subscription, trial } from './plan';
 
 const later = '2030-02-01T18:00:00Z';
 const still = /todo sigue funcionando/i;
@@ -29,6 +29,11 @@ test('without a plan everything keeps working, and it says so', async ({ page })
   await visit(page, trial);
   await expect(page.getByText('La cuenta queda en proceso de cierre y todo sigue funcionando.')).toBeVisible();
   await expect(page.locator('main')).not.toContainText(/tu plan/i);
+});
+
+test('the charge that could not be stopped is of the price that was hired', async ({ page }) => {
+  await visit(page, { ...older, closes_at: later }, '/ajustes/cuenta', asked);
+  await expect(page.getByText(/se cobra el 19 ene 2030: \$1,160\.00, IVA incluido\./)).toBeVisible();
 });
 
 test('while it closes, it says how the plan is', async ({ page }) => {

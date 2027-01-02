@@ -237,7 +237,7 @@ stateDiagram-v2
 | --- | --- |
 | A `active` | `POST /api/settings/subscription/checkout`; cuenta cuando el proveedor confirma por `POST /api/webhooks/billing` |
 | `cancelled` a `active` antes de terminar | `DELETE /api/settings/subscription/cancel` |
-| A `cancelled` | `POST /api/settings/subscription/cancel` o `POST /api/account/close`. Con un cobro pendiente termina en ese momento, sin mover la fecha desde la que ya estaba en solo lectura |
+| A `cancelled` | `POST /api/settings/subscription/cancel` o `POST /api/account/close`. Con un cobro pendiente termina en ese momento, sin mover la fecha desde la que ya estaba en solo lectura. Si la pantalla anunciaba otra cosa, se rechaza y la persona decide de nuevo |
 | Cualquiera, si se perdió el aviso | Una tarea diaria consulta al proveedor cada plan contratado y cada página de pago que se pudo haber pagado |
 | A `past_due` | `POST /api/webhooks/billing`, con la fecha en que falló el cobro. Otra falla no da más días |
 | A `read_only` | Las fechas, en cada solicitud. Si llega un aviso después, también se guarda, siempre con `grace_ends_at` |
@@ -253,7 +253,7 @@ Lo que ofrece «Plan y pago» al Admin, si `can_pay`:
 | `past_due` o `read_only` con `is_hired` | Pagar lo pendiente, o cancelar en ese momento |
 | `cancelled` antes de terminar | Conservar el plan |
 
-Con el cierre de la cuenta pedido solo queda cancelar. Al volver de pagar, la pantalla dice que hay un plan solo cuando la API responde `is_hired` y `active`.
+Con el cierre de la cuenta pedido solo queda cancelar. El próximo cobro es del precio contratado, no del de hoy. Al volver de pagar, la pantalla dice que hay un plan solo cuando la API responde `is_hired` y `active`.
 
 En `read_only`, y en `cancelled` después de esa fecha, se consulta y exporta, pero no se captura. Lo capturado sin red antes del cambio sí se acepta. La gracia es de 7 días.
 

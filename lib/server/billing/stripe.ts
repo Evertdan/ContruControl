@@ -113,9 +113,10 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
       if (!found) return null;
       const { items: { data: [item] }, latest_invoice, cancellation_details, status } = found;
       const { current_period_start: startsAt, current_period_end: endsAt } = item!;
+      const plan = found.items.data.length === 1 ? planOf(item!.price) : null;
       const state = stateOf(status, cancellation_details?.reason);
       return {
-        id: found.id, customerId: found.customer, organizationId: found.metadata.organization_id ?? null, plan: found.items.data.length === 1 ? planOf(item!.price) : null, state, startsAt, endsAt,
+        id: found.id, customerId: found.customer, organizationId: found.metadata.organization_id ?? null, plan, totalCents: plan === null ? null : item!.price.unit_amount, state, startsAt, endsAt,
         cancelsAt: found.cancel_at ?? (found.cancel_at_period_end && status !== 'canceled' ? endsAt : null), endedAt: found.ended_at,
         // The first attempt to charge is made when the invoice is closed.
         failedAt: state === 'unpaid' ? (latest_invoice?.status_transitions.finalized_at ?? startsAt) : null,

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { legible } from './legible';
-import { active, cancelled, ended, enter, owed, paid, stopped, trial } from './plan';
+import { active, cancelled, ended, enter, older, owed, paid, stopped, trial } from './plan';
 
 test('a trial says what is left, what is used and the three plans', async ({ page }) => {
   await enter(page, trial);
@@ -32,6 +32,17 @@ test('a hired plan says when it charges, how much with VAT and what was paid', a
   const row = page.getByRole('row').filter({ hasText: '19 dic 2026' });
   for (const part of ['$1,199.00', '$191.84', '$1,390.84', 'Pagado']) await expect(row).toContainText(part);
   expect(await legible(page)).toEqual([]);
+});
+
+test('the next charge is what was hired, not what the plan costs today', async ({ page }) => {
+  await enter(page, older);
+  const plan = page.getByRole('region', { name: 'Plan Constructora' });
+  await expect(plan).toContainText('$1,160.00, IVA incluido');
+  await expect(plan).not.toContainText('$1,390.84');
+  // Without knowing it, only the day is said.
+  await enter(page, { ...active, hired_price: null });
+  await expect(plan).toContainText('19 ene 2030');
+  await expect(plan).not.toContainText('$');
 });
 
 test('each other state says what happens and until when', async ({ page }) => {

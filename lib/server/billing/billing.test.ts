@@ -69,7 +69,7 @@ test('a checkout is of our customer and our price, and the card is asked for out
 
 test('a subscription is read with what it means for the company', async () => {
   const read = async (more: object, thePrice?: object) => { network(remote(more, thePrice)); return stripe().read('sub_1'); };
-  const paid = { id: 'sub_1', customerId: 'cus_1', organizationId: 'org', plan: 'builder', state: 'paid', startsAt: iso(start), endsAt: iso(end), cancelsAt: null, failedAt: null, endedAt: null };
+  const paid = { id: 'sub_1', customerId: 'cus_1', organizationId: 'org', plan: 'builder', totalCents: 139084, state: 'paid', startsAt: iso(start), endsAt: iso(end), cancelsAt: null, failedAt: null, endedAt: null };
   expect(await read({})).toEqual(paid);
   expect(await read({ status: 'trialing' })).toEqual(paid);
   expect(await read({ cancel_at_period_end: true })).toEqual({ ...paid, cancelsAt: iso(end) });
@@ -81,7 +81,7 @@ test('a subscription is read with what it means for the company', async () => {
   expect(await read({ status: 'canceled', ended_at: end, cancellation_details: { reason: 'cancellation_requested' } })).toEqual({ ...paid, state: 'over', endedAt: iso(end) });
   for (const status of ['incomplete', 'incomplete_expired', 'paused']) expect(await read({ status })).toMatchObject({ state: 'pending' });
   // A price that we did not make gives no plan.
-  for (const wrong of [{ lookup_key: null }, { unit_amount: 1 }, { currency: 'usd' }, { recurring: { interval: 'year', interval_count: 1 } }]) expect(await read({}, { ...price, ...wrong })).toMatchObject({ plan: null });
+  for (const wrong of [{ lookup_key: null }, { unit_amount: 1 }, { currency: 'usd' }, { recurring: { interval: 'year', interval_count: 1 } }]) expect(await read({}, { ...price, ...wrong })).toMatchObject({ plan: null, totalCents: null });
   network([404, {}]);
   expect(await stripe().read('sub_1')).toBeNull();
   network([500, { error: { message: 'secreto' } }]);

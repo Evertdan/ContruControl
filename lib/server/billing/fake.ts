@@ -24,7 +24,7 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
     if (checkout.status !== 'open') throw new Error('The checkout is not open');
     const { customerId, organizationId, plan, firstChargeAt, totalCents } = checkout.order;
     const id = newId('sub');
-    subscriptions.set(id, { id, customerId, organizationId, plan, state: 'paid', startsAt: new Date().toISOString(), endsAt: firstChargeAt ?? new Date(Date.now() + MONTH).toISOString(), cancelsAt: null, failedAt: null, endedAt: null });
+    subscriptions.set(id, { id, customerId, organizationId, plan, totalCents, state: 'paid', startsAt: new Date().toISOString(), endsAt: firstChargeAt ?? new Date(Date.now() + MONTH).toISOString(), cancelsAt: null, failedAt: null, endedAt: null });
     if (!firstChargeAt) charge(id, totalCents);
     Object.assign(checkout, { status: 'complete', subscriptionId: id });
     return id;

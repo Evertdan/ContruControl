@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { StatePanel } from '@/components/ui/states';
 import { seePlan } from './hire';
-import { monthly, offerOf, type Subscription, useDay } from './subscription';
+import { hiredFor, offerOf, type Subscription, useDay } from './subscription';
 
 /** For five minutes; then only when it is asked for. */
 const mostLooks = 60;
@@ -26,9 +26,8 @@ export function Waiting({ one, onLook }: { one: Subscription; onLook: () => void
 
 export function Ready({ one }: { one: Subscription }) {
   const dayOf = useDay();
-  const offer = offerOf(one);
   return (
-    <StatePanel icon="check" tone="success" title={`Ya tienes el plan ${offer?.name ?? ''}`} detail={one.next_charge_at && offer ? `El próximo cobro será el ${dayOf(one.next_charge_at)}: ${monthly(offer)}.` : 'Ya puedes seguir trabajando.'}>
+    <StatePanel icon="check" tone="success" title={`Ya tienes el plan ${offerOf(one)?.name ?? ''}`} detail={one.next_charge_at ? `El próximo cobro será el ${dayOf(one.next_charge_at)}${hiredFor(one)}.` : 'Ya puedes seguir trabajando.'}>
       {seePlan}
       <Link className="cc-btn cc-btn--secondary" href="/ajustes">Volver a Ajustes</Link>
     </StatePanel>

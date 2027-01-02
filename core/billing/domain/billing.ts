@@ -1,5 +1,5 @@
 import { formatDay, todayIn } from '../../shared/dates.ts';
-import { formatMxn, mul } from '../../shared/money.ts';
+import { formatMxn, mul, splitTaxIncluded } from '../../shared/money.ts';
 import { graceDays } from './plans.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -8,6 +8,11 @@ export const taxRate = '0.16';
 export function withTax(price_cents: number) {
   const tax_cents = Number(mul(BigInt(price_cents), taxRate));
   return { tax_cents, total_cents: price_cents + tax_cents };
+}
+/** The parts of what the provider charges. */
+export function partsOf(total_cents: number) {
+  const { subtotal, tax } = splitTaxIncluded(BigInt(total_cents), taxRate);
+  return { subtotal_cents: Number(subtotal), tax_cents: Number(tax), total_cents };
 }
 
 /** Whoever hires during the trial pays when it ends. Null is at once. The provider does not take a trial of less than two days, so the last ones last a little more. */

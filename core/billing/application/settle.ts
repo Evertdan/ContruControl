@@ -1,5 +1,4 @@
 import { AppError } from '@/core/shared/errors';
-import { splitTaxIncluded } from '@/core/shared/money';
 import { findStanding } from '@/db/access';
 import { recordChange } from '@/db/activity';
 import { addPayment, findAccount, isNoticeKnown, keepLatePayments, lockAccount, markRead, nextTurn, saveStanding, takeNotice, type BillingAccount, type PaymentRow } from '@/db/billing';
@@ -9,17 +8,14 @@ import { billingProvider } from '@/lib/server/billing';
 import type { BillingProvider, RemotePayment } from '@/lib/server/billing/provider';
 import { identify } from '@/lib/server/log';
 import { reportError } from '@/lib/server/monitor';
-import { standingOf, taxRate } from '../domain/billing';
+import { partsOf, standingOf } from '../domain/billing';
 import { plans, type PlanId } from '../domain/plans';
 
 const isPlan = (plan: string | null): plan is PlanId => plan !== null && Object.hasOwn(plans, plan);
 const isId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 const said = { active: 'quedó activo', cancelled: 'está cancelado', past_due: 'no se pudo cobrar', read_only: 'no se pudo cobrar' };
 
-const rowOf = ({ id, totalCents, paidAt, startsAt, endsAt }: RemotePayment): PaymentRow => {
-  const { subtotal, tax } = splitTaxIncluded(BigInt(totalCents), taxRate);
-  return { invoice: id, subtotal_cents: Number(subtotal), tax_cents: Number(tax), total_cents: totalCents, paid_at: paidAt, period_starts_at: startsAt, period_ends_at: endsAt };
-};
+const rowOf = ({ id, totalCents, paidAt, startsAt, endsAt }: RemotePayment): PaymentRow => ({ invoice: id, ...partsOf(totalCents), paid_at: paidAt, period_starts_at: startsAt, period_ends_at: endsAt });
 
 type Why = { noticeId?: string; userId?: string };
 /**
@@ -65,7 +61,7 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
     const plan = isPlan(found.plan) ? found.plan : isCurrent ? account.plan : 'trial';
     if (plan === 'trial') return false;
     const standing = { plan, ...standingOf({ ...found, state }, isCurrent ? account : null, new Date()) };
-    await saveStanding(tx, organizationId, { ...standing, subscription_id: hasEnded ? null : found.id });
+    await saveStanding(tx, organizationId, { ...standing, subscription_id: hasEnded ? null : found.id, hired_total_cents: hasEnded ? null : found.totalCents });
     if (plan !== account.plan || standing.status !== account.status) {
       await recordChange(tx, { organizationId, userId, action: 'organization.update', entityType: 'organization', entityId: organizationId, summary: `El plan ${plans[plan].name} ${said[standing.status]}.`, before: { plan: account.plan, status: account.status }, after: { plan, status: standing.status } });
     }
