@@ -12,7 +12,7 @@ export default defineConfig({
       { resolve: { alias }, test: { name: 'unit', include: ['{core,lib,components,tests/unit}/**/*.test.{ts,tsx}'], testTimeout: 30_000 } },
       {
         resolve: { alias },
-        test: { ...integration, name: 'integration', include: ['tests/integration/**/*.test.ts'], exclude: [...later, ...alone] },
+        test: { ...integration, name: 'integration', setupFiles: 'tests/integration/apart.ts', include: ['tests/integration/**/*.test.ts'], exclude: [...later, ...alone] },
       },
       // One attends the whole queue, and the other keeps a long transaction open, which stops the downloads of every phone.
       { resolve: { alias }, test: { ...integration, name: 'integration-queue', include: later, sequence: { groupOrder: 1 } } },
