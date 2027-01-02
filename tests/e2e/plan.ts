@@ -21,13 +21,13 @@ const day = '2030-01-19T18:00:00Z';
 /** Without the keys of the provider, as every installation is today. */
 export const trial: Subscription = {
   plan: 'trial', status: 'trialing', trial_ends_at: day, current_period_ends_at: null, grace_ends_at: null, read_only_since: null, closes_at: null, trial_days_left: 18,
-  limits: { users: 10, projects: 15 }, usage: { users: 3, projects: 4 }, plans, can_pay: false, is_hired: false, hired_price: null, first_charge_at: day, next_plan: null, next_charge_at: null,
+  limits: { users: 10, projects: 15 }, usage: { users: 3, projects: 4 }, plans, can_pay: false, is_hired: false, hired_price: null, first_charge_at: day, next_plan: null, keep: null, next_charge_at: null,
 };
 export const open: Subscription = { ...trial, can_pay: true };
 export const active: Subscription = { ...open, plan: 'builder', status: 'active', trial_days_left: null, is_hired: true, hired_price: { subtotal_cents: 1_199_00, tax_cents: 191_84, total_cents: 1_390_84 }, current_period_ends_at: day, next_charge_at: day };
 /** Hired when it cost less: today's plans say another price. */
 export const older: Subscription = { ...active, hired_price: { subtotal_cents: 1_000_00, tax_cents: 160_00, total_cents: 1_160_00 } };
-export const cancelled: Subscription = { ...active, status: 'cancelled', next_charge_at: null };
+export const cancelled: Subscription = { ...active, status: 'cancelled', next_charge_at: null, keep: { plan: 'builder', ...active.hired_price!, next_charge_at: day, consent_text: `Mi plan sigue siendo Constructora. ${text('Constructora', '$1,390.84')}` } };
 /** The period that nobody paid started the 5th. */
 export const owed: Subscription = { ...active, status: 'past_due', current_period_ends_at: '2026-12-29T18:00:00Z', first_charge_at: '2026-12-29T18:00:00Z', grace_ends_at: '2030-01-12T18:00:00Z', next_charge_at: null };
 export const stopped: Subscription = { ...owed, status: 'read_only', grace_ends_at: '2027-01-05T18:00:00Z', read_only_since: '2027-01-05T18:00:00Z' };

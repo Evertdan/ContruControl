@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { POST as CANCEL } from '@/app/api/settings/subscription/cancel/route';
+import { DELETE as KEEP, POST as CANCEL } from '@/app/api/settings/subscription/cancel/route';
 import { GET as PREVIEW, POST as CHANGE } from '@/app/api/settings/subscription/change/route';
 import { GET as PLAN } from '@/app/api/settings/subscription/route';
 import { announceRenewals, sendRenewalMail } from '@/core/billing/application/announce-renewals';
@@ -10,7 +10,7 @@ import { createDatabase } from '@/db/client';
 import { billingProvider } from '@/lib/server/billing';
 import type { FakeBilling } from '@/lib/server/billing/fake';
 import { currentIdentity } from '@/lib/server/session';
-import { hire, inDays, notify, second, startBilling } from './billing';
+import { hire, inDays, keeping, notify, second, startBilling } from './billing';
 import { createCompany, signIn } from './fixtures';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
@@ -222,4 +222,63 @@ test('the email says the new total and the change, also if the charge was moved'
   await billing.postpone(id, inDays(6), inDays(8));
   await notify(id);
   expect(await plan()).toMatchObject({ plan: 'builder', next_plan: 'independent' });
+});
+
+const cancel = async () => expect((await CANCEL(post({ ends: 'period_end' }))).status).toBe(200);
+const keep = async (body: object) => read(await KEEP(post(body)));
+const isKept = () => billing.subscriptions.get(id)!.cancelsAt === null;
+
+test('a cancelled plan is kept only on the day and for the total that were read, and who accepted them is saved', async () => {
+  await now({ totalCents: 116000 });
+  expect((await plan()).keep).toBeNull();
+  await cancel();
+  const next = second(billing.subscriptions.get(id)!.endsAt);
+  const shown = await plan();
+  expect(shown.keep).toMatchObject({ plan: 'builder', subtotal_cents: 100000, tax_cents: 16000, total_cents: 116000, next_charge_at: next, consent_text: expect.stringContaining('Mi plan sigue siendo Constructora. Autorizo que se cobren cada mes a mi tarjeta $1,160.00, IVA incluido') });
+  for (const [more, field] of [[{ total_cents: 139084 }, 'total_cents'], [{ next_charge_at: inDays(14) }, 'next_charge_at'], [{ next_charge_at: inDays(16) }, 'next_charge_at'], [{ accepts_charges: false }, 'accepts_charges']] as const)
+    expect(await keep(keeping(shown, more))).toMatchObject({ status: 422, body: { error: { fields: { [field]: expect.any(String) } } } });
+  expect([isKept(), await consents()]).toEqual([false, []]);
+  expect(await keep(keeping(shown))).toMatchObject({ status: 200, body: { status: 'active', plan: 'builder', keep: null, next_charge_at: next, hired_price: { total_cents: 116000 } } });
+  expect([isKept(), await charged()]).toEqual([true, [139084]]);
+  expect(await consents()).toMatchObject([{ created_by: admin, plan: 'builder', total_cents: '116000', accepted_text: shown.keep.consent_text, ip_address: '203.0.113.7' }]);
+});
+
+test('the same request keeps it once: after a failure it goes on, and it does not take back a later cancelling', async () => {
+  await cancel();
+  const asked = keeping(await plan());
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, resume: async () => { throw new Error('down'); } });
+  expect((await keep(asked)).status).toBe(500);
+  vi.mocked(billingProvider).mockReturnValue(billing);
+  for (let time = 0; time < 2; time += 1) expect(await keep(asked)).toMatchObject({ status: 200, body: { status: 'active' } });
+  expect(await consents()).toHaveLength(1);
+  await cancel();
+  expect(await keep(asked)).toMatchObject({ status: 409, body: { error: { code: 'IDEMPOTENCY_CONFLICT' } } });
+  expect(isKept()).toBe(false);
+  const shown = await plan();
+  const answers = await Promise.all([keeping(shown), keeping(shown)].map(keep));
+  expect(answers.map(({ status }) => status)).toContain(200);
+  expect([isKept(), (await plan()).status]).toEqual([true, 'active']);
+});
+
+test('kept with less than five days left, it is charged on its day, it is not late and the other Admins are told', async () => {
+  await now({ endsAt: inDays(3) });
+  const other = (await signIn(company, 'admin')).userId;
+  await cancel();
+  const [charge, postpone] = [billing.subscriptions.get(id)!.endsAt, vi.spyOn(billing, 'postpone')];
+  await run(sql`delete from pgboss.job where name = 'renewal.mail' and data ->> 'organizationId' = ${company.id}`);
+  expect((await keep(keeping(await plan()))).status).toBe(200);
+  await announceRenewals(db);
+  expect([postpone.mock.calls, billing.subscriptions.get(id)!.endsAt]).toEqual([[], charge]);
+  expect(await run(sql`select changes from audit_log where changes ? 'renewal_mail'`)).toEqual([]);
+  const mails: { to: string }[] = [];
+  for (const userId of [admin, other]) await sendRenewalMail({ organizationId: company.id, userId }, db, async (mail) => void mails.push(mail));
+  expect(mails).toMatchObject([{ to: `${other}@ejemplo.test` }]);
+});
+
+test('a smaller plan that was waiting when it was cancelled is what is kept, and it says so', async () => {
+  await lower();
+  await cancel();
+  const shown = await plan();
+  expect(shown).toMatchObject({ next_plan: null, keep: { plan: 'independent', total_cents: 46284, consent_text: expect.stringMatching(/^Mi plan Constructora sigue hasta el .+ cambia al plan Independiente/) } });
+  expect(await keep(keeping(shown))).toMatchObject({ status: 200, body: { plan: 'builder', next_plan: 'independent', hired_price: { total_cents: 46284 } } });
 });

@@ -4,14 +4,14 @@ import { AppError } from '@/core/shared/errors';
 import { authorize, refuseReadOnly } from '@/core/shared/permissions';
 import { findCompany } from '@/db/access';
 import { findClosing } from '@/db/account';
-import { abandonCheckout, claimCheckout, listPayments, lockAccount, openAccount, saveCheckout, saveConsent, saveCustomer, type BillingAccount } from '@/db/billing';
+import { abandonCheckout, claimCheckout, findConsent, lastConsent, lastResumption, listPayments, lockAccount, openAccount, saveCheckout, saveConsent, saveCustomer, tryCharges, type BillingAccount } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { withOrganization, type Transaction } from '@/db/tenant';
 import { billingProvider } from '@/lib/server/billing';
 import type { BillingProvider } from '@/lib/server/billing/provider';
 import { readFields } from '@/lib/server/fields';
 import { createLimit } from '@/lib/server/rate-limit';
-import { consentDay, consentText, isSooner, nextChargeAt, withTax } from '../domain/billing';
+import { consentDay, consentText, isSooner, keepingOf, nextChargeAt, withTax } from '../domain/billing';
 import { plans, type PlanId } from '../domain/plans';
 import { hasEnded, isOwed, refresh, settle } from './settle';
 import { getSubscription } from './subscription';
@@ -21,6 +21,7 @@ const input = z.strictObject({
   id: z.uuid(), plan: z.enum(Object.keys(plans) as [PlanId, ...PlanId[]], 'Elige un plan.'), total_cents: z.int(), first_charge_at: z.iso.datetime().nullable(),
   accepts_charges: z.literal(true, 'Para contratar, autoriza el cobro de cada mes.'),
 });
+const keeping = z.strictObject({ id: z.uuid(), total_cents: z.int(), next_charge_at: z.iso.datetime(), accepts_charges: z.literal(true, 'Para conservar tu plan, autoriza el cobro.') });
 const ending = z.strictObject({ ends: z.enum(['period_end', 'now'], 'Di cuándo termina el plan.') });
 export const refuse = (message: string) => new AppError('INVALID_TRANSITION', message);
 const hired = () => refuse('Ya recibimos tu contratación. Revisa tu plan.');
@@ -44,9 +45,10 @@ export async function current(provider: BillingProvider, { organizationId, userI
   await withOrganization(db, organizationId, (tx) => openAccount(tx, organizationId, userId));
   return (await refresh(provider, organizationId, userId, db))!;
 }
+const closing = () => refuse('Pediste cerrar la cuenta. Para tener un plan, primero cancela el cierre.');
 /** Nothing starts to be charged to a company that is closing. With `lock`, nobody can ask to close it until this ends. */
 export async function stayOpen(tx: Transaction, organizationId: string, lock = false): Promise<void> {
-  if ((await findClosing(tx, organizationId, lock)).closes_at) throw refuse('Pediste cerrar la cuenta. Para tener un plan, primero cancela el cierre.');
+  if ((await findClosing(tx, organizationId, lock)).closes_at) throw closing();
 }
 
 /** Where to go to pay. The plan is active only when the provider confirms it. */
@@ -135,16 +137,43 @@ export async function cancelPlan(person: AuthContext, asked: unknown, db: Databa
   return getSubscription(person, db);
 }
 
-/** Until the paid period ends. Later, the plan is hired again. */
-export async function keepPlan(person: AuthContext, db: Database = database()) {
+/**
+ * Until the paid period ends; later, the plan is hired again. The day and the total of the next charge are what the person read and accepts,
+ * so it comes on its day though it is close. Nobody else changes or moves the charges of the company meanwhile.
+ */
+export async function keepPlan(person: AuthContext, asked: unknown, ip: string, db: Database = database()) {
   const provider = start(person);
-  await withOrganization(db, person.organizationId, (tx) => stayOpen(tx, person.organizationId));
-  const account = await current(provider, person, db);
-  if (!account.subscription_id) throw refuse('Tu plan ya terminó. Puedes contratarlo de nuevo.');
-  if (account.status === 'cancelled') {
-    await provider.resume(account.subscription_id);
-    await settle(provider, account.subscription_id, { userId: person.userId }, db);
-  }
+  const { id, ...read } = readFields(keeping, asked, problem);
+  const { organizationId, userId } = person;
+  const inCompany = <Result>(work: (tx: Transaction) => Promise<Result>) => withOrganization(db, organizationId, work);
+  await db.transaction(async (lock) => { // only for the lock: the consent must stay whatever happens later
+    if (!(await tryCharges(lock, organizationId))) throw refuse('Tu plan está cambiando en este momento. Revísalo en un minuto.');
+    await inCompany((tx) => stayOpen(tx, organizationId));
+    const account = await current(provider, person, db);
+    const subscriptionId = account.subscription_id;
+    if (!subscriptionId) throw refuse('Tu plan ya terminó. Puedes contratarlo de nuevo.');
+    if (account.status !== 'cancelled') return; // it was already done
+    const { timezone } = await findCompany(db, organizationId);
+    await inCompany(async (tx) => {
+      await stayOpen(tx, organizationId, true);
+      const keep = keepingOf(account, await lastConsent(tx, organizationId, account.hired_total_cents), timezone, new Date());
+      if (!keep) throw refuse('No pudimos saber cuánto cobra tu plan. Inténtalo más tarde.');
+      const { consent_text, next_charge_at, ...amounts } = keep;
+      if (read.total_cents !== keep.total_cents) throw new AppError('VALIDATION_FAILED', problem, { total_cents: 'El monto cambió. Revísalo antes de continuar.' });
+      if (Date.parse(read.next_charge_at) !== Date.parse(next_charge_at)) throw new AppError('VALIDATION_FAILED', problem, { next_charge_at: 'La fecha del siguiente cobro cambió. Revísala antes de continuar.' });
+      const before = await findConsent(tx, organizationId, id);
+      const resumed = await lastResumption(tx, organizationId);
+      // One that already kept it does not take back a later cancelling.
+      if (before && (!before.is_last || !before.is_recent || before.accepted_text !== consent_text || (resumed && Date.parse(resumed) >= Date.parse(before.accepted_at)))) throw used();
+      if (!before && !(await saveConsent(tx, { id, organizationId, userId, ...amounts, first_charge_at: next_charge_at, accepted_text: consent_text, ip_address: ip })).isNew) throw used();
+    });
+    await provider.resume(subscriptionId);
+    // Who asked to close meanwhile found it still cancelled. Who asks from now on finds it active, and cancels it.
+    const { closes_at } = await inCompany((tx) => findClosing(tx, organizationId));
+    if (closes_at) await provider.cancel(subscriptionId, 'period_end');
+    await settle(provider, subscriptionId, { userId }, db);
+    if (closes_at) throw closing();
+  });
   return getSubscription(person, db);
 }
 

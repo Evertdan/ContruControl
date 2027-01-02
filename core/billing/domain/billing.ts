@@ -1,6 +1,6 @@
 import { daysBetween, formatDay, todayIn } from '../../shared/dates.ts';
 import { formatMxn, mul, splitTaxIncluded } from '../../shared/money.ts';
-import { daysLeft, graceDays, type PlanId } from './plans.ts';
+import { daysLeft, graceDays, plans, type PlanId } from './plans.ts';
 
 const HOUR = 60 * 60 * 1000;
 export const taxRate = '0.16';
@@ -47,6 +47,16 @@ export const upgradeText = (plan: { name: string; total_cents: number }, today: 
 /** What the person accepts to change to a smaller plan or, without `from`, to keep the one that they have. */
 export const lowerText = (plan: { name: string; total_cents: number }, from: string | undefined, day: string): string =>
   `${from ? `Mi plan ${from} sigue hasta el ${formatDay(day)} y ese día cambia al plan ${plan.name}, sin devolución` : `Mi plan sigue siendo ${plan.name}`}. ${consentText(plan, day)}`;
+
+/** What the charge of a cancelled plan would be if it is kept, and what is accepted to keep it: the smaller one that was waiting, if there was. */
+export function keepingOf(account: Account & { hired_total_cents: number | null }, accepted: Accepted | undefined, timezone: string, now: Date) {
+  const { plan, status, subscription_id, hired_total_cents, current_period_ends_at: next_charge_at } = account;
+  if (!subscription_id || status !== 'cancelled' || !hired_total_cents || !next_charge_at || Date.parse(next_charge_at) <= now.getTime()) return null;
+  const from = plan as PlanId;
+  const to = nextPlanOf({ ...account, status: 'active' }, accepted) ?? from;
+  const text = lowerText({ name: plans[to].name, total_cents: hired_total_cents }, to === from ? undefined : plans[from].name, consentDay(next_charge_at, timezone, now));
+  return { plan: to, ...partsOf(hired_total_cents), next_charge_at, consent_text: text };
+}
 
 type Remote = { state: 'paid' | 'unpaid' | 'over'; startsAt: string; endsAt: string; cancelsAt: string | null; failedAt: string | null; endedAt: string | null };
 type Dates = { current_period_ends_at: string | null; grace_ends_at: string | null };

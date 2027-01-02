@@ -12,7 +12,7 @@ import { createDatabase } from '@/db/client';
 import { billingProvider } from '@/lib/server/billing';
 import type { FakeBilling } from '@/lib/server/billing/fake';
 import { currentIdentity } from '@/lib/server/session';
-import { DAY, hire, inDays, notify, second, startBilling } from './billing';
+import { DAY, hire, inDays, keeping, notify, second, startBilling } from './billing';
 import { createCompany, reason, signIn } from './fixtures';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
@@ -35,7 +35,7 @@ const request = (method: string, body?: object) => new Request('https://app.test
 const plan = async () => (await PLAN(request('GET'))).json();
 /** With what the screen says that will happen. */
 const cancel = async (ends = 'period_end') => read(await CANCEL(request('POST', { ends })));
-const keep = async () => read(await KEEP(request('DELETE')));
+const keep = async (more: object = {}) => read(await KEEP(request('DELETE', keeping(await plan(), more))));
 const payments = async () => read(await PAYMENTS(request('GET')));
 /** Asks with what the screen shows. */
 async function checkout(more: object = {}, name = 'builder') {
@@ -95,7 +95,7 @@ test('only an Admin pays, cancels and sees the payments, also after the plan end
     const { plans, first_charge_at } = await plan();
     await as(role);
     const asked = { id: randomUUID(), plan: 'builder', total_cents: plans[1].total_cents, first_charge_at, accepts_charges: true };
-    expect([(await CHECKOUT(request('POST', asked))).status, (await cancel()).status, (await keep()).status, (await payments()).status]).toEqual([403, 403, 403, 403]);
+    expect([(await CHECKOUT(request('POST', asked))).status, (await cancel()).status, (await KEEP(request('DELETE', keeping({ keep: null })))).status, (await payments()).status]).toEqual([403, 403, 403, 403]);
   }
   await as('admin');
   await endTrial();

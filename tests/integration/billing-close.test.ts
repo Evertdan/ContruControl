@@ -14,7 +14,7 @@ import { billingProvider } from '@/lib/server/billing';
 import type { FakeBilling } from '@/lib/server/billing/fake';
 import { reportError } from '@/lib/server/monitor';
 import { currentIdentity } from '@/lib/server/session';
-import { hire, inDays, notify, startBilling } from './billing';
+import { hire, inDays, keeping, notify, startBilling } from './billing';
 import { createCompany, signIn } from './fixtures';
 
 // As if the copy had everything, or nothing would be erased.
@@ -43,7 +43,7 @@ const post = (body: object = {}) => new Request('https://app.test/', { method: '
 const plan = async () => (await PLAN(new Request('https://app.test/'))).json();
 const close = async () => (await CLOSE(post({ name: 'Constructora ficticia', has_downloaded: true }))).status;
 const keepAccount = async () => (await KEEP(post())).status;
-const resume = async () => (await RESUME(post())).status;
+const resume = async () => (await RESUME(post(keeping(await plan())))).status;
 const cancel = async () => (await CANCEL(post({ ends: 'period_end' }))).status;
 async function checkout() {
   const { plans, first_charge_at } = await plan();
@@ -138,6 +138,18 @@ test('closing asks the provider, though here the plan seems to be cancelled alre
   isBack();
   expect(await close()).toBe(200);
   expect(remote(id).cancelsAt).not.toBeNull();
+});
+
+test('who asks to close while the plan is being kept is not charged', async () => {
+  const id = await hire(db, billing, company);
+  await notify(id);
+  await cancel();
+  const asked = post(keeping(await plan()));
+  // Closing finds the plan still cancelled, so there is nothing for it to cancel.
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, resume: async (one) => { expect(await close()).toBe(200); await billing.resume(one); } });
+  expect((await RESUME(asked)).status).toBe(409);
+  expect(remote(id).cancelsAt).not.toBeNull();
+  expect(await plan()).toMatchObject({ status: 'cancelled', closes_at: expect.any(String) });
 });
 
 test('closing ends at once what was paid for a plan that nobody here knows', async () => {
