@@ -228,11 +228,23 @@ stateDiagram-v2
   past_due --> active: paga
   past_due --> read_only: 7 días
   read_only --> active: paga
-  active --> cancelled: fin del periodo
-  cancelled --> active: contratar
+  active --> cancelled: cancelar
+  past_due --> cancelled: cancelar
+  cancelled --> active: quitar la cancelación o contratar
 ```
 
-En `read_only` y `cancelled` se consulta y exporta, pero no se captura. Lo capturado sin red antes del cambio sí se acepta. Los 7 días de gracia son un valor propuesto.
+| Cambio | Lo produce |
+| --- | --- |
+| A `active` | `POST /api/settings/subscription/checkout`; cuenta cuando el proveedor confirma por `POST /api/webhooks/billing` |
+| `cancelled` a `active` antes de terminar | `DELETE /api/settings/subscription/cancel` |
+| A `cancelled` | `POST /api/settings/subscription/cancel` o `POST /api/account/close`. Con un cobro pendiente termina en ese momento, sin mover la fecha desde la que ya estaba en solo lectura |
+| Cualquiera, si se perdió el aviso | Una tarea diaria consulta al proveedor cada plan contratado y cada página de pago que se pudo haber pagado |
+| A `past_due` | `POST /api/webhooks/billing`, con la fecha en que falló el cobro. Otra falla no da más días |
+| A `read_only` | Las fechas, en cada solicitud. Si llega un aviso después, también se guarda, siempre con `grace_ends_at` |
+
+Quien contrata durante la prueba queda en `active` y paga al terminarla. En `cancelled` se sigue capturando hasta el fin de lo pagado (`current_period_ends_at`).
+
+En `read_only`, y en `cancelled` después de esa fecha, se consulta y exporta, pero no se captura. Lo capturado sin red antes del cambio sí se acepta. La gracia es de 7 días.
 
 ## Avisos
 

@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { DELETE as KEEP, POST as CANCEL } from '@/app/api/settings/subscription/cancel/route';
 import { POST as CHECKOUT } from '@/app/api/settings/subscription/checkout/route';
+import { GET as PAYMENTS } from '@/app/api/settings/subscription/payments/route';
 import { GET as PLAN } from '@/app/api/settings/subscription/route';
 import type { Role } from '@/core/shared/permissions';
 import { applyMigrations } from '@/db/apply-migrations';
@@ -9,7 +11,7 @@ import { createDatabase } from '@/db/client';
 import { billingProvider } from '@/lib/server/billing';
 import type { FakeBilling } from '@/lib/server/billing/fake';
 import { currentIdentity } from '@/lib/server/session';
-import { hire, inDays, notify, startBilling } from './billing';
+import { DAY, hire, inDays, notify, second, startBilling } from './billing';
 import { createCompany, reason, signIn } from './fixtures';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
@@ -28,6 +30,9 @@ const run = async (query: ReturnType<typeof sql>) => (await company.run((tx) => 
 const read = async (answer: Response) => ({ status: answer.status, body: await answer.json() });
 const request = (method: string, body?: object) => new Request('https://app.test/', { method, headers: { 'x-forwarded-for': '10.0.0.1, 203.0.113.7' }, ...(body && { body: JSON.stringify(body) }) });
 const plan = async () => (await PLAN(request('GET'))).json();
+const cancel = async () => read(await CANCEL(request('POST')));
+const keep = async () => read(await KEEP(request('DELETE')));
+const payments = async () => read(await PAYMENTS(request('GET')));
 /** Asks with what the screen shows. */
 async function checkout(more: object = {}, name = 'builder') {
   const { plans, first_charge_at } = await plan();
@@ -41,7 +46,8 @@ const consents = () => run(sql`select * from subscription_consents order by crea
 test('without a provider the plan is shown as always, and says that it cannot be paid yet', async () => {
   vi.mocked(billingProvider).mockReturnValue(undefined);
   expect(await plan()).toMatchObject({ status: 'trialing', can_pay: false, is_hired: false });
-  expect(await checkout()).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION', message: 'Todavía no se puede pagar el plan desde la app.' } } });
+  for (const answer of [await checkout(), await cancel(), await keep()]) expect(answer).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION', message: 'Todavía no se puede pagar el plan desde la app.' } } });
+  expect(await payments()).toEqual({ status: 200, body: { items: [] } });
   expect(await consents()).toEqual([]);
 });
 
@@ -56,6 +62,7 @@ test('hiring in the trial keeps it: the charge starts when it ends, and nothing 
   expect(order).toMatchObject({ organizationId: company.id, plan: 'builder', totalCents: 139084, firstChargeAt: before.first_charge_at });
   await notify(billing.pay(id));
   expect(await plan()).toMatchObject({ plan: 'builder', status: 'active', is_hired: true, current_period_ends_at: before.trial_ends_at, first_charge_at: before.trial_ends_at });
+  expect((await payments()).body.items).toEqual([]);
 });
 
 test('the consent is saved as it was read, with who, when and from where, and cannot change', async () => {
@@ -77,13 +84,13 @@ test('nobody is charged sooner than what they accepted', async () => {
   expect(opened()).toEqual([]);
 });
 
-test('only an Admin pays, also after the plan ended', async () => {
+test('only an Admin pays, cancels and sees the payments, also after the plan ended', async () => {
   for (const role of ['manager', 'resident', 'accountant'] as const) {
     await as('admin');
     const { plans, first_charge_at } = await plan();
     await as(role);
     const asked = { id: randomUUID(), plan: 'builder', total_cents: plans[1].total_cents, first_charge_at, accepts_charges: true };
-    expect((await CHECKOUT(request('POST', asked))).status).toBe(403);
+    expect([(await CHECKOUT(request('POST', asked))).status, (await cancel()).status, (await keep()).status, (await payments()).status]).toEqual([403, 403, 403, 403]);
   }
   await as('admin');
   await endTrial();
@@ -91,6 +98,7 @@ test('only an Admin pays, also after the plan ended', async () => {
   expect((await checkout()).status).toBe(200);
   await notify(billing.pay(opened()[0]!.id));
   expect(await plan()).toMatchObject({ status: 'active', read_only_since: null });
+  expect((await payments()).body.items).toMatchObject([{ subtotal_cents: 119900, tax_cents: 19184, total_cents: 139084 }]);
 });
 
 test('asking again with the same id gives the same checkout, and another one closes the first', async () => {
@@ -167,7 +175,7 @@ test('a company with a plan does not change to another one, and hires it after t
   expect(await checkout({}, 'company')).toMatchObject({ status: 409, body: { error: { code: 'INVALID_TRANSITION', message: expect.stringContaining('Todavía no se puede cambiar de plan') } } });
   expect([billing.subscriptions.get(id)!.plan, await consents(), opened().length]).toEqual(['independent', [], 1]);
   expect(await plan()).toMatchObject({ plan: 'independent', limits: { projects: 4 } });
-  billing.change(id, { cancelsAt: inDays(9) });
+  await cancel();
   expect((await checkout({}, 'company')).status).toBe(409);
   billing.change(id, { state: 'over', endedAt: inDays(-1) });
   await notify(id);
@@ -185,4 +193,49 @@ test('what is owed is paid where the provider says, before anything else', async
   expect(opened()).toHaveLength(1);
   vi.mocked(billingProvider).mockReturnValue({ ...billing, payLink: async () => null });
   expect(await checkout()).toMatchObject({ status: 409, body: { error: { message: expect.stringContaining('cancela tu plan') } } });
+});
+
+test('cancelling keeps what was paid, can be undone, and repeating it changes nothing', async () => {
+  expect([(await cancel()).status, (await keep()).status]).toEqual([409, 409]);
+  const id = await hire(db, billing, company);
+  await notify(id);
+  const ends = second(billing.subscriptions.get(id)!.endsAt);
+  for (let time = 0; time < 2; time += 1) expect(await cancel()).toMatchObject({ status: 200, body: { status: 'cancelled', current_period_ends_at: ends, read_only_since: null } });
+  expect((await checkout({}, 'company')).status).toBe(409);
+  for (let time = 0; time < 2; time += 1) expect(await keep()).toMatchObject({ status: 200, body: { status: 'active', current_period_ends_at: ends } });
+  const { userId } = (await currentIdentity())!;
+  expect(await run(sql`select summary, created_by from audit_log where created_by = ${userId} order by created_at`)).toMatchObject([{ summary: 'El plan Constructora está cancelado.' }, { summary: 'El plan Constructora quedó activo.' }]);
+  await cancel();
+  billing.change(id, { state: 'over', endedAt: inDays(-1) });
+  // It ended and the notice did not arrive: it is not undone, and hiring starts again.
+  expect((await keep()).status).toBe(409);
+  expect((await plan()).status).toBe('cancelled');
+  expect((await checkout()).status).toBe(200);
+  expect(opened()).toHaveLength(2);
+});
+
+test('cancelling what is owed ends it at once, so nobody is charged later', async () => {
+  const id = await hire(db, billing, company);
+  await notify(id);
+  billing.change(id, { state: 'unpaid', failedAt: inDays(-1) });
+  await notify(id);
+  expect(await cancel()).toMatchObject({ status: 200, body: { status: 'cancelled', is_hired: false, read_only_since: expect.any(String) } });
+  expect(billing.subscriptions.get(id)!.state).toBe('over');
+});
+
+test('cancelling what is owed does not move the day when the company was left without a plan', async () => {
+  const id = await hire(db, billing, company);
+  await notify(id);
+  billing.change(id, { state: 'unpaid', failedAt: inDays(-10), startsAt: inDays(-10) });
+  await notify(id);
+  const { read_only_since } = await plan();
+  expect(Date.parse(read_only_since)).toBeLessThan(Date.now() - 2 * DAY);
+  expect(await cancel()).toMatchObject({ status: 200, body: { status: 'cancelled', read_only_since } });
+});
+
+test('a plan that was paid without a notice yet can be cancelled', async () => {
+  await checkout();
+  const id = billing.pay(opened()[0]!.id);
+  expect(await cancel()).toMatchObject({ status: 200, body: { status: 'cancelled', is_hired: true } });
+  expect(billing.subscriptions.get(id)!.cancelsAt).not.toBeNull();
 });

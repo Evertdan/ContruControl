@@ -126,6 +126,7 @@ const policy: Record<string, Partial<Record<Role, Scope>>> = {
   - Nosotros conservamos lo que la ley pide de la suscripción. Antes del borrado, el permiso para cobrar, como lo leyó quien lo dio, y los cobros confirmados se copian a `kept_billing`; ahí llega también un cobro que el proveedor confirme después. No llevan nombre, correo ni dirección IP: del que dio el permiso solo queda su id. La app no los puede leer ni cambiar. Junto con `kept_acceptances` son el contrato y los comprobantes de cobro (10 años). Borrarlos al terminar falta por construir.
   - Las facturas y la contabilidad de la suscripción (5 años) todavía no existen en la app: el PR que las agregue debe guardarlas aparte, porque las tablas con `organization_id` se borran con la empresa.
   - Una empresa no se borra mientras su plan siga vivo en el proveedor de cobros.
+  - Con el borrado empezado nadie contrata ni cancela. Solo el proveedor cambia el plan: un cobro que llegue se guarda, no detiene el borrado y, si dejó un plan vivo, se termina antes de borrar.
   - El borrado sigue apagado (`ERASE_CLOSED_ACCOUNTS`) hasta que se cumplan las condiciones de la empresa que cierra. Aunque se encienda, no borra mientras a la copia le falte algo de `missingFromCopy` (`core/account/domain/copy-content.ts`). Apagado, ninguna pantalla, aviso ni registro anuncia una fecha de borrado.
 
 ## Lista previa a cada release

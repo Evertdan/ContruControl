@@ -2311,7 +2311,8 @@ Depende de: CC-104, CC-503. **Riesgo alto.**
   - [Plan y pago](maquetado/png/web/WebPlan.png) `web/WebPlan`
   - [Cancelar plan](maquetado/png/web/WebPlanCancelar.png) `web/WebPlanCancelar`: Cancelar plan al fin del periodo
 - **Rutas**
-  - `POST /api/settings/subscription/cancel`: Cancelar al fin del periodo.
+  - `POST, DELETE /api/settings/subscription/cancel`: Cancelar al fin del periodo.
+  - `GET /api/settings/subscription/payments`: Pagos del plan.
 - **Estados**
   - Suscripción → cancelled: Cancelar al fin del periodo.
 - **Funciones del módulo**

@@ -2,11 +2,11 @@ import { AppError } from '@/core/shared/errors';
 import { splitTaxIncluded } from '@/core/shared/money';
 import { findStanding } from '@/db/access';
 import { recordChange } from '@/db/activity';
-import { addPayment, findAccount, isNoticeKnown, lockAccount, markRead, nextTurn, saveStanding, takeNotice, type BillingAccount } from '@/db/billing';
+import { addPayment, findAccount, isNoticeKnown, keepLatePayments, lockAccount, markRead, nextTurn, saveStanding, takeNotice, type BillingAccount, type PaymentRow } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { withOrganization } from '@/db/tenant';
 import { billingProvider } from '@/lib/server/billing';
-import type { BillingProvider } from '@/lib/server/billing/provider';
+import type { BillingProvider, RemotePayment } from '@/lib/server/billing/provider';
 import { identify } from '@/lib/server/log';
 import { reportError } from '@/lib/server/monitor';
 import { standingOf, taxRate } from '../domain/billing';
@@ -15,6 +15,11 @@ import { plans, type PlanId } from '../domain/plans';
 const isPlan = (plan: string | null): plan is PlanId => plan !== null && Object.hasOwn(plans, plan);
 const isId = (id: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 const said = { active: 'quedó activo', cancelled: 'está cancelado', past_due: 'no se pudo cobrar', read_only: 'no se pudo cobrar' };
+
+const rowOf = ({ id, totalCents, paidAt, startsAt, endsAt }: RemotePayment): PaymentRow => {
+  const { subtotal, tax } = splitTaxIncluded(BigInt(totalCents), taxRate);
+  return { invoice: id, subtotal_cents: Number(subtotal), tax_cents: Number(tax), total_cents: totalCents, paid_at: paidAt, period_starts_at: startsAt, period_ends_at: endsAt };
+};
 
 type Why = { noticeId?: string; userId?: string };
 /**
@@ -34,22 +39,23 @@ export async function settle(provider: BillingProvider, subscriptionId: string, 
     return false;
   }
   if (!organizationId || !isId(organizationId) || !(await findStanding(db, organizationId))) {
+    // Its customer was erased with it, so only the company that we wrote is known.
+    const isErased = organizationId && isId(organizationId) && (await keepLatePayments(db, organizationId, (await provider.payments(found.id)).map(rowOf)));
+    if (isErased && found.state !== 'over' && !found.endedAt) await provider.cancel(found.id, 'now');
     if (noticeId) await takeNotice(db, noticeId);
-    reportError(new Error('A billing notice is of no company'));
+    if (!isErased) reportError(new Error('A billing notice is of no company'));
     return true;
   }
   identify({ organization_id: organizationId });
   const payments = await provider.payments(found.id);
   const isLate = await withOrganization(db, organizationId, async (tx) => {
     const account = await lockAccount(tx, organizationId);
-    if (account && asked < account.turn) return true;
+    // Without an account, it may have been erased while this one waited: then it starts again and finds no company.
+    if (account ? asked < account.turn : !(await findStanding(tx, organizationId))) return true;
     if (noticeId && !(await takeNotice(tx, noticeId))) return false;
     if (!account?.customer_id || account.customer_id !== found.customerId) return void reportError(new Error('A billing notice is of another customer'));
     await markRead(tx, organizationId);
-    for (const { id, totalCents, paidAt, startsAt, endsAt } of payments) {
-      const { subtotal, tax } = splitTaxIncluded(BigInt(totalCents), taxRate);
-      await addPayment(tx, organizationId, { invoice: id, subtotal_cents: Number(subtotal), tax_cents: Number(tax), total_cents: totalCents, paid_at: paidAt, period_starts_at: startsAt, period_ends_at: endsAt });
-    }
+    for (const one of payments) await addPayment(tx, organizationId, rowOf(one));
     const { state } = found;
     if (state === 'pending') return false;
     const isCurrent = account.subscription_id === found.id;
