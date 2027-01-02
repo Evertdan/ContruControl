@@ -152,3 +152,53 @@ test('verify stops when a commit has a secret or a dependency is vulnerable', (t
   assert.match(audit.stderr, /Fallaron: audit/);
   assert.equal(leaked.verified() + vulnerable.verified(), '');
 });
+
+/** An app whose `npm audit` answers one of these each time, and then the last one again. */
+function audited(t, ...answers) {
+  const r = repo(t, app());
+  const bin = join(r.dir, '.git-test-bin');
+  const npm = execFileSync('which', ['npm'], { encoding: 'utf8' }).trim();
+  answers.forEach(({ text, status }, i) => writeFileSync(join(bin, `answer-${i + 1}`), `cat <<'END' >&2\n${text}\nEND\nexit ${status}\n`));
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+[ "$1" = audit ] || exec "${npm}" "$@"
+echo "$@" >>"${bin}/calls"
+n=$(wc -l <"${bin}/calls")
+[ "$n" -le ${answers.length} ] || n=${answers.length}
+. "${bin}/answer-$((n))"
+`, { mode: 0o755 });
+  writeFileSync(join(bin, 'sleep'), '#!/bin/sh\n', { mode: 0o755 });
+  const result = r.run('scripts/verify.sh');
+  return { ...result, verified: r.verified(), calls: readFileSync(join(bin, 'calls'), 'utf8').trim().split('\n') };
+}
+const offline = { text: 'npm warn audit request to https://registry.npmjs.org/-/npm/v1/security/advisories/bulk failed, reason: getaddrinfo ENOTFOUND registry.npmjs.org\nnpm error audit endpoint returned an error', status: 1 };
+const clean = { text: 'found 0 vulnerabilities', status: 0 };
+
+test('verify asks for the vulnerabilities again when the registry did not answer', (t) => {
+  const result = audited(t, offline, offline, clean);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.calls, Array(3).fill('audit --audit-level=high'));
+  assert.notEqual(result.verified, '');
+});
+
+test('verify fails when the registry never answers, whatever npm says', (t) => {
+  for (const status of [1, 0]) {
+    const result = audited(t, { ...offline, status });
+    assert.equal(result.status, 1);
+    assert.equal(result.calls.length, 3);
+    assert.match(result.stderr, /No se pudo revisar si hay dependencias vulnerables/);
+    assert.match(result.stderr, /Fallaron: audit/);
+    assert.equal(result.verified, '');
+  }
+});
+
+test('verify does not ask again about a vulnerability or another problem', (t) => {
+  // The title of a vulnerability can name an error of the network.
+  for (const text of ['lodash  <4.17.5\nSeverity: high\nETIMEDOUT: audit endpoint returned an error\n1 high severity vulnerability', 'npm error code ENOLOCK']) {
+    const result = audited(t, { text, status: 1 }, clean);
+    assert.equal(result.status, 1);
+    assert.equal(result.calls.length, 1);
+    assert.ok(result.stderr.includes(text));
+    assert.match(result.stderr, /Fallaron: audit/);
+    assert.equal(result.verified, '');
+  }
+});

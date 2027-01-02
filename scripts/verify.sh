@@ -24,6 +24,20 @@ node --test scripts/*.test.mjs
 node scripts/check-links.mjs
 node scripts/check-coverage.mjs
 
+# Asks again only when the registry did not answer. That is never a pass, and what npm did find fails at once.
+audit() {
+  local output status try
+  for try in 1 2 3; do
+    status=0
+    output=$(npm audit --audit-level=high 2>&1) || status=$?
+    printf '%s\n' "$output" >&2
+    grep -qx 'npm error audit endpoint returned an error' <<<"$output" || return "$status"
+    ((try == 3)) || sleep 15
+  done
+  echo "No se pudo revisar si hay dependencias vulnerables: el registro de npm no respondió en 3 intentos." >&2
+  return 1
+}
+
 # The application adds these scripts in CC-001. None of them is optional.
 if [[ -f package.json ]]; then
   # These do not depend on each other. Every one must pass.
@@ -31,7 +45,7 @@ if [[ -f package.json ]]; then
   pids=()
   for task in "${tasks[@]}"; do
     case $task in
-      audit) npm audit --audit-level=high & ;;
+      audit) audit & ;;
       check-secrets) scripts/check-secrets.sh & ;;
       *) npm run "$task" & ;;
     esac
