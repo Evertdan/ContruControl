@@ -28,6 +28,11 @@ test('the list shows how each project goes, and is searched, filtered and sorted
   await expect(seen(page, 'Desfasada')).toBeVisible();
   // The progress of the project without a budget, and on desktop its estimated profit too.
   await expect(page.getByText(/Sin presupuesto/).filter({ visible: true })).toHaveCount(isMobile ? 1 : 2);
+  // Every row has the same house on a desktop, as in the mockup, and a phone does not download it.
+  const drawings = page.getByRole('table').locator('img[src="/ilustraciones/casa.svg"][alt=""]');
+  await expect(drawings.filter({ visible: true })).toHaveCount(isMobile ? 0 : 2);
+  if (!isMobile) await expect.poll(() => drawings.first().evaluate((one: HTMLImageElement) => [one.clientWidth, one.clientHeight, one.complete && one.naturalWidth > 0])).toEqual([64, 44, true]);
+  else expect(await page.evaluate(() => performance.getEntriesByName(new URL('/ilustraciones/casa.svg', location.href).href).length)).toBe(0);
   if (!isMobile) await expect(seen(page, '$106,250.00')).toBeVisible();
   // Only where there is a profit to read.
   await expect(page.getByText('La utilidad no incluye cargas sociales').filter({ visible: true })).toHaveCount(isMobile ? 0 : 1);

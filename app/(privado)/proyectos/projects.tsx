@@ -16,6 +16,9 @@ import { permissions } from '@/core/shared/permissions';
 import { Filters, noFilter, states } from './filters';
 import { type ProjectStatus, StatusBadge } from './project-status';
 
+// eslint-disable-next-line @next/next/no-img-element -- a small drawing that needs no other size
+const Drawing = () => <img className="cc-row-drawing" src="/ilustraciones/casa.svg" alt="" loading="lazy" />;
+
 /** A resident does not receive how much was done nor any amount. */
 type Listed = { id: string; name: string; client_name: string; location: string; status: ProjectStatus; physical_progress?: string | null; financial_progress?: string; is_out_of_step?: boolean; contract_cents?: number; estimated_profit_cents?: number | null };
 type Counts = Record<ProjectStatus, number>;
@@ -68,7 +71,7 @@ export function Projects() {
             <DataTable
               caption="Lista" rows={rows} rowKey={(one) => one.id} empty={null}
               columns={[
-                { key: 'name', header: 'Obra', cell: (one) => <><Link href={`/proyectos/${one.id}`}>{one.name}</Link><span className="cc-note cc-block">{one.client_name}</span></> },
+                { key: 'name', header: 'Obra', cell: (one) => <div className="cc-person"><Drawing /><div><Link href={`/proyectos/${one.id}`}>{one.name}</Link><span className="cc-note cc-block">{one.client_name}</span></div></div> },
                 ...(seesMoney ? amounts : [{ key: 'location', header: 'Ubicación', cell: (one: Listed) => one.location }]),
                 { key: 'status', header: 'Estado', cell: (one) => <StatusBadge status={one.status} isOutOfStep={one.is_out_of_step} /> },
               ]}
