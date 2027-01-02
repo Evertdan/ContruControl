@@ -52,6 +52,7 @@ test('each other state says what happens and until when', async ({ page }) => {
 test('a manager sees the plan, but neither its payments nor what changes it; a resident does not enter', async ({ page }) => {
   await enter(page, { ...trial, can_pay: true }, { role: 'manager' });
   await expect(page.getByText('3 de 10')).toBeVisible();
+  await expect(page.getByText('Solo un Admin puede contratar un plan.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pagos' })).toHaveCount(0);
   await expect(page.locator('main').getByRole('button')).toHaveCount(0);
   await enter(page, trial, { role: 'resident' });

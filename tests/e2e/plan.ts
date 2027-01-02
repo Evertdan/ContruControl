@@ -33,6 +33,7 @@ export const ended: Subscription = { ...open, status: 'read_only', trial_days_le
 export const paid: Payments = { items: [{ id: '0c6f2a0e-5f0b-4a53-9a39-0f8d1f6d2a11', subtotal_cents: 1_199_00, tax_cents: 191_84, total_cents: 1_390_84, paid_at: '2026-12-19T18:00:00Z', period_starts_at: '2026-12-19T18:00:00Z', period_ends_at: '2027-01-19T18:00:00Z' }] };
 
 export const refusal = (status: number, code: string, message: string, fields: Record<string, string> = {}) => ({ status, json: { error: { code, message, fields } } });
+export const checkout = '**/api/settings/subscription/checkout';
 export const cancel = '**/api/settings/subscription/cancel';
 /** `now` can be changed later: it is what the next answer says. */
 export async function enter(page: Page, first: Subscription, { role = 'admin', path = '/ajustes/plan', payments = { items: [] } as Payments } = {}) {
