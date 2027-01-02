@@ -127,7 +127,7 @@ test('attendance, payroll with an advance, signatures and payment', async ({ pag
   // A paid day does not change, neither on the screen of the resident nor asking the server.
   await openDay(resident, second);
   for (const name of [jose, miguel]) {
-    await expect(row(resident, name)).toContainText('Ya está pagado');
+    await expect(row(resident, name)).toContainText('Ya está en una nómina');
     for (const day of ['Completo', 'Medio', 'Falta']) await expect(dayOf(resident, name).getByRole('button', { name: day, exact: true })).toBeDisabled();
   }
   await expect(resident.getByRole('button', { name: 'Guardar lista' })).toHaveCount(0);

@@ -11,12 +11,12 @@ import { useLoad } from '@/components/use-load';
 import { formatPhone } from '@/core/shared/contact';
 import { toPercent } from '@/core/shared/percent';
 import { type QuoteStatus, StatusBadge as QuoteBadge } from '../cotizaciones/quote-status';
-import { type EstimateStatus, statuses } from '../estimaciones/estimate';
+import type { EstimateStatus } from '../estimaciones/estimate';
+import { EstimateBadge } from '../estimaciones/estimate-list';
 import { money } from '../finanzas/movement-status';
 import { useIsWide } from '../inventario/place-picker';
 import { OrderBadge, type OrderStatus } from '../pedidos/order-status';
 import { type ProjectStatus, StatusBadge as ProjectBadge } from '../proyectos/project-status';
-import { Badge } from '@/components/ui/badge';
 
 type Group<Row> = { data: (Row & { id: string })[]; has_more: boolean };
 type Found = {
@@ -36,7 +36,7 @@ const sectionsOf = ({ projects, clients, suppliers, quotes, estimates, orders }:
   {
     title: 'Documentos', isMore: isAny(quotes, estimates, orders), lines: [
       ...quotes.data.map(({ id, folio, project_name, status, total_cents }) => ({ type: 'quote', id, name: folio ?? 'Cotización sin folio', kind: 'Cotización', icon: 'file' as const, detail: project_name, badge: <QuoteBadge status={status} />, cents: total_cents })),
-      ...estimates.data.map(({ id, folio, project_name, status, total_cents }) => ({ type: 'estimate', id, name: folio ?? 'Estimación sin folio', kind: 'Estimación', icon: 'receipt' as const, detail: project_name, badge: <Badge tone={statuses[status].tone} icon={statuses[status].icon}>{statuses[status].label}</Badge>, cents: total_cents })),
+      ...estimates.data.map(({ id, folio, project_name, status, is_overdue, total_cents }) => ({ type: 'estimate', id, name: folio ?? 'Estimación sin folio', kind: 'Estimación', icon: 'receipt' as const, detail: project_name, badge: <EstimateBadge status={status} is_overdue={is_overdue} />, cents: total_cents })),
       ...orders.data.map(({ id, folio, supplier, place_name, status, total_cents }) => ({ type: 'purchase_order', id, name: folio ?? 'Pedido sin folio', kind: 'Pedido', icon: 'cart' as const, detail: `${supplier} · ${place_name}`, badge: <OrderBadge status={status} />, cents: total_cents })),
     ],
   },

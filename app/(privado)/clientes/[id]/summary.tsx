@@ -23,9 +23,9 @@ const money = (cents: number) => formatMxn(BigInt(cents));
 const percent = (value: string) => `${Math.round(Number(toPercent(value)))}%`;
 const executed = (value: string | null) => (value === null ? 'Sin presupuesto' : percent(value));
 
-/** `children` goes beside the lists on a desktop and after them on a phone, also when they cannot be loaded.
+/** `accounts` opens what is owed. `children` goes beside the lists on a desktop and after them on a phone, also when they cannot be loaded.
  * The contract has no VAT and what is owed has the one of its project, so each amount says it. */
-export function ClientSummary({ summary: { status, data, reload }, children }: { summary: ReturnType<typeof useLoad<Money>>; children: ReactNode }) {
+export function ClientSummary({ summary: { status, data, reload }, accounts, children }: { summary: ReturnType<typeof useLoad<Money>>; accounts: ReactNode; children: ReactNode }) {
   const beside = (lists: ReactNode) => <div className="cc-followed"><div>{lists}</div><div>{children}</div></div>;
   if (status === undefined && !data) return beside(<LoadingList label="Cargando sus obras y pagos" />);
   if (!data) return beside(<LoadProblem status={status ?? 0} title="No pudimos cargar sus obras y pagos" onRetry={reload} />);
@@ -49,6 +49,7 @@ export function ClientSummary({ summary: { status, data, reload }, children }: {
       </section>
       {beside(
         <>
+          {accounts}
           <List
             id="works" title="Obras" empty="Aún no tiene obras."
             rows={projects.map((one) => ({ key: one.id, href: `/proyectos/${one.id}`, icon: 'building', name: one.name, detail: one.physical_progress === null ? 'Sin presupuesto' : `${percent(one.physical_progress)} ejecutado`, badge: <StatusBadge status={one.status} isOutOfStep={one.is_out_of_step} /> }))}
@@ -98,7 +99,7 @@ export function ClientSummary({ summary: { status, data, reload }, children }: {
 
 type Row = { key: string; href?: string; icon: IconName; name: string; detail: string; badge?: ReactNode; amount?: string };
 /** One card: rows on a phone, the table of `children` on a desktop. */
-function List({ id, title, rows, empty, more, children }: { id: string; title: string; rows: Row[]; empty: string; more?: string | false; children: ReactNode }) {
+export function List({ id, title, rows, empty, more, children }: { id: string; title: string; rows: Row[]; empty: string; more?: ReactNode; children: ReactNode }) {
   return (
     <section className="cc-card cc-list cc-work" aria-labelledby={id}>
       <h2 id={id}>{title}</h2>

@@ -8,25 +8,28 @@ import { LoadingList, LoadProblem, Message } from '@/components/ui/states';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useList } from '@/components/use-list';
 import { formatDay } from '@/core/shared/dates';
-import { type EstimateStatus, money, statuses } from './estimate';
+import { dueOf, type EstimateStatus, money, stateOf } from './estimate';
 
 type Listed = { id: string; folio: string | null; status: EstimateStatus; project_name: string; client_name: string; issue_date: string; due_date: string; /** Not for a resident. */ total_cents?: number; is_overdue: boolean };
 type Counts = Record<EstimateStatus, number>;
 const filters: [EstimateStatus | '', string][] = [['', 'Todas'], ['draft', 'Borradores'], ['sent', 'Por firmar'], ['approved', 'Por cobrar'], ['paid', 'Pagadas'], ['rejected', 'Rechazadas'], ['cancelled', 'Canceladas']];
 
-const stateOf = ({ status, is_overdue }: Listed) => (is_overdue ? { tone: 'error', icon: 'warning', label: 'Vencida' } as const : statuses[status]);
-function State(one: Listed) {
+export function EstimateBadge(one: Parameters<typeof stateOf>[0]) {
   const { tone, icon, label } = stateOf(one);
   return <Badge tone={tone} icon={icon}>{label}</Badge>;
 }
 const folio = (one: Listed) => one.folio ?? 'Sin folio';
-/** Until it is approved there is nothing to collect, so its date is not a due date yet. */
-const due = ({ status, is_overdue, due_date }: Listed) => (status === 'approved' ? `${is_overdue ? 'venció' : 'vence'} el ${formatDay(due_date)}` : undefined);
+
+type Props = { q?: string; projectId?: string };
+export function useEstimates({ q = '', projectId = '' }: Props) {
+  const [state, setState] = useState<EstimateStatus | ''>('');
+  return { ...useList<Listed, undefined, { counts: Counts; this_month: number }>('/api/estimates', { q, project_id: projectId, status: state }), q, projectId, state, setState };
+}
 
 /** Every one, or those of a project. */
-export function EstimateList({ q = '', projectId = '' }: { q?: string; projectId?: string }) {
-  const [state, setState] = useState<EstimateStatus | ''>('');
-  const { status, rows, first, reload, next } = useList<Listed, undefined, { counts: Counts }>('/api/estimates', { q, project_id: projectId, status: state });
+export const EstimateList = (props: Props) => <EstimateRows {...useEstimates(props)} />;
+
+export function EstimateRows({ q, projectId, state, setState, status, rows, first, reload, next }: ReturnType<typeof useEstimates>) {
   const seesMoney = rows?.some(({ total_cents }) => total_cents !== undefined);
   const columns: (Column<Listed> | false | undefined)[] = [
     { key: 'folio', header: 'Folio', cell: (one) => <Link href={`/estimaciones/${one.id}`}>{folio(one)}</Link> },
@@ -34,7 +37,7 @@ export function EstimateList({ q = '', projectId = '' }: { q?: string; projectId
     { key: 'issued', header: 'Emitida', cell: (one) => formatDay(one.issue_date) },
     seesMoney && { key: 'total', header: 'Total', numeric: true, cell: (one) => money(one.total_cents) },
     { key: 'due', header: 'Vence', cell: (one) => (one.status === 'approved' || one.status === 'paid' ? formatDay(one.due_date) : 'Sin aprobar') },
-    { key: 'status', header: 'Estado', cell: State },
+    { key: 'status', header: 'Estado', cell: EstimateBadge },
   ];
   return (
     <>
@@ -51,7 +54,7 @@ export function EstimateList({ q = '', projectId = '' }: { q?: string; projectId
               <li key={one.id}>
                 <Link href={`/estimaciones/${one.id}`}>
                   <span className={`cc-list__icon cc-tone--${stateOf(one).tone}`}><Icon name="receipt" size={24} /></span>
-                  <span><strong>{folio(one)}</strong><span className="cc-note cc-block">{[!projectId && one.project_name, due(one) ?? formatDay(one.issue_date)].filter(Boolean).join(' · ')}</span><State {...one} /></span>
+                  <span><strong>{folio(one)}</strong><span className="cc-note cc-block">{[!projectId && one.project_name, dueOf(one) ?? formatDay(one.issue_date)].filter(Boolean).join(' · ')}</span><EstimateBadge {...one} /></span>
                   {one.total_cents !== undefined && <strong>{money(one.total_cents)}</strong>}
                   <Icon name="chevron" />
                 </Link>

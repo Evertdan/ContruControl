@@ -81,6 +81,10 @@ test('the budget is changed with one reason, and what fails says in which line',
   const save = page.getByRole('button', { name: 'Guardar cambios' }).filter({ visible: true });
   await expect(save).toHaveCount(1);
   await expect(save).toBeDisabled();
+  // One title to see; the table keeps its own name for the screen reader.
+  await expect(page.getByRole('heading', { name: 'Partidas', exact: true })).toBeVisible();
+  await expect(page.locator('caption', { hasText: 'Partidas del presupuesto' })).toHaveCSS('clip-path', 'inset(50%)');
+  if (!isMobile) await expect(page.getByRole('table', { name: 'Partidas del presupuesto' })).toBeVisible();
   if (!isMobile) await expect(page.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', `/proyectos/${id}/presupuesto`);
   await page.getByLabel('Presupuesto de Cimentación').fill('98,500.00');
   await expect(page.getByText('Ahora: $95,000.00')).toBeVisible();

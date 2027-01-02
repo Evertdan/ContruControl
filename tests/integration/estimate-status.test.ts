@@ -190,6 +190,51 @@ test('the list is filtered by state, project and text, and a resident sees it wi
   expect(await list()).toMatchObject({ data: [], counts: { draft: 0, approved: 0 } });
 });
 
+// Their days are never the same: 25 hours apart.
+const zones = ['Pacific/Pago_Pago', 'Pacific/Kiritimati'] as const;
+const moveTo = (zone: string) => run(sql`update organizations set timezone = ${zone} where id = ${company.id}`);
+
+test('the detail says that one is late like the list, by the day of the company', async () => {
+  const [early, ahead] = zones;
+  const due = async (days: number, status = 'approved') => {
+    const { id } = await create('1');
+    await run(sql`update estimates set status = ${status}, due_date = (now() at time zone ${early})::date + ${days}::int where id = ${id}`);
+    return id;
+  };
+  const lateIn = async (zone: string, id: string) => {
+    await moveTo(zone);
+    const { data } = await (await LIST(new Request('https://app.test/'))).json();
+    return [(await ask(READ, id, {}, 'GET')).body.is_overdue, data.find((one: { id: string }) => one.id === id).is_overdue];
+  };
+  const [yesterday, today, paid] = [await due(-1), await due(0), await due(-1, 'paid')];
+  expect(await lateIn(early, yesterday)).toEqual([true, true]);
+  expect(await lateIn(early, today), 'the day that it is due').toEqual([false, false]);
+  expect(await lateIn(ahead, today), 'where that day is over').toEqual([true, true]);
+  expect(await lateIn(early, paid)).toEqual([false, false]);
+  await as('resident');
+  expect(await lateIn(early, yesterday)).toEqual([true, true]);
+});
+
+test('the list counts the month of the company, whatever it shows, only of the projects of this person', async () => {
+  const other = randomUUID();
+  await run(sql`insert into projects (id, organization_id, created_by, client_id, name, location, contract_cents, tax_rate, start_date, execution_days) select ${other}, organization_id, 'user', client_id, 'Otra obra', 'Puebla', 100, 0.16, '2026-01-05', 30 from projects where id = ${company.project}`);
+  const ids = [];
+  for (let one = 0; one < 5; one += 1) ids.push((await create('1')).id);
+  await run(sql`update estimates set project_id = ${other} where id = ${ids[4]}`);
+  const month = async (query = '') => (await (await LIST(new Request(`https://app.test/${query}`))).json()).this_month;
+  for (const zone of zones) {
+    await moveTo(zone);
+    // The first day, the last one, the day before, the day after, and the first one of another project.
+    for (const [place, day] of [sql`first`, sql`next - 1`, sql`first - 1`, sql`next`, sql`first`].entries()) await run(sql`
+      update estimates set issue_date = ${day}, due_date = ${day} from (select date_trunc('month', now() at time zone ${zone})::date as first, (date_trunc('month', now() at time zone ${zone}) + interval '1 month')::date as next) m where id = ${ids[place]}`);
+    await as('admin');
+    expect(await month()).toBe(3);
+    expect(await month('?limit=1&status=paid&q=nada')).toBe(3);
+    await as('resident');
+    expect(await month()).toBe(2);
+  }
+});
+
 test('one of $0 and one that was never approved are also cancelled', async () => {
   for (const status of ['draft', 'sent', 'rejected', 'paid']) {
     const { id } = await create('100');
