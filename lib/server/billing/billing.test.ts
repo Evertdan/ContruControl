@@ -117,11 +117,16 @@ test('cancelling, going on and paying what is owed', async () => {
 });
 
 test('moving a charge neither charges now nor credits anything, and the same move is asked for once', async () => {
-  const calls = network(remote({ status: 'trialing' }), [409, {}], remote(), [400, { error: { message: 'secreto' } }]);
-  await stripe().postpone('sub_1', iso(end), iso(end + 86_400));
-  await stripe().postpone('sub_1', iso(end), iso(end + 86_400));
-  expect(calls[0]).toMatchObject({ method: 'POST', path: '/v1/subscriptions/sub_1' });
-  for (const { fields, headers } of calls) expect([fields, headers['idempotency-key']]).toEqual([{ trial_end: String(end + 86_400), proration_behavior: 'none', 'metadata[kept_until]': String(end + 86_400) }, `postpone:sub_1:${end}:${end + 86_400}`]);
+  const [waiting, done] = [{ organization_id: 'org', kept_plan: 'company', kept_total: '347884', kept_until: String(end) }, { organization_id: 'org', kept_plan: 'company', kept_total: '347884', kept_until: String(start) }];
+  const [to, forgotten] = [String(end + 86_400), { 'metadata[kept_plan]': '', 'metadata[kept_total]': '', 'metadata[kept_until]': '' }];
+  // A smaller plan that is waiting waits until the new day. One that already started is not taken back.
+  for (const [metadata, kept] of [[waiting, { 'metadata[kept_until]': to }], [done, forgotten], [{ organization_id: 'org' }, forgotten]] as const) {
+    const calls = network(remote({ metadata }), [409, {}], remote());
+    await stripe().postpone('sub_1', iso(end), iso(end + 86_400));
+    expect(calls[1]).toMatchObject({ method: 'POST', path: '/v1/subscriptions/sub_1' });
+    for (const { fields, headers } of calls.slice(1)) expect([fields, headers['idempotency-key']]).toEqual([{ trial_end: to, proration_behavior: 'none', ...kept }, `postpone:sub_1:${end}:${to}`]);
+  }
+  network(remote(), [400, { error: { message: 'secreto' } }]);
   await expect(stripe().postpone('sub_1', iso(end), iso(end + 86_400))).rejects.toThrow('The billing service answered 400');
 });
 
@@ -154,6 +159,12 @@ test('an upgrade that is not paid is closed and changes nothing, and nobody gues
   expect([await stripe().upgrade('sub_1', upgrade), asked(calls).at(-1)]).toEqual([true, 'POST subscriptions/sub_1']);
   calls = network(...untilPaid, [500, {}], bill('open'), [500, {}], bill('open'));
   await expect(stripe().upgrade('sub_1', upgrade)).rejects.toThrow('not known');
+  // The same request after its draft was deleted, or with another card: nothing can be charged with it.
+  network(...untilPaid.slice(0, 5), [404, {}], [404, {}]);
+  expect(await stripe().upgrade('sub_1', upgrade)).toBeNull();
+  calls = network(...untilPaid.slice(0, 4), [400, { error: { type: 'idempotency_error' } }], { data: [{ id: 'in_9', metadata: { upgrade: 'one' } }] }, {}, none);
+  expect([await stripe().upgrade('sub_1', upgrade), asked(calls).at(-2)]).toEqual([null, 'POST invoices/in_9/void']);
+  for (const wrong of [[[400, {}]], [{ id: 'in_9' }, [500, {}], bill('draft')]] as [number, object][][]) { network(...untilPaid.slice(0, 4), ...wrong); await expect(stripe().upgrade('sub_1', upgrade)).rejects.toThrow('answered'); }
   calls = network({ data: [bigger] }, remote());
   await expect(stripe().upgrade('sub_1', { ...upgrade, dueCents: 999 })).rejects.toThrow('less than');
   expect(asked(calls)).toEqual(['GET prices', 'GET subscriptions/sub_1']);

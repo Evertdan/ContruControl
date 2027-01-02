@@ -9,11 +9,13 @@ import { applyMigrations } from '@/db/apply-migrations';
 import { createDatabase } from '@/db/client';
 import { billingProvider } from '@/lib/server/billing';
 import type { FakeBilling } from '@/lib/server/billing/fake';
+import { reportError } from '@/lib/server/monitor';
 import { currentIdentity } from '@/lib/server/session';
 import { hire, inDays, keeping, notify, second, startBilling } from './billing';
 import { createCompany, signIn } from './fixtures';
 
 vi.mock('@/lib/server/session', () => ({ currentIdentity: vi.fn(async () => null) }));
+vi.mock('@/lib/server/monitor', () => ({ reportError: vi.fn() }));
 vi.mock('@/db/organizations', async (original) => ({ ...(await original<object>()), organizationIds: async () => [company.id] }));
 vi.mock('@/lib/server/billing', () => ({ billingProvider: vi.fn() }));
 
@@ -70,7 +72,7 @@ test('an upgrade charges the days that are left, as it was read, and the next mo
 
 test('nothing is charged if the amount, the price or the date are not those that were read', async () => {
   const asked = await asking();
-  for (const [more, field] of [[{ due_cents: 1 }, 'due_cents'], [{ total_cents: 1 }, 'total_cents'], [{ next_charge_at: inDays(16) }, 'next_charge_at'], [{ accepts_charges: false }, 'accepts_charges'], [{ plan: 'trial' }, 'plan']] as const) {
+  for (const [more, field] of [[{ due_cents: 1 }, 'due_cents'], [{ total_cents: 1 }, 'total_cents'], [{ next_charge_at: inDays(16) }, 'next_charge_at'], [{ next_charge_at: inDays(14) }, 'next_charge_at'], [{ accepts_charges: false }, 'accepts_charges'], [{ plan: 'trial' }, 'plan']] as const) {
     expect(await send({ ...asked, ...more })).toMatchObject({ status: 422, body: { error: { fields: { [field]: expect.any(String) } } } });
   }
   await now({ endsAt: inDays(13) }); // two days later it costs less
@@ -281,4 +283,76 @@ test('a smaller plan that was waiting when it was cancelled is what is kept, and
   const shown = await plan();
   expect(shown).toMatchObject({ next_plan: null, keep: { plan: 'independent', total_cents: 46284, consent_text: expect.stringMatching(/^Mi plan Constructora sigue hasta el .+ cambia al plan Independiente/) } });
   expect(await keep(keeping(shown))).toMatchObject({ status: 200, body: { plan: 'builder', next_plan: 'independent', hired_price: { total_cents: 46284 } } });
+});
+
+test('a smaller plan that already started does not go back to the bigger one when a later charge is moved', async () => {
+  await now({ plan: 'company', totalCents: 347884 });
+  await lower();
+  billing.renew(id);
+  const { endsAt } = billing.subscriptions.get(id)!;
+  await billing.postpone(id, endsAt, new Date(Date.parse(endsAt) + 86_400_000).toISOString());
+  await notify(id);
+  expect(await plan()).toMatchObject({ plan: 'independent', limits: { projects: 4 }, next_plan: null, hired_price: { total_cents: 46284 } });
+  expect((await preview('builder')).body.due.total_cents).toBeGreaterThan(0);
+});
+
+/** Something else happens just before or after the provider answers this for the first time. */
+function meanwhile(name: 'payments' | 'upgrade', when: 'before' | 'after', happens: () => Promise<unknown>) {
+  let isFirst = true;
+  const real = billing[name] as (...asked: unknown[]) => Promise<unknown>;
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, [name]: async (...asked: unknown[]) => {
+    const isNow = isFirst;
+    isFirst = false;
+    if (isNow && when === 'before') await happens();
+    const answer = await real(...asked);
+    if (isNow && when === 'after') await happens();
+    return answer;
+  } });
+}
+const close = () => db.execute(sql`update organizations set closure_requested_at = now(), closure_requested_by = 'user' where id = ${company.id}`);
+
+test('a notice that is late to give a bigger plan does not take back a smaller one that was asked for later', async () => {
+  meanwhile('payments', 'before', async () => { await change(); await change({}, 'independent'); });
+  expect(await notify(id)).toBe(200);
+  expect(await plan()).toMatchObject({ plan: 'company', next_plan: 'independent', hired_price: { total_cents: 46284 } });
+});
+
+test('nothing is charged to who is cancelling or closing, and if it was already charged it still ends and is reported', async () => {
+  const asked = await asking();
+  let looks = 0; // the second time is for the amount, once the plan was read as active
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, payments: async (one) => { looks += 1; if (looks === 2) await billing.cancel(id, 'period_end'); return billing.payments(one); } });
+  expect(await send(asked)).toMatchObject({ status: 409 });
+  expect(await charged()).toEqual([139084]);
+  await newCompany();
+  const again = await asking();
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, upgrade: async () => { throw new Error('down'); } });
+  expect((await send(again)).status).toBe(500);
+  meanwhile('payments', 'after', close);
+  expect(await send(again)).toMatchObject(refused('Pediste cerrar la cuenta'));
+  expect(await charged()).toEqual([139084]);
+  await newCompany();
+  const last = await asking();
+  meanwhile('upgrade', 'after', close);
+  vi.mocked(reportError).mockClear();
+  expect(await send(last)).toMatchObject({ status: 200, body: { plan: 'company', status: 'cancelled', next_charge_at: null } });
+  expect([isKept(), vi.mocked(reportError).mock.calls.length]).toEqual([false, 1]);
+});
+
+test('nobody cancels while the plan changes, and a request that cannot go on lets them start again', async () => {
+  const asked = await asking();
+  const answers: number[] = [];
+  meanwhile('upgrade', 'before', async () => answers.push((await CANCEL(post({ ends: 'period_end' }))).status));
+  expect((await send(asked)).status).toBe(200);
+  expect([answers, isKept()]).toEqual([[409], true]);
+  await newCompany();
+  vi.mocked(billingProvider).mockReturnValue({ ...billing, upgrade: async () => null });
+  expect(await change()).toMatchObject({ status: 409, body: { error: { code: 'IDEMPOTENCY_CONFLICT' } } });
+  vi.mocked(billingProvider).mockReturnValue(billing);
+  expect((await change()).status).toBe(200);
+});
+
+test('an app that was open since before is asked to be updated', async () => {
+  await cancel();
+  expect(await read(await KEEP(new Request('https://app.test/', { method: 'DELETE' })))).toMatchObject({ status: 426, body: { error: { code: 'APP_OUTDATED' } } });
+  expect(isKept()).toBe(false);
 });

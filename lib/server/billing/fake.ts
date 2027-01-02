@@ -13,10 +13,16 @@ type FakeCheckout = { id: string; order: CheckoutOrder; status: 'open' | 'expire
 export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: string; appUrl: string; isInstant?: boolean }) {
   const [customers, checkouts, subscriptions, paid] = [new Map<string, string>(), new Map<string, FakeCheckout>(), new Map<string, RemoteSubscription>(), new Map<string, RemotePayment[]>()];
   const upgrades = new Map<string, Upgrade>();
+  /** As at Stripe: a smaller plan is already the one of the subscription, and what was paid is kept here until its month changes. */
+  const kept = new Map<string, { plan: string | null; totalCents: number | null; until: string }>();
   /** What the tests change: a card that is refused, or a process that dies between the charge and the plan. */
   const fails = { card: false, afterPaying: false };
   const must = (id: string) => subscriptions.get(id) ?? (() => { throw new Error('The billing service does not have this subscription'); })();
   const change = (id: string, more: Partial<RemoteSubscription>) => void subscriptions.set(id, { ...must(id), ...more });
+  function planNow(id: string): Pick<RemoteSubscription, 'plan' | 'totalCents' | 'next'> {
+    const [{ plan, totalCents, startsAt }, paid] = [must(id), kept.get(id)];
+    return paid && Date.parse(startsAt) < Date.parse(paid.until) ? { plan: paid.plan, totalCents: paid.totalCents, next: { plan: plan!, totalCents: totalCents! } } : { plan, totalCents, next: null };
+  }
   /** One more charge, of the period that is open. */
   function charge(id: string, totalCents: number, upgradeId?: string) {
     const { startsAt, endsAt } = must(id);
@@ -24,8 +30,8 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
   }
   /** The month ends and the next one is paid. */
   function renew(id: string) {
-    const { endsAt, plan, totalCents, next } = must(id);
-    change(id, { startsAt: endsAt, endsAt: new Date(Date.parse(endsAt) + MONTH).toISOString(), isTrial: false, next: null, ...(next ?? { plan, totalCents }) });
+    const { endsAt } = must(id);
+    change(id, { startsAt: endsAt, endsAt: new Date(Date.parse(endsAt) + MONTH).toISOString(), isTrial: false });
     charge(id, must(id).totalCents!);
   }
   function pay(checkoutId: string): string {
@@ -57,7 +63,11 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
     },
     cancel: async (id, when) => change(id, when === 'now' ? { state: 'over', endedAt: new Date().toISOString() } : { cancelsAt: must(id).endsAt }),
     resume: async (id) => change(id, { cancelsAt: null }),
-    postpone: async (id, _from, to) => change(id, { startsAt: new Date().toISOString(), endsAt: to, isTrial: true }),
+    async postpone(id, _from, to) {
+      if (planNow(id).next) kept.set(id, { ...kept.get(id)!, until: to });
+      else kept.delete(id);
+      change(id, { startsAt: new Date().toISOString(), endsAt: to, isTrial: true });
+    },
     async upgrade(id, order) {
       upgrades.set(order.id, order);
       if (order.dueCents > 0 && !paid.get(id)?.some(({ upgradeId }) => upgradeId === order.id)) {
@@ -65,17 +75,24 @@ export function fakeBilling({ secret, appUrl, isInstant = false }: { secret: str
         charge(id, order.dueCents, order.id);
       }
       if (fails.afterPaying) throw new Error('down');
-      change(id, { plan: order.plan, totalCents: order.totalCents, upgradeId: order.id, next: null });
+      change(id, { plan: order.plan, totalCents: order.totalCents, upgradeId: order.id });
+      kept.delete(id);
       return true;
     },
     async finishUpgrade(id, paymentId) {
       const { plan, totalCents, id: upgradeId } = upgrades.get(paid.get(id)!.find((one) => one.id === paymentId)!.upgradeId!)!;
-      change(id, { plan, totalCents, upgradeId, next: null });
+      change(id, { plan, totalCents, upgradeId });
+      kept.delete(id);
     },
-    changeNext: async (id, { plan, totalCents }) => change(id, { next: plan === must(id).plan ? null : { plan, totalCents } }),
+    async changeNext(id, { plan, totalCents }) {
+      const now = planNow(id);
+      if (plan === now.plan) kept.delete(id);
+      else kept.set(id, { plan: now.plan, totalCents: now.totalCents, until: must(id).endsAt });
+      change(id, { plan, totalCents });
+    },
     dropUpgrades: async () => undefined,
     payLink: async (id) => (must(id).state === 'unpaid' ? `https://invoice.example.test/${id}` : null),
-    read: async (id) => subscriptions.get(id) ?? null,
+    read: async (id) => (subscriptions.has(id) ? { ...must(id), ...planNow(id) } : null),
     aliveOf: async (customerId) => [...subscriptions.values()].filter((one) => one.customerId === customerId && !one.endedAt).map(({ id }) => id),
     madeFor: async (organizationId) => [...subscriptions.values()].filter((one) => one.organizationId === organizationId).map(({ id }) => id),
     payments: async ({ id }) => paid.get(id) ?? [],

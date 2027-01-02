@@ -122,17 +122,25 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
    * invoice of the subscription that is not paid could leave it `past_due` (https://docs.stripe.com/billing/subscriptions/webhooks). This one does not
    * touch it, charges exactly what was accepted and is never tried again: without `auto_advance`, only we ask for it to be paid.
    */
-  async function takeDifference({ id: subscriptionId, default_payment_method }: z.infer<typeof subscription>, price: string, { id, customerId, name, dueCents, startsAt, endsAt }: Upgrade): Promise<boolean> {
+  async function takeDifference({ id: subscriptionId, default_payment_method }: z.infer<typeof subscription>, price: string, { id, customerId, name, dueCents, startsAt, endsAt }: Upgrade): Promise<boolean | null> {
     if (dueCents < leastCents) throw new Error('The difference is less than what can be charged');
     await dropUpgrades(customerId, id);
-    const made = await must('POST', 'invoices', {
+    const made = await ask('POST', 'invoices', {
       customer: customerId, currency: 'mxn', collection_method: 'charge_automatically', auto_advance: 'false', pending_invoice_items_behavior: 'exclude', ...(default_payment_method && { default_payment_method }),
       'metadata[upgrade]': id, 'metadata[subscription]': subscriptionId, 'metadata[price]': price,
     }, `upgrade:${id}`);
-    const { id: invoiceId } = z.object({ id: z.string() }).parse(made);
+    // The card is another one since the first time that this was asked for: https://docs.stripe.com/api/errors. What that time left is closed.
+    if (z.object({ error: z.object({ type: z.literal('idempotency_error') }) }).safeParse(made.body).success) return dropUpgrades(customerId).then(() => null);
+    if (made.status !== 200) throw new Error(`The billing service answered ${made.status}`);
+    const { id: invoiceId } = z.object({ id: z.string() }).parse(made.body);
     const invoice = at('invoices', invoiceId);
-    await must('POST', 'invoiceitems', { customer: customerId, invoice: invoiceId, amount: dueCents, currency: 'mxn', description: `Cambio al plan ${name} por los días que faltan, IVA incluido`, 'period[start]': seconds(startsAt), 'period[end]': seconds(endsAt) }, `upgrade-item:${id}`);
-    await must('POST', `${invoice}/finalize`, { auto_advance: 'false' }, `upgrade-close:${id}`);
+    try {
+      await must('POST', 'invoiceitems', { customer: customerId, invoice: invoiceId, amount: dueCents, currency: 'mxn', description: `Cambio al plan ${name} por los días que faltan, IVA incluido`, 'period[start]': seconds(startsAt), 'period[end]': seconds(endsAt) }, `upgrade-item:${id}`);
+      await must('POST', `${invoice}/finalize`, { auto_advance: 'false' }, `upgrade-close:${id}`);
+    } catch (error) {
+      if ((await ask('GET', invoice)).status === 404) return null; // its draft was deleted, and the same request would only give that one
+      throw error;
+    }
     await ask('POST', `${invoice}/pay`, {}, `upgrade-pay:${id}`).catch(() => undefined); // whatever it answers, the invoice says it
     if ((await readUpgrade(invoiceId)).status === 'paid') return true;
     await ask('POST', `${invoice}/void`); // a refused card, or a bank that wants to ask: neither is waited for
@@ -165,13 +173,18 @@ export function stripeBilling({ key, secret, appUrl }: { key: string; secret: st
     // of this trial, and without prorations the days between are free. Meanwhile it is `trialing`, as when it is hired during the trial.
     async postpone(id, from, to) {
       const [before, after] = [from, to].map((moment) => Math.floor(Date.parse(moment) / 1000));
-      await must('POST', at('subscriptions', id), { trial_end: after!, proration_behavior: 'none', 'metadata[kept_until]': after! }, `postpone:${id}:${before}:${after}`);
+      const found = await find(id);
+      if (!found) throw new Error('The billing service does not have this subscription');
+      // Only a smaller plan that still waits has a day to move: one that started must not give back the plan that it replaced.
+      const kept = planNow(found).next ? { 'metadata[kept_until]': after! } : forget;
+      await must('POST', at('subscriptions', id), { trial_end: after!, proration_behavior: 'none', ...kept }, `postpone:${id}:${before}:${after}`);
     },
     async upgrade(id, order) {
       const price = await priceId(order);
       const found = await find(id);
       if (!found) throw new Error('The billing service does not have this subscription');
-      if (order.dueCents > 0 && !(await takeDifference(found, price, order))) return false;
+      const isPaid = order.dueCents === 0 || (await takeDifference(found, price, order));
+      if (!isPaid) return isPaid;
       await give(found, price, { 'metadata[upgrade]': order.id, ...forget });
       return true;
     },

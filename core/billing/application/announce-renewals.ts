@@ -63,13 +63,13 @@ const reportLate = () => reportError(new Error('A renewal was not announced in t
  * could not save its move, sees the new date. If it is not moved it is reported, and the email says the date that it has.
  */
 async function settleInTime(provider: BillingProvider, organizationId: string, subscriptionId: string, clock: () => Date, db: Database): Promise<boolean> {
-  const ask = () => settle(provider, subscriptionId, {}, db);
+  const ask = (isAlone = false) => settle(provider, subscriptionId, { isAlone }, db);
   const look = () => withOrganization(db, organizationId, (tx) => pendingOf(tx, organizationId, clock()));
   if (!(await ask())) return false;
   if (!(await look())?.move) return true;
   return db.transaction(async (lock) => { // only for the lock: what is saved must stay whatever happens later
     await lockRenewal(lock, organizationId, 'charge');
-    if (!(await ask())) return false;
+    if (!(await ask(true))) return false;
     const { move, isLate } = await withOrganization(db, organizationId, async (tx) => {
       const pending = await pendingOf(tx, organizationId, clock());
       if (!pending?.move) return { isLate: false };
@@ -83,7 +83,7 @@ async function settleInTime(provider: BillingProvider, organizationId: string, s
     if (isLate) reportLate();
     if (!move) return true;
     await provider.postpone(subscriptionId, move.from, move.to).catch(reportError); // it may have done it without answering
-    if (!(await ask())) return false;
+    if (!(await ask(true))) return false;
     if ((await look())?.move) reportError(new Error('A charge that was not announced in time was not moved'));
     return true;
   });

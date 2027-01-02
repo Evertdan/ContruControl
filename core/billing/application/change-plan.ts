@@ -2,16 +2,18 @@ import { z } from 'zod';
 import type { AuthContext } from '@/core/access/application/get-auth-context';
 import { AppError } from '@/core/shared/errors';
 import { findCompany } from '@/db/access';
+import { findClosing } from '@/db/account';
 import { recordChange } from '@/db/activity';
 import { findConsent, saveConsent, tryCharges, type BillingAccount } from '@/db/billing';
 import { database, type Database } from '@/db/client';
 import { withOrganization } from '@/db/tenant';
 import type { BillingProvider } from '@/lib/server/billing/provider';
 import { readFields } from '@/lib/server/fields';
+import { reportError } from '@/lib/server/monitor';
 import { createLimit } from '@/lib/server/rate-limit';
-import { consentDay, differenceOf, isSooner, lowerText, partsOf, upgradeText, withTax } from '../domain/billing';
+import { consentDay, differenceOf, lowerText, partsOf, upgradeText, withTax } from '../domain/billing';
 import { isBigger, plans, type PlanId } from '../domain/plans';
-import { current, problem, refuse, start, stayOpen, used } from './hire';
+import { changing, current, problem, refuse, start, stayOpen, used } from './hire';
 import { isOwed, settle } from './settle';
 import { getSubscription } from './subscription';
 
@@ -70,17 +72,17 @@ export async function changePlan(person: AuthContext, asked: unknown, ip: string
   const { id, plan: to, ...accepted } = readFields(input, asked, problem);
   const { organizationId, userId } = person;
   await db.transaction(async (lock) => { // only for the lock: the consent must stay whatever happens later
-    if (!(await tryCharges(lock, organizationId))) throw refuse('Tu plan está cambiando en este momento. Revísalo en un minuto.');
+    if (!(await tryCharges(lock, organizationId))) throw changing();
     const before = await withOrganization(db, organizationId, async (tx) => { await stayOpen(tx, organizationId); return findConsent(tx, organizationId, id); });
     if (before && (before.plan !== to || before.total_cents !== accepted.total_cents)) throw new AppError('IDEMPOTENCY_CONFLICT', 'Esta solicitud ya se usó con otros datos.');
     if (before && !before.is_last) throw used();
-    const account = await current(provider, person, db);
+    const account = await current(provider, person, db, true);
     if (before && account.hired_total_cents === before.total_cents && !isBigger(to, account.plan)) return; // it was already done
     const quote = await quoteOf(provider, person, account, to, db);
     if (before && (!before.is_recent || before.accepted_text !== quote.consent_text)) throw used();
     const { due, subtotal_cents, tax_cents, total_cents, next_charge_at, consent_text } = quote;
     if (accepted.due_cents !== due.total_cents || accepted.total_cents !== total_cents) throw new AppError('VALIDATION_FAILED', problem, { [accepted.due_cents !== due.total_cents ? 'due_cents' : 'total_cents']: 'El monto cambió. Revísalo antes de continuar.' });
-    if (isSooner(next_charge_at, accepted.next_charge_at)) throw new AppError('VALIDATION_FAILED', problem, { next_charge_at: 'La fecha del siguiente cobro cambió. Revísala antes de continuar.' });
+    if (Date.parse(next_charge_at) !== Date.parse(accepted.next_charge_at)) throw new AppError('VALIDATION_FAILED', problem, { next_charge_at: 'La fecha del siguiente cobro cambió. Revísala antes de continuar.' });
     const consent = before ?? (await withOrganization(db, organizationId, async (tx) => {
       await stayOpen(tx, organizationId, true);
       const { consent, isNew } = await saveConsent(tx, { id, organizationId, userId, plan: to, subtotal_cents, tax_cents, total_cents, first_charge_at: next_charge_at, accepted_text: consent_text, ip_address: ip });
@@ -89,13 +91,24 @@ export async function changePlan(person: AuthContext, asked: unknown, ip: string
     }));
     if (!isBigger(to, account.plan)) {
       await provider.changeNext(account.subscription_id!, { plan: to, name: quote.name, totalCents: total_cents });
-      await settle(provider, account.subscription_id!, { userId }, db);
+      await settle(provider, account.subscription_id!, { userId, isAlone: true }, db);
       const summary = quote.starts_at ? `El plan cambiará a ${quote.name} en el siguiente cobro.` : `El plan sigue siendo ${quote.name}.`;
       return withOrganization(db, organizationId, (tx) => recordChange(tx, { organizationId, userId, action: 'organization.update', entityType: 'organization', entityId: organizationId, summary, after: { next_plan: to } }));
     }
     const order = { id, plan: to, name: quote.name, totalCents: total_cents, customerId: account.customer_id!, dueCents: due.total_cents, startsAt: consent.accepted_at, endsAt: consent.first_charge_at! };
-    if (!(await provider.upgrade(account.subscription_id!, order))) throw refuse('No se pudo cobrar la diferencia: tu banco rechazó la tarjeta o pide confirmar el pago. No se cobró nada y tu plan sigue igual.');
-    await settle(provider, account.subscription_id!, { userId }, db);
+    // Both may have been asked for since the amount was calculated, the cancelling also at the provider.
+    const isEnding = async () => { const now = await provider.read(account.subscription_id!); return !now || now.cancelsAt !== null || now.endedAt !== null; };
+    if (await isEnding()) throw refuse('Tu plan está por terminar. Para cambiarlo, primero quita la cancelación.');
+    await withOrganization(db, organizationId, (tx) => stayOpen(tx, organizationId));
+    const isPaid = await provider.upgrade(account.subscription_id!, order);
+    if (isPaid === null) throw used();
+    if (!isPaid) throw refuse('No se pudo cobrar la diferencia: tu banco rechazó la tarjeta o pide confirmar el pago. No se cobró nada y tu plan sigue igual.');
+    // Who closes meanwhile keeps the plan that they paid until its end, and nothing else is charged. Giving the money back is for a person to decide.
+    const { closes_at } = await withOrganization(db, organizationId, (tx) => findClosing(tx, organizationId));
+    const isOver = await isEnding();
+    if (closes_at && !isOver) await provider.cancel(account.subscription_id!, 'period_end');
+    if ((closes_at || isOver) && due.total_cents > 0) reportError(new Error('A difference was charged for a plan that is ending'));
+    await settle(provider, account.subscription_id!, { userId, isAlone: true }, db);
   });
   return getSubscription(person, db);
 }
